@@ -22756,6 +22756,11 @@
   }
 
   const _WT_LAUNCH_PROMPT_RE = conversationInitializers._WT_LAUNCH_PROMPT_RE();
+  // CCC app scheduled routines (ccc_server/app_routines.agent_prompt). New
+  // runs carry a Workers spawn marker; this covers runs launched before it.
+  const _APP_ROUTINE_PROMPT_RE = /^you are "[^"\n]+", a scheduled routine of the ccc app "/;
+  const _isAppRoutinePromptRow = row => _APP_ROUTINE_PROMPT_RE.test(
+    String((row && row.first_message) || '').trimStart().slice(0, 200).toLowerCase());
   // Pagination and rendering must classify the complete session set identically.
   // Keep this model cheap: it builds membership, never row HTML.
   function _sidebarLaneModel(rows, localParents = f2LocalParents()) {
@@ -22895,7 +22900,8 @@
       if (spawnedLane) return spawnedLane;
       if (c && (c.spawned_via === 'ccc-ask' || c.spawned_kind === 'assistant')) return 'other';
       if (c && c.codex_cloud === true) return 'other';
-      if (_isHermesWorkerRow(c) || _isWatchTowerWorkerRow(c) || _isExternalSpawnRow(c)) return 'workers';
+      if (_isHermesWorkerRow(c) || _isWatchTowerWorkerRow(c) || _isExternalSpawnRow(c)
+        || _isAppRoutinePromptRow(c)) return 'workers';
       if (_isHermesMessageRow(c)) return 'messages';
       return 'coding';
     };
@@ -22922,9 +22928,35 @@
       if (!t || !t.ref) return '';
       return t.queue === 'SMALL-BUGS' ? 'smallbugs' : 'ideas';
     };
+    // CCC-739: a topic whose first leg was an automated launch (a worker,
+    // routine or external spawn, not a helper spawned by another session) is
+    // automation, even when a ticket is stamped on it. Before the server
+    // checked lineage, a worker's long-run hand-off could file its own ticket
+    // and pull the whole worker topic into All. Launch evidence
+    // only: a parent the owner moved to Workers by hand keeps its ticket.
+    const _automatedTopic = c => {
+      let root = c;
+      const seen = new Set([_allTabSessionId(c)]);
+      for (let pid = continuationParentId(root); pid && !seen.has(pid) && _allTabById.has(pid);
+        pid = continuationParentId(root)) {
+        seen.add(pid);
+        root = _allTabById.get(pid);
+      }
+      const spawnParent = String(root.parent_session_id || root.hermes_parent_session_id || '').trim();
+      if (spawnParent && spawnParent !== continuationParentId(root) && _allTabById.has(spawnParent)) return false;
+      // Titles and worker claims are not launch evidence: a ticket hand-off
+      // renames the owner's own session "QUEUE#N: ..." while a worker runs it.
+      return _spawnMarkerLane(root) === 'workers' || _isExternalSpawnRow(root)
+        || _isHermesWorkerRow(root) || _looksLikeWtLaunchPrompt(root) || _isAppRoutinePromptRow(root);
+    };
     const _allTabLaneFor = (c, seen = new Set()) => {
       if (isUtility(c)) return 'other';
       const ticketLane = _ideaTicketLane(c);
+      // Return the lane outright: folded topics point earlier legs at their
+      // newest leg, so walking parents would land on the hand-off's own lane.
+      if ((ticketLane || continuationParentId(c)) && _automatedTopic(c)) {
+        return _allTabLaneOverride(c) || 'workers';
+      }
       if (ticketLane) return ticketLane;
       const override = _allTabLaneOverride(c);
       if (override) return override;
@@ -23070,6 +23102,7 @@
     const title = String(row.display_name || row.ai_title || row.title || row.name || '').trim();
     if (title.startsWith('\u{1F9F5}')) return 'workers';
     if (_WT_LAUNCH_PROMPT_RE.test(String(row.first_message || '').trim().toLowerCase())) return 'workers';
+    if (_isAppRoutinePromptRow(row)) return 'workers';
     return 'coding';
   }
   function _sidebarBudgetLaneGuess(row, byId, seen) {

@@ -817,6 +817,20 @@ def _automated_launch(sid, launch_tags, transcript):
                 codex_rollout_exec_meta(transcript)["originator"] in _AUTOMATED_CODEX_ORIGINATORS)
 
 
+def _automated_origin(origin, state):
+    """True when ``origin`` (a continuation source or spawn parent) was itself
+    an automated launch. Its continuation or helper is the same automation's
+    work, even when the hand-off went through the UI spawn route (CCC-739:
+    a WatchTower worker's long-run continuation filed an IDEAS ticket)."""
+    if not origin:
+        return False
+    entry = state["sessions"].get(origin)
+    if isinstance(entry, dict) and str(entry.get("skip") or "").startswith("automated launch"):
+        return True
+    _via, _parent, _cwd, tags = _spawn_meta(origin)
+    return _automated_launch(origin, tags, _session_transcript_path(origin))
+
+
 def attach_or_file(sid, *, classify_fn=None, continued_from_hint="", parent_hint="",
                    text_hint=""):
     """Give ``sid`` its ticket: inherit from a continuation origin or parent,
@@ -860,6 +874,8 @@ def attach_or_file(sid, *, classify_fn=None, continued_from_hint="", parent_hint
     reason = ""
     if _automated_launch(sid, launch_tags, jsonl):
         reason = "automated launch"
+    elif _automated_origin(continued_from, state) or _automated_origin(parent, state):
+        reason = "automated launch (continues automated session)"
     elif pending.get("backfill") and via not in {"ui", "terminal"}:
         reason = f"{_AUTO_SKIP_PREFIX} (no owner launch evidence for backfill)"
     if reason:

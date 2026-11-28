@@ -507,6 +507,24 @@ def agent_prompt(app_id, label, routine, port):
     )
 
 
+ROUTINE_SPAWNED_VIA = "ccc-app-routine"
+
+
+def mark_routine_session(sid):
+    """Label a routine's session as automation, not owner work.
+
+    The spawn API sees an ordinary local request, so without this marker a
+    routine run that ends by asking the owner something landed in the main
+    All list beside the owner's own sessions (CCC-739). The Workers lane keeps
+    it reachable; the routine's question still reaches its own cards."""
+    try:
+        from ccc_server import core as _core
+        _core._merge_spawn_marker(sid, lane="workers", kind="routine",
+                                  spawned_via=ROUTINE_SPAWNED_VIA)
+    except Exception as e:  # never fail a run over its display label
+        print(f"[app-routines] could not mark {sid} as a routine session: {e}")
+
+
 def _agent_spawn_options():
     """Read worker defaults at launch; app metadata never pins a model."""
     defaults = _read_json(SPAWN_DEFAULTS_FILE, {})
@@ -647,6 +665,7 @@ def _run_agent(folder, app_id, label, routine, port, started):
                 ("Could not start the agent: " + str(res.get("error") or "unknown"))[:_SUMMARY_LIMIT],
                 False, None, port, started)
         return
+    mark_routine_session(sid)
     _update_routine_state(folder, routine["id"], status="running", summary="Agent is working",
                           alert=False, last_run=started, session_id=sid)
 

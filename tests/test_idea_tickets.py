@@ -500,6 +500,33 @@ class IdeaTicketsTest(unittest.TestCase):
         self.assertEqual(it.load_state()["pending"], {})
         self.assertEqual(self.calls, [])
 
+    def test_continuation_of_automated_session_files_no_ticket(self):
+        # CCC-739: an IDEAS ticket was filed for a WatchTower worker's long-run
+        # continuation that went through the UI spawn route.
+        self.core._wt_read_session_origins = lambda: {"worker": {"role": "worker"}}
+        self.transcripts["worker"] = {"text": "Drain the DEMO WatchTower queue"}
+        self._ui_session("handoff", "You are continuing a task from an earlier Codex session, which ran long.")
+        self.transcripts["handoff"]["continued_from"] = "worker"
+        res = it.attach_or_file("handoff", classify_fn=lambda text: "idea")
+        self.assertTrue(res["skipped"])
+        self.assertTrue(res["reason"].startswith("automated launch"))
+        # The skip propagates down a chain of hand-offs.
+        self._ui_session("handoff2", "You are continuing a task from an earlier Codex session.")
+        self.transcripts["handoff2"]["continued_from"] = "handoff"
+        self.assertTrue(it.attach_or_file("handoff2", classify_fn=lambda text: "idea")["skipped"])
+        # A helper the routine spawned is automation too (marker on the parent).
+        (pathlib.Path(self.tmp.name) / "markers" / "run.json").write_text(json.dumps(
+            {"kind": "routine", "lane": "workers", "spawned_via": "ccc-app-routine"}))
+        self._ui_session("helper")
+        self.assertTrue(it.attach_or_file("helper", parent_hint="run")["skipped"])
+        self.assertEqual(self.calls, [])
+        # An owner session's continuation still files when its origin had none.
+        self._ui_session("owner")
+        self._ui_session("owner-next", "You are continuing a task from an earlier Claude session.")
+        self.transcripts["owner-next"]["continued_from"] = "owner"
+        it._mutate(lambda d: d["sessions"].update(owner={"skip": "moved to Other", "at": 1}))
+        self.assertTrue(it.attach_or_file("owner-next", classify_fn=lambda text: "idea").get("ref"))
+
     def test_ui_continuation_still_gets_a_ticket(self):
         self._ui_session("u1", "You are continuing a task from an earlier Codex session.")
         res = it.attach_or_file("u1", classify_fn=lambda text: "idea")

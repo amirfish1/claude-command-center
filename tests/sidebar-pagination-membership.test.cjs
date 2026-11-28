@@ -182,6 +182,54 @@ test('CCC-714: a ticketless session waiting on the owner without chips, or open,
     'only owner-step candidates pay for the section check');
 });
 
+test('CCC-739: automation-started sessions stay out of All; owner-started ones stay in', () => {
+  const ask = {state: 'idle', session_state: {next_step_user: 'Send the three notes now, or not?'}};
+  // A CCC app routine run that ends on an owner question.
+  const routine = row('routine', {...ask, engine: 'claude',
+    first_message: 'You are "Daily review", a scheduled routine of the CCC app "Demo", which lives in this folder.'});
+  // A WatchTower worker's long-run continuation that filed
+  // its own ticket before the server checked lineage; the server stamps that
+  // ticket on the worker leg too.
+  const worker = row('worker', {first_message: 'Drain the DEMO WatchTower queue and keep it empty.',
+    idea_ticket: {ref: 'IDEAS-1'}});
+  const handoff = row('handoff', {continued_from_session_id: 'worker', parent_session_id: 'worker',
+    idea_ticket: {ref: 'IDEAS-1'}});
+  const handoff2 = row('handoff2', {continued_from_session_id: 'handoff', idea_ticket: {ref: 'IDEAS-1'}});
+  // Delegated work of an owner session stays in the owner's ticket family.
+  const helper = row('helper', {spawned_lane: 'workers', parent_session_id: 'mine',
+    idea_ticket: {ref: 'SMALL-BUGS-2', queue: 'SMALL-BUGS'}});
+  // Owner-started controls: a ticketless owner question, a continuation of
+  // the owner's ticketed session, and a ticketed child of an owner session.
+  const owner = row('owner', {...ask, first_message: 'Plan the intake flow with me'});
+  const mine = row('mine', {idea_ticket: {ref: 'SMALL-BUGS-2'}, first_message: 'Why did this payment fail?'});
+  const mineNext = row('mine-next', {continued_from_session_id: 'mine', parent_session_id: 'mine',
+    idea_ticket: {ref: 'SMALL-BUGS-2'}});
+  // The owner's own session, renamed by its ticket hand-off.
+  const renamed = row('renamed', {display_name: 'SMALL-BUGS#3: Located the missing session',
+    first_message: 'Where is the session I just started?', idea_ticket: {ref: 'SMALL-BUGS-3'}});
+  const ordinary = Array.from({length: 51}, (_, i) => row('ordinary-' + i));
+  const rows = [...ordinary, routine, worker, handoff, handoff2, owner, mine, mineNext, helper, renamed];
+  // Folded topics map earlier legs to the newest leg (f2EffectiveParentSessionId).
+  const {model} = setup(rows, {f2: {worker: 'handoff2', handoff: 'handoff2'}});
+  for (const r of [routine, worker, handoff, handoff2]) {
+    assert.equal(model.laneFor(r), 'workers', r.session_id);
+    assert.equal(model.matches(r, 'alltickets', false), false, r.session_id + ' left All');
+    assert.equal(model.matches(r, 'workers', false), true, r.session_id + ' reachable in Workers');
+  }
+  for (const r of [owner, mine, mineNext, helper, renamed]) {
+    assert.equal(model.matches(r, 'alltickets', false), true, r.session_id + ' stays in All');
+  }
+  assert.equal(model.laneFor(helper), 'smallbugs');
+  // A later ticketless hand-off that ends on an owner question stays automation.
+  const asking = row('asking', {...ask, continued_from_session_id: 'handoff2'});
+  assert.equal(setup([...rows, asking]).model.matches(asking, 'alltickets', false), false);
+  routine.all_lane_override = 'coding';
+  handoff.all_lane_override = 'coding';
+  const moved = setup(rows).model;
+  assert.equal(moved.laneFor(routine), 'coding', 'a manual move still wins');
+  assert.equal(moved.laneFor(handoff), 'coding', 'a manual move still wins over the topic');
+});
+
 test('engine and time filters exclude hidden rows from the remaining count; search spans both', () => {
   const rows = Array.from({length: 600}, (_, i) => row('ticket-' + i, {
     modified: i, engine: i % 2 ? 'claude' : 'codex', idea_ticket: {ref: 'TEST-' + i},

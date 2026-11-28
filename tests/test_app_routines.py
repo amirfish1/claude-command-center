@@ -8,7 +8,18 @@ from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
 
+import ccc_server
 from ccc_server import app_routines as ar
+
+_REAL_MARK = ar.mark_routine_session
+
+
+def setUpModule():
+    # A routine run labels its session through the live server's spawn-marker
+    # directory; tests must never write markers into the real state dir.
+    patcher = patch.object(ar, "mark_routine_session", lambda sid: None)
+    patcher.start()
+    unittest.addModuleCleanup(patcher.stop)
 
 
 def make_app(base, routines, app_id="demo", extra=None):
@@ -207,6 +218,21 @@ class AgentDefaultsTests(unittest.TestCase):
             ar._run_agent(self.folder, "demo", "Demo", routine, 0, 1)
             self.assertEqual(post.call_args.args[2]["model"], "routine-model")
             self.assertEqual(post.call_args.args[2]["engine"], "codex")
+
+    def test_agent_routine_session_is_labelled_automation(self):
+        """CCC-739: a routine's session goes to Workers, not the owner's All list."""
+        routine = {"id": "watch", "name": "Watch", "prompt": "check", "kind": "agent"}
+        marked = []
+        with patch.object(ar, "_post_json", return_value={"session_id": "run"}), \
+                patch.object(ar, "mark_routine_session", marked.append):
+            ar._run_agent(self.folder, "demo", "Demo", routine, 0, 1)
+        self.assertEqual(marked, ["run"])
+        calls = []
+        fake = type("Core", (), {"_merge_spawn_marker": lambda self, sid, **kw: calls.append((sid, kw))})()
+        with patch.object(ccc_server, "core", fake):
+            _REAL_MARK("run")
+        self.assertEqual(calls, [("run", {"lane": "workers", "kind": "routine",
+                                          "spawned_via": "ccc-app-routine"})])
 
     def test_rejected_worker_route_falls_through_to_opted_in_fallback(self):
         """A routine pinned to a model the engine catalog dropped
