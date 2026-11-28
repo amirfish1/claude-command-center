@@ -139,6 +139,45 @@ def _read_rows_for_kinds(path, since, kinds):
     return rows
 
 
+# Client clocks and the commit clock can disagree by a little; a page loaded
+# this close before the commit already had the edited files on disk.
+PAGE_SKEW_S = 60
+
+
+def page_loaded_at(row):
+    """When the page that measured a client sample was loaded, or None.
+
+    A row's `build` is the SERVER's code. The browser runs the scripts its
+    page booted with, and a tab left open keeps them for days: in CCC-735,
+    38 of 57 list_read gate samples came from one desktop tab loaded three
+    days earlier, before the list reader existed, still reporting its
+    background polls as list_read against a build that "contained" the fix.
+    Pages send detail.page_t0 (navigation start, epoch ms); older list
+    beacons carry start_nav_ms (read start, ms after navigation), which,
+    with the read's wall time, gives a load time never earlier than the
+    real one.
+    """
+    detail = row.get("detail") if isinstance(row, dict) else None
+    if not isinstance(detail, dict):
+        return None
+    t0 = detail.get("page_t0")
+    if isinstance(t0, (int, float)) and not isinstance(t0, bool) and math.isfinite(t0) and t0 > 0:
+        try:
+            return datetime.fromtimestamp(t0 / 1000.0, timezone.utc)
+        except (OverflowError, OSError, ValueError):
+            return None
+    nav = detail.get("start_nav_ms")
+    ts = row.get("_ts")
+    if (row.get("kind") in ("list_read", "list_poll") and ts is not None
+            and isinstance(nav, (int, float)) and not isinstance(nav, bool)
+            and math.isfinite(nav) and nav >= 0):
+        wall = detail.get("wall_ms")
+        if not isinstance(wall, (int, float)) or isinstance(wall, bool) or not math.isfinite(wall):
+            wall = row.get("ms") if isinstance(row.get("ms"), (int, float)) else 0
+        return ts - timedelta(milliseconds=nav + max(0, wall))
+    return None
+
+
 class _Deployed:
     """Memoised "does build B contain the fix" check."""
 
@@ -153,6 +192,12 @@ class _Deployed:
         if self.commit_time and row.get("_ts") and row["_ts"] < self.commit_time:
             # Logged before the fix existed: no build could contain it. Skips
             # two git calls per old build (a 7-day window has ~190 builds).
+            return False
+        loaded = page_loaded_at(row)
+        if (self.commit_time and loaded is not None
+                and loaded < self.commit_time - timedelta(seconds=PAGE_SKEW_S)):
+            # Measured by a page that booted before the fix: it runs the old
+            # scripts whatever the server build says (CCC-735).
             return False
         build = str(row.get("build") or "")
         if build not in self.cache:

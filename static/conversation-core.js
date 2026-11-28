@@ -62,6 +62,14 @@
     try {
       const body = Object.assign({ kind: kind, ms: ms, boot_id: sharedState._cccBootId,
         automated: !!navigator.webdriver }, extra || {});
+      // When this page loaded: a tab left open runs the scripts it booted
+      // with, so acceptance gates count only pages loaded after the fix
+      // (scripts/perf_gate.py page_loaded_at, CCC-735).
+      const origin = window.performance && performance.timeOrigin;
+      if (body.detail && typeof body.detail === 'object' && !Array.isArray(body.detail)
+          && Number.isFinite(origin) && origin > 0 && body.detail.page_t0 === undefined) {
+        body.detail = Object.assign({}, body.detail, { page_t0: Math.round(origin) });
+      }
       fetch('/api/perf-event', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

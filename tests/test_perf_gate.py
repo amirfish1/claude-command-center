@@ -175,3 +175,47 @@ def test_rows_older_than_the_fix_commit_skip_the_git_ancestry_check():
     after = {"build": head, "_ts": deployed.commit_time + timedelta(seconds=1)}
     assert deployed(before) is False and deployed.cache == {}
     assert deployed(after) is True and deployed.cache == {head: "contains"}
+
+
+def test_samples_from_pages_loaded_before_the_fix_do_not_count():
+    # CCC-735: a desktop tab loaded days before the fix kept running its old
+    # scripts while the server build "contained" the fix; 38 of 57 list_read
+    # gate samples were that one tab. The page's load time decides.
+    repo = str(Path(__file__).resolve().parent.parent)
+    head = perf_gate._git(repo, "rev-parse", "HEAD")[1].strip()
+    deployed = perf_gate._Deployed(repo, head)
+    fix = deployed.commit_time
+    later = fix + timedelta(hours=3)
+
+    def row(detail, kind="list_read", ms=500):
+        return {"kind": kind, "ms": ms, "build": head, "_ts": later, "detail": detail}
+
+    old_t0 = (fix - timedelta(days=3)).timestamp() * 1000
+    new_t0 = (fix + timedelta(minutes=5)).timestamp() * 1000
+    assert deployed(row({"page_t0": old_t0})) is False
+    assert deployed(row({"page_t0": new_t0})) is True
+    # Within the clock-skew allowance the page already had the edited files.
+    near_t0 = (fix - timedelta(seconds=30)).timestamp() * 1000
+    assert deployed(row({"page_t0": near_t0})) is True
+    # Older list beacons: start_nav_ms (+ wall time) before the row time.
+    three_days_ms = 3 * 86400 * 1000
+    assert deployed(row({"start_nav_ms": three_days_ms + 3 * 3600 * 1000, "wall_ms": 900})) is False
+    assert deployed(row({"start_nav_ms": 60_000, "wall_ms": 900})) is True
+    # start_nav_ms only means navigation-relative on list beacons; rows with
+    # no page information keep the build-only verdict.
+    assert deployed(row({"start_nav_ms": three_days_ms * 2}, kind="conv_open")) is True
+    assert deployed(row(None)) is True
+    assert deployed(row({"page_t0": True})) is True
+
+
+def test_page_loaded_at_prefers_page_t0_and_never_predates_the_read():
+    ts = datetime(2026, 11, 28, 16, 0, tzinfo=timezone.utc)
+    t0 = datetime(2026, 11, 25, 1, 0, tzinfo=timezone.utc)
+    assert perf_gate.page_loaded_at(
+        {"kind": "list_read", "_ts": ts, "detail": {"page_t0": t0.timestamp() * 1000,
+                                                    "start_nav_ms": 5}}) == t0
+    got = perf_gate.page_loaded_at(
+        {"kind": "list_poll", "_ts": ts, "ms": 400, "detail": {"start_nav_ms": 1000}})
+    assert got == ts - timedelta(milliseconds=1400)
+    assert perf_gate.page_loaded_at({"kind": "list_read", "_ts": ts, "detail": {}}) is None
+    assert perf_gate.page_loaded_at({"kind": "list_read", "_ts": ts, "detail": "x"}) is None
