@@ -3391,6 +3391,13 @@
     // seed its throttled hidden stretch counted as load time (CCC-1201: an
     // hour-hidden archive_load measured 13s "warm").
     if (document.hidden) _perfMarkHidden();
+    // A page hidden since navigation start (CCC-738: a stale tab reloads
+    // itself while in the background) was hidden before this script ran too.
+    // Chromium's visibility-state timeline proves it: one 'hidden' entry.
+    if (document.hidden && _perfHiddenSince !== null && typeof performance.getEntriesByType === 'function') {
+      const states = performance.getEntriesByType('visibility-state');
+      if (states.length === 1 && states[0].name === 'hidden') _perfHiddenSince = 0;
+    }
   } catch (_) {}
   // Suspension gaps no lifecycle event covers: an occluded window (another
   // Space, display asleep), a frozen renderer, or system sleep can stop all

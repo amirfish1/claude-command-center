@@ -1,0 +1,1 @@
+- Dashboard tabs left open for days now pick up new client code on their own: when a new build is out, an unused tab (in the background, or idle for 30 minutes, with nothing typed and no dialog or audio open) reloads itself once.

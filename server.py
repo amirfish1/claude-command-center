@@ -35592,7 +35592,30 @@ def _prepare_html_response(content, accept):
     return {"body": body, "encoding": None}
 
 
-def _inject_runtime_globals(html, http_port):
+_CLIENT_BUILD = (None, "")
+
+
+def _client_build_id(html=None):
+    """CCC-738: content digest of the main dashboard page as served.
+
+    The page carries every static asset's ?v= stamp and the inlined boot
+    code, so any client-code change changes this digest, while a Python-only
+    change does not. A long-open tab compares the digest it was served
+    (window.__CCC_BUILD__) with GET /api/client-build and reloads itself
+    when it is safe (static/client-build.js). The page string is reused by
+    IndexPageCache while unchanged, so the hash is computed once per build.
+    """
+    global _CLIENT_BUILD
+    if html is None:
+        html = _load_index_html()
+    page, digest = _CLIENT_BUILD
+    if page is not html:
+        digest = hashlib.sha256(html.encode("utf-8", "replace")).hexdigest()[:16]
+        _CLIENT_BUILD = (html, digest)
+    return digest
+
+
+def _inject_runtime_globals(html, http_port, build=None):
     # The bound port is only known after listen(), so add it to the response
     # before encoding instead of baking it into the cached template.
     # CCC-679: the conversation-reader port lets archive-boot.js send the
@@ -35603,8 +35626,10 @@ def _inject_runtime_globals(html, http_port):
         status = _conv_reader.status()
         if status.get("ready") and status.get("http_port"):
             reader_port = int(status["http_port"])
+    build_global = f"window.__CCC_BUILD__={json.dumps(build)};" if build else ""
     script = (f"<script>window.__CCC_HTTP_PORT__={http_port};"
-              f"window.__CCC_LIST_READER_PORT__={json.dumps(reader_port)};</script>")
+              f"window.__CCC_LIST_READER_PORT__={json.dumps(reader_port)};"
+              f"{build_global}</script>")
     # CCC-678: put the globals first in <head>. archive-boot.js runs as the
     # head's second script and starts the page's first list read at once; a
     # port added before </head> arrived too late, so that read always went
@@ -36200,7 +36225,11 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                             not query.get("ccc_popout") and not query.get("popout") and
                             time.time() - _SERVER_START_TS > _ARCHIVE_LIST_DISK_BOOT_S)
             html = _load_app_shell_html(selected_app) if app_shell else _load_index_html(app_embed=app_embed)
-            html = _inject_runtime_globals(html, http_port)
+            # CCC-738: only the main page variant carries its build id; app
+            # shells and embedded frames are reloaded by their own top page.
+            main_page = not app_shell and not app_embed
+            html = _inject_runtime_globals(html, http_port,
+                                           build=_client_build_id(html) if main_page else None)
             self.send_html(html, dashboard_event_cursor=event_cursor,
                            revalidate=not app_shell and not app_embed)
         elif path == "/api/control-plane/status":
@@ -39631,6 +39660,10 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                 [a for a in apps if a.get("enabled", True)])})
         elif path.startswith("/proxy/"):
             self._proxy_local_view("GET")
+        elif path == "/api/client-build":
+            # CCC-738: build id of the main page (see _client_build_id). Fork-
+            # and git-free, so long-open tabs may poll it on a slow timer.
+            self.send_json({"build": _client_build_id()})
         elif path == "/api/version":
             # Additive only. Note _ccc_last_updated_iso() forks `git log -1`,
             # so this endpoint must never be put on a timer — the System status

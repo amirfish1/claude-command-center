@@ -22,13 +22,17 @@ function loadPerf(opts) {
   const end = app.indexOf('\n  // Single source of truth', start);
   assert.ok(end > start, 'end of perf block found');
   const body = app.slice(start, end);
-  let now = 0;
+  let now = (opts && opts.loadAt) || 0;
   const handlers = {};
   const document = {
     hidden: !!(opts && opts.startHidden),
     addEventListener: (ev, fn) => { handlers[ev] = fn; },
   };
   const performance = { now: () => now };
+  if (opts && opts.visibilityStates) {
+    performance.getEntriesByType = (type) =>
+      (type === 'visibility-state' ? opts.visibilityStates.map((name) => ({ name })) : []);
+  }
   // Shadow setInterval so the heartbeat registers without keeping a real
   // 2s timer alive past the test run; _perfBeatCheck is driven manually.
   const setInterval = () => 0;
@@ -145,6 +149,18 @@ test('a page that loads hidden subtracts time until it is first shown', () => {
   const p = loadPerf({ startHidden: true });
   p.setNow(3600000); p.show();         // shown an hour later
   assert.equal(p.active(0, 3601000), 1000);
+});
+
+test('a page hidden since navigation start counts none of its startup', () => {
+  // CCC-738: a stale tab reloads itself in the background. Scripts run 2s
+  // after navigation; the visibility-state timeline shows it was never shown.
+  const p = loadPerf({ startHidden: true, loadAt: 2000, visibilityStates: ['hidden'] });
+  p.setNow(5000);
+  assert.equal(p.active(0, 5000), 0);
+  // A page that was visible first (two entries) keeps its pre-script time.
+  const q = loadPerf({ startHidden: true, loadAt: 2000, visibilityStates: ['visible', 'hidden'] });
+  q.setNow(5000);
+  assert.equal(q.active(0, 5000), 2000);
 });
 
 test('reader-only popouts never start the archive_load clock', () => {

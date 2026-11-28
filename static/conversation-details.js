@@ -4879,7 +4879,11 @@
         detail.sw_controlled = !!(navigator.serviceWorker && navigator.serviceWorker.controller);
         if (window.top !== window) detail.framed = true;
       } catch (_) {}
-      _perfEvent('dash_boot', Math.round(_perfActiveElapsed(0, callAt)), { detail });
+      const activeMs = Math.round(_perfActiveElapsed(0, callAt));
+      // Hidden startup time is not a wait anyone saw; a boot spent wholly in
+      // a background tab reports 0 and is set aside as 'hidden' (CCC-738).
+      if (detail.wall_ms - activeMs > 0) detail.hidden_ms = detail.wall_ms - activeMs;
+      _perfEvent('dash_boot', activeMs, { detail });
     } catch (_) {}
   }
 
