@@ -219,3 +219,50 @@ def test_page_loaded_at_prefers_page_t0_and_never_predates_the_read():
     assert got == ts - timedelta(milliseconds=1400)
     assert perf_gate.page_loaded_at({"kind": "list_read", "_ts": ts, "detail": {}}) is None
     assert perf_gate.page_loaded_at({"kind": "list_read", "_ts": ts, "detail": "x"}) is None
+
+
+def _writer_row(ts, kind="live_build", ms=1, pad=""):
+    # Same leading layout as ccc_server/perf_events.record_event.
+    return json.dumps({"ts": ts.isoformat().replace("+00:00", "Z"), "kind": kind,
+                       "ms": ms, "detail": {"pad": pad}})
+
+
+def test_window_read_seeks_past_history_without_dropping_rows(tmp_path):
+    # CCC-736: a 428 MB unrotated sink was read from byte 0 by every check, and
+    # three checks at once passed WatchTower's 30 s deadline. The reader now
+    # bisects to the window; it must keep exactly what a full scan keeps,
+    # including rows appended a little out of order near the boundary.
+    start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    lines = [_writer_row(start + timedelta(seconds=10 * i), ms=i, pad="x" * 200)
+             for i in range(20000)]
+    since = start + timedelta(seconds=10 * 15000)
+    # A row stamped inside the window but appended 2 s late, behind older rows.
+    lines.insert(15003, _writer_row(since + timedelta(seconds=5), ms=-1))
+    events = tmp_path / "events.jsonl"
+    events.write_text("\n".join(lines) + "\n")
+
+    with open(events, "rb") as f:
+        offset = perf_gate._window_start_offset(f, since - perf_gate.SEEK_MARGIN)
+    assert offset > events.stat().st_size // 2  # History skipped, not scanned.
+
+    seeked = perf_gate._read_rows_for_kinds(events, since, ("live_build",))
+    original = perf_gate._window_start_offset
+    try:
+        perf_gate._window_start_offset = lambda f, target: 0
+        full = perf_gate._read_rows_for_kinds(events, since, ("live_build",))
+    finally:
+        perf_gate._window_start_offset = original
+    assert seeked == full
+    assert -1 in [row["ms"] for row in seeked]
+    assert len(seeked) == 5001
+
+
+def test_window_seek_starts_at_zero_when_window_covers_the_file(tmp_path):
+    start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    events = tmp_path / "events.jsonl"
+    events.write_text("\n".join(
+        _writer_row(start + timedelta(seconds=i), pad="y" * 300) for i in range(3000)) + "\n")
+    with open(events, "rb") as f:
+        assert perf_gate._window_start_offset(f, start - timedelta(days=1)) == 0
+    rows = perf_gate._read_rows_for_kinds(events, start, ())
+    assert len(rows) == 3000

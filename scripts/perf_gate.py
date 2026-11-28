@@ -104,6 +104,55 @@ def _git(repo, *args):
     return proc.returncode, proc.stdout.strip()
 
 
+# The sink is append-only and never rotated (428 MB by Nov 2026), so reading it
+# from byte 0 cost every check the whole history; three checks at once on a
+# loaded host passed WatchTower's 30 s deadline (CCC-736). Rows are appended
+# in write order with a server-stamped UTC ts; the real file's worst backwards
+# step was 2 s. Starting an hour before the window keeps every row a full scan
+# would keep, by a margin far wider than that disorder.
+SEEK_MARGIN = timedelta(hours=1)
+_SEEK_MIN_SPAN = 64 * 1024
+
+
+def _first_prefix_at(f, offset):
+    """UTC prefix of the first whole row at or after ``offset``, or None."""
+    f.seek(offset)
+    if offset:
+        f.readline()  # Finish the row the offset landed in.
+    for _ in range(64):
+        line = f.readline()
+        if not line:
+            return None
+        prefix = _UTC_EVENT_PREFIX.match(line)
+        if prefix:
+            return prefix[1]
+    return None
+
+
+def _window_start_offset(f, target):
+    """Byte offset of a row boundary before every row stamped >= ``target``.
+
+    Bisects on the leading UTC timestamp. The offset only advances past a row
+    stamped before ``target``, so with disorder smaller than SEEK_MARGIN every
+    row inside the real window lies after it. Callers still filter each row.
+    """
+    target_second = target.astimezone(timezone.utc).isoformat(timespec="seconds")[:19].encode("ascii")
+    f.seek(0, os.SEEK_END)
+    lo, hi = 0, f.tell()
+    while hi - lo > _SEEK_MIN_SPAN:
+        mid = (lo + hi) // 2
+        prefix = _first_prefix_at(f, mid)
+        if prefix is not None and prefix < target_second:
+            lo = mid
+        else:
+            hi = mid
+    if lo:
+        f.seek(lo)
+        f.readline()
+        return f.tell()
+    return 0
+
+
 def _read_rows(path, since, kind=None):
     return _read_rows_for_kinds(path, since, (kind,) if kind else ())
 
@@ -120,6 +169,7 @@ def _read_rows_for_kinds(path, since, kinds):
     rows = []
     try:
         with open(path, "rb") as f:
+            f.seek(_window_start_offset(f, since - SEEK_MARGIN))
             for line in f:
                 prefix = _UTC_EVENT_PREFIX.match(line)
                 if prefix and prefix[1] < cutoff_second:
