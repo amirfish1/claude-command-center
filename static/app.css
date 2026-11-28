@@ -36662,10 +36662,15 @@ body.mobile-home-measuring .mobile-home-quick { transition: none !important; }
 .conv-model-picker-strip.has-depth-control { position: relative; }
 #nsComposerAdvisor .ns-advisor-why > summary { display: none; }
 #nsComposerAdvisor .ns-advisor-why.is-inline .ns-advisor-explanation { position: static; width: auto; max-width: 460px; box-shadow: none; padding: 6px 10px; margin: 0; }
+/* z-index must beat the new-session folder row (.conv-input-context.is-new-session,
+   z-index 80) the panel floats over, or the folder chips paint through the
+   engine/model/effort selects (CCC-734). Flex column: only the ranked list
+   scrolls, so the selects and account row stay visible at the bottom. */
 #nsModelOverrides:not(.is-legacy) > .ns-model-panel {
-  position: absolute; left: 14px; bottom: calc(100% + 44px); z-index: 30;
+  position: absolute; left: 14px; bottom: calc(100% + 44px); z-index: 90;
+  display: flex; flex-direction: column;
   width: 760px; max-width: calc(100% - 28px); box-sizing: border-box;
-  max-height: min(72vh, 680px); overflow-y: auto; overscroll-behavior: contain;
+  max-height: min(72vh, 680px, calc(100vh - var(--ns-panel-bottom, 0px) - 12px)); overflow-y: auto; overscroll-behavior: contain;
   padding: 12px 14px 10px; border: 1px solid var(--border); border-radius: 12px;
   background: var(--surface); color: var(--text); font-size: 12px;
   box-shadow: 0 12px 34px color-mix(in srgb, #000 24%, transparent);
@@ -36688,6 +36693,12 @@ body.mobile-home-measuring .mobile-home-quick { transition: none !important; }
 #nsModelPanel .ns-advisor-error:empty { display: none; }
 #nsModelOverrides #nsModelPanel.is-ordering > :is(.conv-model-picker-inner, .ns-model-override-selects, .ns-model-account-options) { display: none; }
 #nsModelOverrides:not(.is-legacy) .conv-model-picker-inner { display: block; margin: 0; padding: 0; border: 0; }
+#nsModelOverrides:not(.is-legacy) > .ns-model-panel > * { flex: 0 0 auto; }
+#nsModelOverrides:not(.is-legacy) > .ns-model-panel > .conv-model-picker-inner { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+/* <=1200px the strip scrolls (overflow-y:auto, for the keyboard-up composer),
+   which clipped the absolutely positioned panel to nothing. While the panel is
+   open nothing is being typed (tapping the composer dismisses it). */
+.conv-model-picker-strip:has(> #nsModelOverrides[open]:not(.is-legacy)) { overflow: visible !important; }
 #nsModelOverrides:not(.is-legacy) .conv-model-picker-label { display: none; }
 #nsModelOverrides:not(.is-legacy) .ns-model-override-selects { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
 .conv-model-picker-chips.is-depth-ranked { gap: 4px 6px; }
@@ -36719,6 +36730,14 @@ body.mobile-home-measuring .mobile-home-quick { transition: none !important; }
 .ns-pick-divider::before, .ns-pick-divider::after { content: ""; flex: 1; border-top: 1px dashed var(--orange); }
 .is-depth-ranked > .orch-tier-chip:not(.ns-pick-row), .is-depth-ranked > .ccc-free-pill { order: 1; margin-top: 6px; }
 .is-depth-ranked > .ns-model-manual { order: 2; margin-top: 6px; }
+/* <=1200px every new-session chip becomes a one-line horizontal scroller with
+   the selected chip first; ranked rows must stay a stacked, rank-ordered list
+   at every width (CCC-734: at 761-1200px the panel showed #3 then a cut-off #1). */
+@media (max-width: 1200px) {
+  .conv-model-picker-strip.is-new-session #nsModelPickerPills.is-depth-ranked { flex-wrap: wrap !important; overflow: visible !important; }
+  .conv-model-picker-strip.is-new-session .is-depth-ranked > .ns-pick-row { flex: 1 0 100%; max-width: 100%; min-height: 38px; padding: 4px 10px 4px 8px; font-size: 12.5px; white-space: normal; order: 0; }
+  .conv-model-picker-strip.is-new-session .is-depth-ranked > .orch-tier-chip.is-selected:not(.ns-pick-row) { order: 1; }
+}
 @media (max-width: 760px) {
   #nsModelOverrides:not(.is-legacy) > .ns-model-panel { position: fixed; left: 8px; right: 8px; width: auto; max-width: none; bottom: var(--ns-panel-bottom, 220px); max-height: min(62vh, calc(100vh - var(--ns-panel-bottom, 220px) - 12px)); padding: 10px; }
   .conv-model-picker-strip.is-new-session #nsModelPickerPills.is-depth-ranked { flex-wrap: wrap !important; overflow: visible !important; }
