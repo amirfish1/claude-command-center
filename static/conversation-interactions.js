@@ -982,7 +982,7 @@ document.addEventListener('click', async (ev) => {
   const TRANSLATE_LANG_KEY = 'ccc.translate.target';
   const TRANSLATE_LANGS = ['en', 'he', 'es', 'fr', 'de', 'it', 'pt', 'ru', 'ar', 'zh', 'ja', 'ko', 'hi', 'nl', 'pl', 'tr', 'uk'];
   const TRANSLATE_RTL = new Set(['he', 'ar', 'fa', 'ur']);
-  const TRANSLATE_SKIP = 'pre, code, kbd, samp, .katex, .cb-copy, .assistant-translation';
+  const TRANSLATE_SKIP = 'pre, code, kbd, samp, .katex, .cb-copy, .assistant-message-actions, .ask-assistant-header';
   const TRANSLATE_BLOCKS = 'p, li, h1, h2, h3, h4, h5, h6, td, th, dt, dd, figcaption';
   const translatorCache = new Map();
   const translationCache = new Map();
@@ -1045,15 +1045,12 @@ document.addEventListener('click', async (ev) => {
   // node so inline code and URLs survive untouched.
   async function translateRenderedNodes(sourceEls, translator) {
     const root = document.createElement('div');
-    for (const el of sourceEls) {
+    const clones = sourceEls.map(el => {
       const clone = el.cloneNode(true);
-      clone.querySelectorAll('.cb-copy, .assistant-message-actions, .assistant-translation').forEach(n => n.remove());
-      // Drop source classes (e.g. activity-run-source is hidden once folded).
-      clone.removeAttribute('class');
-      // The source's dir="ltr" would override the panel's RTL for Hebrew/Arabic.
       [clone, ...clone.querySelectorAll('[dir]')].forEach(n => n.removeAttribute('dir'));
       root.appendChild(clone);
-    }
+      return clone;
+    });
     const jobs = [];
     const hasLetters = t => /\p{L}/u.test(t);
     const handled = new Set();
@@ -1080,31 +1077,41 @@ document.addEventListener('click', async (ev) => {
       jobs.push(translator.translate(raw.trim()).then(out => { node.nodeValue = lead + out + trail; }));
     }
     await Promise.all(jobs);
-    return root.innerHTML;
+    return clones.map(c => c.innerHTML);
   }
 
-  function translationPanel(owner) {
-    const host = owner.classList.contains('kimi-answer-meta') ? owner.parentElement : owner;
-    let panel = owner.classList.contains('kimi-answer-meta')
-      ? (owner.previousElementSibling && owner.previousElementSibling.matches('.assistant-translation') ? owner.previousElementSibling : null)
-      : owner.querySelector(':scope > .assistant-translation');
-    if (panel) { panel._owner = owner; return panel; }
-    panel = document.createElement('div');
-    panel._owner = owner;
-    panel.className = 'assistant-translation';
-    panel.innerHTML = '<div class="assistant-translation-head">'
-      + '<span class="assistant-translation-icon" aria-hidden="true">&#127760;</span>'
-      + '<select class="assistant-translation-lang" aria-label="Translate to">'
-      + '<option value="">Translate to…</option>'
-      + TRANSLATE_LANGS.map(l => '<option value="' + l + '">' + (0, sharedState.escapeHtml)(translateLangName(l)) + '</option>').join('')
-      + '</select>'
-      + '<span class="assistant-translation-status"></span>'
-      + '<button type="button" class="assistant-translation-btn" data-translation-copy title="Copy translation">Copy</button>'
-      + '<button type="button" class="assistant-translation-btn" data-translation-hide title="Hide translation">Hide</button>'
-      + '</div><div class="assistant-translation-body"></div>';
-    if (owner.classList.contains('kimi-answer-meta')) host.insertBefore(panel, owner);
-    else owner.appendChild(panel);
-    return panel;
+  const TRANSLATE_BTN_TITLE = 'Translate (on-device; Shift-click to change language)';
+  const translateOriginals = new WeakMap();
+
+  function translateButtonFor(owner) {
+    return owner.querySelector('[data-translate-assistant-message]');
+  }
+
+  function ownerIsTranslated(owner) {
+    return translateTextElements(owner).some(el => translateOriginals.has(el));
+  }
+
+  function setTranslateButton(owner, state, title) {
+    const btn = translateButtonFor(owner);
+    if (!btn) return;
+    btn.classList.toggle('is-busy', state === 'busy');
+    btn.classList.toggle('translated', state === 'translated');
+    btn.setAttribute('aria-pressed', state === 'translated' ? 'true' : 'false');
+    btn.title = title || TRANSLATE_BTN_TITLE;
+  }
+
+  function showOriginal(owner) {
+    for (const el of translateTextElements(owner)) {
+      const orig = translateOriginals.get(el);
+      if (!orig) continue;
+      translateOriginals.delete(el);
+      el.innerHTML = orig.html;
+      if (orig.dir == null) el.removeAttribute('dir'); else el.setAttribute('dir', orig.dir);
+      el.removeAttribute('lang');
+      delete el.dataset.translated;
+    }
+    delete owner.dataset.translateToken;
+    setTranslateButton(owner, '');
   }
 
   // Bergamot fallback (Safari, the Mac app's WebKit view, iOS): Mozilla's
@@ -1186,25 +1193,20 @@ document.addEventListener('click', async (ev) => {
   // Translate a clone with Bergamot's HTML mode, block by block, so bold,
   // links and inline code survive. Code blocks and math stay untouched.
   async function bergamotTranslateNodes(sourceEls, translator, from, to) {
-    const root = document.createElement('div');
-    for (const el of sourceEls) {
+    const clones = sourceEls.map(el => {
       const clone = el.cloneNode(true);
-      clone.querySelectorAll('.cb-copy, .assistant-message-actions, .assistant-translation, .ask-assistant-header').forEach(n => n.remove());
-      // Drop source classes (e.g. activity-run-source is hidden once folded).
-      clone.removeAttribute('class');
-      // The source's dir="ltr" would override the panel's RTL for Hebrew/Arabic.
       [clone, ...clone.querySelectorAll('[dir]')].forEach(n => n.removeAttribute('dir'));
-      root.appendChild(clone);
-    }
+      return clone;
+    });
     const blocks = [];
-    const keep = 'pre, .katex, .katex-display, svg, img, video, script, style';
+    const keep = 'pre, .katex, .katex-display, svg, img, video, script, style, .cb-copy, .assistant-message-actions, .ask-assistant-header';
     // Send whole blocks so inline code, links and bold travel with their
     // sentence. An element without block-level descendants is one unit; an
     // element with them is walked, and loose inline runs between its blocks
     // (e.g. an <li>'s text before a nested list) are wrapped into one unit.
     const blockSel = 'address, article, aside, blockquote, dd, details, div, dl, dt, figcaption, figure, footer, h1, h2, h3, h4, h5, h6, header, hr, li, main, nav, ol, p, pre, section, summary, table, tbody, td, tfoot, th, thead, tr, ul, .katex-display';
     const hasLetters = n => /\p{L}/u.test(n.textContent || '');
-    (function collect(el) {
+    function collect(el) {
       let run = [];
       const flush = () => {
         if (run.length && run.some(hasLetters)) {
@@ -1223,79 +1225,106 @@ document.addEventListener('click', async (ev) => {
         run.push(node);
       }
       flush();
-    })(root);
+    }
+    clones.forEach(collect);
     await Promise.all(blocks.map(block => translator.translate({ from, to, text: block.innerHTML, html: true })
       .then(res => { block.innerHTML = res.target.text; })));
-    return root.innerHTML;
+    return clones.map(c => c.innerHTML);
   }
 
-  async function runTranslation(owner, panel, target) {
-    const body = panel.querySelector('.assistant-translation-body');
-    const status = panel.querySelector('.assistant-translation-status');
-    const select = panel.querySelector('.assistant-translation-lang');
-    select.value = target || '';
-    if (!target) {
-      body.innerHTML = '';
-      status.textContent = 'Pick a language';
-      select.focus();
-      return;
-    }
-    const sourceEls = translateTextElements(owner);
-    const plain = (0, sharedState.assistantNodeTextForCopy)(owner) || sourceEls.map(e => e.innerText || e.textContent || '').join('\n\n');
-    if (!plain.trim()) { status.textContent = 'Nothing to translate'; return; }
-    const cacheKey = target + '\u0000' + plain;
-    panel.dir = TRANSLATE_RTL.has(target) ? 'rtl' : 'ltr';
-    panel.lang = target;
-    if (translationCache.has(cacheKey)) {
-      body.innerHTML = translationCache.get(cacheKey);
-      status.textContent = '';
-      return;
-    }
+  // Swap the turn's text for its translation in place; the original HTML is
+  // kept so the same button restores it.
+  async function translateInPlace(owner, target) {
+    const sourceEls = translateTextElements(owner).filter(el => !translateOriginals.has(el));
+    if (!sourceEls.length) return;
+    const plain = sourceEls.map(e => e.innerText || e.textContent || '').join('\n\n');
+    if (!plain.trim()) { (0, sharedState.showOpToast)('Nothing to translate', 'warning'); return; }
+    const name = translateLangName(target);
     const token = String(Date.now() + Math.random());
-    panel.dataset.translateToken = token;
-    status.textContent = 'Translating…';
-    body.classList.add('is-pending');
+    owner.dataset.translateToken = token;
+    setTranslateButton(owner, 'busy', 'Translating to ' + name + '…');
     try {
       const chrome = translateUsesChrome();
       const source = chrome ? await detectLanguage(plain) : guessScriptLanguage(plain);
       if (source.split('-')[0] === target.split('-')[0]) {
-        status.textContent = 'Already in ' + translateLangName(target);
-        body.innerHTML = '';
+        setTranslateButton(owner, '');
+        (0, sharedState.showOpToast)('Already in ' + name, 'warning');
         return;
       }
-      let html;
-      if (chrome) {
-        const translator = await translatorFor(source, target, loaded => {
-          if (panel.dataset.translateToken === token) status.textContent = 'Downloading language model… ' + Math.round((loaded || 0) * 100) + '%';
-        });
-        if (panel.dataset.translateToken === token) status.textContent = 'Translating…';
-        html = await translateRenderedNodes(sourceEls, translator);
-      } else {
-        const pairKey = source + '>' + target;
-        if (!bergamotPairs.has(pairKey)) status.textContent = 'Loading ' + translateLangName(target) + ' model (first time ~20 MB)…';
-        const translator = await bergamotTranslator();
-        const direct = bergamotPairs.has(source + target);
-        const pivot = bergamotPairs.has(source + 'en') && bergamotPairs.has('en' + target);
-        if (!direct && !pivot) throw new Error(translateLangName(source) + ' → ' + translateLangName(target) + ' has no on-device model');
-        html = await bergamotTranslateNodes(sourceEls, translator, source, target);
-        bergamotPairs.add(pairKey);
+      const cacheKey = source + '>' + target + '\u0000' + plain;
+      let htmls = translationCache.get(cacheKey);
+      if (!htmls) {
+        if (chrome) {
+          const translator = await translatorFor(source, target, loaded => {
+            if (owner.dataset.translateToken === token) setTranslateButton(owner, 'busy', 'Downloading ' + name + ' model… ' + Math.round((loaded || 0) * 100) + '%');
+          });
+          htmls = await translateRenderedNodes(sourceEls, translator);
+        } else {
+          const pairKey = source + '>' + target;
+          if (!bergamotPairs.has(pairKey)) (0, sharedState.showOpToast)('Loading ' + name + ' translation model (first time ~20 MB)…', 'ok');
+          const translator = await bergamotTranslator();
+          const direct = bergamotPairs.has(source + target);
+          const pivot = bergamotPairs.has(source + 'en') && bergamotPairs.has('en' + target);
+          if (!direct && !pivot) throw new Error(translateLangName(source) + ' → ' + name + ' has no on-device model');
+          htmls = await bergamotTranslateNodes(sourceEls, translator, source, target);
+          bergamotPairs.add(pairKey);
+        }
+        translationCache.set(cacheKey, htmls);
       }
-      if (panel.dataset.translateToken !== token) return;
-      translationCache.set(cacheKey, html);
-      body.innerHTML = html;
-      status.textContent = translateLangName(source) + ' →';
+      if (owner.dataset.translateToken !== token) return;
+      sourceEls.forEach((el, i) => {
+        if (!el.isConnected || typeof htmls[i] !== 'string') return;
+        translateOriginals.set(el, { html: el.innerHTML, dir: el.getAttribute('dir') });
+        el.innerHTML = htmls[i];
+        el.setAttribute('dir', TRANSLATE_RTL.has(target) ? 'rtl' : 'ltr');
+        el.lang = target;
+        el.dataset.translated = target;
+      });
+      setTranslateButton(owner, 'translated', 'Translated from ' + translateLangName(source) + ' to ' + name + ' · click for original, Shift-click to change language');
     } catch (e) {
-      if (panel.dataset.translateToken !== token) return;
-      status.textContent = 'Translation failed';
+      if (owner.dataset.translateToken !== token) return;
+      setTranslateButton(owner, '');
       (0, sharedState.showOpToast)('Translate failed: ' + (e && e.message || e), 'error');
-    } finally {
-      body.classList.remove('is-pending');
     }
+  }
+
+  function closeTranslateLangMenu() {
+    document.querySelectorAll('.translate-lang-menu').forEach(m => m.remove());
+  }
+
+  function openTranslateLangMenu(btn, owner) {
+    closeTranslateLangMenu();
+    const current = translateDefaultTarget();
+    const menu = document.createElement('div');
+    menu.className = 'translate-lang-menu';
+    menu.setAttribute('role', 'menu');
+    menu.innerHTML = '<div class="translate-lang-menu-title">Translate to</div>' + TRANSLATE_LANGS.map(l =>
+      '<button type="button" role="menuitem" data-translate-lang="' + l + '"' + (l === current ? ' class="is-current"' : '') + '>'
+      + (0, sharedState.escapeHtml)(translateLangName(l)) + '</button>').join('');
+    menu._owner = owner;
+    document.body.appendChild(menu);
+    const r = btn.getBoundingClientRect();
+    const top = r.bottom + 4 + menu.offsetHeight > innerHeight - 8 ? Math.max(8, r.top - 4 - menu.offsetHeight) : r.bottom + 4;
+    menu.style.top = top + 'px';
+    menu.style.left = Math.max(8, Math.min(r.right - menu.offsetWidth, innerWidth - menu.offsetWidth - 8)) + 'px';
   }
 
   function installTranslateAssistantMessage() {
 document.addEventListener('click', (ev) => {
-    const btn = ev.target.closest('[data-translate-assistant-message]');
+    const pick = ev.target.closest && ev.target.closest('[data-translate-lang]');
+    if (pick) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const menu = pick.closest('.translate-lang-menu');
+      const owner = menu && menu._owner;
+      const lang = pick.dataset.translateLang;
+      closeTranslateLangMenu();
+      try { localStorage.setItem(TRANSLATE_LANG_KEY, lang); } catch (_) {}
+      if (owner && owner.isConnected) { showOriginal(owner); translateInPlace(owner, lang); }
+      return;
+    }
+    if (!(ev.target.closest && ev.target.closest('.translate-lang-menu'))) closeTranslateLangMenu();
+    const btn = ev.target.closest && ev.target.closest('[data-translate-assistant-message]');
     if (!btn) return;
     ev.preventDefault();
     ev.stopPropagation();
@@ -1305,46 +1334,13 @@ document.addEventListener('click', (ev) => {
     }
     const owner = btn.closest('.event.assistant') || btn.closest('.kimi-answer-meta') || btn.closest('.ask-turn-a');
     if (!owner) return;
-    const existing = owner.classList.contains('kimi-answer-meta')
-      ? (owner.previousElementSibling && owner.previousElementSibling.matches('.assistant-translation') ? owner.previousElementSibling : null)
-      : owner.querySelector(':scope > .assistant-translation');
-    if (existing && !existing.hidden && !ev.shiftKey) {
-      existing.hidden = true;
-      btn.classList.remove('translated');
-      return;
-    }
-    const panel = translationPanel(owner);
-    panel.hidden = false;
-    btn.classList.add('translated');
-    runTranslation(owner, panel, ev.shiftKey ? '' : translateDefaultTarget());
+    const target = translateDefaultTarget();
+    if (ev.shiftKey || !target) { openTranslateLangMenu(btn, owner); return; }
+    if (ownerIsTranslated(owner) || btn.classList.contains('is-busy')) { showOriginal(owner); return; }
+    translateInPlace(owner, target);
   });
-document.addEventListener('change', (ev) => {
-    const select = ev.target.closest && ev.target.closest('.assistant-translation-lang');
-    if (!select) return;
-    const panel = select.closest('.assistant-translation');
-    const owner = panel && panel._owner;
-    if (!owner) return;
-    if (select.value) { try { localStorage.setItem(TRANSLATE_LANG_KEY, select.value); } catch (_) {} }
-    runTranslation(owner, panel, select.value);
-  });
-document.addEventListener('click', async (ev) => {
-    const hide = ev.target.closest('[data-translation-hide]');
-    const copy = ev.target.closest('[data-translation-copy]');
-    if (!hide && !copy) return;
-    ev.preventDefault();
-    ev.stopPropagation();
-    const panel = (hide || copy).closest('.assistant-translation');
-    if (hide) {
-      panel.hidden = true;
-      const btn = panel._owner && panel._owner.querySelector('[data-translate-assistant-message]');
-      if (btn) btn.classList.remove('translated');
-      return;
-    }
-    const body = panel.querySelector('.assistant-translation-body');
-    const text = (body.innerText || body.textContent || '').trim();
-    if (!text) return;
-    const ok = await (0, sharedState.copyTextValue)(text);
-    (0, sharedState.showOpToast)(ok ? 'Copied translation' : 'Copy failed - select and copy manually', ok ? 'ok' : 'error');
+document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape') closeTranslateLangMenu();
   });
   }
 

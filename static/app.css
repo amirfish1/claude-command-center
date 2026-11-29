@@ -36756,36 +36756,43 @@ body.mobile-home-measuring .mobile-home-quick { transition: none !important; }
   .is-depth-ranked > .ns-pick-row .ns-pick-nums, #nsModelPanel .ns-panel-key { display: none; }
 }
 
-/* Per-message on-device translation panel (data-translate-assistant-message). */
-.assistant-translation {
-  margin: 8px 0 2px;
-  padding: 6px 10px 8px;
-  border-left: 2px solid var(--accent);
-  border-radius: 4px;
-  background: rgba(127,127,127,0.06);
+/* Per-message on-device translation, swapped in place (data-translate-assistant-message).
+   Heebo (OFL, static/vendor/fonts/heebo) covers Hebrew only; Latin stays Inter. */
+@font-face {
+  font-family: 'Heebo';
+  src: url('/static/vendor/fonts/heebo/heebo-hebrew.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0307-0308, U+0590-05FF, U+200C-2010, U+20AA, U+25CC, U+FB1D-FB4F;
 }
-.assistant-translation[hidden] { display: none; }
-.assistant-translation[dir="rtl"] { border-left: 0; border-right: 2px solid var(--accent); }
-.assistant-translation-head {
-  display: flex; align-items: center; gap: 6px;
-  font-size: 11px; color: var(--text-muted);
-  margin-bottom: 4px;
-  direction: ltr;
+/* !important + specificity: the stitch theme pins .assistant-text to 'Inter', sans-serif !important. */
+[data-translated],
+body .conv-pane .conversations-view .event.assistant .assistant-text[data-translated],
+body .conv-pane[data-conv-bg] .conversations-view .event.assistant .assistant-text[data-translated] {
+  font-family: 'Inter', 'Heebo', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif !important;
 }
-.assistant-translation-lang {
-  font-size: 11px; padding: 1px 4px;
-  background: var(--bg); color: var(--text);
-  border: 1px solid var(--border); border-radius: 4px;
+[data-translated="he"] { line-height: 1.65; }
+[data-translated] pre,
+[data-translated] code { direction: ltr; unicode-bidi: isolate; }
+[data-translated] pre { text-align: left; }
+.assistant-message-action.is-busy { animation: translate-busy 1s ease-in-out infinite; }
+@keyframes translate-busy { 50% { opacity: 0.35; } }
+.translate-lang-menu {
+  position: fixed; z-index: 10000;
+  display: flex; flex-direction: column;
+  min-width: 140px; max-height: 60vh; overflow-y: auto;
+  padding: 4px;
+  background: var(--bg-elevated, var(--bg)); color: var(--text);
+  border: 1px solid var(--border); border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+  font-size: 13px;
 }
-.assistant-translation-status { flex: 1; min-width: 0; }
-.assistant-translation-btn {
-  font-size: 11px; padding: 1px 6px;
-  background: transparent; color: var(--text-muted);
-  border: 1px solid var(--border); border-radius: 4px;
-  cursor: pointer;
+.translate-lang-menu-title { padding: 4px 8px; font-size: 11px; color: var(--text-muted); }
+.translate-lang-menu button {
+  text-align: left; padding: 5px 8px;
+  background: transparent; color: inherit;
+  border: 0; border-radius: 5px; cursor: pointer; font: inherit;
 }
-.assistant-translation-btn:hover { color: var(--text); }
-.assistant-translation-body.is-pending { opacity: 0.5; }
-.assistant-translation-body pre,
-.assistant-translation-body code { direction: ltr; unicode-bidi: isolate; }
-.assistant-translation-body pre { text-align: left; }
+.translate-lang-menu button:hover { background: rgba(127,127,127,0.15); }
+.translate-lang-menu button.is-current { color: var(--accent); font-weight: 600; }
