@@ -94,7 +94,8 @@ PORT_FILE = os.path.expanduser("~/.claude/command-center/port.txt")
 
 SUBCOMMANDS = ("sessions", "session", "list-sessions", "spawn", "run", "models", "doctor", "send", "ask", "quota", "restart",
                "rebind-report-to", "recall", "shipped", "history", "decisions", "question", "brief", "where",
-               "recap", "brain", "consent", "jobs", "vault", "secret", "remind", "oncall", "service", "uxlab")
+               "recap", "brain", "consent", "jobs", "vault", "secret", "remind", "oncall", "service", "uxlab",
+               "installed", "uninstall")
 
 RUN_SH_FLAGS = ("--install-service", "--uninstall-service", "--service-status", "--app")
 
@@ -3505,6 +3506,14 @@ def main(argv=None):
     if argv[:1] == ["uxlab"]:
         from uxlab.cli import main as uxlab_main
         return uxlab_main(argv[1:])
+    # `ccc installed` / `ccc uninstall` work with no server running (and after
+    # the app is gone): they read the install manifest, not the API.
+    if argv[:1] == ["installed"]:
+        from ccc_server.install_inventory import main as inventory_main
+        return inventory_main(["list"] + argv[1:])
+    if argv[:1] == ["uninstall"]:
+        from ccc_server.install_inventory import main as inventory_main
+        return inventory_main(["uninstall"] + argv[1:])
     _register_antigravity_session()
     # `ccc` is also the Homebrew launcher's name (foreground server /
     # --install-service). Keep one name for both roles: no args or explicit
@@ -3969,6 +3978,10 @@ def main(argv=None):
     # Listed here so `ccc --help` shows it; main() hands it off before parsing.
     sub.add_parser("service", add_help=False,
                    help="install, inspect or remove the native On-call user service")
+    sub.add_parser("installed", add_help=False,
+                   help="everything CCC put on this computer, required vs optional, with sizes")
+    sub.add_parser("uninstall", add_help=False,
+                   help="remove CCC and everything it installed (--purge-data also deletes your CCC data)")
     sub.add_parser("oncall", add_help=False,
                    help="agents fix reported bugs and message you only for real decisions (preview)")
 
