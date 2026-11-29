@@ -3,8 +3,13 @@ import server
 from ccc_server import antigravity
 
 
-def test_sources_keep_precedence_and_do_not_mutate_the_archive(monkeypatch):
+def test_sources_keep_precedence_and_do_not_mutate_the_archive(monkeypatch, tmp_path):
     monkeypatch.setattr(server, '_ARCHIVE_CLAUDE_REG_CACHE', {'sig': None, 'rows': []})
+    # The registry snapshot stats the registry file before it reads it. Use a
+    # file the test owns; a clean CI home has no registry file at all.
+    registry_file = tmp_path / 'sessions.json'
+    registry_file.write_text('{}')
+    monkeypatch.setattr(server, 'SESSIONS_REGISTRY', registry_file)
     base = [{'session_id': 'stored'}]
     native = {'session_id': 'new-native', 'source': 'codex'}
     terminal = {'session_id': 'new-terminal', 'source': 'interactive'}

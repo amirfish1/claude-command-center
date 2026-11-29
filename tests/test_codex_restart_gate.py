@@ -447,7 +447,7 @@ def test_untracked_app_server_child_refuses(native, monkeypatch):
     child = _fake_child()
     try:
         out = gate.acquire("test")
-        assert out["frozen"] is False
+        assert out["frozen"] is False, out
         assert out["reason"] == f"untracked_app_server:{child.pid}"
     finally:
         _reap(child)

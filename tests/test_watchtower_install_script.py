@@ -27,7 +27,7 @@ RUN_SCRIPT = PROJECT_ROOT / "run.sh"
 INSTALL_SCRIPT = PROJECT_ROOT / "scripts" / "install.sh"
 README = PROJECT_ROOT / "README.md"
 CI_WORKFLOW = PROJECT_ROOT / ".github" / "workflows" / "ci.yml"
-CI_WATCHTOWER_REF = "adf5bc16ab35c6f382005cddedca607be9928568"
+CI_WATCHTOWER_REF = "60fea4c36d3734f080f66aea6d3c206ede9f5b91"
 
 
 FAKE_PYTHON = r"""#!/usr/bin/env bash
