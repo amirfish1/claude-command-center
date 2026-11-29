@@ -18633,6 +18633,10 @@ def _archive_delta_adopted(state, nonce):
     return None if entry is None else (entry, (lineage["ctx"], lineage.get("links") or {}))
 
 
+# One retained encoding. A busy install's ticket map is ~0.5 MB already.
+_ARCHIVE_DELTA_TICKET_JSON_MAX = 4 << 20
+
+
 def _archive_delta_ticket_json(state, ideas):
     """Reuse the digest input for the current read-only ticket snapshot."""
     global _ARCHIVE_DELTA_TICKET_JSON
@@ -18643,7 +18647,7 @@ def _archive_delta_ticket_json(state, ideas):
     # Ticket and lineage changes publish a new state object. Retain just one
     # bounded encoding, with a strong reference to prevent identity reuse.
     if state is not None and _ARCHIVE_DELTA_TICKET_JSON is entry:
-        _ARCHIVE_DELTA_TICKET_JSON = (state, encoded) if ideas and len(encoded) <= 512 * 1024 else None
+        _ARCHIVE_DELTA_TICKET_JSON = (state, encoded) if ideas and len(encoded) <= _ARCHIVE_DELTA_TICKET_JSON_MAX else None
     return encoded
 
 
@@ -18807,8 +18811,32 @@ def _archive_delta_ctx_remember(ctx, key, window, resumes_json, ideas_json, titl
         _ARCHIVE_DELTA_CTX_LINKS.pop(ctx, None)  # remembered in full again
         while len(_ARCHIVE_DELTA_CTX_HIST) > _ARCHIVE_DELTA_CTX_HIST_MAX:
             evicted.append(_archive_delta_ctx_evict_locked())
+    # Diffing an evicted entry decodes ~1 MB of context JSON (50-60 ms idle,
+    # 150-500 ms on a loaded box) and only serves older tokens later. Keep
+    # it off the read that minted the new context (CCC-742). Until a link
+    # lands, such a token gets a full body, as for any forgotten context.
+    evicted = [item for item in evicted if item[2] is not None]
+    if evicted:
+        _ARCHIVE_DELTA_CTX_LINK_POOL.submit(_archive_delta_ctx_link_all, evicted)
+
+
+_ARCHIVE_DELTA_CTX_LINK_POOL = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ccc-delta-ctx-link")
+
+
+def _archive_delta_ctx_links_settle(timeout=5.0):
+    """Wait for the context links queued so far (tests, lineage save)."""
+    try:
+        _ARCHIVE_DELTA_CTX_LINK_POOL.submit(lambda: None).result(timeout)
+    except Exception:
+        pass
+
+
+def _archive_delta_ctx_link_all(evicted):
     for name, old, successor in evicted:
-        _archive_delta_ctx_link(name, old, successor)
+        try:
+            _archive_delta_ctx_link(name, old, successor)
+        except Exception:
+            pass
 
 
 def _archive_delta_ctx_evict_locked():
@@ -22490,11 +22518,22 @@ def _archive_list_initial_encoded(cache_key, rows, window, from_cache, body_ver,
     if encoded is None and not prefill:
         with _ARCHIVE_LIST_BODY_LOCK:
             latest = _ARCHIVE_LIST_INITIAL_LATEST.get(slot)
-            usable = (latest is not None and latest[0] == _ARCHIVE_LIST_MUT_GEN and latest[2] == base
+            usable = (latest is not None and latest[0] == _ARCHIVE_LIST_MUT_GEN
                       and current - latest[1] <= _ARCHIVE_LIST_INITIAL_STALE_MAX_S and current < latest[3])
-        if usable:
+        reason = None
+        if usable and latest[2] == base:
+            reason = "stale-overlay"
+        elif usable and _ARCHIVE_LIST_STALE_OK is not None:
+            # A publication's reload and warm are rebuilding this preview
+            # right now; building it again here doubled the work (CCC-742).
+            try:
+                if _ARCHIVE_LIST_STALE_OK("rebuilding", slot):
+                    reason = "stale-while-warming"
+            except Exception:
+                pass
+        if reason is not None:
             if diagnostics is not None:
-                diagnostics.update(hit=True, reason="stale-overlay")
+                diagnostics.update(hit=True, reason=reason)
             return latest[4]
     if encoded is None:
         with _ARCHIVE_LIST_INITIAL_BODY_LOCK:

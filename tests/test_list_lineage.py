@@ -1,9 +1,11 @@
 """Sidebar delta tokens survive a conv_reader restart (CCC-702)."""
 
 import collections
+import concurrent.futures
 import importlib
 import json
 import os
+import threading
 import time
 
 import pytest
@@ -13,6 +15,13 @@ from ccc_server import list_lineage
 
 def _row(sid, title, ts):
     return {'session_id': sid, 'title': title, 'modified': ts}
+
+
+class _InlinePool:
+    def submit(self, fn, *args):
+        future = concurrent.futures.Future()
+        future.set_result(fn(*args))
+        return future
 
 
 @pytest.fixture
@@ -25,6 +34,9 @@ def srv(monkeypatch, tmp_path):
     monkeypatch.setattr(server, '_ARCHIVE_RESPONSE_CACHE_FILE', tmp_path / 'archive-cache.json')
     monkeypatch.setattr(server, '_ARCHIVE_DELTA_NONCE', 'aaaaaaaa')
     monkeypatch.setattr(server, '_ARCHIVE_DELTA_LINEAGE_LOADER', None)
+    # Context links are diffed off the request thread (CCC-742); run them
+    # inline here so each step observes its links.
+    monkeypatch.setattr(server, '_ARCHIVE_DELTA_CTX_LINK_POOL', _InlinePool())
     ideas = {}
     monkeypatch.setattr(server._idea_tickets, 'idea_ticket_rows_map', lambda: dict(ideas))
     monkeypatch.setattr(server, '_load_usage_limit_resumes', lambda: {})
@@ -363,3 +375,24 @@ def test_dashboard_saves_its_lineage_for_the_reader_child(monkeypatch):
     monkeypatch.setattr(list_reader, 'enabled', lambda: False)
     assert server._start_dashboard_list_lineage() is False
     assert started == [server]
+
+
+def test_context_links_are_diffed_off_the_reading_thread(srv, monkeypatch):
+    # CCC-742: diffing an evicted context decodes ~1 MB of JSON; the read
+    # that minted the new context must not pay for it.
+    from concurrent.futures import ThreadPoolExecutor
+    pool = ThreadPoolExecutor(max_workers=1)
+    monkeypatch.setattr(srv, '_ARCHIVE_DELTA_CTX_LINK_POOL', pool)
+    reader = threading.get_ident()
+    diffed_on = []
+    real_diff = srv._archive_delta_ctx_entry_diff
+    monkeypatch.setattr(srv, '_archive_delta_ctx_entry_diff',
+                        lambda old, new: diffed_on.append(threading.get_ident()) or real_diff(old, new))
+    now = time.time()
+    rows = [_row('a', 'A', now), _row('b', 'B', now), _row('c', 'C', now)]
+    _, first = _publish(srv, [dict(r) for r in rows])
+    _churn_context(srv, rows, ['c'] * 12)
+    srv._archive_delta_ctx_links_settle()
+    pool.shutdown()
+    assert diffed_on and reader not in diffed_on
+    assert first['ctx'] in srv._ARCHIVE_DELTA_CTX_LINKS

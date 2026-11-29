@@ -107,3 +107,19 @@ def test_selection_reports_expiry(monkeypatch):
     again = []
     _, _, hit = server._archive_list_initial_selection(rows, '1d', 2001.0, {}, {}, 7, again)
     assert hit and again == expiry
+
+
+def test_rebuilding_reader_serves_the_previous_preview(env, monkeypatch):
+    first = encoded(env, body_ver=1)
+    env['ctx'] = 'c2'  # a publication: new snapshot context
+    monkeypatch.setattr(server, '_ARCHIVE_LIST_STALE_OK', lambda reason, slot: reason == 'rebuilding')
+    diag = {}
+    assert encoded(env, body_ver=2, diagnostics=diag) is first
+    assert diag['reason'] == 'stale-while-warming'
+    # No warm under way: build the current preview.
+    monkeypatch.setattr(server, '_ARCHIVE_LIST_STALE_OK', lambda reason, slot: False)
+    assert build_of(encoded(env, body_ver=2)) == 2
+    # A mutation is never covered, even mid-rebuild.
+    monkeypatch.setattr(server, '_ARCHIVE_LIST_STALE_OK', lambda reason, slot: True)
+    server._archive_list_void_latest()
+    assert build_of(encoded(env, body_ver=3)) == 3
