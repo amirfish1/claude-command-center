@@ -1,0 +1,1 @@
+- The sidebar's first paint on a page load is faster: the newest-conversations preview is now prebuilt and replayed instead of being rebuilt and recompressed on every load.

@@ -18073,6 +18073,7 @@ def _archive_list_void_latest():
     with _ARCHIVE_LIST_BODY_LOCK:
         _ARCHIVE_LIST_MUT_GEN += 1
         _ARCHIVE_LIST_LATEST.clear()
+        _ARCHIVE_LIST_INITIAL_LATEST.clear()
 
 
 def _archive_list_stale_base(body_ver, delta):
@@ -22313,8 +22314,10 @@ def _archive_list_selection_key(rows, window, parents, ideas, version):
     return version, window, len(rows), parent_key, idea_key
 
 
-def _archive_list_initial_selection(rows, window, now, parents, ideas, version):
-    """Select the same recent rows until an input or window boundary changes."""
+def _archive_list_initial_selection(rows, window, now, parents, ideas, version, expiry=None):
+    """Select the same recent rows until an input or window boundary changes.
+
+    ``expiry`` (a list) receives the time the selection stops being valid."""
     # Cache positions, never projected rows: titles, tickets, resume state and
     # queue health are still read for every response. The source version covers
     # row contents/order; live graph and ticket selection inputs have their own
@@ -22324,6 +22327,8 @@ def _archive_list_initial_selection(rows, window, now, parents, ideas, version):
         key = _archive_list_selection_key(rows, window, parents, ideas, version)
         entry = _ARCHIVE_LIST_INITIAL_SELECTION_CACHE.get(key)
         if entry and entry[0] is not None and entry[2] <= now < entry[3]:
+            if expiry is not None:
+                expiry.append(entry[3])
             return [rows[i] for i in entry[0]], entry[1], True
     cutoff = _archive_list_window_cutoff(window, now=now)
     # Share activity across the window filter, recency sort and cache expiry.
@@ -22385,6 +22390,8 @@ def _archive_list_initial_selection(rows, window, now, parents, ideas, version):
         initial_positions = tuple(positions[id(row)] for row in initial)
         weight += 4 * len(marshal.dumps(initial_positions, 2))
         _ARCHIVE_LIST_INITIAL_SELECTION_CACHE.put(key, (initial_positions, *membership), weight)
+    if expiry is not None:
+        expiry.append(expires)
     return initial, len(selected), False
 
 
@@ -22409,7 +22416,7 @@ def _archive_list_full_selection(rows, window, now, parents, ideas, version, pha
 
 
 def _archive_list_initial_payload(rows, *, window="all", now=None, cached=None, phases=None,
-                                  selection_version=None, _wire_only=False):
+                                  selection_version=None, _wire_only=False, _expiry=None):
     """Project recent rows first without changing the complete-list protocol."""
     wall, cpu = time.perf_counter(), time.thread_time()
     now = time.time() if now is None else now
@@ -22419,7 +22426,7 @@ def _archive_list_initial_payload(rows, *, window="all", now=None, cached=None, 
     except Exception:
         ideas = {}
     initial, selected_count, selection_hit = _archive_list_initial_selection(
-        rows, window, now, parents, ideas, selection_version)
+        rows, window, now, parents, ideas, selection_version, _expiry)
     inputs = (_load_usage_limit_resumes(), parents, ideas, initial)
     if phases is not None:
         phases["selection"] = {"hit": selection_hit, "wall_ms": round((time.perf_counter() - wall) * 1000, 1),
@@ -22428,6 +22435,106 @@ def _archive_list_initial_payload(rows, *, window="all", now=None, cached=None, 
                                     _inputs=inputs, phases=phases, _borrow_containers=_wire_only)
     payload.update(complete=len(initial) == selected_count, selected_count=selected_count, initial=True)
     return payload
+
+
+# CCC-742: the newest-500 preview a page paints first was projected and
+# compressed again on every read (server p50 0.4 s, p90 1.2 s for 7d), while
+# its full-window sibling replays a prebuilt body. Retain the encoded preview
+# under the same version as that body (source snapshot, projection inputs,
+# family graph, topics) until its recent-row selection crosses the window
+# boundary. The list reader prebuilds it in its warm.
+_ARCHIVE_LIST_INITIAL_BODY_CACHE = ByteBudgetCache(
+    _cache_budget_bytes("CCC_LIST_INITIAL_CACHE_MB", 16), 8)
+_ARCHIVE_LIST_INITIAL_BODY_LOCK = threading.Lock()
+_ARCHIVE_LIST_INITIAL_BUILD_LOCKS = {}
+_ARCHIVE_LIST_INITIAL_PREFILL = ("zstd", "gzip")
+# Live-session (overlay) rows change the version every few seconds while a
+# session works. The page replaces the preview with its full read moments
+# later, so the newest preview of the same snapshot, context and mutation
+# generation stands in for one that differs only in those rows.
+_ARCHIVE_LIST_INITIAL_LATEST = {}  # (key, window, from_cache) -> (mut_gen, ts, base, expires, encoded)
+_ARCHIVE_LIST_INITIAL_STALE_MAX_S = 600.0
+
+
+def _archive_list_initial_encoded(cache_key, rows, window, from_cache, body_ver, *, now=None,
+                                  phases=None, diagnostics=None, prefill=False):
+    """Encoded newest-rows preview: {encoding: (body, encoding)} for
+    list_encoding.snapshot_representation, or None when the source is not
+    versioned (the caller then projects for this request only)."""
+    if not body_ver:
+        return None
+    delta_wall = time.perf_counter()
+    try:
+        delta = _archive_list_delta_state(cache_key, rows, window, from_cache)
+    except Exception:
+        delta = None
+    if diagnostics is not None:
+        diagnostics["delta_ms"] = round((time.perf_counter() - delta_wall) * 1000, 1)
+    if delta is None:
+        return None
+    selection_version = (cache_key, body_ver) if window == "7d" else body_ver
+    key = (cache_key, window, bool(from_cache), (body_ver, delta["ctx"]),
+           delta["graph_revision"], delta["topic_revision"])
+    slot = key[:3]
+    base = (_archive_list_stale_base(body_ver, delta), delta["graph_revision"], delta["topic_revision"])
+    current = time.time() if now is None else now
+
+    def cached():
+        with _ARCHIVE_LIST_INITIAL_BODY_LOCK:
+            entry = _ARCHIVE_LIST_INITIAL_BODY_CACHE.get(key)
+        if entry is not None and current < entry[0]:
+            return entry[1]
+        return None
+
+    encoded = cached()
+    if encoded is None and not prefill:
+        with _ARCHIVE_LIST_BODY_LOCK:
+            latest = _ARCHIVE_LIST_INITIAL_LATEST.get(slot)
+            usable = (latest is not None and latest[0] == _ARCHIVE_LIST_MUT_GEN and latest[2] == base
+                      and current - latest[1] <= _ARCHIVE_LIST_INITIAL_STALE_MAX_S and current < latest[3])
+        if usable:
+            if diagnostics is not None:
+                diagnostics.update(hit=True, reason="stale-overlay")
+            return latest[4]
+    if encoded is None:
+        with _ARCHIVE_LIST_INITIAL_BODY_LOCK:
+            build_lock = _ARCHIVE_LIST_INITIAL_BUILD_LOCKS.setdefault(key, threading.Lock())
+        with build_lock:
+            encoded = cached()
+            if encoded is None:
+                expiry = []
+                payload = _archive_list_initial_payload(
+                    rows, window=window, now=now, cached=from_cache, phases=phases,
+                    selection_version=selection_version, _wire_only=window == "7d", _expiry=expiry)
+                raw = json.dumps(payload).encode()
+                encoded = {None: (raw, None)}
+                if prefill:
+                    from ccc_server.list_encoding import snapshot_representation
+                    for encoding in _ARCHIVE_LIST_INITIAL_PREFILL:
+                        snapshot_representation(None, encoding, encoded)
+                expires = expiry[0] if expiry else float("inf")
+                with _ARCHIVE_LIST_INITIAL_BODY_LOCK:
+                    _ARCHIVE_LIST_INITIAL_BODY_CACHE.put(key, (expires, encoded), 2 * len(raw) + 512)
+                    if len(_ARCHIVE_LIST_INITIAL_BUILD_LOCKS) > 64:
+                        _ARCHIVE_LIST_INITIAL_BUILD_LOCKS.clear()
+                if base[0] is not None:
+                    with _ARCHIVE_LIST_BODY_LOCK:
+                        _ARCHIVE_LIST_INITIAL_LATEST[slot] = (_ARCHIVE_LIST_MUT_GEN, current, base,
+                                                              expires, encoded)
+                if diagnostics is not None:
+                    diagnostics.update(hit=False, reason="built")
+                return encoded
+    if diagnostics is not None:
+        diagnostics.update(hit=True, reason="hit")
+    return encoded
+
+
+def _archive_list_warm_initial(cache_options, window):
+    """Prebuild the newest-rows preview a page load paints first (CCC-742)."""
+    rows, from_cache, body_ver = _archive_list_source_rows_cached(
+        cache_options, force_refresh=False, phases={}, window=window)
+    _archive_list_initial_encoded(_archive_response_cache_key(**cache_options), rows, window,
+                                  from_cache, body_ver, prefill=True)
 
 
 def _archive_list_indexed_initial_payload(cache_options, *, phases, source_phases=None):
@@ -40579,12 +40686,20 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                 # describe this intentionally partial response.
                 _initial_source_end = time.perf_counter()
                 _initial_phases = {}
+                _initial_cache = {}
                 with _archive_list_preview_source(boot_id, source):
-                    _initial_payload = _archive_list_initial_payload(
-                        rows, window=window, cached=from_cache, phases=_initial_phases,
-                        selection_version=selection_version, _wire_only=window == "7d")
+                    _initial_encoded = (_archive_list_initial_encoded(
+                        list_cache_key, rows, window, from_cache, body_ver,
+                        phases=_initial_phases, diagnostics=_initial_cache) if stale_ok else None)
+                    if _initial_encoded is None:
+                        _initial_payload = _archive_list_initial_payload(
+                            rows, window=window, cached=from_cache, phases=_initial_phases,
+                            selection_version=selection_version, _wire_only=window == "7d")
                     _initial_payload_end = time.perf_counter()
-                    self._send_archive_list_preview(_initial_payload)
+                    if _initial_encoded is None:
+                        self._send_archive_list_preview(_initial_payload)
+                    else:
+                        self._send_archive_list_preview(None, encoded=_initial_encoded)
                 record_diag("list_server", (time.perf_counter() - _lt0) * 1000.0, {
                     "window": window, "initial": True, "status": 200,
                     "rows_src": len(rows or []),
@@ -40592,6 +40707,7 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                     "payload_ms": round((_initial_payload_end - _initial_source_end) * 1000, 1),
                     "send_ms": round((time.perf_counter() - _initial_payload_end) * 1000, 1),
                     "src": _src_phases, "projection": _initial_phases,
+                    "initial_cache": _initial_cache,
                     "cpu_ms": round((time.thread_time() - _lc0) * 1000.0, 1),
                 })
                 return
@@ -51554,10 +51670,10 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
             return "abandoned"
         return self._send_archive_list_body(raw, gzip_body, etag_val)
 
-    def _send_archive_list_preview(self, payload):
+    def _send_archive_list_preview(self, payload, *, encoded=None):
         from ccc_server.list_encoding import snapshot_representation
 
-        body, encoding = snapshot_representation(payload, self.headers.get("Accept-Encoding", ""))
+        body, encoding = snapshot_representation(payload, self.headers.get("Accept-Encoding", ""), encoded)
         self._write_json_response(200, body, encoding, None, None, vary_encoding=True)
 
     def _send_archive_list_body(self, raw, gzip_body, etag_val, extra_headers=()):
