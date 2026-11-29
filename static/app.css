@@ -32497,13 +32497,19 @@ body.mobile-ask-open .mobile-bottom-nav { z-index: 950; }
 .ns-advisor-alternatives li { margin: 10px 0; }
 .ns-advisor-alternatives small { display: block; }
 .ns-advisor h4 { margin: 18px 0 8px; font-size: 13px; }
-.ns-advisor-edit-list { padding-left: 22px; }
+.ns-advisor-edit-list { padding-left: 22px; margin: 0 0 4px; }
 .ns-advisor-edit-list li { padding: 4px 0; }
 .ns-advisor-edit-list li > span { display: inline-block; width: calc(100% - 120px); vertical-align: middle; overflow-wrap: anywhere; }
 .ns-advisor-edit-list button { padding: 2px 7px; margin-left: 3px; }
-.ns-advisor-resource { margin: 12px 0; padding: 12px; border: 1px solid var(--border); border-radius: 8px; min-width: 0; }
-.ns-advisor-resource legend { padding: 0 6px; }
-.ns-advisor-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 10px; }
+.ns-advisor-enable { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+.ns-advisor .ns-advisor-add { border: 0; background: none; padding: 2px 0; color: var(--text-muted); font-size: 12px; }
+.ns-advisor .ns-advisor-add:hover { color: var(--text); }
+.ns-advisor-billing { margin-top: 16px; }
+.ns-advisor-billing > summary { cursor: pointer; font-size: 13px; font-weight: 600; }
+.ns-advisor-billing > summary small { font-weight: 400; }
+.ns-advisor-resource { margin: 10px 0; min-width: 0; }
+.ns-advisor-resource > strong { display: block; font-size: 12px; margin-bottom: 4px; }
+.ns-advisor-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
 .ns-advisor-fields label { display: flex; flex-direction: column; gap: 3px; color: var(--text-muted); font-size: 11px; }
 .ns-advisor-fields input, .ns-advisor-fields select { min-width: 0; width: 100%; box-sizing: border-box; }
 .ns-advisor-error { color: var(--danger, #f87171); }

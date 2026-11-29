@@ -15074,6 +15074,14 @@
       stickyHeaders.slice(1).forEach((el) => el.remove());
       if (keep !== $view.firstChild) $view.insertBefore(keep, $view.firstChild);
     }
+    // The session-start card belongs above the transcript, not stranded at
+    // the old page boundary after earlier events load.
+    const spawnStats = $view.querySelector('.spawn-stats');
+    if (spawnStats) {
+      const sticky = $view.firstChild && $view.firstChild.classList
+        && $view.firstChild.classList.contains('conv-sticky-header') ? $view.firstChild : null;
+      $view.insertBefore(spawnStats, sticky ? sticky.nextSibling : $view.firstChild);
+    }
     // The pinned first prompt stays on top of each earlier page until the
     // page that holds its real line arrives (CCC-239).
     const pin = $view.querySelector('.conv-first-prompt-pin');
@@ -22756,31 +22764,37 @@
     host.hidden = false;
     host.classList.add('is-editing');
     const draft = sharedState.nsAdvisor.draft;
-    host.innerHTML = '<strong>Model &amp; subscription preferences</strong><p class="ns-advisor-caption">Saved on this CCC server. Ranked lists define which models are suitable; fresh allowance data can adjust their order.</p>'
-      + '<label><input type="checkbox" data-advisor-enabled' + (draft.enabled ? ' checked' : '') + '> Recommend and select a model for new sessions</label>'
-      + ['routine', 'deep'].map(depth => '<section><h4>' + (depth === 'routine' ? 'Routine' : 'Deep') + ' preferences</h4><ol class="ns-advisor-edit-list">'
+    // Kept deliberately small: ranked lists up front, billing collapsed and
+    // limited to the fields that matter for the chosen funding kind. Fields
+    // not shown here (label, notes) stay in the draft and are saved unchanged.
+    const billingOpen = !!sharedState.nsAdvisor.billingOpen;
+    host.innerHTML = '<strong>Model preferences</strong>'
+      + '<label class="ns-advisor-enable"><input type="checkbox" data-advisor-enabled' + (draft.enabled ? ' checked' : '') + '> Auto-pick a model for new sessions</label>'
+      + ['routine', 'deep'].map(depth => '<section><h4>' + (depth === 'routine' ? 'Routine' : 'Deep') + '</h4><ol class="ns-advisor-edit-list">'
         + draft.rankings[depth].map((row, index) => '<li><span>' + (0, sharedState.escapeHtml)(spawnEngineLabel(row.engine) + ' · ' + getModelPillLabel(row.engine, row.model, row.effort)) + '</span>'
           + '<button type="button" data-move="' + depth + ':' + index + ':-1" aria-label="Move choice up"' + (!index ? ' disabled' : '') + '>↑</button>'
           + '<button type="button" data-move="' + depth + ':' + index + ':1" aria-label="Move choice down"' + (index === draft.rankings[depth].length - 1 ? ' disabled' : '') + '>↓</button>'
           + '<button type="button" data-remove="' + depth + ':' + index + '" aria-label="Remove choice">×</button></li>').join('')
-        + '</ol><button type="button" data-add="' + depth + '">Add current model &amp; thinking selection</button></section>').join('')
-      + '<h4>Allowances &amp; billing</h4><p class="ns-advisor-caption">Describe the billing route already configured in each engine. These settings track funding; they do not change provider credentials. Reported quotas expire after 24 hours or their reset. Enter reset and credit-expiry times in your local timezone.</p>'
+        + '</ol><button type="button" class="ns-advisor-add" data-add="' + depth + '" title="Add the model and thinking level selected in the composer">+ Add current model</button></section>').join('')
+      + '<details class="ns-advisor-billing"' + (billingOpen ? ' open' : '') + '><summary>Quotas and credits <small>(optional)</small></summary>'
       + Object.entries(draft.resources).map(([engine, resource]) => {
-        const input = (key, label, type = 'text', value = resource[key]) => '<label>' + label + '<input data-resource="' + (0, sharedState.escapeAttr)(engine) + '" data-field="' + key + '" type="' + type + '"'
+        const attrs = 'data-resource="' + (0, sharedState.escapeAttr)(engine) + '"';
+        const input = (key, label, type = 'text', value = resource[key]) => '<label>' + label + '<input ' + attrs + ' data-field="' + key + '" type="' + type + '"'
           + (type === 'number' ? ' min="0"' + (key === 'remaining_pct' ? ' max="100"' : '') + ' step="any"' : '')
           + ' value="' + (0, sharedState.escapeAttr)(value == null ? '' : String(value)) + '"></label>';
-        const select = (key, label, options) => '<label>' + label + '<select data-resource="' + (0, sharedState.escapeAttr)(engine) + '" data-field="' + key + '">'
-          + options.map(([value, text]) => '<option value="' + value + '"' + (resource[key] === value ? ' selected' : '') + '>' + text + '</option>').join('') + '</select></label>';
-        return '<fieldset class="ns-advisor-resource"><legend>' + (0, sharedState.escapeHtml)(spawnEngineLabel(engine)) + '</legend><div class="ns-advisor-fields">'
-          + input('label', 'Active billing route')
-          + select('kind', 'Funding', [['subscription', 'Subscription'], ['credits', 'Credits'], ['metered', 'Metered']])
-          + input('remaining_pct', 'Reported quota left (%)', 'number') + input('resets_at', 'Quota resets', 'datetime-local', nsAdvisorLocalTime(resource.resets_at))
-          + input('balance_usd', 'Reported credit balance ($)', 'number') + input('expires_at', 'Credits expire', 'datetime-local', nsAdvisorLocalTime(resource.expires_at))
-          + select('priority', 'Usage preference', [['normal', 'Normal'], ['early', 'Prefer early use'], ['soon', 'Use this allowance soon']])
-          + input('reset_note', 'Reset note') + input('other_allowances', 'Other included allowances')
-          + '</div><small>Last reported: ' + (0, sharedState.escapeHtml)(resource.observed_at ? new Date(resource.observed_at).toLocaleString() : 'Unknown') + '</small></fieldset>';
+        const select = (key, label, options) => '<label>' + label + '<select ' + attrs + ' data-field="' + key + '">'
+          + options.map(([value, text]) => '<option value="' + value + '"' + ((resource[key] || options[0][0]) === value ? ' selected' : '') + '>' + text + '</option>').join('') + '</select></label>';
+        const kind = resource.kind || 'subscription';
+        return '<div class="ns-advisor-resource"><strong>' + (0, sharedState.escapeHtml)(spawnEngineLabel(engine)) + '</strong><div class="ns-advisor-fields">'
+          + select('kind', 'Paid by', [['subscription', 'Subscription'], ['credits', 'Credits'], ['metered', 'Pay as you go']])
+          + (kind === 'subscription' ? input('remaining_pct', 'Quota left (%)', 'number') + input('resets_at', 'Resets', 'datetime-local', nsAdvisorLocalTime(resource.resets_at)) : '')
+          + (kind === 'credits' ? input('balance_usd', 'Credits left ($)', 'number') + input('expires_at', 'Expire', 'datetime-local', nsAdvisorLocalTime(resource.expires_at)) : '')
+          + select('priority', 'Priority', [['normal', 'Normal'], ['early', 'Prefer'], ['soon', 'Use up soon']])
+          + '</div></div>';
       }).join('')
-      + '<p class="ns-advisor-error" role="status"></p><div class="ns-advisor-actions"><button type="button" data-advisor-cancel>Cancel</button><button type="button" data-advisor-save>Save preferences</button></div>';
+      + '</details>'
+      + '<p class="ns-advisor-error" role="status"></p><div class="ns-advisor-actions"><button type="button" data-advisor-cancel>Cancel</button><button type="button" data-advisor-save>Save</button></div>';
+    host.querySelector('.ns-advisor-billing')?.addEventListener('toggle', event => { sharedState.nsAdvisor.billingOpen = event.target.open; });
     host.querySelector('[data-advisor-enabled]').addEventListener('change', event => { draft.enabled = event.target.checked; });
     host.querySelectorAll('[data-resource]').forEach(input => input.addEventListener('change', () => {
       const resource = draft.resources[input.dataset.resource];
@@ -22788,6 +22802,7 @@
       resource[field] = input.type === 'number' ? (input.value === '' ? null : Number(input.value))
         : input.type === 'datetime-local' ? (input.value ? new Date(input.value).toISOString() : '') : input.value;
       if (['remaining_pct', 'balance_usd', 'resets_at'].includes(field)) resource.observed_at = new Date().toISOString();
+      if (field === 'kind') renderNsAdvisorEditor();
     }));
     host.querySelectorAll('[data-move]').forEach(button => button.addEventListener('click', () => {
       const [depth, raw, delta] = button.dataset.move.split(':');
