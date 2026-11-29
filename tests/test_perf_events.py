@@ -142,6 +142,16 @@ class TestRecordEvent(PerfEventsTestBase):
         self.assertEqual(pe._ticket_perf_topic({"title": "[perf] slow list poll: p95 4000ms"}), "sidebar")
         self.assertIn("list_poll_ms", pe.summarize()["thresholds"])
 
+    def test_list_fill_is_recorded_but_never_self_filed(self):
+        # Owner Q1223 (CCC-742): the full read behind a painted preview keeps
+        # its own metric; the complete paint is gated as archive_load.
+        result = pe.record_event("list_fill", pe.LIST_FILL_MS + 1)
+        self.assertEqual(result["threshold_ms"], pe.LIST_FILL_MS)
+        self.assertEqual(pe._perf_topic("list_fill"), "sidebar")
+        self.assertIn("list_fill_ms", pe.summarize()["thresholds"])
+        row = {"kind": "list_fill", "ms": 9000, "detail": {}}
+        self.assertEqual(pe._alert_rows([row]), [])
+
     def test_fully_hidden_read_is_not_a_zero_ms_sample(self):
         row = {"kind": "list_read", "ms": 0, "detail": {"wall_ms": 900, "hidden_ms": 900}}
         self.assertEqual(pe._exclusion_reason(row), "hidden")

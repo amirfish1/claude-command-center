@@ -218,7 +218,7 @@ def page_loaded_at(row):
             return None
     nav = detail.get("start_nav_ms")
     ts = row.get("_ts")
-    if (row.get("kind") in ("list_read", "list_poll") and ts is not None
+    if (row.get("kind") in ("list_read", "list_poll", "list_fill") and ts is not None
             and isinstance(nav, (int, float)) and not isinstance(nav, bool)
             and math.isfinite(nav) and nav >= 0):
         wall = detail.get("wall_ms")

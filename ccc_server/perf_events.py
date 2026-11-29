@@ -141,6 +141,11 @@ DASH_BOOT_MS = _env_int("CCC_PERF_DASH_BOOT_MS", 3000)
 # The user is not waiting on it, so it has its own looser gate (3 s p95)
 # while list_read keeps the reads a user waits for (owner Q1416, CCC-691).
 LIST_POLL_MS = _env_int("CCC_PERF_LIST_POLL_MS", 3000)
+# list_fill = the full-window read behind a newest-500 preview that already
+# painted: the background fill of owner Q1223's progressive load, which keeps
+# its own metric. The complete paint it feeds is gated as archive_load, so it
+# is recorded and summarized but never self-filed (CCC-742).
+LIST_FILL_MS = _env_int("CCC_PERF_LIST_FILL_MS", 3000)
 WARM_WINDOW_S = _env_int("CCC_PERF_WARM_WINDOW_S", 3600)
 
 # Startup archive loads use the cold budget even when a persisted cache
@@ -242,7 +247,7 @@ _CLIENT_DIAG_KINDS = ("archive_initial_load", "archive_full_load")
 _VALID_KINDS = ("archive_load", "conv_open", "list_read", "live_build",
                 "tts_start", "tts_gap", "conv_open_cached",
                 "view_switch", "rail_apps", "app_ready", "app_freeze",
-                "dash_boot", "list_poll")
+                "dash_boot", "list_poll", "list_fill")
 # Recorded and summarized with a breach verdict, but never self-filed: the
 # speaker kinds are tracked by a standing deep ticket (CCC-144) and its gates;
 # conv_open_cached (click -> saved-copy paint) by CCC-143 next to conv_open,
@@ -250,7 +255,7 @@ _VALID_KINDS = ("archive_load", "conv_open", "list_read", "live_build",
 # the health report (ccc_server/health_report.py) until their budgets are
 # calibrated on real installs.
 _NO_SELF_FILE_KINDS = ("tts_start", "tts_gap", "conv_open_cached",
-                       "view_switch", "rail_apps")
+                       "view_switch", "rail_apps", "list_fill")
 
 
 def _perf_tickets_enabled():
@@ -271,7 +276,7 @@ _PERF_TICKET_UPDATE_S = 6 * 3600
 def _perf_topic(kind):
     # Initial paint and later list requests are two signals of the same
     # sidebar investigation. Conversation opens have a separate owner.
-    return "sidebar" if kind in ("archive_load", "list_read", "list_poll") else kind
+    return "sidebar" if kind in ("archive_load", "list_read", "list_poll", "list_fill") else kind
 
 
 def _ticket_perf_topic(ticket):
@@ -389,6 +394,8 @@ def _threshold_for(kind, warm):
         return DASH_BOOT_MS
     if kind == "list_poll":
         return LIST_POLL_MS
+    if kind == "list_fill":
+        return LIST_FILL_MS
     return CONV_OPEN_MS
 
 
@@ -715,6 +722,7 @@ def summarize(hours=24, now=None):
             "app_freeze_ms": APP_FREEZE_MS,
             "dash_boot_ms": DASH_BOOT_MS,
             "list_poll_ms": LIST_POLL_MS,
+            "list_fill_ms": LIST_FILL_MS,
         },
         "kinds": kinds,
         "apps": _app_ready_by_app(
