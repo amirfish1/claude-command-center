@@ -20,9 +20,11 @@ check(bundlePathNeedsMove("/private/var/folders/x/T/AppTranslocation/ABC/d/CCC.a
 check(!bundlePathNeedsMove("/Applications/CCC.app"), "applications")
 check(!bundlePathNeedsMove("/Users/a/Applications/CCC.app"), "user applications")
 
-let none = InstallChoices()
-check(!none.backgroundServer && !none.queueWatcher && !none.commandLineTools && !none.anonymousPing,
-      "optional pieces start off")
+let defaults = InstallChoices()
+check(!defaults.backgroundServer && !defaults.queueWatcher && !defaults.commandLineTools,
+      "optional pieces that set things up start off")
+check(defaults.anonymousPing, "anonymous ping starts ticked, like the terminal installer")
+let none = InstallChoices(anonymousPing: false)
 let rec = installChoicesRecord(none, decidedAt: Date(timeIntervalSince1970: 0))
 check((rec["via"] as? String) == "app", "via app")
 check((rec["decided_at"] as? String) == "1970-01-01T00:00:00Z", "utc timestamp")
@@ -82,10 +84,14 @@ class InstallConsentWiringTests(unittest.TestCase):
         # Choices already on disk skip the screen; otherwise it is asked.
         self.assertLess(body.index("loadRecordedInstallChoices()"), ask)
 
-    def test_every_optional_box_starts_unticked(self):
+    def test_only_the_ping_box_starts_ticked(self):
         body = self._body("    func askInstallChoices()", "    func recordInstallChoices")
-        self.assertIn("b.state = .off", body)
-        self.assertNotIn(".state = .on", body)
+        self.assertIn("b.state = on ? .on : .off", body)
+        self.assertEqual(body.count("on: defaults."), 1)
+        self.assertIn("on: defaults.anonymousPing", body)
+        self.assertRegex(self.src, r"var anonymousPing = true")
+        for name in ("backgroundServer", "queueWatcher", "commandLineTools"):
+            self.assertRegex(self.src, r"var %s = false" % name)
 
     def test_disk_image_check_runs_before_anything_is_set_up(self):
         body = self._body("    func applicationDidFinishLaunching", "    func offerMoveToApplications")

@@ -336,13 +336,15 @@ func bundlePathNeedsMove(_ path: String) -> Bool {
     return path.hasPrefix("/Volumes/") || path.contains("/AppTranslocation/")
 }
 
-/// What the person picked on the first-run screen. Optional pieces start
-/// off; nothing optional is set up unless ticked.
+/// What the person picked on the first-run screen. Optional pieces that set
+/// something up on the Mac start off; nothing of that kind is set up unless
+/// ticked. The anonymous ping starts ticked, as it does for a terminal
+/// install, and is shown on the screen so it can be unticked.
 struct InstallChoices: Equatable {
     var backgroundServer = false
     var queueWatcher = false
     var commandLineTools = false
-    var anonymousPing = false
+    var anonymousPing = true
 }
 
 /// ~/.claude/command-center/install-choices.json, in the shape
@@ -2270,15 +2272,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             + "• A data folder for your settings and queue\n\n"
             + "The rest is up to you. You can change any of it later in Settings > What's installed, "
             + "and remove everything with CCC > Uninstall CCC…"
-        func box(_ title: String) -> NSButton {
+        let defaults = InstallChoices()
+        func box(_ title: String, on: Bool = false) -> NSButton {
             let b = NSButton(checkboxWithTitle: title, target: nil, action: nil)
-            b.state = .off
+            b.state = on ? .on : .off
             return b
         }
         let server = box("Keep the server running in the background (a login item; survives quitting the app)")
         let watcher = box("Drain queues in the background (WatchTower watcher, a login item)")
         let cli = box("Command-line tools: ccc, pt and q-next in ~/.local/bin")
-        let ping = box("Send an anonymous daily ping (CCC version and OS only, no ID)")
+        let ping = box("Send an anonymous daily ping (CCC version and OS only, no ID)",
+                       on: defaults.anonymousPing)
         let note = NSTextField(wrappingLabelWithString:
             "Not installed now: the browser voice pack (about 65 MB), which you can turn on in Settings. "
             + "Agent skills and hooks: CCC asks about each one in the dashboard before it changes any agent's config.")
