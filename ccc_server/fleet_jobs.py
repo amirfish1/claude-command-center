@@ -1928,9 +1928,17 @@ def _telemetry_last_open_path():
 
 
 def _telemetry_disabled_env():
-    """Env-var kill switch. Liberal: 1/true/yes/on (case-insensitive)."""
+    """Kill switch. Env var (liberal: 1/true/yes/on, case-insensitive), or
+    the "anonymous ping" box left unticked on the first-run screen
+    (ccc_server/install_choices.py), so the off switch survives restarts."""
     v = (os.environ.get("CCC_TELEMETRY_DISABLED") or "").strip().lower()
-    return v in ("1", "true", "yes", "on")
+    if v in ("1", "true", "yes", "on"):
+        return True
+    try:
+        from ccc_server import install_choices
+        return install_choices.get("anonymous_ping") is False
+    except Exception:
+        return False
 
 
 def _telemetry_install_id_present():

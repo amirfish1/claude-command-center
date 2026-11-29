@@ -116,9 +116,18 @@ restart does not close worker-owned agent transports.
 The installer records the `PORT` and `CCC_*` environment values you set at
 installation time. Re-run it to change those values or pick up a change to the
 service definition, not for an ordinary update at the same checkout path.
-Remove the services with `./run.sh --uninstall-service`. To remove everything
-(services, `ccc` link, checkout), run `scripts/uninstall.sh`; add `--purge-data`
-to also delete `~/.claude/command-center`.
+Remove the services with `./run.sh --uninstall-service`.
+
+`ccc installed` lists everything CCC put on this computer, required vs
+optional, with sizes (also in Settings > Maintenance > What's installed).
+`ccc uninstall` (or `scripts/uninstall.sh`) removes all of it: login items
+(CCC's and the WatchTower watcher), the agent skills and hooks CCC added, the
+`ccc`/`pt`/`q-next` commands, the voice pack, the `watchtower-cli` package and
+both checkouts under `~/.ccc`. Add `--remove-app` to delete the Mac app too,
+and `--purge-data` to also delete `~/.claude/command-center` and the app's
+settings. It never touches `~/.claude/projects`. It reads
+`~/.claude/command-center/install-manifest.json`, so it still works after the
+app has been deleted.
 
 Logs are under `~/.claude/command-center/logs/`: dashboard logs are
 `service.out.log` and `service.err.log`; worker logs are `worker.out.log` and

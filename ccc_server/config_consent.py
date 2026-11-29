@@ -1000,7 +1000,17 @@ def _skipped_by_env(item):
 
 def _grandfather(ctx, state):
     """First run after the consent gate shipped: anything CCC already
-    installed stays approved, and a one-time notice lists it."""
+    installed stays approved, and a one-time notice lists it.
+
+    Never on an install made with the first-run screen (install-choices.json
+    exists): the gate predates it, so anything already present was not put
+    there by an earlier CCC, and calling it approved would overrule a "no".
+    That is how a fresh install once kept WatchTower's skills after the
+    person declined them."""
+    from ccc_server import install_choices
+    if install_choices.exists(ctx.home):
+        state["notice"] = {"pending": False, "items": []}
+        return
     carried = []
     for item in all_items():
         if not item.applicable(ctx):

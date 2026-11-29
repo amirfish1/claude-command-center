@@ -21,9 +21,11 @@ builds that haven't updated don't start failing; see
 ## TL;DR
 
 - **Anonymous open beacon: on by default, no identifier.** Fires at most
-  once per UTC day. `CCC_TELEMETRY_DISABLED=1` is the only switch, and it
-  kills every wire byte from this process — there's no consent step to
-  bypass because the payload carries no identity.
+  once per UTC day. Two switches turn it off: untick "anonymous daily ping"
+  on the Mac app's first-run screen (stored as `anonymous_ping: false` in
+  `~/.claude/command-center/install-choices.json`), or set
+  `CCC_TELEMETRY_DISABLED=1`. Either kills every wire byte of it from this
+  process.
 - **Two locally-derived booleans, still no identifier.** `first_this_week`
   / `first_this_month` say "have I already beaconed this ISO week / this
   UTC month" — computed from nothing but the beacon's own last-run date.

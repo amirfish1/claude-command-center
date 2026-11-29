@@ -27,6 +27,9 @@ class _FakeSrv:
     def _archive_list_warm(self, cache_options, window, stale_ok, **kwargs):
         self.calls.append(("warm", cache_options, window, stale_ok, kwargs))
 
+    def _archive_list_warm_initial(self, cache_options, window):
+        self.calls.append(("warm_initial", cache_options, window))
+
 
 class ListReaderOpsTest(unittest.TestCase):
     def setUp(self):
@@ -154,6 +157,20 @@ class ListReaderOpsTest(unittest.TestCase):
         list_reader._warm_bodies()
         self.assertEqual(self.srv.calls, [("warm", {}, "1d", True, {}),
                                           ("warm", {}, "7d", True, {"scoped_layouts": True})])
+
+    def test_initial_read_warms_the_preview(self):
+        # CCC-742: a page load paints a newest-rows preview first; it was
+        # projected and compressed again on every read.
+        list_reader._state["windows"] = {}
+        list_reader.note_window("7d", now=1000.0, initial=True)
+        list_reader.note_window("1d", now=1000.0, initial=True)
+        list_reader.note_window("bogus", now=1000.0, initial=True)
+        self.assertEqual(list_reader.warm_windows(now=1001.0), ("1d", "1d+initial", "7d+initial"))
+        self.assertEqual(list_reader.warm_windows(now=1000.0 + list_reader.RECENT_WINDOW_S + 1), ("1d",))
+        list_reader._state["windows"] = {}
+        list_reader.note_window("7d", initial=True)
+        list_reader._warm_bodies()
+        self.assertEqual(self.srv.calls, [("warm", {}, "1d", True, {}), ("warm_initial", {}, "7d")])
 
     def test_unknown_op_and_bad_acp(self):
         self.assertEqual(list_reader.handle_op({"op": "list_nope"}), {"ok": False})

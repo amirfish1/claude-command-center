@@ -1222,6 +1222,31 @@ test('a background refresh of the window on screen reports list_poll; waited-for
   }
 });
 
+test('the full read behind a painted preview reports list_fill; before the paint it stays list_read', async () => {
+  // Owner Q1223 (CCC-742): the background fill has its own metric.
+  for (const [fill, want] of [[{painted:true}, 'list_fill'], [{painted:false}, 'list_read'], [undefined, 'list_read']]) {
+    const f = setup({response:reply({conversations:rows, delta_token:'base'})}), events = [];
+    Object.assign(f.context, {
+      _perfActiveElapsed:(a,b)=>b-a, _perfLongTaskMs:()=>0, _convResourceTiming:()=>null,
+      _perfEvent:(kind,ms,extra)=>events.push({kind,ms,...extra}),
+    });
+    f.context.window.__cccPerfRow=()=>{};
+    await f.context.loadArchiveAll({fill});
+    assert.deepEqual(events.map(e=>e.kind).filter(k=>k.startsWith('list_')), [want], JSON.stringify(fill));
+  }
+  // A background poll of the window on screen stays list_poll even with a fill flag.
+  const f = setup({response:reply(null,304)}), events = [];
+  Object.assign(f.state, {archiveLoaded:true, archiveDataWindow:'7d', _archiveFromLocalCache:false});
+  f.state._archiveAllData.set(fullUrl, rows);
+  Object.assign(f.context, {
+    _perfActiveElapsed:(a,b)=>b-a, _perfLongTaskMs:()=>0, _convResourceTiming:()=>null,
+    _perfEvent:(kind,ms,extra)=>events.push({kind,ms,...extra}),
+  });
+  f.context.window.__cccPerfRow=()=>{};
+  await f.context.loadArchiveAll({fill:{painted:true}});
+  assert.deepEqual(events.map(e=>e.kind).filter(k=>k.startsWith('list_')), ['list_poll']);
+});
+
 test('a full reply without a token keeps the sent token so the next read stays a delta (CCC-726)', async () => {
   // since=no_state: the server had no versioned rows, so its full reply named
   // no token. The next read used to send none and pay a second full body.

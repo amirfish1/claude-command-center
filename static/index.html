@@ -3057,11 +3057,11 @@
             <div class="settings-row" data-keywords="voice speak tts read aloud phonon browser english">
               <div class="settings-row-main">
                 <div class="settings-row-label">Browser voice</div>
-                <div class="settings-row-desc">Phonon reads English aloud on this device by default. Downloads about 65 MB once. Uses your current voice while loading or if playback fails.</div>
-                <div class="settings-row-desc" id="settingsBrowserVoiceStatus" role="status">Preparing browser voice…</div>
+                <div class="settings-row-desc">Phonon reads English aloud on this device. Off until you switch it on; switching it on downloads about 65 MB once, to ~/.ccc/browser-voice. Uses your current voice while loading or if playback fails.</div>
+                <div class="settings-row-desc" id="settingsBrowserVoiceStatus" role="status">Off. Your current voice is used.</div>
               </div>
               <div class="settings-row-control">
-                <button type="button" class="settings-toggle" id="settingsBrowserVoiceToggle" role="switch" aria-checked="true" aria-label="Browser voice">
+                <button type="button" class="settings-toggle" id="settingsBrowserVoiceToggle" role="switch" aria-checked="false" aria-label="Browser voice">
                   <span class="settings-toggle-track"><span class="settings-toggle-thumb"></span></span>
                 </button>
               </div>
@@ -3712,6 +3712,16 @@
               </div>
             </div>
 
+            <div class="settings-row" data-keywords="what's installed whats installed inventory uninstall remove disk space login item launch agent watcher python package voice model telemetry network privacy">
+              <div class="settings-row-main">
+                <div class="settings-row-label">What’s installed</div>
+                <div class="settings-row-desc">Everything CCC put on this computer, required vs optional, with sizes, what it sends over the network, and how to remove it all.</div>
+              </div>
+              <div class="settings-row-control">
+                <button type="button" class="settings-action-btn" id="installedBtn">View</button>
+              </div>
+            </div>
+
             <div class="settings-row" data-keywords="agent config access hooks skills settings.json consent permission uninstall remove revoke codex claude">
               <div class="settings-row-main">
                 <div class="settings-row-label">Agent config access</div>
@@ -4347,6 +4357,7 @@
 <script src="/static/phone-access.js"></script>
 <script src="/static/cloud-relay.js" defer></script>
 <script src="/static/config-consent.js"></script>
+<script src="/static/install-inventory.js"></script>
 <script src="/static/domestic-providers.js" defer></script>
 <script src="/static/free-key-wizard.js" defer></script>
 <script src="/static/sidebar-navigation.js"></script>

@@ -45,6 +45,7 @@ test('recent rows paint while complete request is still pending, then full rows 
   const f = setup(), task = f.context.refreshArchiveData();
   await initialPaint(f);
   assert.deepEqual(f.paints, [['recent']]);
+  assert.equal(f.calls[1].fill.painted, true, 'the full read behind a painted preview reports list_fill (CCC-742)');
   assert.match(f.notice.textContent, /Search and counts are incomplete/);
   assert.equal(f.context.window.__cccArchiveProgress.complete, false);
   assert.equal(f.calls[0].controller.signal.aborted, false, 'a useful preview stays in flight');
@@ -120,6 +121,7 @@ test('failed recent-row response releases the full read without claiming partial
   f.resolveFull([{session_id: 'older'}]);
   await task;
   assert.deepEqual(f.paints, [['older']]);
+  assert.equal(f.calls[1].fill.painted, false, 'without a preview the full read is the waited-for list_read');
   assert.equal(f.context.window.__cccArchiveProgress.complete, true);
 });
 test('full failure retains usable rows and explicitly incomplete results', async () => {
@@ -175,6 +177,7 @@ test('an already validated full response paints once without an intermediate rec
   };
   await f.context.refreshArchiveData();
   assert.deepEqual(f.paints,[['recent','older']]);
+  assert.equal(f.calls[1].fill.painted, false, 'a full response that wins the race stays list_read');
   assert.equal(f.frames.length,0);
   assert.equal(f.context.window.__cccArchiveProgress.complete,true);
   assert.equal(f.notice.hidden,true);

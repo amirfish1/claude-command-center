@@ -308,14 +308,22 @@ _OPTIONAL_WINDOWS = ("8h", "7d", "all")
 # The browser's 7d read asks for row layouts, a separate body (CCC-691): the
 # plain 7d warm never served a real page load.
 LAYOUTS = "7d+layouts"
+# A page load paints a newest-rows preview (?initial=1) before the full body
+# (CCC-742); the preview of a window read that way is prebuilt as well.
+INITIAL = "+initial"
+_INITIAL_WINDOWS = ("1d",) + _OPTIONAL_WINDOWS
 
 
-def note_window(window, now=None, *, layouts=False):
+def note_window(window, now=None, *, layouts=False, initial=False):
     """Remember that a list read asked for ``window`` (raw query value)."""
     window = str(window or "").strip().lower()
-    if window not in _OPTIONAL_WINDOWS:
+    if initial:
+        if window not in _INITIAL_WINDOWS:
+            return
+        window += INITIAL
+    elif window not in _OPTIONAL_WINDOWS:
         return
-    if layouts and window == "7d":
+    elif layouts and window == "7d":
         window = LAYOUTS
     with _lock:
         _state["windows"][window] = time.monotonic() if now is None else now
@@ -326,6 +334,9 @@ def warm_windows(now=None):
     with _lock:
         recent = [w for w in _OPTIONAL_WINDOWS + (LAYOUTS,)
                   if now - _state["windows"].get(w, float("-inf")) < RECENT_WINDOW_S]
+        # Previews are small; a page load reads one beside its full body.
+        recent += [w + INITIAL for w in _INITIAL_WINDOWS
+                   if now - _state["windows"].get(w + INITIAL, float("-inf")) < RECENT_WINDOW_S]
     return WARM_WINDOWS + tuple(recent)
 
 
@@ -379,6 +390,8 @@ def _warm_bodies_inner(srv):
         try:
             if name == LAYOUTS:
                 srv._archive_list_warm({}, "7d", True, scoped_layouts=True)
+            elif name.endswith(INITIAL):
+                srv._archive_list_warm_initial({}, name[:-len(INITIAL)])
             else:
                 srv._archive_list_warm({}, name, True)
         except Exception as exc:

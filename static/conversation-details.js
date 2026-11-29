@@ -4927,6 +4927,12 @@
       && sharedState.archiveLoaded === true && !sharedState._archiveFromLocalCache
       && sharedState.archiveDataWindow === params.get('window')
       && Array.isArray(sharedState._archiveAllData.get(key)) ? 'list_poll' : 'list_read';
+    // The full-window read behind a newest-500 preview that already painted
+    // is the background fill (owner Q1223: separate full-load metric; the
+    // complete paint is gated as archive_load). Before the preview paints,
+    // or if it never does, the full read is the one the user waits for.
+    const _perfKindAtEnd = () => (_perfKind === 'list_read' && opts.fill && opts.fill.painted
+      ? 'list_fill' : _perfKind);
     let _perfT0 = performance.now();
     // When the application asked for the list. A boot read that started
     // earlier (archive-boot.js) may have been ready long before (CCC-696).
@@ -4988,7 +4994,7 @@
         // samples, so list-read latency feeds the same breach evaluation and
         // (maintainer-box) self-filing as conv_open/archive_load.
         if (typeof _perfEvent === 'function') {
-          _perfEvent(_perfKind, ms, {
+          _perfEvent(_perfKindAtEnd(), ms, {
             detail: {
               bytes: bytes || 0, status: status, extra: extra || '',
               wall_ms: wallMs, hidden_ms: Math.max(0, Math.round(wallMs - ms - _bootWaitMs)),
@@ -5539,8 +5545,9 @@
         // Start the full download while the recent-row request is pending.
         // Ordinary response parsing waits for recent rows to paint; the early
         // conditional response can already be parsed while the app loads.
+        const fill = { painted: false };
         fullRead = loadArchiveAll({ staleOk: opts.staleOk !== false && !opts.force,
-          window: requestedWindow, afterPaint, onValidated: () => { validatedReady({validated:true}); } });
+          window: requestedWindow, afterPaint, fill, onValidated: () => { validatedReady({validated:true}); } });
         try {
           // A validated complete response can be ready before the recent-row
           // request. Its rows already include the preview and all ancestors.
@@ -5557,6 +5564,7 @@
             sharedState.archiveLoaded = true;
             _setArchiveCompleteness(requestedWindow, false, first.length, false, true);
             (0, hostServices.renderArchiveList)(_archiveQuery(), { force: true, skipReorderAnimation: true });
+            fill.painted = true;
             await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
           }
         } finally {
