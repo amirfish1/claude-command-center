@@ -172,6 +172,17 @@ class ListReaderOpsTest(unittest.TestCase):
         list_reader._warm_bodies()
         self.assertEqual(self.srv.calls, [("warm", {}, "1d", True, {}), ("warm_initial", {}, "7d")])
 
+    def test_history_layer_all_read_warms_only_what_it_reads(self):
+        # CCC-745: the page's All reads carry history_layer=1 and never use
+        # the prebuilt plain All body; warming it cost ~3 s CPU per warm.
+        # Their newest-rows preview is warmed (as the indexed preview).
+        list_reader._state["windows"] = {}
+        list_reader.note_window("all", now=1000.0, layouts=True, history_layer=True)
+        list_reader.note_window("all", now=1000.0, initial=True)
+        self.assertEqual(list_reader.warm_windows(now=1001.0), ("1d", "all+initial"))
+        list_reader.note_window("all", now=1000.0)
+        self.assertEqual(list_reader.warm_windows(now=1001.0), ("1d", "all", "all+initial"))
+
     def test_setup_uses_the_short_thread_switch_interval(self):
         # CCC-742: reads overlapping this child's warm waited 5 ms per GIL
         # release at Python's default interval.

@@ -18074,6 +18074,7 @@ def _archive_list_void_latest():
         _ARCHIVE_LIST_MUT_GEN += 1
         _ARCHIVE_LIST_LATEST.clear()
         _ARCHIVE_LIST_INITIAL_LATEST.clear()
+        _ARCHIVE_LIST_INDEXED_INITIAL.clear()
 
 
 def _archive_list_stale_base(body_ver, delta):
@@ -18375,6 +18376,11 @@ def _archive_list_warm(cache_options, window, stale_ok, *, scoped_layouts=False,
     bootstrap read, without a request (see _archive_list_disk_candidate)."""
     rows, from_cache, body_ver = _archive_list_source_rows_cached(
         cache_options, force_refresh=not stale_ok, phases={}, window=window)
+    if not body_ver:
+        # CCC-745: an unversioned body (All from the cold store) is never
+        # stored, so building it here only burned 5-6 s of the list reader's
+        # GIL per warm, convoying every read that overlapped it.
+        return
     cache_key = _archive_response_cache_key(**cache_options)
     delta = None
     if body_ver:
@@ -22570,18 +22576,29 @@ def _archive_list_initial_encoded(cache_key, rows, window, from_cache, body_ver,
 
 def _archive_list_warm_initial(cache_options, window):
     """Prebuild the newest-rows preview a page load paints first (CCC-742)."""
+    if window == "all" and not any(cache_options.values()):
+        # CCC-745: reads get the indexed All preview; the projected one this
+        # warm used to build (1.4-1.9 s CPU) was never read.
+        if _archive_list_indexed_initial_encoded(cache_options, prefill=True) is not None:
+            return
     rows, from_cache, body_ver = _archive_list_source_rows_cached(
         cache_options, force_refresh=False, phases={}, window=window)
     _archive_list_initial_encoded(_archive_response_cache_key(**cache_options), rows, window,
                                   from_cache, body_ver, prefill=True)
 
 
-def _archive_list_indexed_initial_payload(cache_options, *, phases, source_phases=None):
-    """Hydrate only selected All-preview rows from an indexed generation."""
+def _archive_list_indexed_initial_payload(cache_options, *, phases, source_phases=None, version_out=None):
+    """Hydrate only selected All-preview rows from an indexed generation.
+    `version_out["version"]` receives the inputs version the payload was
+    built from (None when it cannot be cached), see
+    _archive_list_indexed_initial_version."""
     import sqlite3
     from ccc_server import archive_store
 
     key = _archive_response_cache_key(**cache_options)
+    # Read before the inputs: a change during the build leaves the result
+    # keyed under the older revision, so it can only miss, never mislead.
+    revisions = _archive_list_indexed_initial_revisions()
     try:
         with archive_store.sidebar_preview_view(
             _ARCHIVE_RESPONSE_CACHE_FILE, key,
@@ -22592,7 +22609,7 @@ def _archive_list_indexed_initial_payload(cache_options, *, phases, source_phase
                 return None
             connection, cached_at = view
             with _archive_history_timing(source_phases, "hot"):
-                hot_rows, from_cache, _ = _archive_serve_hot_rows_versioned(
+                hot_rows, from_cache, hot_ver = _archive_serve_hot_rows_versioned(
                     key, cache_options, copy_rows=False, defer_cold=True)
             with _ARCHIVE_RESPONSE_CACHE_LOCK:
                 min_cached_at = float((_ARCHIVE_RESPONSE_CACHE.get(key) or {}).get("cached_at") or 0)
@@ -22628,13 +22645,145 @@ def _archive_list_indexed_initial_payload(cache_options, *, phases, source_phase
     except (OSError, ValueError, sqlite3.Error):
         return None
 
-    inputs = (_load_usage_limit_resumes(), parents, ideas, initial)
+    resumes = _load_usage_limit_resumes()
+    if version_out is not None:
+        version_out["version"] = _archive_list_indexed_initial_version(
+            revisions, cached_at, hot_ver, from_cache, lifecycle, ideas, resumes)
+    inputs = (resumes, parents, ideas, initial)
     payload = _archive_list_payload(
         initial, window="all", cached=from_cache, phases=phases,
         _inputs=inputs, _working_snapshot=counts)
     payload.update(total_count=total_count, complete=len(initial) == total_count,
                    selected_count=total_count, initial=True)
     return payload
+
+
+# CCC-745: the All window's newest-rows preview (the read a window switch
+# or a boot on All waits for) was hydrated, selected and projected again on
+# every read: reader p50 0.86 s, p90 2.4 s, against 0.07 s for the cached 7d
+# preview. Retain the encoded preview keyed on every input it is projected
+# from except the live engine overlay rows, which, as for the 7d preview's
+# stale-overlay, may lag by up to _ARCHIVE_LIST_INITIAL_STALE_MAX_S: the
+# page replaces the preview with its full read moments later. The list
+# reader prebuilds it in its warm.
+_ARCHIVE_LIST_INDEXED_INITIAL = {}  # cache_key -> (version, built_at, encoded, total_count)
+_ARCHIVE_LIST_INDEXED_INITIAL_BUILD_LOCK = threading.Lock()
+
+
+def _archive_list_indexed_initial_revisions():
+    from ccc_server import continuation_topics
+
+    return (_ARCHIVE_LIST_MUT_GEN, _session_graph.projection_revision(), continuation_topics.revision())
+
+
+def _archive_list_indexed_initial_version(revisions, cached_at, hot_ver, from_cache, lifecycle, ideas, resumes):
+    """Everything the All preview is projected from, apart from the live
+    engine overlay rows; None when the hot rows are not a stored snapshot."""
+    if not hot_ver:
+        return None
+    try:
+        archived, trashed, deleted, lanes = lifecycle
+        encoded = _ARCHIVE_DELTA_JSON.encode([
+            sorted(map(str, archived or ())), sorted(map(str, trashed or ())),
+            sorted(map(str, deleted or ())), lanes, ideas, resumes])
+    except (TypeError, ValueError):
+        return None
+    digest = hashlib.blake2b(encoded.encode(), digest_size=16).hexdigest()
+    return revisions, cached_at, hot_ver, bool(from_cache), digest
+
+
+def _archive_list_indexed_initial_probe(cache_options):
+    """(available, version) of the All preview a build would produce now,
+    without hydrating or selecting rows."""
+    import sqlite3
+    from ccc_server import archive_store
+
+    key = _archive_response_cache_key(**cache_options)
+    revisions = _archive_list_indexed_initial_revisions()
+    try:
+        with archive_store.sidebar_preview_view(
+            _ARCHIVE_RESPONSE_CACHE_FILE, key,
+            schema_version=_ARCHIVE_RESPONSE_CACHE_SCHEMA_VERSION,
+            build_id=_ARCHIVE_RESPONSE_CACHE_BUILD_ID,
+        ) as view:
+            if view is None:
+                return False, None
+            cached_at = view[1]
+    except (OSError, ValueError, sqlite3.Error):
+        return False, None
+    hot_rows, from_cache, hot_ver = _archive_serve_hot_rows_versioned(
+        key, cache_options, copy_rows=False, defer_cold=True)
+    with _ARCHIVE_RESPONSE_CACHE_LOCK:
+        min_cached_at = float((_ARCHIVE_RESPONSE_CACHE.get(key) or {}).get("cached_at") or 0)
+    if not hot_rows or cached_at < min_cached_at:
+        return False, None
+    try:
+        ideas = _idea_tickets.idea_ticket_rows_map()
+        resumes = _load_usage_limit_resumes()
+    except Exception:
+        return True, None
+    return True, _archive_list_indexed_initial_version(
+        revisions, cached_at, hot_ver, from_cache, _conversation_lifecycle_snapshot(), ideas, resumes)
+
+
+def _archive_list_indexed_initial_encoded(cache_options, *, phases=None, source_phases=None,
+                                          diagnostics=None, prefill=False, now=None):
+    """Encoded All preview ({encoding: (body, encoding)} for
+    list_encoding.snapshot_representation), or None when no indexed
+    generation can serve it (the caller then projects the full source)."""
+    key = _archive_response_cache_key(**cache_options)
+    current = time.time() if now is None else now
+    diagnostics = {} if diagnostics is None else diagnostics
+
+    def retained(version):
+        with _ARCHIVE_LIST_BODY_LOCK:
+            entry = _ARCHIVE_LIST_INDEXED_INITIAL.get(key)
+        if (entry is not None and version is not None and entry[0] == version
+                and 0 <= current - entry[1] <= _ARCHIVE_LIST_INITIAL_STALE_MAX_S):
+            return entry
+        return None
+
+    with _archive_history_timing(source_phases, "probe"):
+        available, version = _archive_list_indexed_initial_probe(cache_options)
+    if not available:
+        return None
+    entry = retained(version)
+    if entry is None and not prefill and _ARCHIVE_LIST_STALE_OK is not None:
+        # A publication's reload and warm are rebuilding this preview right
+        # now; building it here too doubled the work (as for CCC-742).
+        with _ARCHIVE_LIST_BODY_LOCK:
+            latest = _ARCHIVE_LIST_INDEXED_INITIAL.get(key)
+        if (latest is not None and latest[0][0][0] == _ARCHIVE_LIST_MUT_GEN
+                and 0 <= current - latest[1] <= _ARCHIVE_LIST_INITIAL_STALE_MAX_S):
+            try:
+                if _ARCHIVE_LIST_STALE_OK("rebuilding", (key, "all", True)):
+                    diagnostics.update(hit=True, reason="stale-while-warming", total_count=latest[3])
+                    return latest[2]
+            except Exception:
+                pass
+    if entry is None:
+        with _ARCHIVE_LIST_INDEXED_INITIAL_BUILD_LOCK:
+            entry = retained(version)
+            if entry is None:
+                built = {}
+                payload = _archive_list_indexed_initial_payload(
+                    cache_options, phases=phases, source_phases=source_phases, version_out=built)
+                if payload is None:
+                    return None
+                encoded = {None: (json.dumps(payload).encode(), None)}
+                if prefill:
+                    from ccc_server.list_encoding import snapshot_representation
+                    for encoding in _ARCHIVE_LIST_INITIAL_PREFILL:
+                        snapshot_representation(None, encoding, encoded)
+                total_count = payload["total_count"]
+                if built.get("version") is not None:
+                    with _ARCHIVE_LIST_BODY_LOCK:
+                        _ARCHIVE_LIST_INDEXED_INITIAL[key] = (built["version"], current, encoded, total_count)
+                diagnostics.update(hit=False, reason="built" if built.get("version") else "uncacheable",
+                                   total_count=total_count)
+                return encoded
+    diagnostics.update(hit=True, reason="hit", total_count=entry[3])
+    return entry[2]
 
 
 def _archive_list_payload(rows, *, window="all", now=None, cached=None, phases=None, _inputs=None,
@@ -40639,16 +40788,18 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
             if initial and window == "all" and stale_ok and not any(cache_options.values()):
                 indexed_phases = {}
                 indexed_source = {}
+                indexed_cache = {}
                 with _archive_history_timing(indexed_source, "build"):
-                    indexed = _archive_list_indexed_initial_payload(
-                        cache_options, phases=indexed_phases, source_phases=indexed_source)
+                    indexed = _archive_list_indexed_initial_encoded(
+                        cache_options, phases=indexed_phases, source_phases=indexed_source,
+                        diagnostics=indexed_cache)
                 if indexed is not None:
                     with _archive_history_timing(indexed_source, "send"):
-                        self._send_archive_list_preview(indexed)
+                        self._send_archive_list_preview(None, encoded=indexed)
                     record_diag("list_server", (time.perf_counter() - _lt0) * 1000.0, {
                         "window": window, "initial": True, "indexed": True, "status": 200,
-                        "rows_src": indexed["total_count"], "projection": indexed_phases,
-                        "src": {"indexed_preview": indexed_source},
+                        "rows_src": indexed_cache.pop("total_count", None), "projection": indexed_phases,
+                        "src": {"indexed_preview": indexed_source}, "initial_cache": indexed_cache,
                         "cpu_ms": round((time.thread_time() - _lc0) * 1000.0, 1),
                     })
                     return

@@ -320,7 +320,7 @@ INITIAL = "+initial"
 _INITIAL_WINDOWS = ("1d",) + _OPTIONAL_WINDOWS
 
 
-def note_window(window, now=None, *, layouts=False, initial=False):
+def note_window(window, now=None, *, layouts=False, initial=False, history_layer=False):
     """Remember that a list read asked for ``window`` (raw query value)."""
     window = str(window or "").strip().lower()
     if initial:
@@ -328,6 +328,11 @@ def note_window(window, now=None, *, layouts=False, initial=False):
             return
         window += INITIAL
     elif window not in _OPTIONAL_WINDOWS:
+        return
+    elif window == "all" and history_layer:
+        # CCC-745: the page's All reads are answered by the history layer
+        # or an unversioned history projection, never by the prebuilt plain
+        # body, and warming that body cost ~3 s of CPU per warm for 24 h.
         return
     elif layouts and window == "7d":
         window = LAYOUTS

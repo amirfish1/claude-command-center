@@ -523,7 +523,8 @@ def _http_handler(server_mod):
             query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             list_reader.note_window(query.get("window", [""])[0],
                                     layouts=query.get("row_layouts") == ["1"],
-                                    initial=query.get("initial") == ["1"])
+                                    initial=query.get("initial") == ["1"],
+                                    history_layer=query.get("history_layer") == ["1"])
             self._ccc_list_cors = True
             base._do_GET(self)
 
