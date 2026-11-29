@@ -40862,12 +40862,24 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                             and not phone_access.is_remote_request(self.client_address[0], self.headers)
                             else None)
             history_needs_basis = False
-            if (not initial and window == "all" and stale_ok and not any(cache_options.values())
+            if (not initial and window == "all" and not any(cache_options.values())
                     and qs.get("history_layer", ["0"])[0] == "1"):
                 from ccc_server.archive_history_layer import ENCODINGS
                 from ccc_server.static_encoding import accepted_encodings
 
                 encodings = accepted_encodings(self.headers.get("Accept-Encoding"), supported=ENCODINGS)
+                if encodings and not stale_ok:
+                    # CCC-749: a forced All read (after spawn, archive or
+                    # refresh) only ever meant "start a freshness rebuild":
+                    # force_refresh returns the same snapshot rows and kicks
+                    # the background refresh. Taking the legacy path for that
+                    # rebuilt all ~23k rows with no delta (10-20 s, 3.7 MB).
+                    # Kick the same refresh, then answer the page's layer
+                    # token with an ordinary delta.
+                    _archive_serve_hot_rows_versioned(
+                        list_cache_key, cache_options, copy_rows=False,
+                        force_refresh=True, defer_cold=True)
+                    _src_phases["forced_history_layer"] = True
                 if encodings:
                     history_phases = {}
                     # Full layers carry their own base order. Conditional

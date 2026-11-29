@@ -1199,3 +1199,55 @@ def test_source_read_rereads_when_a_publication_lands_mid_read(monkeypatch):
     monkeypatch.setattr(server, '_archive_list_body_ver', lambda *a: 0)
     server._archive_list_source_rows_read({})
     assert reads == [2]
+
+
+@pytest.mark.parametrize('stale_ok', [True, False])
+def test_forced_all_read_uses_history_layer_and_kicks_refresh(monkeypatch, stale_ok):
+    """CCC-749: a forced All read (no stale_ok, after spawn/archive/refresh)
+    took the legacy path: a full 23k-row rebuild with no delta (10-20 s).
+    force_refresh only ever kicked a background refresh, so it now kicks that
+    refresh and answers through the history layer like a stale_ok read."""
+    import http.client
+    import server
+
+    hot_calls = []
+
+    def hot_rows(*args, **kwargs):
+        hot_calls.append(kwargs)
+        return [], True, 0
+
+    projections = []
+
+    def projection(scope, rows, build, phases, check_client=None):
+        projections.append(scope)
+        return b'{"history_layer":{}}', None, '"layer-view.next"'
+
+    def legacy(*args, **kwargs):
+        raise AssertionError('forced All read fell back to the legacy rebuild')
+
+    monkeypatch.setattr(server, '_archive_list_disk_candidate', lambda *a, **kw: None)
+    monkeypatch.setattr(server, '_archive_serve_hot_rows_versioned', hot_rows)
+    monkeypatch.setattr(server, '_archive_list_history_projection', projection)
+    monkeypatch.setattr(server, '_archive_list_source_rows_cached', legacy)
+    url = ('/api/conversations/list?window=all' + ('&stale_ok=1' if stale_ok else '')
+           + '&row_layouts=1&order_spans=1&history_layer=1&since=layer-view.prev')
+    httpd = server.http.server.ThreadingHTTPServer(('127.0.0.1', 0), server.CommandCenterHandler)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    try:
+        conn = http.client.HTTPConnection(*httpd.server_address, timeout=5)
+        try:
+            conn.request('GET', url, headers={'Accept-Encoding': 'gzip'})
+            response = conn.getresponse()
+            assert response.status == 200
+            assert response.read() == b'{"history_layer":{}}'
+        finally:
+            conn.close()
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+        thread.join(timeout=5)
+    assert len(projections) == 1
+    assert projections[0][1] == 'layer-view.prev'
+    forced = [call for call in hot_calls if call.get('force_refresh')]
+    assert len(forced) == (0 if stale_ok else 1)
