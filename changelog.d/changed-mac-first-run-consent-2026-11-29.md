@@ -1,0 +1,1 @@
+- The Mac app asks before it sets anything up: a first-run screen lists what CCC needs and has an unticked box for each optional piece (background server, queue watcher, command-line tools, anonymous ping). Opened from the disk image, it offers to move itself to Applications first. New "Uninstall CCC…" in the app menu removes CCC and everything it installed.

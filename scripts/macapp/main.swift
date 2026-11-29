@@ -328,6 +328,55 @@ func resolveNotifyURL(_ raw: String, base: URL) -> URL? {
     return nil
 }
 
+/// Opened straight from the disk image, or from a copy macOS runs in a
+/// random read-only folder (App Translocation) because the app was never
+/// moved: either way the app should be moved to Applications before it sets
+/// anything up, so the user knows where it lives and can delete it.
+func bundlePathNeedsMove(_ path: String) -> Bool {
+    return path.hasPrefix("/Volumes/") || path.contains("/AppTranslocation/")
+}
+
+/// What the person picked on the first-run screen. Optional pieces start
+/// off; nothing optional is set up unless ticked.
+struct InstallChoices: Equatable {
+    var backgroundServer = false
+    var queueWatcher = false
+    var commandLineTools = false
+    var anonymousPing = false
+}
+
+/// ~/.claude/command-center/install-choices.json, in the shape
+/// ccc_server/install_choices.py reads (install scripts, server, telemetry).
+func installChoicesRecord(_ c: InstallChoices, decidedAt: Date = Date()) -> [String: Any] {
+    let fmt = ISO8601DateFormatter()
+    fmt.formatOptions = [.withInternetDateTime]
+    fmt.timeZone = TimeZone(identifier: "UTC")
+    return [
+        "version": 1,
+        "via": "app",
+        "decided_at": fmt.string(from: decidedAt),
+        "choices": [
+            "background_server": c.backgroundServer,
+            "queue_watcher": c.queueWatcher,
+            "command_line_tools": c.commandLineTools,
+            "anonymous_ping": c.anonymousPing,
+        ],
+    ]
+}
+
+/// The same choices as installer environment, so an install.sh that reads
+/// the environment rather than the file still honours them.
+func installerEnvironment(_ c: InstallChoices) -> [String: String] {
+    var env: [String: String] = [
+        "CCC_INSTALL_CLI": c.commandLineTools ? "1" : "0",
+        "CCC_INSTALL_WATCHER": c.queueWatcher ? "1" : "0",
+        "WT_SKIP_SKILL_SYNC": "1",
+    ]
+    if !c.anonymousPing { env["CCC_TELEMETRY_DISABLED"] = "1" }
+    if c.backgroundServer { env["CCC_APP_SERVICE"] = "1" }
+    return env
+}
+
 // ccc-slice-end: first-run helpers
 
 /// Blocking GET /api/version on the local server; call off the main thread.
@@ -1204,9 +1253,62 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             userDriverDelegate: nil
         )
         buildMenuBar()
+        if !CCC_TARGET_IS_REMOTE && bundlePathNeedsMove(Bundle.main.bundlePath) {
+            offerMoveToApplications()  // moves and relaunches, or quits
+            return
+        }
         buildStatusItem()
         buildWindow()
         bootstrap()
+    }
+
+    /// Running from the disk image (or a translocated copy). Set nothing up
+    /// from here: offer to copy the app into Applications and reopen it.
+    func offerMoveToApplications() {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = "Move CCC to your Applications folder?"
+        alert.informativeText =
+            "CCC is running from the disk image. Move it to Applications first, "
+            + "so it has a permanent place and you can remove it like any other app.\n\n"
+            + "CCC sets nothing up while it runs from here."
+        alert.addButton(withTitle: "Move to Applications")
+        alert.addButton(withTitle: "Quit")
+        guard alert.runModal() == .alertFirstButtonReturn else {
+            NSApp.terminate(nil)
+            return
+        }
+        let fm = FileManager.default
+        let name = (Bundle.main.bundlePath as NSString).lastPathComponent
+        var destinations = ["/Applications"]
+        destinations.append(NSString(string: "~/Applications").expandingTildeInPath)
+        for dir in destinations {
+            let dest = (dir as NSString).appendingPathComponent(name)
+            do {
+                try fm.createDirectory(atPath: dir, withIntermediateDirectories: true)
+                if fm.fileExists(atPath: dest) {
+                    try fm.trashItem(at: URL(fileURLWithPath: dest), resultingItemURL: nil)
+                }
+                try fm.copyItem(atPath: Bundle.main.bundlePath, toPath: dest)
+            } catch {
+                continue
+            }
+            // A copy keeps the download's quarantine flag, and macOS would
+            // translocate it again. The person just asked for this move.
+            let xattr = Process()
+            xattr.launchPath = "/usr/bin/xattr"
+            xattr.arguments = ["-dr", "com.apple.quarantine", dest]
+            try? xattr.run()
+            xattr.waitUntilExit()
+            let config = NSWorkspace.OpenConfiguration()
+            config.createsNewApplicationInstance = true
+            NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: dest), configuration: config) { _, _ in
+                DispatchQueue.main.async { NSApp.terminate(nil) }
+            }
+            return
+        }
+        showFatal("Could not move CCC",
+                  "Drag CCC from the disk image into your Applications folder, then open it from there.")
     }
 
     func startUpdaterAfterBootstrap() {
@@ -1311,6 +1413,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         keyEquivalent: "")
         appMenu.addItem(withTitle: "Restart Server",
                         action: #selector(restartServerFromMenu),
+                        keyEquivalent: "")
+        appMenu.addItem(withTitle: "Uninstall CCC…",
+                        action: #selector(uninstallFromMenu),
                         keyEquivalent: "")
         appMenu.addItem(NSMenuItem.separator())
         // Car Mode (Voice) — only when a local launcher is wired (see ccc-voice).
@@ -1634,6 +1739,56 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// (run.sh --stop-service; the worker and its sessions keep running, the
     /// next app launch starts it again), then quit. App mode: quit stops the
     /// child anyway. A server started elsewhere is left alone.
+    /// Remove CCC and everything it installed (scripts/uninstall.sh, bundled
+    /// in Resources), then quit. The script waits for this process to exit
+    /// before it deletes the app.
+    @objc func uninstallFromMenu() {
+        guard let script = Bundle.main.path(forResource: "uninstall", ofType: "sh") else {
+            showFatal("Uninstall script missing",
+                      "Run `ccc uninstall` in Terminal, or re-download CCC and try again.")
+            return
+        }
+        let alert = NSAlert()
+        alert.messageText = "Uninstall CCC?"
+        alert.informativeText =
+            "This removes CCC and everything it installed: its login items, the agent skills and hooks "
+            + "it added, its command-line tools, the voice pack, the WatchTower package, the program "
+            + "folders in ~/.ccc, and this app.\n\n"
+            + "Your Claude Code transcripts in ~/.claude/projects are never touched."
+        let purge = NSButton(checkboxWithTitle: "Also delete my CCC data and settings", target: nil, action: nil)
+        purge.state = .off
+        alert.accessoryView = purge
+        alert.addButton(withTitle: "Uninstall")
+        alert.addButton(withTitle: "Cancel")
+        alert.buttons.first?.hasDestructiveAction = true
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+        var args = [script, "--yes", "--remove-app",
+                    "--wait-pid", "\(ProcessInfo.processInfo.processIdentifier)"]
+        if purge.state == .on { args.append("--purge-data") }
+        let proc = Process()
+        proc.launchPath = "/bin/bash"
+        proc.arguments = args
+        var env = CCC_ENV
+        env["PATH"] = augmentedPath()
+        env["CCC_INSTALL_DIR"] = CCC_INSTALL_DIR
+        proc.environment = env
+        let logPath = (NSTemporaryDirectory() as NSString).appendingPathComponent("ccc-uninstall.log")
+        FileManager.default.createFile(atPath: logPath, contents: nil)
+        if let log = FileHandle(forWritingAtPath: logPath) {
+            proc.standardOutput = log
+            proc.standardError = log
+        }
+        do {
+            try proc.run()
+        } catch {
+            showFatal("Uninstall could not start", "\(error)\n\nRun `ccc uninstall` in Terminal instead.")
+            return
+        }
+        stopOwnedProcess()
+        NSApp.terminate(nil)
+    }
+
     @objc func stopServerAndQuit() {
         guard !CCC_TARGET_IS_REMOTE else { NSApp.terminate(nil); return }
         let ownsChild = serverProcess?.isRunning == true
@@ -2091,6 +2246,59 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// First-run screen: what CCC needs, and a box for each optional piece,
+    /// all unticked. Returns nil if the person quits.
+    func askInstallChoices() -> InstallChoices? {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = "Set up CCC on this Mac"
+        alert.informativeText =
+            "CCC needs these to run (about 100 MB, in ~/.ccc and ~/.claude/command-center):\n"
+            + "• CCC's program files, the dashboard server\n"
+            + "• WatchTower, CCC's queue engine, and its Python package (watchtower-cli)\n"
+            + "• A data folder for your settings and queue\n\n"
+            + "The rest is up to you. You can change any of it later in Settings > What's installed, "
+            + "and remove everything with CCC > Uninstall CCC…"
+        func box(_ title: String) -> NSButton {
+            let b = NSButton(checkboxWithTitle: title, target: nil, action: nil)
+            b.state = .off
+            return b
+        }
+        let server = box("Keep the server running in the background (a login item; survives quitting the app)")
+        let watcher = box("Drain queues in the background (WatchTower watcher, a login item)")
+        let cli = box("Command-line tools: ccc, pt and q-next in ~/.local/bin")
+        let ping = box("Send an anonymous daily ping (CCC version and OS only, no ID)")
+        let note = NSTextField(wrappingLabelWithString:
+            "Not installed now: the browser voice pack (about 65 MB), which you can turn on in Settings. "
+            + "Agent skills and hooks: CCC asks about each one in the dashboard before it changes any agent's config.")
+        note.font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
+        note.textColor = .secondaryLabelColor
+        note.preferredMaxLayoutWidth = 420
+        let stack = NSStackView(views: [server, watcher, cli, ping, note])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 8
+        stack.setFrameSize(stack.fittingSize)
+        stack.setFrameSize(NSSize(width: max(stack.fittingSize.width, 440), height: stack.fittingSize.height))
+        alert.accessoryView = stack
+        alert.addButton(withTitle: "Install")
+        alert.addButton(withTitle: "Quit")
+        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+        return InstallChoices(backgroundServer: server.state == .on,
+                              queueWatcher: watcher.state == .on,
+                              commandLineTools: cli.state == .on,
+                              anonymousPing: ping.state == .on)
+    }
+
+    func recordInstallChoices(_ choices: InstallChoices) {
+        let path = NSString(string: "~/.claude/command-center/install-choices.json").expandingTildeInPath
+        let dir = (path as NSString).deletingLastPathComponent
+        guard let data = try? JSONSerialization.data(withJSONObject: installChoicesRecord(choices),
+                                                     options: [.prettyPrinted, .sortedKeys]) else { return }
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        try? data.write(to: URL(fileURLWithPath: path), options: .atomic)
+    }
+
     /// One-time choice (approved first-launch consent). Returns true for the
     /// background service and stores the answer either way.
     func askServerModeConsent() -> Bool {
@@ -2225,13 +2433,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // entitled to the Moment Zero onboarding deep-link regardless of any
         // later server-side check.
         didInstallThisLaunch = true
-        // A fresh install has no agent yet. Ask once, before the installer,
-        // whether the server should outlive the app.
-        var wantService = false
-        if !serviceInstalled() {
-            let stored = UserDefaults.standard.string(forKey: CCC_SERVER_MODE_DEFAULTS_KEY)
-            wantService = stored == "service" || (stored == nil && askServerModeConsent())
+        // A fresh install: say what CCC needs and ask about every optional
+        // piece before anything is written or downloaded.
+        guard let choices = askInstallChoices() else {
+            NSApp.terminate(nil)
+            return
         }
+        recordInstallChoices(choices)
+        let wantService = choices.backgroundServer && !serviceInstalled()
+        UserDefaults.standard.set(choices.backgroundServer ? "service" : "app",
+                                  forKey: CCC_SERVER_MODE_DEFAULTS_KEY)
         loadingLabel.stringValue = "Setting up Command Center for the first time…"
 
         let proc = Process()
@@ -2244,8 +2455,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         env["CCC_FROM"] = "dmg"
         env["CCC_INSTALL_MODE"] = "app"
         env["CCC_INSTALL_DIR"] = CCC_INSTALL_DIR
-        if wantService {
-            env["CCC_APP_SERVICE"] = "1"
+        for (key, value) in installerEnvironment(choices) {
+            env[key] = value
+        }
+        if !wantService {
+            env.removeValue(forKey: "CCC_APP_SERVICE")
         }
         proc.environment = env
         proc.currentDirectoryPath = env["HOME"] ?? NSHomeDirectory()
