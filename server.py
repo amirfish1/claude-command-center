@@ -36003,6 +36003,40 @@ def _static_file_encoding_key(resolved, st):
     return (str(resolved), st.st_mtime_ns, st.st_ctime_ns, st.st_size)
 
 
+# CCC-741: Path.resolve() is pure-Python realpath, one lstat per path
+# component, and /static/ ran it twice per request (target and base): about
+# 40% of a cached script's CPU. A cold dashboard boot sends ~95 such requests
+# at once, all competing for the GIL with the list read the boot waits on.
+# Results are kept briefly, so a symlink edit under static/ still takes
+# effect within seconds; traversal outside the directory is still refused.
+_STATIC_RESOLVE_TTL_S = 5.0
+_STATIC_RESOLVE_MAX = 4096
+_STATIC_RESOLVE_CACHE = {}
+_STATIC_RESOLVE_LOCK = threading.Lock()
+
+
+def _resolve_static_path(base_dir, rel):
+    """``base_dir / rel`` resolved, or None when it leaves ``base_dir``.
+
+    Raises OSError like Path.resolve(strict=False) would."""
+    key = (str(base_dir), rel)
+    now = time.monotonic()
+    hit = _STATIC_RESOLVE_CACHE.get(key)
+    if hit is not None and hit[0] > now:
+        return hit[1]
+    base = base_dir.resolve()
+    resolved = (base_dir / rel).resolve(strict=False)
+    try:
+        resolved.relative_to(base)
+    except ValueError:
+        resolved = None
+    with _STATIC_RESOLVE_LOCK:
+        if len(_STATIC_RESOLVE_CACHE) >= _STATIC_RESOLVE_MAX:
+            _STATIC_RESOLVE_CACHE.clear()
+        _STATIC_RESOLVE_CACHE[key] = (now + _STATIC_RESOLVE_TTL_S, resolved)
+    return resolved
+
+
 def _warm_dashboard_controller():
     """Move encoding of the boot-blocking dashboard script off its first GET."""
     from ccc_server.static_encoding import brotli
@@ -39194,17 +39228,13 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
             if not ext:
                 self.send_json({"error": f"not found: {path}"}, 404)
                 return
-            target = STATIC_DIR / rel
             try:
-                resolved = target.resolve(strict=False)
-                base = STATIC_DIR.resolve()
+                resolved = _resolve_static_path(STATIC_DIR, rel)
             except OSError as e:
                 self.send_json({"error": str(e)}, 500)
                 return
             # Prevent path traversal (../../etc/passwd). Check before .is_file().
-            try:
-                resolved.relative_to(base)
-            except ValueError:
+            if resolved is None:
                 self.send_json({"error": f"not found: {path}"}, 404)
                 return
             if not resolved.is_file():
