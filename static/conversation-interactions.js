@@ -975,7 +975,8 @@ document.addEventListener('click', async (ev) => {
   }
 
   // Per-message Translate: Chrome's on-device Translator + LanguageDetector
-  // APIs. Nothing leaves the machine. The translation renders in a panel
+  // APIs, else the vendored Bergamot engine below. Message text never leaves
+  // the machine. The translation renders in a panel
   // under the message; the original stays untouched so copy/read-aloud keep
   // working on it. Target language persists in localStorage.
   const TRANSLATE_LANG_KEY = 'ccc.translate.target';
@@ -1103,6 +1104,109 @@ document.addEventListener('click', async (ev) => {
     return panel;
   }
 
+  // Bergamot fallback (Safari, the Mac app's WebKit view, iOS): Mozilla's
+  // on-device engine, vendored under static/vendor/bergamot/. Models come
+  // from Firefox Translations' Remote Settings CDN (CORS-open, immutable,
+  // SHA-256 checked) on first use and stay in the browser cache.
+  const BERGAMOT_RECORDS_URL = 'https://firefox.settings.services.mozilla.com/v1/buckets/main/collections/translations-models/records';
+  const BERGAMOT_ATTACHMENTS = 'https://firefox-settings-attachments.cdn.mozilla.net/';
+  const BERGAMOT_FILE_TYPES = new Set(['model', 'lex', 'vocab', 'srcvocab', 'trgvocab']);
+  let bergamotPromise = null;
+  const bergamotPairs = new Set();
+
+  function translateUsesChrome() {
+    return typeof self !== 'undefined' && 'Translator' in self;
+  }
+
+  // Runtime 0.4.9 reads the 1.x model format; skip alpha and filtered
+  // (nightly/Android-only) records and keep the newest 1.x file per type.
+  function bergamotRegistry(records) {
+    const best = new Map();
+    for (const r of records || []) {
+      const from = String(r.fromLang || ''), to = String(r.toLang || '');
+      if (from.length !== 2 || to.length !== 2) continue;
+      if (!BERGAMOT_FILE_TYPES.has(r.fileType)) continue;
+      if (!/^1\.\d+$/.test(String(r.version || '')) || r.filter_expression) continue;
+      if (!r.attachment || !r.attachment.location || !r.attachment.hash) continue;
+      const key = from + to + '\u0000' + r.fileType;
+      const prev = best.get(key);
+      if (prev && parseFloat(prev.version) >= parseFloat(r.version)) continue;
+      best.set(key, r);
+    }
+    const registry = {};
+    for (const r of best.values()) {
+      const pair = r.fromLang + r.toLang;
+      (registry[pair] = registry[pair] || {})[r.fileType] = {
+        name: BERGAMOT_ATTACHMENTS + r.attachment.location,
+        expectedSha256Hash: r.attachment.hash,
+      };
+    }
+    for (const [pair, files] of Object.entries(registry)) {
+      if (!files.model || !files.lex || !(files.vocab || (files.srcvocab && files.trgvocab))) delete registry[pair];
+    }
+    return registry;
+  }
+
+  function bergamotTranslator() {
+    if (bergamotPromise) return bergamotPromise;
+    bergamotPromise = (async () => {
+      const r = await fetch(BERGAMOT_RECORDS_URL, { credentials: 'omit' });
+      if (!r.ok) throw new Error('model list unavailable (HTTP ' + r.status + ')');
+      const registry = bergamotRegistry((await r.json()).data);
+      Object.keys(registry).forEach(k => bergamotPairs.add(k));
+      const registryUrl = URL.createObjectURL(new Blob([JSON.stringify(registry)], { type: 'application/json' }));
+      const mod = await import('/static/vendor/bergamot/translator.js');
+      return new mod.BatchTranslator({
+        registryUrl,
+        workerUrl: new URL('/static/vendor/bergamot/worker/translator-worker.js', location.href).href,
+        pivotLanguage: 'en',
+        downloadTimeout: 180000,
+        workers: 1,
+        batchSize: 8,
+      });
+    })();
+    bergamotPromise.catch(() => { bergamotPromise = null; });
+    return bergamotPromise;
+  }
+
+  // No LanguageDetector outside Chrome: decide by script. Assistant prose is
+  // English unless it is mostly Hebrew/Arabic/Cyrillic letters.
+  function guessScriptLanguage(text) {
+    const letters = (String(text).match(/\p{L}/gu) || []).length || 1;
+    const share = re => (String(text).match(re) || []).length / letters;
+    if (share(/[֐-׿]/g) > 0.3) return 'he';
+    if (share(/[؀-ۿ]/g) > 0.3) return 'ar';
+    if (share(/[Ѐ-ӿ]/g) > 0.3) return 'ru';
+    return 'en';
+  }
+
+  // Translate a clone with Bergamot's HTML mode, block by block, so bold,
+  // links and inline code survive. Code blocks and math stay untouched.
+  async function bergamotTranslateNodes(sourceEls, translator, from, to) {
+    const root = document.createElement('div');
+    for (const el of sourceEls) {
+      const clone = el.cloneNode(true);
+      clone.querySelectorAll('.cb-copy, .assistant-message-actions, .assistant-translation, .ask-assistant-header').forEach(n => n.remove());
+      clone.classList.remove('assistant-text');
+      root.appendChild(clone);
+    }
+    const blocks = [];
+    const keep = 'pre, .katex, .katex-display, svg, img, video, script, style';
+    (function collect(el) {
+      for (const child of Array.from(el.children)) {
+        if (child.matches(keep)) continue;
+        if (child.querySelector('pre, .katex-display') || child.children.length && !child.matches(TRANSLATE_BLOCKS + ', blockquote, ul, ol, table, dl, h1, h2, h3, h4, h5, h6, p')) {
+          collect(child);
+        } else if (/\p{L}/u.test(child.textContent || '')) {
+          blocks.push(child);
+        }
+      }
+    })(root);
+    await Promise.all(blocks.map(block => translator.translate({ from, to, text: block.innerHTML, html: true })
+      .then(res => { block.innerHTML = res.target.text; })));
+    return root.innerHTML;
+  }
+
   async function runTranslation(owner, panel, target) {
     const body = panel.querySelector('.assistant-translation-body');
     const status = panel.querySelector('.assistant-translation-status');
@@ -1130,17 +1234,30 @@ document.addEventListener('click', async (ev) => {
     status.textContent = 'Translating…';
     body.classList.add('is-pending');
     try {
-      const source = await detectLanguage(plain);
+      const chrome = translateUsesChrome();
+      const source = chrome ? await detectLanguage(plain) : guessScriptLanguage(plain);
       if (source.split('-')[0] === target.split('-')[0]) {
         status.textContent = 'Already in ' + translateLangName(target);
         body.innerHTML = '';
         return;
       }
-      const translator = await translatorFor(source, target, loaded => {
-        if (panel.dataset.translateToken === token) status.textContent = 'Downloading language model… ' + Math.round((loaded || 0) * 100) + '%';
-      });
-      if (panel.dataset.translateToken === token) status.textContent = 'Translating…';
-      const html = await translateRenderedNodes(sourceEls, translator);
+      let html;
+      if (chrome) {
+        const translator = await translatorFor(source, target, loaded => {
+          if (panel.dataset.translateToken === token) status.textContent = 'Downloading language model… ' + Math.round((loaded || 0) * 100) + '%';
+        });
+        if (panel.dataset.translateToken === token) status.textContent = 'Translating…';
+        html = await translateRenderedNodes(sourceEls, translator);
+      } else {
+        const pairKey = source + '>' + target;
+        if (!bergamotPairs.has(pairKey)) status.textContent = 'Loading ' + translateLangName(target) + ' model (first time ~20 MB)…';
+        const translator = await bergamotTranslator();
+        const direct = bergamotPairs.has(source + target);
+        const pivot = bergamotPairs.has(source + 'en') && bergamotPairs.has('en' + target);
+        if (!direct && !pivot) throw new Error(translateLangName(source) + ' → ' + translateLangName(target) + ' has no on-device model');
+        html = await bergamotTranslateNodes(sourceEls, translator, source, target);
+        bergamotPairs.add(pairKey);
+      }
       if (panel.dataset.translateToken !== token) return;
       translationCache.set(cacheKey, html);
       body.innerHTML = html;
@@ -1160,8 +1277,8 @@ document.addEventListener('click', (ev) => {
     if (!btn) return;
     ev.preventDefault();
     ev.stopPropagation();
-    if (!('Translator' in self)) {
-      (0, sharedState.showOpToast)('Translate needs Chrome 138+ on desktop (on-device Translator API)', 'error');
+    if (!translateUsesChrome() && !(typeof WebAssembly === 'object' && typeof Worker === 'function')) {
+      (0, sharedState.showOpToast)('Translate is not available in this browser', 'error');
       return;
     }
     const owner = btn.closest('.event.assistant') || btn.closest('.kimi-answer-meta') || btn.closest('.ask-turn-a');

@@ -28745,6 +28745,7 @@ STATIC_CT_MAP = {
     ".jpg": "image/jpeg",
     ".jpeg": "image/jpeg",
     ".ico": "image/x-icon",
+    ".wasm": "application/wasm",
 }
 
 
@@ -39636,6 +39637,7 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                 ".jpg": "image/jpeg",
                 ".jpeg": "image/jpeg",
                 ".ico": "image/x-icon",
+                ".wasm": "application/wasm",
             }
             ext = ""
             for candidate in static_ct_map:

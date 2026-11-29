@@ -1,0 +1,1 @@
+- Translate now works in Safari and the Mac app too: where the browser has no built-in Translator, it uses Mozilla's on-device Bergamot engine (Hebrew included), keeping bold, links and code intact. Message text never leaves your machine; the language model (~20 MB) downloads once from Mozilla.

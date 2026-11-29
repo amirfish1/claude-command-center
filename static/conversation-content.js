@@ -194,10 +194,11 @@
     }
   }
 
-  // On-device translation (Chrome's Translator API). Browsers without it get
-  // no button rather than a dead one.
+  // On-device translation: Chrome's Translator API, else the vendored
+  // Bergamot WebAssembly engine (Safari, the Mac app's WebKit view, iOS).
   function translateAssistantButtonHtml() {
-    if (typeof self === 'undefined' || !('Translator' in self)) return '';
+    if (typeof self === 'undefined') return '';
+    if (!('Translator' in self) && !(typeof WebAssembly === 'object' && typeof Worker === 'function')) return '';
     return '<button type="button" class="assistant-message-action" data-translate-assistant-message title="Translate (on-device; Shift-click to change language)" aria-label="Translate assistant message">&#127760;</button>';
   }
 
