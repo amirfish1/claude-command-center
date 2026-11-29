@@ -1,0 +1,1 @@
+- The dashboard starts faster on slow links: its scripts are sent about 11% smaller, and an open tab or installed app pre-caches the next version's changed scripts, so the next launch after an update loads them from cache.
