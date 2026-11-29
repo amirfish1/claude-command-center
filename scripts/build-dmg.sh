@@ -165,6 +165,13 @@ fi
 # ---------------------------------------------------------------------------
 cp "$REPO_ROOT/scripts/install.sh" "$APP_DIR/Contents/Resources/install.sh"
 chmod +x "$APP_DIR/Contents/Resources/install.sh"
+# The app's "Uninstall CCC…" runs these. The inventory module rides along so
+# uninstall still works when the checkout under ~/.ccc is already gone.
+cp "$REPO_ROOT/scripts/uninstall.sh" "$APP_DIR/Contents/Resources/uninstall.sh"
+chmod +x "$APP_DIR/Contents/Resources/uninstall.sh"
+if [ -f "$REPO_ROOT/ccc_server/install_inventory.py" ]; then
+  cp "$REPO_ROOT/ccc_server/install_inventory.py" "$APP_DIR/Contents/Resources/install_inventory.py"
+fi
 
 # ---------------------------------------------------------------------------
 # Info.plist
