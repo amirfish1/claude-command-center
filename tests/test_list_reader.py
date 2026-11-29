@@ -172,6 +172,23 @@ class ListReaderOpsTest(unittest.TestCase):
         list_reader._warm_bodies()
         self.assertEqual(self.srv.calls, [("warm", {}, "1d", True, {}), ("warm_initial", {}, "7d")])
 
+    def test_setup_uses_the_short_thread_switch_interval(self):
+        # CCC-742: reads overlapping this child's warm waited 5 ms per GIL
+        # release at Python's default interval.
+        import types
+        from ccc_server import archive_store, list_lineage
+        srv = types.SimpleNamespace(_tune_thread_switch_interval=mock.Mock(),
+                                    record_diag=lambda *a, **k: None)
+        with mock.patch.object(archive_store, "_connect", archive_store._connect), \
+                mock.patch.dict(os.environ, {"CCC_EPHEMERAL": "1"}), \
+                mock.patch.object(list_lineage, "start"), \
+                mock.patch.object(list_reader, "_provisional_acp"), \
+                mock.patch.object(list_reader, "_reload"), \
+                mock.patch.object(list_reader, "_reload_in_background"), \
+                mock.patch.object(list_reader.threading, "Thread"):
+            list_reader.setup(srv)
+        srv._tune_thread_switch_interval.assert_called_once_with()
+
     def test_unknown_op_and_bad_acp(self):
         self.assertEqual(list_reader.handle_op({"op": "list_nope"}), {"ok": False})
         self.assertEqual(list_reader.handle_op({"op": "list_acp", "state": []}), {"ok": False})

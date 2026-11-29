@@ -110,6 +110,12 @@ def setup(server_mod):
 
     with _lock:
         _state["server"] = server_mod
+    # CCC-742: this process answers list reads while its own reload and body
+    # warm compute. At Python's default 5 ms switch interval, each GIL release
+    # in a read (row, stat, socket write) waited a whole interval to come
+    # back: reads overlapping a warm took 0.4-1.1 s against 0.07-0.27 s idle.
+    # Use the dashboard's 0.5 ms setting (``CCC_THREAD_SWITCH_MS`` overrides).
+    server_mod._tune_thread_switch_interval()
     # No detached rebuilds: rows come from the dashboard's publications.
     server_mod._archive_refresh_slot_available = lambda key, now: False
     # Ticket titles come from the dashboard's published WatchTower snapshot,
