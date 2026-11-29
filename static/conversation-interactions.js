@@ -1192,15 +1192,31 @@ document.addEventListener('click', async (ev) => {
     }
     const blocks = [];
     const keep = 'pre, .katex, .katex-display, svg, img, video, script, style';
+    // Send whole blocks so inline code, links and bold travel with their
+    // sentence. An element without block-level descendants is one unit; an
+    // element with them is walked, and loose inline runs between its blocks
+    // (e.g. an <li>'s text before a nested list) are wrapped into one unit.
+    const blockSel = 'address, article, aside, blockquote, dd, details, div, dl, dt, figcaption, figure, footer, h1, h2, h3, h4, h5, h6, header, hr, li, main, nav, ol, p, pre, section, summary, table, tbody, td, tfoot, th, thead, tr, ul, .katex-display';
+    const hasLetters = n => /\p{L}/u.test(n.textContent || '');
     (function collect(el) {
-      for (const child of Array.from(el.children)) {
-        if (child.matches(keep)) continue;
-        if (child.querySelector('pre, .katex-display') || child.children.length && !child.matches(TRANSLATE_BLOCKS + ', blockquote, ul, ol, table, dl, h1, h2, h3, h4, h5, h6, p')) {
-          collect(child);
-        } else if (/\p{L}/u.test(child.textContent || '')) {
-          blocks.push(child);
+      let run = [];
+      const flush = () => {
+        if (run.length && run.some(hasLetters)) {
+          const wrap = document.createElement('span');
+          run[0].before(wrap);
+          run.forEach(n => wrap.appendChild(n));
+          blocks.push(wrap);
         }
+        run = [];
+      };
+      for (const node of Array.from(el.childNodes)) {
+        const isEl = node.nodeType === 1;
+        if (isEl && node.matches(keep)) { flush(); continue; }
+        if (isEl && node.querySelector(blockSel)) { flush(); collect(node); continue; }
+        if (isEl && node.matches(blockSel)) { flush(); if (hasLetters(node)) blocks.push(node); continue; }
+        run.push(node);
       }
+      flush();
     })(root);
     await Promise.all(blocks.map(block => translator.translate({ from, to, text: block.innerHTML, html: true })
       .then(res => { block.innerHTML = res.target.text; })));
