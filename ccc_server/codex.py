@@ -3993,7 +3993,7 @@ def _codex_app_server_reap_stray_children():
     tracked_pid = _core._CODEX_APP_SERVER_PROC.pid if _core._CODEX_APP_SERVER_PROC is not None else None
     my_pid = os.getpid()
     try:
-        out = subprocess.check_output(["ps", "-eo", "pid,ppid,command"], text=True)
+        out = subprocess.check_output(["ps", "-ww", "-eo", "pid,ppid,command"], text=True)
     except (OSError, subprocess.CalledProcessError):
         return
     for line in out.splitlines()[1:]:
@@ -4100,7 +4100,7 @@ def _codex_app_server_our_children():
     the process table cannot be read."""
     my_pid = os.getpid()
     try:
-        out = subprocess.check_output(["ps", "-eo", "pid,ppid,command"], text=True)
+        out = subprocess.check_output(["ps", "-ww", "-eo", "pid,ppid,command"], text=True)
     except (OSError, subprocess.CalledProcessError):
         return None
     pids = []
