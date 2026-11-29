@@ -1048,7 +1048,8 @@ document.addEventListener('click', async (ev) => {
     for (const el of sourceEls) {
       const clone = el.cloneNode(true);
       clone.querySelectorAll('.cb-copy, .assistant-message-actions, .assistant-translation').forEach(n => n.remove());
-      clone.classList.remove('assistant-text');
+      // Drop source classes (e.g. activity-run-source is hidden once folded).
+      clone.removeAttribute('class');
       // The source's dir="ltr" would override the panel's RTL for Hebrew/Arabic.
       [clone, ...clone.querySelectorAll('[dir]')].forEach(n => n.removeAttribute('dir'));
       root.appendChild(clone);
@@ -1189,7 +1190,8 @@ document.addEventListener('click', async (ev) => {
     for (const el of sourceEls) {
       const clone = el.cloneNode(true);
       clone.querySelectorAll('.cb-copy, .assistant-message-actions, .assistant-translation, .ask-assistant-header').forEach(n => n.remove());
-      clone.classList.remove('assistant-text');
+      // Drop source classes (e.g. activity-run-source is hidden once folded).
+      clone.removeAttribute('class');
       // The source's dir="ltr" would override the panel's RTL for Hebrew/Arabic.
       [clone, ...clone.querySelectorAll('[dir]')].forEach(n => n.removeAttribute('dir'));
       root.appendChild(clone);
