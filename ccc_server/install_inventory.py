@@ -207,11 +207,13 @@ class Inventory:
                  "The dashboard server and its scripts. CCC runs from this folder and updates it in place.",
                  True, paths=[self.install_dir]),
             Item("watchtower", "WatchTower program files",
-                 "CCC's queue engine (tickets, workers). Imported by the server.",
+                 "CCC's queue engine (tickets, workers). Part of CCC, from the same developer, "
+                 "kept as its own project. Imported by the server.",
                  True, paths=[self.wt_dir]),
             Item("watchtower-package", "WatchTower Python package",
-                 f"`{WT_PACKAGE}`, installed with pip into {self.python} so the server can import it. "
-                 "Also provides the `wt` command.", True),
+                 f"`{WT_PACKAGE}`, WatchTower's package, part of CCC and from the same developer. "
+                 f"Installed with pip into {self.python}, outside the app, so the server can import it; "
+                 "Uninstall CCC and `ccc uninstall` remove it. Also provides the `wt` command.", True),
             Item("data", "Your CCC data",
                  "Settings, queue, session metadata, logs, hook scripts CCC can install, and backups "
                  "of any agent config it changed. Your Claude Code transcripts in ~/.claude/projects are not here.",
