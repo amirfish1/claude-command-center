@@ -1,0 +1,1 @@
+- The All sidebar keeps small updates after a dashboard restart: a page that reloads no longer downloads the whole list (about 4 MB) again, because the server saves each list view compactly and the next process can still answer it.

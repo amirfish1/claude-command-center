@@ -20815,6 +20815,35 @@ def _archive_history_previous_rebased_view(state, key, since):
     return view if view is not None and view.token == since else None
 
 
+# A restored view can be hours old. Its changed rows are hydrated and
+# projected like any delta; past this many a full layered body is cheaper.
+_ARCHIVE_HISTORY_SAVED_VIEW_MAX_ROWS = 2048
+
+
+def _archive_history_view_fingerprint():
+    from ccc_server import list_lineage
+    return list_lineage.fingerprint(sys.modules[__name__])
+
+
+def _archive_history_note_view(key, view):
+    """Queue a newly minted All view for the restart-surviving lineage (CCC-748)."""
+    from ccc_server import archive_view_lineage
+    try:
+        archive_view_lineage.note(_ARCHIVE_RESPONSE_CACHE_FILE, _archive_history_scope(key),
+                                  _archive_history_view_fingerprint(), view)
+    except Exception:
+        pass  # saving is an optimization; never fail the read
+
+
+def _archive_history_saved_view(key, since):
+    from ccc_server import archive_view_lineage
+    try:
+        return archive_view_lineage.load(_ARCHIVE_RESPONSE_CACHE_FILE, _archive_history_scope(key),
+                                         _archive_history_view_fingerprint(), since)
+    except Exception:
+        return None
+
+
 def _archive_history_should_rebase(state, basis, tail, changes, now):
     if tail is None or "gzip" not in basis.frames:
         return False
@@ -20884,6 +20913,13 @@ def _archive_history_response(key, cache_options, since, saved_order, encodings,
                 if candidate is not None and candidate.token == since:
                     previous = candidate
                     break
+        restored = None
+        if previous is None and since and since.startswith(layer.VIEW_TOKEN_PREFIX):
+            # CCC-748: a view minted by an earlier process, or one that aged
+            # out of the in-memory views, was saved as a checkpoint diff.
+            with _archive_history_timing(phases, "load_saved_view"):
+                restored = previous = _archive_history_saved_view(key, since)
+            phases["saved_view"] = restored is not None
         preferred = None
         if not state["loaded"] and (not since or previous is not None
                                     or since.startswith((layer.REBASED_TOKEN_PREFIX,
@@ -20930,9 +20966,11 @@ def _archive_history_response(key, cache_options, since, saved_order, encodings,
                 result = _archive_history_project_cut(
                     cut, base, phases=phases.setdefault("projection", {}), check_client=check_client,
                     max_rows=(_ARCHIVE_HISTORY_COLD_REBASE_MAX_ROWS
-                              if cold_probe or saved_previous is not None else None))
-                if result is None and saved_previous is not None:
-                    phases["previous_rebased_fallback"] = phases["projection"]
+                              if cold_probe or saved_previous is not None else
+                              _ARCHIVE_HISTORY_SAVED_VIEW_MAX_ROWS if restored is not None else None))
+                if result is None and (saved_previous is not None or restored is not None):
+                    phases["previous_rebased_fallback" if restored is None
+                           else "saved_view_fallback"] = phases["projection"]
                     base, delta, cold_probe = basis, False, preferred is not None
                     phases["projection"] = {}
                     result = _archive_history_project_cut(
@@ -20996,6 +21034,8 @@ def _archive_history_response(key, cache_options, since, saved_order, encodings,
             _archive_history_start_publication(rebase=(key, basis, current, tail))
         _trace_row_flicker(None, now=now, activity=current.activity)
         _archive_list_ticket_effects(effects, state=ticket_state)
+        if current.token != since and current.token not in views:
+            _archive_history_note_view(key, current)
         views[current.token] = current
         views.move_to_end(current.token)
         while len(views) > 3:

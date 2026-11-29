@@ -94,8 +94,8 @@ def status():
 
 
 def _lineage_status():
-    from ccc_server import list_lineage
-    return list_lineage.status()
+    from ccc_server import archive_view_lineage, list_lineage
+    return dict(list_lineage.status(), all_views=archive_view_lineage.status())
 
 
 # ------------------------------------------------------------------ child
@@ -653,8 +653,9 @@ def save_lineage():
     srv = _state["server"]
     if srv is None or not enabled():
         return
-    from ccc_server import list_lineage
+    from ccc_server import archive_view_lineage, list_lineage
     list_lineage.save(srv)
+    archive_view_lineage.flush()  # All-window views queued since the last pass (CCC-748)
 
 
 def note_served(declined=False):
