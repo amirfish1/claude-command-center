@@ -153,6 +153,7 @@ def publication(transport, monkeypatch, request):
     cmd("git", "config", "user.email", "release@example.invalid", cwd=repo)
     cmd("git", "config", "user.name", "Release test", cwd=repo)
     cmd("git", "config", "core.hooksPath", str(repo / ".git/hooks"), cwd=repo)
+    (repo / ".gitignore").write_text("ccc-v*.dmg\n")
     (repo / "docs").mkdir()
     (repo / "scripts").mkdir()
     (repo / "docs/appcast.xml").write_text(feed("0.9.0"))
@@ -180,7 +181,7 @@ ver=sys.argv[1]; name=f'ccc-v{ver}.dmg'
 Path('docs/appcast.xml').write_text(f'<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel><item><sparkle:version>{ver}</sparkle:version><enclosure url="https://example.invalid/v{ver}/{name}" length="{Path(name).stat().st_size}" sparkle:edSignature="test-signature" /></item></channel></rss>')
 PY
 ''')
-    cmd("git", "add", "docs/appcast.xml", "docs/index.html", "scripts/release-dmg.sh",
+    cmd("git", "add", ".gitignore", "docs/appcast.xml", "docs/index.html", "scripts/release-dmg.sh",
         "scripts/update-release-page.py", cwd=repo)
     cmd("git", "commit", "-m", "test: initial source", cwd=repo)
     cmd("git", "tag", "-a", "v1.0.0", "-m", "Release v1.0.0", cwd=repo)
@@ -201,13 +202,17 @@ PY
 def test_isolated_backfill_keeps_latest_download_first(publication):
     directory, repo, remote, assets, calls = publication
     head = cmd("git", "rev-parse", "HEAD", cwd=repo)
+    build = directory / "dmg-builds/v1.0.0"
     (repo / "unrelated.txt").write_text("another worker's edit")
     (directory / "fail-stable-once").touch()
     with pytest.raises(subprocess.CalledProcessError):
         backfill.publish("v1.0.0", directory)
     assert (assets / "ccc-v1.0.0.dmg").read_bytes() == b"test-dmg"
     assert not (assets / "ccc.dmg").exists()
+    assert build.is_dir()
     backfill.publish("v1.0.0", directory)
+    assert not build.exists()
+    assert str(build.resolve()) not in cmd("git", "worktree", "list", "--porcelain", cwd=repo)
     assert (assets / "ccc.dmg").read_bytes() == b"test-dmg"
     assert (directory / "builds").read_text().splitlines() == ["build"]
     remote_feed = cmd("git", "--git-dir", str(remote), "show", "main:docs/appcast.xml", cwd=repo)
@@ -224,9 +229,28 @@ def test_isolated_backfill_keeps_latest_download_first(publication):
     # A completed duplicate is safe: immutable versioned asset is never overwritten.
     remote_head = cmd("git", "--git-dir", str(remote), "rev-parse", "main", cwd=repo)
     backfill.publish("v1.0.0", directory)
+    assert not build.exists()
+    assert str(build.resolve()) not in cmd("git", "worktree", "list", "--porcelain", cwd=repo)
     assert cmd("git", "--git-dir", str(remote), "rev-parse", "main", cwd=repo) == remote_head
     uploads = [c for c in read_calls(calls) if c[:3] == ["gh", "release", "upload"]]
     assert len([c for c in uploads if c[4].endswith("ccc-v1.0.0.dmg")]) == 1
+
+
+def test_completed_backfill_preserves_unexpected_worktree_files(publication, capsys, monkeypatch):
+    directory, _, _, assets, _ = publication
+    monkeypatch.setattr(backfill.sys, "stderr", sys.stderr)
+    (directory / "fail-stable-once").touch()
+    with pytest.raises(subprocess.CalledProcessError):
+        backfill.publish("v1.0.0", directory)
+    build = directory / "dmg-builds/v1.0.0"
+    unexpected = build / "notes.txt"
+    unexpected.write_text("preserve this")
+
+    backfill.publish("v1.0.0", directory)
+
+    assert (assets / "ccc.dmg").exists()
+    assert unexpected.read_text() == "preserve this"
+    assert "preserving" in capsys.readouterr().err
 
 
 def test_push_failure_retries_without_rebuilding(publication):
@@ -275,24 +299,41 @@ def test_corrupt_download_never_publishes_appcast(publication, monkeypatch):
 @pytest.mark.parametrize("dry", [False, True])
 def test_macos_request_bypasses_new_release_gate(transport, monkeypatch, dry):
     directory, _, calls = transport
-    repo = directory / "mac-daily"
-    (repo / "scripts").mkdir(parents=True)
-    for name in ("release-daily.sh", "release_backfill.py"):
-        shutil.copy2(ROOT / "scripts" / name, repo / "scripts" / name)
-    executable(repo / "scripts/cut-release.sh", '''\
-        #!/bin/sh
-        printf '%s\\n' "$*" > "$FAKE_CALLS"
-    ''')
+    driver = directory / "mac-driver"
+    repo = directory / "mac-checkout"
+    repo.mkdir()
+    (driver / "scripts").mkdir(parents=True)
+    shutil.copy2(ROOT / "scripts/release-daily.sh", driver / "scripts/release-daily.sh")
+    (driver / "scripts/release_backfill.py").write_text(textwrap.dedent("""\
+        import json
+        import os
+        from pathlib import Path
+        import sys
+
+        Path(os.environ["FAKE_CALLS"]).write_text(json.dumps({
+            "repo": os.environ["CCC_RELEASE_REPO_ROOT"],
+            "cwd": str(Path.cwd()),
+            "args": sys.argv[1:],
+        }))
+    """))
     mode = directory / "mode"
     token = "a" * 32
     mode.write_text(f"backfill v1.0.0 {token}\n")
     monkeypatch.setenv("CCC_RELEASE_LOG_DIR", str(directory))
     monkeypatch.setenv("CCC_RELEASE_MODE_FILE", str(mode))
     monkeypatch.setenv("TMPDIR", str(directory))
-    result = subprocess.run(["bash", str(repo / "scripts/release-daily.sh")] + (["--dry-run"] if dry else []),
-                            env=os.environ, text=True, capture_output=True)
+    monkeypatch.setenv("CCC_RELEASE_DAILY_LOCKED", "1")
+    monkeypatch.setenv("CCC_RELEASE_REPO_ROOT", str(repo))
+    result = subprocess.run(
+        ["bash", str(driver / "scripts/release-daily.sh")] + (["--dry-run"] if dry else []),
+        env=os.environ, text=True, capture_output=True,
+    )
     assert result.returncode == 0, result.stderr
-    assert calls.read_text().strip() == "--dmg-only v1.0.0" + (" --dry-run" if dry else "")
+    assert json.loads(calls.read_text()) == {
+        "repo": str(repo.resolve()),
+        "cwd": str(repo.resolve()),
+        "args": ["publish", "v1.0.0"] + (["--dry-run"] if dry else []),
+    }
     assert (f"BACKFILL-OK v1.0.0 {token}" in result.stdout) == (not dry)
     assert mode.exists() == dry
 

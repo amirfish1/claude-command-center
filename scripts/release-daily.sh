@@ -59,10 +59,10 @@ if [[ "$MODE" = backfill* ]]; then
   if [[ "$MODE" =~ ^backfill\ (v[0-9]+\.[0-9]+\.[0-9]+)\ ([a-f0-9]{32})$ ]]; then
     backfill_tag="${BASH_REMATCH[1]}"; backfill_token="${BASH_REMATCH[2]}"
     if [ "$DRY" = 1 ]; then
-      exec bash "$REPO_ROOT/scripts/cut-release.sh" --dmg-only "$backfill_tag" --dry-run
+      exec python3 "$SCRIPT_ROOT/scripts/release_backfill.py" publish "$backfill_tag" --dry-run
     fi
     rm -f "$MODE_FILE"
-    if bash "$REPO_ROOT/scripts/cut-release.sh" --dmg-only "$backfill_tag"; then
+    if python3 "$SCRIPT_ROOT/scripts/release_backfill.py" publish "$backfill_tag"; then
       say "BACKFILL-OK $backfill_tag $backfill_token"
       exit 0
     fi

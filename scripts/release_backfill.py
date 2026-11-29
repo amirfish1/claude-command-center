@@ -167,6 +167,31 @@ def worktree(destination, ref):
         raise ValueError(f"backfill workspace does not match {ref}: {destination}")
 
 
+def remove_completed_build(build, versioned_name):
+    # Publication is committed. Remove only the files this disposable build generated.
+    expected = {
+        " M docs/appcast.xml",
+        "?? backfill-ready.json",
+        "?? ccc.dmg",
+        f"?? {versioned_name}",
+        f"!! {versioned_name}",
+    }
+    try:
+        status = subprocess.check_output(
+            ["git", "status", "--porcelain=v1", "-z", "--no-renames",
+             "--untracked-files=all", "--ignored=matching"], cwd=build, text=True,
+        )
+        changes = set(status.rstrip("\0").split("\0")) - {""}
+        if not changes.issubset(expected) or run("git", "branch", "--show-current", cwd=build):
+            print(f"BACKFILL: preserving {build} because it contains unexpected work",
+                  file=sys.stderr, flush=True)
+            return
+        run("git", "worktree", "remove", "--force", build)
+    except (OSError, subprocess.CalledProcessError) as exc:
+        print(f"BACKFILL: could not remove completed build {build}: {exc}",
+              file=sys.stderr, flush=True)
+
+
 def publish(tag, directory, dry=False):
     if dry:
         print(f"[dry-run] isolated tag build, signed assets and appcast for {tag}; no publication")
@@ -212,6 +237,7 @@ def publish(tag, directory, dry=False):
                 remote_item = item_for(run("git", "show", "origin/main:docs/appcast.xml"), tag)
                 if (sha256(Path(temp) / "ccc.dmg") == sha256(dmg) and remote_item is not None
                         and remote_item.find("enclosure").attrib == enclosure.attrib):
+                    remove_completed_build(build, name)
                     print(f"BACKFILL: {tag} already complete; refusing duplicate publication", flush=True)
                     return
         if name not in existing:
@@ -250,6 +276,7 @@ def publish(tag, directory, dry=False):
                 # Never force-clean a publication checkout.
                 if run("git", "status", "--porcelain", cwd=checkout) == "":
                     run("git", "worktree", "remove", checkout)
+        remove_completed_build(build, name)
         print(f"BACKFILL: verified signed assets and remote appcast for {tag}", flush=True)
 
 

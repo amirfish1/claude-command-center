@@ -34,8 +34,10 @@ assets are immutable: retries download and sign those bytes instead of rebuildin
 them. Both assets are downloaded and verified before a separate checkout publishes
 the matching appcast item and synchronizes the homepage download links in the same
 commit. An old backfill is inserted behind newer versions, preserving the latest
-update and download target. Failed uploads or pushes remain retryable. A
-completed retry makes no new release or version bump.
+update and download target. Failed uploads or pushes keep the build available
+for retries. Once both assets and the signed appcast are verified, the publisher
+removes the completed worktree if it contains only generated files. A completed
+retry makes no new release or version bump.
 
 The scheduled source-only release selects a commit before counting changelog
 entries. It tests that commit and tags its version bump in a detached worktree.
