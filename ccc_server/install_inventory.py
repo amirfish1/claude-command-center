@@ -440,6 +440,25 @@ NETWORK = [
 ]
 
 
+def _pid_alive(pid: int) -> bool:
+    """Whether the app we wait for is still running. Uses the shared
+    ccc_server.paths._is_pid_alive when the checkout is importable; the
+    uninstaller also runs as a standalone copy after the checkout is gone,
+    and then asks ps (it only waits on the Mac app)."""
+    try:
+        from ccc_server.paths import _is_pid_alive
+    except Exception:
+        _is_pid_alive = None
+    if _is_pid_alive is not None:
+        return bool(_is_pid_alive(pid))
+    if sys.platform == "win32":
+        return False
+    try:
+        return subprocess.run(["ps", "-p", str(int(pid))], capture_output=True).returncode == 0
+    except (OSError, ValueError):
+        return False
+
+
 def _fmt_size(n: int) -> str:
     for unit in ("B", "KB", "MB", "GB"):
         if n < 1024 or unit == "GB":
@@ -497,9 +516,7 @@ def main(argv=None) -> int:
                 return 1
         if args.wait_pid:
             for _ in range(600):
-                try:
-                    os.kill(args.wait_pid, 0)
-                except OSError:
+                if not _pid_alive(args.wait_pid):
                     break
                 time.sleep(0.1)
         for line in inv.uninstall(purge_data=args.purge_data, remove_app=args.remove_app):
