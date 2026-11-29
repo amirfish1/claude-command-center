@@ -503,6 +503,57 @@ test('Claude Code users run the first task on their own account, with no $0 clai
   } finally { await page.close(); }
 });
 
+// ONCALL-20: the welcome's deferred default focus and its re-render after the
+// Claude check both moved a keyboard user's focus back to the primary action,
+// so Enter on another control started setup instead.
+test('welcome keeps the keyboard focus the user chose before its default focus frame', async () => {
+  const page = await openFixture();
+  try {
+    const kept = await page.evaluate(async () => {
+      window.cccOnboarding._setDriver({ getPlan: () => new Promise(() => {}) });
+      window.cccOnboarding.open();
+      // Same task as open(): the default focus frame has not run yet.
+      document.querySelector('#cccMomentZero .mz-btn-ghost').focus();
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      return document.activeElement.textContent;
+    });
+    assert.equal(kept, 'I will explore on my own');
+    assert.deepEqual(page.__errors, []);
+  } finally { await page.close(); }
+});
+
+test('welcome re-render after the Claude check keeps focus on the same control', async () => {
+  const page = await openFixture();
+  try {
+    await page.evaluate(() => {
+      window.cccOnboarding._setDriver({
+        getPlan: () => new Promise((resolve) => { window.__mzResolvePlan = resolve; }),
+      });
+      window.cccOnboarding.open();
+    });
+    await page.waitForFunction(() => document.activeElement?.classList.contains('mz-btn-primary'));
+    const before = await page.evaluate(() => {
+      const ghost = document.querySelector('#cccMomentZero .mz-btn-ghost');
+      ghost.focus();
+      window.__mzOldGhost = ghost;
+      window.__mzResolvePlan({ steps: [
+        { id: 'claude_cli', status: 'ok' },
+        { id: 'free_router', status: 'missing' },
+      ] });
+      return document.querySelector('.mz-btn-primary').textContent;
+    });
+    assert.equal(before, 'Set up an agent');
+    await page.waitForFunction(() => document.querySelector('.mz-btn-primary')?.textContent === 'Run a first task');
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const focus = await page.evaluate(() => ({
+      text: document.activeElement.textContent,
+      fresh: document.activeElement !== window.__mzOldGhost && document.activeElement.isConnected,
+    }));
+    assert.deepEqual(focus, { text: 'I will explore on my own', fresh: true });
+    assert.deepEqual(page.__errors, []);
+  } finally { await page.close(); }
+});
+
 test('a signed-out Claude Code gets a plain sign-in instruction', async () => {
   const page = await openFixture();
   try {

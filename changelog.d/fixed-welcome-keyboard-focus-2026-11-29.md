@@ -1,0 +1,1 @@
+- The welcome screen no longer pulls keyboard focus back to "Set up an agent" after you tab to another button, so pressing Enter on "Connect an engine instead" or "I will explore on my own" does what it says.

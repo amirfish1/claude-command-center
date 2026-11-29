@@ -281,10 +281,22 @@
   }
 
   // Focus only after the overlay is displayed; a display:none focus() no-ops.
+  // A keyboard user can move focus before that frame arrives; their choice
+  // wins over the scene's default target.
   function focusSoon(node) {
     requestAnimationFrame(() => {
-      try { if (S.open && node && node.isConnected) node.focus({ preventScroll: true }); } catch (_) {}
+      try {
+        if (!S.open || !node || !node.isConnected) return;
+        const active = document.activeElement;
+        if (active && active !== node && active !== $root && $root.contains(active)) return;
+        node.focus({ preventScroll: true });
+      } catch (_) {}
     });
+  }
+
+  // Identity of a control that survives a re-render of the same scene.
+  function focusKey(node) {
+    return node ? node.tagName + '|' + node.className + '|' + (node.textContent || '').trim() : '';
   }
 
   function shell(inner) {
@@ -379,6 +391,11 @@
   }
 
   function renderWelcome(opts) {
+    const quiet = !!(opts && opts.quiet);
+    // A quiet re-render (the Claude check landed) rebuilds every control;
+    // keep focus on the one the user was on instead of the primary action.
+    const prev = document.activeElement;
+    const keepKey = quiet && $root && prev && prev !== $root && $root.contains(prev) ? focusKey(prev) : '';
     const own = S.claudeFound;
     const card = el('section', 'mz-card mz-welcome');
     card.innerHTML = logoSvg();
@@ -421,8 +438,10 @@
     card.appendChild(hint);
 
     shell(card);
-    focusSoon(go);
-    if (!(opts && opts.quiet)) sfx('welcome');
+    const kept = keepKey && Array.from(card.querySelectorAll('button, a[href]')).find((n) => focusKey(n) === keepKey);
+    if (kept) { try { kept.focus({ preventScroll: true }); } catch (_) {} }
+    else focusSoon(go);
+    if (!quiet) sfx('welcome');
     checkClaudeOnWelcome();
 
     if (reducedMotion()) {
