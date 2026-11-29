@@ -2685,6 +2685,17 @@ document.addEventListener('keydown', (ev) => {
     return dir;
   }
 
+  // Join an absolute directory and a relative path, collapsing . and ..
+  function _joinFsPath(dir, rel) {
+    const out = [];
+    for (const seg of (String(dir) + '/' + String(rel)).split('/')) {
+      if (!seg || seg === '.') continue;
+      if (seg === '..') out.pop();
+      else out.push(seg);
+    }
+    return '/' + out.join('/');
+  }
+
   function _pathLinkSessionContext(el) {
     try {
       const paneEl = el && el.closest ? el.closest('.conv-pane[data-pane-id]') : null;
@@ -2747,6 +2758,20 @@ document.addEventListener('click', async (ev) => {
         && typeof sharedState.loadMarkdownIntoFileViewer === 'function') {
       const ctx = _pathLinkSessionContext(a);
       const cleanPath = String(p).replace(/^file:\/\//i, '').split(/[?#]/)[0].replace(/:\d+(?::\d+)?$/, '');
+      // A link inside a Markdown file open in the viewer resolves against
+      // that file's directory first, like any Markdown renderer.
+      const mdBase = a.getAttribute('data-md-base') || '';
+      if (mdBase.startsWith('/') && !cleanPath.startsWith('/')) {
+        let relPath = cleanPath;
+        try { relPath = decodeURIComponent(cleanPath); } catch (_) {}
+        const fromFile = _joinFsPath(mdBase, relPath);
+        try {
+          await (0, sharedState.loadMarkdownIntoFileViewer)(fromFile, fromFile.split('/').pop() || fromFile);
+          return;
+        } catch (_) {
+          // Not next to the file: try the session directory below.
+        }
+      }
       let resolvedPath = cleanPath;
       if (!resolvedPath.startsWith('/')) {
         const baseDir = (ctx && (ctx.cwd || ctx.repoPath || ctx.repo_path))

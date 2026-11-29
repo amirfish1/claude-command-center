@@ -1,0 +1,1 @@
+- Links to other Markdown files inside the file viewer now open: relative links like `./other.md` or `../README.md` resolve against the open file's folder.

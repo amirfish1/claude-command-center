@@ -2001,6 +2001,16 @@
         else abs = _mdDir + '/' + raw;
         img.src = '/api/local-image?path=' + encodeURIComponent(abs);
       });
+      // Relative links inside a Markdown file are relative to that file, not
+      // to the session's working directory. Record the file's directory so
+      // the path-link click handler can resolve `./other.md` / `../x.md`.
+      if (_mdDir.startsWith('/')) {
+        bodyEl.querySelectorAll('a.path-link[data-path]').forEach((a) => {
+          const p = a.getAttribute('data-path') || '';
+          if (!p || /^(?:\/|~|#|[a-z][a-z0-9+.-]*:)/i.test(p)) return;
+          a.setAttribute('data-md-base', _mdDir);
+        });
+      }
     }
     if (titleEl) titleEl.textContent = 'File Preview';
     if (filenameEl && label != null) filenameEl.textContent = label;
