@@ -99,6 +99,14 @@ fi
 # assertions below expect the server to stop with the app.
 HOME="$TEST_HOME" CFFIXED_USER_HOME="$TEST_HOME" \
   defaults write com.github.claude-command-center CCCServerMode app
+# The first-run choices screen is also a modal. Answer it ahead of time the
+# way a person ticking nothing would: every optional piece off.
+mkdir -p "$TEST_HOME/.claude/command-center"
+cat >"$TEST_HOME/.claude/command-center/install-choices.json" <<'JSON'
+{"version": 1, "via": "test", "decided_at": "2026-01-01T00:00:00Z",
+ "choices": {"background_server": false, "queue_watcher": false,
+             "command_line_tools": false, "anonymous_ping": false}}
+JSON
 
 HOME="$TEST_HOME" \
 CFFIXED_USER_HOME="$TEST_HOME" \

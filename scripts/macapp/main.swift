@@ -364,6 +364,17 @@ func installChoicesRecord(_ c: InstallChoices, decidedAt: Date = Date()) -> [Str
     ]
 }
 
+/// Choices already on disk (a reinstall that kept its data, or a managed or
+/// test setup that answered ahead of time). nil when there are none.
+func installChoicesFromRecord(_ obj: Any?) -> InstallChoices? {
+    guard let rec = obj as? [String: Any], let c = rec["choices"] as? [String: Any] else { return nil }
+    func flag(_ key: String) -> Bool { return (c[key] as? Bool) ?? ((c[key] as? NSNumber)?.boolValue ?? false) }
+    return InstallChoices(backgroundServer: flag("background_server"),
+                          queueWatcher: flag("queue_watcher"),
+                          commandLineTools: flag("command_line_tools"),
+                          anonymousPing: flag("anonymous_ping"))
+}
+
 /// The same choices as installer environment, so an install.sh that reads
 /// the environment rather than the file still honours them.
 func installerEnvironment(_ c: InstallChoices) -> [String: String] {
@@ -2290,8 +2301,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                               anonymousPing: ping.state == .on)
     }
 
+    var installChoicesPath: String {
+        return NSString(string: "~/.claude/command-center/install-choices.json").expandingTildeInPath
+    }
+
+    func loadRecordedInstallChoices() -> InstallChoices? {
+        guard let data = FileManager.default.contents(atPath: installChoicesPath) else { return nil }
+        return installChoicesFromRecord(try? JSONSerialization.jsonObject(with: data))
+    }
+
     func recordInstallChoices(_ choices: InstallChoices) {
-        let path = NSString(string: "~/.claude/command-center/install-choices.json").expandingTildeInPath
+        let path = installChoicesPath
         let dir = (path as NSString).deletingLastPathComponent
         guard let data = try? JSONSerialization.data(withJSONObject: installChoicesRecord(choices),
                                                      options: [.prettyPrinted, .sortedKeys]) else { return }
@@ -2434,12 +2454,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // later server-side check.
         didInstallThisLaunch = true
         // A fresh install: say what CCC needs and ask about every optional
-        // piece before anything is written or downloaded.
-        guard let choices = askInstallChoices() else {
-            NSApp.terminate(nil)
-            return
+        // piece before anything is written or downloaded. Choices already on
+        // disk were made before (kept data, or answered ahead of time).
+        let choices: InstallChoices
+        if let recorded = loadRecordedInstallChoices() {
+            choices = recorded
+        } else {
+            guard let picked = askInstallChoices() else {
+                NSApp.terminate(nil)
+                return
+            }
+            recordInstallChoices(picked)
+            choices = picked
         }
-        recordInstallChoices(choices)
         let wantService = choices.backgroundServer && !serviceInstalled()
         UserDefaults.standard.set(choices.backgroundServer ? "service" : "app",
                                   forKey: CCC_SERVER_MODE_DEFAULTS_KEY)

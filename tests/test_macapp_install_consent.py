@@ -38,6 +38,9 @@ let envOn = installerEnvironment(InstallChoices(backgroundServer: true, queueWat
                                                 commandLineTools: true, anonymousPing: true))
 check(envOn["CCC_APP_SERVICE"] == "1" && envOn["CCC_INSTALL_WATCHER"] == "1"
       && envOn["CCC_INSTALL_CLI"] == "1" && envOn["CCC_TELEMETRY_DISABLED"] == nil, "env on")
+let back = installChoicesFromRecord(installChoicesRecord(InstallChoices(queueWatcher: true)))
+check(back == InstallChoices(queueWatcher: true), "record round-trips")
+check(installChoicesFromRecord(["version": 1]) == nil, "no choices => ask")
 print("ok")
 '''
 
@@ -72,10 +75,12 @@ class InstallConsentWiringTests(unittest.TestCase):
     def test_installer_runs_only_after_the_choices(self):
         body = self._body("    func runInstaller() {", "    func spawnServer() {")
         ask = body.index("askInstallChoices()")
-        self.assertLess(ask, body.index("recordInstallChoices(choices)"))
-        self.assertLess(body.index("recordInstallChoices(choices)"), body.index("proc.run()"))
-        self.assertIn("NSApp.terminate(nil)", body[:body.index("recordInstallChoices")])
+        self.assertLess(ask, body.index("recordInstallChoices(picked)"))
+        self.assertLess(body.index("recordInstallChoices(picked)"), body.index("proc.run()"))
+        self.assertIn("NSApp.terminate(nil)", body[:body.index("recordInstallChoices(picked)")])
         self.assertIn("installerEnvironment(choices)", body)
+        # Choices already on disk skip the screen; otherwise it is asked.
+        self.assertLess(body.index("loadRecordedInstallChoices()"), ask)
 
     def test_every_optional_box_starts_unticked(self):
         body = self._body("    func askInstallChoices()", "    func recordInstallChoices")
