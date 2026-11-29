@@ -1,0 +1,1 @@
+- Assistant messages get a Translate button next to read-aloud and copy. It uses Chrome's on-device Translator, so text never leaves your machine; the translation shows under the message with a language picker (Shift-click to change language). Hidden in browsers without the API.

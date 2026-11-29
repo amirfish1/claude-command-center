@@ -4382,6 +4382,10 @@
   .conversations-view .event.assistant:hover .msg-ts,
   .conversations-view .event.assistant:hover .assistant-message-actions,
   .conversations-view .event.assistant:focus-within .assistant-message-actions { opacity: 0.7; }
+  /* The Translate button (Chrome on-device Translator only) widens the action
+     strip by one icon; shift the timestamp so the two never overlap. */
+  .conversations-view .event.assistant:has([data-translate-assistant-message]) .msg-ts { right: 146px; }
+  .conversations-view .event.assistant .assistant-message-action.translated { color: var(--accent); }
   .conversations-view .event.assistant .assistant-text,
   .conversations-view .stream-bubble .assistant-text {
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
@@ -33709,6 +33713,7 @@ body.has-img-lightbox-open .ffv-overlay { visibility: hidden; }
     font-size: 18px;
   }
   .conversations-view .event.assistant .msg-ts { right: 148px; }
+  .conversations-view .event.assistant:has([data-translate-assistant-message]) .msg-ts { right: 192px; }
   /* Keep the larger touch targets above the prose in every view mode. */
   .conv-pane .conversations-view .event.assistant:has(> .assistant-text),
   body.conv-compact.conv-compact .conversations-view .event.assistant:has(> .assistant-text) {
@@ -36744,3 +36749,37 @@ body.mobile-home-measuring .mobile-home-quick { transition: none !important; }
   .conv-model-picker-strip.is-new-session .is-depth-ranked > .ns-pick-row { flex: 1 0 100%; max-width: 100%; grid-template-columns: 24px 18px minmax(0, 1fr) 56px auto; font-size: 13px; padding: 4px 8px; min-height: 44px; white-space: normal; order: 0; }
   .is-depth-ranked > .ns-pick-row .ns-pick-nums, #nsModelPanel .ns-panel-key { display: none; }
 }
+
+/* Per-message on-device translation panel (data-translate-assistant-message). */
+.assistant-translation {
+  margin: 8px 0 2px;
+  padding: 6px 10px 8px;
+  border-left: 2px solid var(--accent);
+  border-radius: 4px;
+  background: rgba(127,127,127,0.06);
+}
+.assistant-translation[hidden] { display: none; }
+.assistant-translation[dir="rtl"] { border-left: 0; border-right: 2px solid var(--accent); }
+.assistant-translation-head {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 11px; color: var(--text-muted);
+  margin-bottom: 4px;
+  direction: ltr;
+}
+.assistant-translation-lang {
+  font-size: 11px; padding: 1px 4px;
+  background: var(--bg); color: var(--text);
+  border: 1px solid var(--border); border-radius: 4px;
+}
+.assistant-translation-status { flex: 1; min-width: 0; }
+.assistant-translation-btn {
+  font-size: 11px; padding: 1px 6px;
+  background: transparent; color: var(--text-muted);
+  border: 1px solid var(--border); border-radius: 4px;
+  cursor: pointer;
+}
+.assistant-translation-btn:hover { color: var(--text); }
+.assistant-translation-body.is-pending { opacity: 0.5; }
+.assistant-translation-body pre,
+.assistant-translation-body code { direction: ltr; unicode-bidi: isolate; }
+.assistant-translation-body pre { text-align: left; }

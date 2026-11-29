@@ -194,6 +194,13 @@
     }
   }
 
+  // On-device translation (Chrome's Translator API). Browsers without it get
+  // no button rather than a dead one.
+  function translateAssistantButtonHtml() {
+    if (typeof self === 'undefined' || !('Translator' in self)) return '';
+    return '<button type="button" class="assistant-message-action" data-translate-assistant-message title="Translate (on-device; Shift-click to change language)" aria-label="Translate assistant message">&#127760;</button>';
+  }
+
   function assistantMessageActionsHtml(ev) {
     const hasAssistantText = Array.isArray(ev && ev.blocks)
       && ev.blocks.some((b) => b && b.kind === 'text' && String(b.text || '').trim());
@@ -201,6 +208,7 @@
     return '<span class="assistant-message-actions" data-role="assistant-message-actions">'
       + '<button type="button" class="assistant-message-action" data-read-assistant-message title="Read assistant message aloud" aria-label="Read assistant message aloud">&#128266;</button>'
       + '<button type="button" class="assistant-message-action" data-copy-assistant-message title="Copy assistant message" aria-label="Copy assistant message">&#128203;</button>'
+      + translateAssistantButtonHtml()
       + '<button type="button" class="assistant-message-action" data-open-assistant-md title="Copy and open as MD file" aria-label="Copy and open as MD file">&#128221;</button>'
       + '</span>';
   }
