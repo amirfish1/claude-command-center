@@ -76,3 +76,23 @@ def test_app_frames_carry_no_build_and_no_reload_script(monkeypatch):
     assert 'client-build.js' not in embed
     main = server._load_index_html()
     assert re.search(r'<script src="/static/client-build\.js\?v=\d+" defer></script>', main)
+
+
+def test_assets_query_lists_stamped_urls_of_the_same_build(tmp_path, monkeypatch):
+    """CCC-741: a tab that saw a new build pre-caches its changed assets."""
+    server = _server()
+    source = tmp_path / 'index.html'
+    source.write_text('<html><head><script src="/static/demo.js"></script>'
+                      '<link rel="stylesheet" href="/static/demo.css">'
+                      '<script src="/static/demo.js"></script></head><body></body></html>')
+    (tmp_path / 'demo.js').write_text('x')
+    (tmp_path / 'demo.css').write_text('y')
+    monkeypatch.setattr(server, '_INDEX_HTML_PATH', source)
+    monkeypatch.setattr(server, 'STATIC_DIR', tmp_path)
+    status, _, body = _get(server, '/api/client-build?assets=1')
+    assert status == 200
+    data = json.loads(body)
+    assert data['build'] == _endpoint_build(server) == _served_build(_page(server))
+    assert [re.sub(r'\?v=\d+$', '', u) for u in data['assets']] == ['/static/demo.js', '/static/demo.css']
+    assert all(re.search(r'\?v=\d+$', u) for u in data['assets'])
+    assert 'assets' not in json.loads(_get(server, '/api/client-build')[2])

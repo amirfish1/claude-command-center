@@ -129,6 +129,53 @@
     location.reload();
   }
 
+  // CCC-741: pre-cache the confirmed build's changed scripts and styles
+  // (immutable URLs) a few at a time before any reload, so the reload, or
+  // the next launch of an installed app, boots from cache instead of
+  // fetching ~1 MB over a slow link while the user waits.
+  var warmed = '';
+  var WARM_PARALLEL = 2;
+  function warm(build) {
+    if (warmed === build) return Promise.resolve();
+    warmed = build;
+    try {
+      var c = navigator.connection;
+      if (c && c.saveData) return Promise.resolve();
+    } catch (_) {}
+    var have = new Set();
+    document.querySelectorAll('script[src], link[rel="stylesheet"][href]').forEach(function (el) {
+      try {
+        var u = new URL(el.src || el.href, location.href);
+        if (u.origin === location.origin) have.add(u.pathname + u.search);
+      } catch (_) {}
+    });
+    return fetch('/api/client-build?assets=1', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || d.build !== build || !Array.isArray(d.assets)) return;
+        var todo = d.assets.filter(function (u) {
+          return typeof u === 'string' && /^\/static\/[^?]+\?v=/.test(u) && !have.has(u);
+        });
+        var t0 = Date.now();
+        var done = 0;
+        function next() {
+          var u = todo.shift();
+          if (!u) return Promise.resolve();
+          return fetch(u, { credentials: 'same-origin', priority: 'low' })
+            .then(function (r) { return r.ok ? r.arrayBuffer() : null; })
+            .then(function (b) { if (b) done++; }, function () {})
+            .then(next);
+        }
+        var n = todo.length;
+        var lanes = [];
+        for (var i = 0; i < WARM_PARALLEL; i++) lanes.push(next());
+        return Promise.all(lanes).then(function () {
+          if (n) log('[BUILD-WARM] ' + own + ' -> ' + build + ' cached ' + done + '/' + n + ' in ' + (Date.now() - t0) + 'ms');
+        });
+      })
+      .catch(function () {});
+  }
+
   function check() {
     if (checking) return;
     checking = true;
@@ -141,7 +188,7 @@
         if (build === own) { seen = ''; target = ''; return; }
         if (build === seen || build === target) {
           target = build;
-          maybeReload();
+          return warm(build).then(maybeReload);
         } else {
           // A deploy can land files one by one: act only on a build that
           // is still current a little later.
@@ -154,7 +201,12 @@
   }
 
   document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState !== 'hidden') return;
+    if (document.visibilityState !== 'hidden') {
+      // An installed phone app resumes this page instead of launching anew;
+      // look for a new build then, so its next launch starts warm.
+      if (!target && Date.now() - lastCheck >= CONFIRM_MS) check();
+      return;
+    }
     if (target) setTimeout(maybeReload, QUIET_MS);
     else if (Date.now() - lastCheck >= CONFIRM_MS) check();
   });
@@ -165,5 +217,6 @@
     own: own,
     state: function () { return { seen: seen, target: target, unused: unusedFor(), unsent: unsentText(), busy: busy() }; },
     check: check,
+    warm: warm,
   };
 })();

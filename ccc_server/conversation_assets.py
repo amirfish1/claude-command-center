@@ -87,6 +87,7 @@ def encoding_cache_keys(static_dir):
             continue
         yield key
         yield (key, "br")
+        yield ((key, "br"), "q11")  # server._static_br_final_key
 
 
 def warm_brotli_cache(static_dir, cache):

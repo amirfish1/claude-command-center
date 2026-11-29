@@ -35615,6 +35615,20 @@ def _client_build_id(html=None):
     return digest
 
 
+_CLIENT_BUILD_ASSETS = (None, [])
+_CLIENT_BUILD_ASSET_RE = re.compile(r'(?:src|href)="(/static/[A-Za-z0-9_./-]+\.(?:js|css)\?v=[A-Za-z0-9_.-]+)"')
+
+
+def _client_build_assets(html):
+    """Stamped (immutable) script and style URLs of the page, in page order."""
+    global _CLIENT_BUILD_ASSETS
+    page, assets = _CLIENT_BUILD_ASSETS
+    if page is not html:
+        assets = list(dict.fromkeys(_CLIENT_BUILD_ASSET_RE.findall(html)))
+        _CLIENT_BUILD_ASSETS = (html, assets)
+    return assets
+
+
 def _inject_runtime_globals(html, http_port, build=None):
     # The bound port is only known after listen(), so add it to the response
     # before encoding instead of baking it into the cached template.
@@ -35994,8 +36008,11 @@ def _conversation_encoding_cache_keys():
     return encoding_cache_keys(STATIC_DIR)
 
 
+# One dashboard boot alone needs ~100 entries, and each immutable script
+# also keeps its final (CCC-741) encoding: 128 entries churned on restarts.
 _STATIC_ENCODING_DISK_CACHE = StaticEncodingCache(
-    COMMAND_CENTER_STATE_DIR / "static-encoding", protected_keys=_conversation_encoding_cache_keys,
+    COMMAND_CENTER_STATE_DIR / "static-encoding", max_bytes=64 << 20, max_entries=512,
+    protected_keys=_conversation_encoding_cache_keys,
 )
 
 
@@ -36062,11 +36079,116 @@ def _warm_dashboard_controller():
         return
 
 
+# CCC-741: requests are answered with quick quality-6 Brotli; immutable
+# (stamped) scripts are then re-encoded at quality 11 on one low-priority
+# thread and swapped in. That is ~12% fewer bytes for a cold or update boot,
+# which on a relayed phone link is most of the boot. The final body is kept
+# on disk under its own key, so a restart reuses it instead of recompressing.
+_STATIC_BR_FINAL_QUALITY = 11
+_STATIC_BR_FINAL = set()      # encoding keys whose memory body is final
+_STATIC_BR_PENDING = {}       # encoding key -> (read_source, current_key)
+_STATIC_BR_COND = threading.Condition()
+_STATIC_BR_WORKER = [None]
+
+
+def _static_br_final_key(encoding_key):
+    return (encoding_key, "q%d" % _STATIC_BR_FINAL_QUALITY)
+
+
+def _static_br_schedule(encoding_key, read_source, current_key):
+    """Queue a final re-encode of one asset version; cheap and idempotent."""
+    if encoding_key in _STATIC_BR_FINAL:
+        return
+    with _STATIC_BR_COND:
+        if encoding_key in _STATIC_BR_FINAL or encoding_key in _STATIC_BR_PENDING:
+            return
+        _STATIC_BR_PENDING[encoding_key] = (read_source, current_key)
+        worker = _STATIC_BR_WORKER[0]
+        if worker is None or not worker.is_alive():
+            worker = threading.Thread(target=_static_br_worker, name="ccc-static-br-final", daemon=True)
+            _STATIC_BR_WORKER[0] = worker
+            worker.start()
+        _STATIC_BR_COND.notify()
+
+
+def _lower_current_thread_priority():
+    try:
+        if sys.platform.startswith("linux"):
+            os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 19)
+        elif sys.platform == "darwin":
+            os.setpriority(3, 0, 0x1000)  # PRIO_DARWIN_THREAD, PRIO_DARWIN_BG
+    except (AttributeError, OSError):
+        pass
+
+
+def _static_br_upgrade_one(encoding_key, read_source, current_key):
+    from ccc_server.static_encoding import brotli
+    final_key = _static_br_final_key(encoding_key)
+    body = _STATIC_ENCODING_DISK_CACHE.get(final_key)
+    if body is None:
+        body = brotli(read_source(), quality=_STATIC_BR_FINAL_QUALITY)
+        # An edit while encoding must not publish under the old version's key.
+        if body is None or current_key() != encoding_key[0]:
+            return
+        _STATIC_ENCODING_DISK_CACHE.put(final_key, body)
+    _STATIC_GZIP_CACHE.put(encoding_key, body, len(body))
+
+
+def _static_br_worker():
+    _lower_current_thread_priority()
+    while True:
+        with _STATIC_BR_COND:
+            while not _STATIC_BR_PENDING:
+                if not _STATIC_BR_COND.wait(timeout=300):
+                    if not _STATIC_BR_PENDING:
+                        _STATIC_BR_WORKER[0] = None
+                        return
+            encoding_key, (read_source, current_key) = next(iter(_STATIC_BR_PENDING.items()))
+        try:
+            _static_br_upgrade_one(encoding_key, read_source, current_key)
+        except Exception:
+            # Optional: the quality-6 body keeps being served.
+            pass
+        with _STATIC_BR_COND:
+            _STATIC_BR_PENDING.pop(encoding_key, None)
+            if len(_STATIC_BR_FINAL) > 8192:
+                _STATIC_BR_FINAL.clear()
+            _STATIC_BR_FINAL.add(encoding_key)
+
+
+def _static_br_schedule_page_assets():
+    """Queue the dashboard page's own scripts and styles after a restart."""
+    from ccc_server.conversation_assets import BUNDLES, ConversationScript
+    try:
+        names = dict.fromkeys(m.group(2) for m in _STATIC_URL_RE.finditer(
+            (STATIC_DIR / "index.html").read_text(encoding="utf-8", errors="replace")))
+    except OSError:
+        return
+    for name in [*names, *(n for n in BUNDLES if n not in names)]:
+        try:
+            if name in BUNDLES:
+                bundle = ConversationScript(STATIC_DIR, name)
+                key = bundle.metadata()[1]
+                _static_br_schedule((key, "br"), bundle.read_bytes, lambda b=bundle: b.metadata()[1])
+                continue
+            asset = _resolve_static_path(STATIC_DIR, name)
+            if asset is None:
+                continue
+            st = asset.stat()
+            if not stat.S_ISREG(st.st_mode) or st.st_size < CommandCenterHandler._GZIP_MIN_BYTES:
+                continue
+            _static_br_schedule((_static_file_encoding_key(asset, st), "br"), asset.read_bytes,
+                                lambda a=asset: _static_file_encoding_key(a, a.stat()))
+        except OSError:
+            continue
+
+
 def _warm_browser_assets():
     if USER_APPS_DIR.is_dir():
         from ccc_server.conversation_assets import warm_brotli_cache
         warm_brotli_cache(STATIC_DIR, _STATIC_ENCODING_DISK_CACHE)
     _warm_dashboard_controller()
+    _static_br_schedule_page_assets()
 
 
 def _annotate_engine_not_installed(data, path):
@@ -39693,7 +39815,13 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
         elif path == "/api/client-build":
             # CCC-738: build id of the main page (see _client_build_id). Fork-
             # and git-free, so long-open tabs may poll it on a slow timer.
-            self.send_json({"build": _client_build_id()})
+            # CCC-741: ?assets=1 adds the page's stamped asset URLs, so a tab
+            # that saw a new build can pre-cache what changed.
+            if "assets=1" in (parsed.query or ""):
+                html = _load_index_html()
+                self.send_json({"build": _client_build_id(html), "assets": _client_build_assets(html)})
+            else:
+                self.send_json({"build": _client_build_id()})
         elif path == "/api/version":
             # Additive only. Note _ccc_last_updated_iso() forks `git log -1`,
             # so this endpoint must never be put on a timer — the System status
@@ -51198,7 +51326,12 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
             encoding_key = key if candidate == "gzip" else (key, candidate)
             cached = _STATIC_GZIP_CACHE.get(encoding_key)
             if cached is None:
-                cached = _STATIC_ENCODING_DISK_CACHE.get(encoding_key)
+                if candidate == "br" and stamped:
+                    cached = _STATIC_ENCODING_DISK_CACHE.get(_static_br_final_key(encoding_key))
+                    if cached is not None:
+                        _STATIC_BR_FINAL.add(encoding_key)
+                if cached is None:
+                    cached = _STATIC_ENCODING_DISK_CACHE.get(encoding_key)
                 if cached is not None:
                     _STATIC_GZIP_CACHE.put(encoding_key, cached, len(cached))
             if cached is not None:
@@ -51216,6 +51349,12 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                 _STATIC_GZIP_CACHE.put(encoding_key, body, len(body))
                 _STATIC_ENCODING_DISK_CACHE.put(encoding_key, body)
                 break
+        if enc == "br" and stamped and (key, "br") not in _STATIC_BR_FINAL:
+            if bundle is not None:
+                _static_br_schedule((key, "br"), bundle.read_bytes, lambda: bundle.metadata()[1])
+            else:
+                _static_br_schedule((key, "br"), resolved.read_bytes,
+                                    lambda: _static_file_encoding_key(resolved, resolved.stat()))
         if body is None:
             try:
                 body = (bundle if bundle is not None else resolved).read_bytes()
