@@ -111,6 +111,11 @@
     ".ccc-side-nav.focused { padding-bottom: 12px; }",
     ".ccc-side-nav.focused .focus-toggle { margin-top: auto; }",
     "html.ccc-focus :is(.ccc-account-wrap, .ccc-account-pop, .ccc-report-flag) { display: none; }",
+    /* Drag an app up or down the rail to reorder it (see startReorder). */
+    ".ccc-side-nav a { -webkit-touch-callout: none; }",
+    ".ccc-side-nav a.reordering { background: #1f2a35; color: #e6e9ee;",
+    "  outline: 1px dashed #5ac8fa; outline-offset: -1px; cursor: grabbing; }",
+    "body.ccc-rail-reordering, body.ccc-rail-reordering * { cursor: grabbing !important; user-select: none; }",
     /* Guided setup for the GitHub issue auto-fix flow (static/issue-flow.js). */
     ".ccc-side-nav .autofix {",
     "  display: flex; flex-direction: column; align-items: center; gap: 3px;",
@@ -944,7 +949,217 @@
   }
   window.cccMarkRailActive = markRailActive;
 
+  /* ── Reordering apps by dragging them up or down the rail ──────────────
+   * The rail shows only enabled apps, but the saved order (app_order) also
+   * places switched-off ones. railOrderMerge keeps each hidden app right
+   * after the visible app it followed (or at the top if it led the list),
+   * so turning it back on later puts it where it was, not at the end. */
+  function railOrderMerge(fullIds, visibleIds) {
+    var visible = {};
+    visibleIds.forEach(function (id) { visible[id] = true; });
+    var lead = [];
+    var trailing = {};
+    var prev = null;
+    fullIds.forEach(function (id) {
+      if (visible[id]) { prev = id; trailing[id] = trailing[id] || []; }
+      else if (prev === null) lead.push(id);
+      else trailing[prev].push(id);
+    });
+    var out = lead.slice();
+    visibleIds.forEach(function (id) {
+      out.push(id);
+      if (trailing[id]) out = out.concat(trailing[id]);
+    });
+    return out;
+  }
+
+  var REORDER_PX = 6;          // mouse travel before a press becomes a drag
+  var REORDER_HOLD_MS = 350;   // touch: hold still this long, then drag
+  var reorder = null;          // the press or drag in progress
+  var pendingRender = null;    // an app list that arrived mid-drag
+  var swallowClick = false;    // the click that ends a drag is not a navigation
+
+  function railLinks() {
+    return [].slice.call(nav.querySelectorAll("a[data-app-id]"));
+  }
+
+  function railIds() {
+    return railLinks().map(function (a) { return a.getAttribute("data-app-id"); });
+  }
+
+  // Live preview: move the dragged link between its neighbours as the
+  // pointer crosses their midpoints.
+  function reorderMove(y) {
+    var a = reorder.a;
+    var others = railLinks().filter(function (l) { return l !== a; });
+    var before = null;
+    for (var i = 0; i < others.length; i++) {
+      var r = others[i].getBoundingClientRect();
+      if (y < r.top + r.height / 2) { before = others[i]; break; }
+    }
+    if (before) { if (a.nextElementSibling !== before) nav.insertBefore(a, before); }
+    else {
+      var last = others[others.length - 1];
+      if (last && last.nextSibling !== a) nav.insertBefore(a, last.nextSibling);
+    }
+  }
+
+  function saveOrder(visibleIds) {
+    // The full list includes switched-off apps; fall back to the visible
+    // order if it cannot be read, which only moves hidden apps to the end.
+    return fetch("/api/apps?all=1")
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function () { return null; })
+      .then(function (d) {
+        var full = d && Array.isArray(d.apps) ? d.apps.map(function (x) { return x.id; }) : visibleIds;
+        return fetch("/api/apps/arrange", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ order: railOrderMerge(full, visibleIds) })
+        });
+      })
+      .then(function (r) { return r.json(); })
+      .then(function (d) { if (!d || !d.ok) throw new Error((d && d.error) || "save failed"); })
+      .catch(function () { hintReport("The new app order was not saved."); })
+      .then(function () { return refresh(0); });
+  }
+
+  // Apply a new visible order now (rail, cache, mobile nav), then persist.
+  function commitOrder(visibleIds) {
+    var rank = {};
+    visibleIds.forEach(function (id, n) { rank[id] = n; });
+    var next = lastApps.slice().sort(function (x, y) {
+      var rx = x.id in rank ? rank[x.id] : visibleIds.length;
+      var ry = y.id in rank ? rank[y.id] : visibleIds.length;
+      return rx - ry;
+    });
+    render(next);
+    try { localStorage.setItem(APPS_CACHE_KEY, JSON.stringify(next)); } catch (e) {}
+    return saveOrder(visibleIds);
+  }
+
+  function endReorder(commit) {
+    var r = reorder;
+    reorder = null;
+    if (!r) return;
+    clearTimeout(r.holdTimer);
+    document.removeEventListener("pointermove", onReorderMove, true);
+    document.removeEventListener("pointerup", onReorderUp, true);
+    document.removeEventListener("pointercancel", onReorderCancel, true);
+    document.removeEventListener("keydown", onReorderKey, true);
+    if (!r.on) return;
+    r.a.classList.remove("reordering");
+    document.body.classList.remove("ccc-rail-reordering");
+    var after = railIds();
+    var changed = after.join("\n") !== r.before.join("\n");
+    var queued = pendingRender;
+    pendingRender = null;
+    if (commit && changed) { commitOrder(after); return; }
+    render(queued || lastApps);   // restores the original order on cancel
+  }
+
+  function onReorderMove(e) {
+    if (!reorder || e.pointerId !== reorder.pid) return;
+    if (!reorder.on) {
+      var moved = Math.abs(e.clientY - reorder.y0) + Math.abs(e.clientX - reorder.x0);
+      if (reorder.touch) {
+        // A touch that moves before the hold is a scroll, not a drag.
+        if (moved > REORDER_PX) endReorder(false);
+        return;
+      }
+      if (moved < REORDER_PX) return;
+      beginDrag();
+    }
+    e.preventDefault();
+    reorderMove(e.clientY);
+  }
+
+  function onReorderUp(e) {
+    if (!reorder || e.pointerId !== reorder.pid) return;
+    if (reorder.on) {
+      swallowClick = true;
+      setTimeout(function () { swallowClick = false; }, 0);
+    }
+    endReorder(true);
+  }
+
+  function onReorderCancel(e) {
+    if (reorder && e.pointerId === reorder.pid) endReorder(false);
+  }
+
+  function onReorderKey(e) {
+    if (reorder && reorder.on && e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      endReorder(false);
+    }
+  }
+
+  function beginDrag() {
+    reorder.on = true;
+    reorder.a.classList.add("reordering");
+    document.body.classList.add("ccc-rail-reordering");
+  }
+
+  nav.addEventListener("pointerdown", function (e) {
+    if (reorder || e.button !== 0) return;
+    if (nav.classList.contains("focused")) return;   // one app: nothing to order
+    var a = e.target.closest("a[data-app-id]");
+    if (!a || !nav.contains(a) || railLinks().length < 2) return;
+    reorder = {
+      a: a, pid: e.pointerId, x0: e.clientX, y0: e.clientY, on: false,
+      touch: e.pointerType === "touch", before: railIds(), holdTimer: 0
+    };
+    if (reorder.touch) {
+      reorder.holdTimer = setTimeout(function () {
+        if (reorder && !reorder.on) beginDrag();
+      }, REORDER_HOLD_MS);
+    }
+    document.addEventListener("pointermove", onReorderMove, true);
+    document.addEventListener("pointerup", onReorderUp, true);
+    document.addEventListener("pointercancel", onReorderCancel, true);
+    document.addEventListener("keydown", onReorderKey, true);
+  });
+  // Once a touch drag has started, the page must not scroll under it.
+  nav.addEventListener("touchmove", function (e) {
+    if (reorder && reorder.on) e.preventDefault();
+  }, { passive: false });
+  // Links are natively draggable as URLs; that would fight the reorder.
+  nav.addEventListener("dragstart", function (e) {
+    if (e.target.closest && e.target.closest("a[data-app-id]")) e.preventDefault();
+  });
+  nav.addEventListener("contextmenu", function (e) {
+    if (reorder && reorder.on) e.preventDefault();
+  });
+  // The click that ends a drag lands on the link: it must not open the app.
+  nav.addEventListener("click", function (e) {
+    if (!swallowClick) return;
+    swallowClick = false;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+  // Keyboard: Alt+Up / Alt+Down moves the focused app one place.
+  nav.addEventListener("keydown", function (e) {
+    if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+    if (nav.classList.contains("focused") || reorder) return;
+    var a = e.target.closest && e.target.closest("a[data-app-id]");
+    if (!a || !nav.contains(a)) return;
+    var ids = railIds();
+    var id = a.getAttribute("data-app-id");
+    var i = ids.indexOf(id);
+    var j = e.key === "ArrowUp" ? i - 1 : i + 1;
+    if (i < 0 || j < 0 || j >= ids.length) return;
+    e.preventDefault();
+    ids.splice(i, 1);
+    ids.splice(j, 0, id);
+    commitOrder(ids);
+    var moved = nav.querySelector('a[data-app-id="' + id + '"]');
+    if (moved) moved.focus();
+  });
+
   function render(apps) {
+    // A list that arrives mid-drag (fetch, refresh) waits for the drop.
+    if (reorder && reorder.on) { pendingRender = apps; return; }
     lastApps = apps;
     // Locked to one app: that app is the whole list, for this rail and for
     // anything that mirrors it (the mobile nav). A focus id that is not in
@@ -959,6 +1174,15 @@
     window.cccRailApps = apps;
     window.dispatchEvent(new CustomEvent("ccc:apps", { detail: apps }));
     var activeId = activeIdFor(apps);
+    // Rebuilding the rail must not drop keyboard focus (Alt+Up/Down reorder).
+    var focusedEl = document.activeElement;
+    var focusedId = focusedEl && nav.contains(focusedEl) && focusedEl.getAttribute("data-app-id");
+    if (focusedId) {
+      setTimeout(function () {
+        var el = nav.querySelector('a[data-app-id="' + focusedId + '"]');
+        if (el && document.activeElement !== el) el.focus();
+      }, 0);
+    }
     nav.textContent = "";
     var autofixPlaced = false;
     for (var i = 0; i < apps.length; i++) {
