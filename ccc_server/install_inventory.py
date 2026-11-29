@@ -426,8 +426,10 @@ def overview(home: Optional[Path] = None) -> dict:
 
 # What CCC sends or fetches over the network. Keep in step with the code.
 NETWORK = [
-    "Anonymous daily ping: CCC version, OS name and two yes/no flags, at most once a day, "
-    "no ID (docs/telemetry.md). Off with the first-run box or CCC_TELEMETRY_DISABLED=1.",
+    "Anonymous daily ping: CCC version, OS name and two yes/no flags (first open this week, "
+    "first open this month), at most once a day, with no ID. The server keeps only country and "
+    "region, worked out from the connection, never the IP address. Nothing from your sessions or "
+    "projects is in it (docs/telemetry.md). Off with the first-run box or CCC_TELEMETRY_DISABLED=1.",
     "Updates: git fetch from github.com for CCC and WatchTower, and the Mac app's update "
     "check at ccc.amirfish.ai.",
     "Browser voice, only when you switch it on: the voice pack from registry.npmjs.org and huggingface.co.",
