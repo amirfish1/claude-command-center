@@ -40277,6 +40277,14 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                 self.send_json(config_consent.overview())
             except Exception as e:
                 self.send_json({"ok": False, "error": str(e)}, 500)
+        elif path == "/api/install-inventory":
+            # Settings > What's installed: every piece CCC put on this
+            # computer, required vs optional, with sizes and paths.
+            try:
+                from ccc_server import install_inventory
+                self.send_json(install_inventory.overview())
+            except Exception as e:
+                self.send_json({"ok": False, "error": str(e)}, 500)
         elif path == "/api/network-config":
             # What origins / bind host are trusted on this run, plus a live
             # snapshot of the tailnet so the UI can offer a "trust my
@@ -42757,6 +42765,25 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                 self.send_json(res, 200 if res.get("ok") else 400)
             except Exception as e:
                 self.send_json({"ok": False, "error": str(e)}, 500)
+            return
+        if path == "/api/install-inventory/remove":
+            # Remove one optional piece (watcher login item, PATH commands,
+            # voice pack). Same trust boundary as config-consent below.
+            length = int(self.headers.get("Content-Length", "0") or 0)
+            body = self.rfile.read(length) if length > 0 else b""
+            try:
+                payload = json.loads(body) if body else {}
+            except json.JSONDecodeError:
+                self.send_json({"ok": False, "error": "invalid JSON"}, 400)
+                return
+            item_id = str((payload or {}).get("id") or "") if isinstance(payload, dict) else ""
+            try:
+                from ccc_server import install_inventory
+                res = install_inventory.Inventory().remove_one(item_id)
+            except Exception as e:
+                self.send_json({"ok": False, "error": str(e)}, 500)
+                return
+            self.send_json(res, 200 if res.get("ok") else 400)
             return
         if path.startswith("/api/config-consent/"):
             # Config choices use the dashboard's existing trust boundary:
