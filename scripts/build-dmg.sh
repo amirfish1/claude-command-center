@@ -34,8 +34,8 @@
 # the DMG to Apple notarytool using the `ccc-notary` keychain profile and
 # staples the ticket. Takes ~5 minutes (notarization queue).
 #
-# Requirements: macOS Command Line Tools (swiftc, hdiutil, sips, iconutil,
-# plutil, lipo). All ship with Xcode CLT — no full Xcode app needed.
+# Requirements: macOS with hdiutil and plutil, plus Command Line
+# Tools (swiftc and lipo). All ship with Xcode CLT — no full Xcode app needed.
 # Sparkle.framework lives in scripts/macapp/vendor/Sparkle.framework
 # (vendored from sparkle-project.org/Sparkle/releases).
 
@@ -45,7 +45,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$HERE/.." && pwd)"
 
 if [ "$(uname -s)" != "Darwin" ]; then
-  echo "build-dmg: macOS-only (uses hdiutil + iconutil)" >&2
+  echo "build-dmg: macOS-only (uses hdiutil)" >&2
   exit 2
 fi
 
@@ -138,27 +138,14 @@ STAGING_DIR="$WORK_DIR/staging"
 mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources" "$STAGING_DIR"
 
 # ---------------------------------------------------------------------------
-# Icon: convert _assets/Claude Command Center.png to .icns
+# Icon: use the checked-in app resource so clean release worktrees get it too.
 # ---------------------------------------------------------------------------
-SRC_ICON="$REPO_ROOT/_assets/ccc-icon-v2.png"
-if [ -f "$SRC_ICON" ]; then
-  echo "build-dmg: rendering icon from $SRC_ICON"
-  ICONSET="$WORK_DIR/CCC.iconset"
-  mkdir -p "$ICONSET"
-  sips -z 16   16   "$SRC_ICON" --out "$ICONSET/icon_16x16.png"      >/dev/null
-  sips -z 32   32   "$SRC_ICON" --out "$ICONSET/icon_16x16@2x.png"   >/dev/null
-  sips -z 32   32   "$SRC_ICON" --out "$ICONSET/icon_32x32.png"      >/dev/null
-  sips -z 64   64   "$SRC_ICON" --out "$ICONSET/icon_32x32@2x.png"   >/dev/null
-  sips -z 128  128  "$SRC_ICON" --out "$ICONSET/icon_128x128.png"    >/dev/null
-  sips -z 256  256  "$SRC_ICON" --out "$ICONSET/icon_128x128@2x.png" >/dev/null
-  sips -z 256  256  "$SRC_ICON" --out "$ICONSET/icon_256x256.png"    >/dev/null
-  sips -z 512  512  "$SRC_ICON" --out "$ICONSET/icon_256x256@2x.png" >/dev/null
-  sips -z 512  512  "$SRC_ICON" --out "$ICONSET/icon_512x512.png"    >/dev/null
-  sips -z 1024 1024 "$SRC_ICON" --out "$ICONSET/icon_512x512@2x.png" >/dev/null
-  iconutil -c icns "$ICONSET" -o "$APP_DIR/Contents/Resources/CCC.icns"
-else
-  echo "build-dmg: no icon at $SRC_ICON — DMG will use default Finder icon"
+APP_ICON="$REPO_ROOT/scripts/macapp/CCC.icns"
+if [ ! -s "$APP_ICON" ]; then
+  echo "build-dmg: required app icon missing or empty: $APP_ICON" >&2
+  exit 1
 fi
+install -m 644 "$APP_ICON" "$APP_DIR/Contents/Resources/CCC.icns"
 
 # ---------------------------------------------------------------------------
 # Bundle the installer script
