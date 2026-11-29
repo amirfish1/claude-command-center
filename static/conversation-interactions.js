@@ -1049,6 +1049,8 @@ document.addEventListener('click', async (ev) => {
       const clone = el.cloneNode(true);
       clone.querySelectorAll('.cb-copy, .assistant-message-actions, .assistant-translation').forEach(n => n.remove());
       clone.classList.remove('assistant-text');
+      // The source's dir="ltr" would override the panel's RTL for Hebrew/Arabic.
+      [clone, ...clone.querySelectorAll('[dir]')].forEach(n => n.removeAttribute('dir'));
       root.appendChild(clone);
     }
     const jobs = [];
@@ -1188,6 +1190,8 @@ document.addEventListener('click', async (ev) => {
       const clone = el.cloneNode(true);
       clone.querySelectorAll('.cb-copy, .assistant-message-actions, .assistant-translation, .ask-assistant-header').forEach(n => n.remove());
       clone.classList.remove('assistant-text');
+      // The source's dir="ltr" would override the panel's RTL for Hebrew/Arabic.
+      [clone, ...clone.querySelectorAll('[dir]')].forEach(n => n.removeAttribute('dir'));
       root.appendChild(clone);
     }
     const blocks = [];
