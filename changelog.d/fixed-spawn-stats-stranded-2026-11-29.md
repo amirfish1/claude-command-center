@@ -1,0 +1,1 @@
+- The session-start timing card no longer lands in the middle of a transcript after earlier history loads.

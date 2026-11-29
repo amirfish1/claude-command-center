@@ -70,5 +70,13 @@ class TestConversationHistoryPagingStatic(unittest.TestCase):
         self.assertIn("pane.firstLine = data.first_line || pane.firstLine || 0;", fetch_js)
 
 
+    def test_prepend_keeps_session_start_card_on_top(self):
+        """Loading earlier pages must not strand the spawn-stats card mid-transcript."""
+        core = pathlib.Path(PROJECT_ROOT, "static", "conversation-core.js").read_text(encoding="utf-8")
+        fn = core[core.index("function _prependConversationEvents("):core.index("function markSpawnAssistantPaint(")]
+        self.assertIn("$view.querySelector('.spawn-stats')", fn)
+        self.assertIn("$view.insertBefore(spawnStats,", fn)
+
+
 if __name__ == "__main__":
     unittest.main()
