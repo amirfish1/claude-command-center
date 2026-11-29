@@ -673,6 +673,16 @@ RELAY_CONNECT_S = 0.25
 # Headers must arrive within this long, or the dashboard serves the read as
 # before. A cold reader build takes up to several seconds.
 RELAY_HEADERS_S = 3.0
+# CCC-744: an All-window history token. The reader's 304 for it already costs
+# 2-4 s of CPU, and the dashboard cannot answer it from its own manifest, so
+# falling back means a full 25-30 MB rebuild (~5 s) plus the transfer. Waiting
+# up to that long for the reader's 304/delta is never slower than falling back.
+RELAY_HISTORY_HEADERS_S = 6.0
+
+
+def relay_headers_s(since):
+    """Header wait for relaying `since`: longer for All-window history tokens."""
+    return RELAY_HISTORY_HEADERS_S if ".history." in str(since or "") else RELAY_HEADERS_S
 RELAY_MAX_BYTES = 64 << 20
 _RELAY_REQUEST_HEADERS = ("Accept-Encoding", "If-None-Match", "X-CCC-Archive-Boot",
                           "X-CCC-Proxy-Secret", "Authorization")

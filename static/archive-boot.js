@@ -493,9 +493,9 @@
       };
     } catch (_) { finish(null); }
   }));
-  const validHeader = value => {
+  const validHeader = (value, expectUrl = fullUrl) => {
     const age = value && Date.now() - value.at;
-    return value?.url === fullUrl && Number.isFinite(age) && age >= 0 && age < 86400000
+    return value?.url === expectUrl && Number.isFinite(age) && age >= 0 && age < 86400000
       && value.bytes > 0 && value.bytes <= maxBytes
       && ((typeof value.etag === 'string' && value.etag)
         || (typeof value.delta === 'string' && value.delta));
@@ -599,12 +599,19 @@
     if (!baseAvailable) startRecent();
   });
   let pending = null, scheduled = false;
+  // The one saved slot follows the window the sidebar shows now, not only
+  // the window this page booted with. A tab switched to All after boot must
+  // leave an All base behind, or its next reload rebuilds the whole archive
+  // from scratch (CCC-744).
+  const windowNames = ['8h', '1d', '7d', 'all'];
+  const windowOfUrl = u => windowNames.find(w => u === '/api/conversations/list?window=' + w + '&stale_ok=1');
   const save = (value, delta = null, packed = null) => {
     try { if (localStorage.getItem('ccc-conv-cache') === '0') return; } catch (_) { return; }
-    if (value.url !== fullUrl || !Array.isArray(value.rows) || value.rows.length > maxRows) return;
+    if (!windowOfUrl(value.url) || !Array.isArray(value.rows) || value.rows.length > maxRows) return;
     // A refresh can arrive before the idle write of the original wire body.
     // Keep that body as the anchor of the queued patch.
-    const anchor = windowName === '7d' && pending?.packed instanceof ArrayBuffer
+    const anchor = windowOfUrl(value.url) === '7d' && pending?.packed instanceof ArrayBuffer
+      && pending.value.url === value.url
       && !pending.delta && pending.value.delta && pending.value.delta === delta?.from
       ? pending : null;
     pending = {value, delta, packed, anchor};
@@ -613,6 +620,7 @@
     const run = async () => {
       scheduled = false;
       const {value, delta, packed, anchor} = pending; pending = null;
+      const saveWindow = windowOfUrl(value.url);
       try {
         const db = await open();
         if (!db) return;
@@ -625,10 +633,14 @@
           tx.oncomplete = () => {
             try {
               const {etag, delta, order} = saved;
-              const hint = windowName === 'all'
-                ? JSON.stringify({url:fullUrl, at, bytes, etag, delta, order})
+              const hint = saveWindow === 'all'
+                ? JSON.stringify({url:value.url, at, bytes, etag, delta, order})
                 : String(at);
-              localStorage.setItem(hintKey, hint);
+              localStorage.setItem('ccc-archive-response-at:' + saveWindow, hint);
+              // The slot now holds this window; other windows' hints are stale.
+              for (const w of windowNames) {
+                if (w !== saveWindow) localStorage.removeItem('ccc-archive-response-at:' + w);
+              }
             } catch (_) {}
           };
         };
@@ -638,7 +650,7 @@
           // that format when a coalesced or oversized delta needs its own base.
           let encoded = wire instanceof ArrayBuffer ? wire : null;
           if (!encoded) {
-            const layouts = wire || (windowName === 'all' ? packRows(rows) : null);
+            const layouts = wire || (saveWindow === 'all' ? packRows(rows) : null);
             if (layouts) encoded = new TextEncoder().encode(JSON.stringify(layouts)).buffer;
           }
           const rowsJson = encoded ? null : JSON.stringify(rows);
@@ -663,7 +675,7 @@
         const head = store.get('header');
         head.onsuccess = () => {
           const old = head.result;
-          if (validHeader(old) && old.delta === delta.from
+          if (validHeader(old, value.url) && old.delta === delta.from
               && (delta.ids !== null || old.order === metadata.order)) {
             try {
               const previous = old.patchJson ? parseSnapshotPatch(old.patchJson) : null;

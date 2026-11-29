@@ -41389,7 +41389,7 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
         port = status.get("http_port")
         if not (status.get("ready") and type(port) is int and port != self.server.server_address[1]):
             return False
-        return list_reader.relay(self, port)
+        return list_reader.relay(self, port, headers_s=list_reader.relay_headers_s(since))
 
     def _check_proxy_secret(self):
         """SECURITY: reject requests missing or carrying an invalid proxy secret.

@@ -634,6 +634,36 @@ for (const [windowName, wireBody] of [['all', allPackedBody], ['7d', sevenDayPac
   });
 }
 
+test('a 7d boot that switches to All saves the All list so the reload validates it (CCC-744)', async () => {
+  const context = await browser.createBrowserContext(), page = await context.newPage();
+  try {
+    await page.evaluateOnNewDocument(() => {
+      if (!localStorage.getItem('ccc-archive-window')) localStorage.setItem('ccc-archive-window', '7d');
+    });
+    await page.goto(origin, {waitUntil:'load'});
+    await page.evaluate(async () => {
+      const snapshot = window.__cccArchiveSnapshot;
+      await snapshot.fetch;
+      window.__cccArchiveSettled = true;
+      localStorage.setItem('ccc-archive-window', 'all');
+      snapshot.save({url:'/api/conversations/list?window=all&stale_ok=1', delta:'valid',
+        rows:[{session_id:'recent'}, {session_id:'older'}]});
+    });
+    await waitForSnapshot(page, 'valid', 'last', 'all');
+    assert.equal(await page.evaluate(() => localStorage.getItem('ccc-archive-response-at:7d')), null,
+      'the hint must name only the window the saved rows belong to');
+    await page.reload({waitUntil:'load'});
+    const restored = await page.evaluate(async () => {
+      const snapshot = window.__cccArchiveSnapshot;
+      const saved = await snapshot.read;
+      return {url:snapshot.url, rows:saved?.rows, status:(await snapshot.fetch)?.status};
+    });
+    assert.match(restored.url, /window=all/);
+    assert.deepEqual(restored.rows, [{session_id:'recent'}, {session_id:'older'}]);
+    assert.equal(restored.status, 304, 'the reload sends the saved All token instead of a cold full read');
+  } finally {await context.close();}
+});
+
 async function seed(page,delta) {
   await page.evaluate(({url,rows,delta})=>{
     window.__cccArchiveSettled=true;

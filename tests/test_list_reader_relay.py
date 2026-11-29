@@ -63,6 +63,13 @@ class RelayTest(unittest.TestCase):
             self.server.shutdown()
             self.server.server_close()
 
+    def test_history_tokens_wait_longer_for_headers(self):
+        # CCC-744: only the reader holds an All-window history manifest.
+        self.assertEqual(list_reader.relay_headers_s("ab12cd34.history.ff00"),
+                         list_reader.RELAY_HISTORY_HEADERS_S)
+        self.assertEqual(list_reader.relay_headers_s("ab12cd34.7"), list_reader.RELAY_HEADERS_S)
+        self.assertGreater(list_reader.RELAY_HISTORY_HEADERS_S, list_reader.RELAY_HEADERS_S)
+
     def test_foreign_token(self):
         self.assertTrue(list_reader.foreign_token("aaaa.5.ctx.0", "bbbb"))
         self.assertFalse(list_reader.foreign_token("bbbb.5.ctx.0", "bbbb"))
