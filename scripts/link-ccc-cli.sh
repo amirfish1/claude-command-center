@@ -32,6 +32,18 @@ BIN_DIR="$HOME/.local/bin"
 TARGET="$SOURCE_DIR/ccc"
 LINK="$BIN_DIR/ccc"
 
+# The person can say no to command-line tools on CCC's first-run screen
+# (ccc_server/install_choices.py). Exit 1 = they said no; 0 = yes; 2 = an
+# install from before that screen, which keeps linking as it always did.
+if command -v python3 >/dev/null 2>&1; then
+  choice_rc=0
+  PYTHONPATH="$SOURCE_DIR" python3 -m ccc_server.install_choices get command_line_tools >/dev/null 2>&1 \
+    || choice_rc=$?
+  if [ "$choice_rc" = 1 ]; then
+    exit 0
+  fi
+fi
+
 # Install the default counter without replacing any custom q-next command.
 if command -v python3 >/dev/null 2>&1; then
   python3 "$SOURCE_DIR/ccc_server/question_defaults.py" || printf '%sq-next setup failed\n' "$LOG_PREFIX"

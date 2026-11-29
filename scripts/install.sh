@@ -28,6 +28,7 @@ DASHBOARD_URL="http://localhost:${PORT}"
 SOURCE_FILE="$HOME/.claude/command-center/install-source"
 INSTALL_STAGING=""
 PYTHON3="${CCC_PYTHON:-python3}"
+FRESH_INSTALL=0
 
 VALID_CHANNELS="readme landing-hero hn ph devto yt gh-trending dmg unknown"
 
@@ -206,6 +207,38 @@ sync_repo() {
   fi
 
   clone_into_install_dir fresh
+  FRESH_INSTALL=1
+}
+
+# What CCC runs is the checkout's code, not its history or its media. A full
+# clone used to pull every commit's files (the history is several hundred MB)
+# plus the website's images and videos, the iOS app and the test suite, none
+# of which a running CCC reads. Clone without old file contents
+# (--filter=blob:none: git fetches a file only when a checkout needs it) and
+# leave those folders out of the working tree. Updates (git fetch/merge) work
+# as before. A developer who wants everything runs
+# `git sparse-checkout disable` in the checkout, or installs with
+# CCC_FULL_CLONE=1.
+SLIM_EXCLUDES="/docs/images/ /docs/intro-video/ /docs/product-story/ /docs/demo/ /docs/press/ /docs/first-flight-shots/ /tests/ /ios-app/ /site/"
+
+slim_clone() {
+  local url="$1" dest="$2" pattern
+  [ "${CCC_FULL_CLONE:-0}" = "1" ] && return 1
+  # A local folder (tests, a developer's own checkout) downloads nothing, and
+  # a partial clone of a shallow local repo makes git fetch missing objects
+  # one at a time, which can take minutes. Plain clone for those.
+  case "$url" in
+    file://*|/*|./*|../*|~*) return 1 ;;
+  esac
+  [ -d "$url" ] && return 1
+  git clone --quiet --filter=blob:none --no-checkout "$url" "$dest" 2>/dev/null || return 1
+  local patterns=("/*")
+  for pattern in $SLIM_EXCLUDES; do
+    patterns+=("!$pattern")
+  done
+  git -C "$dest" sparse-checkout set --no-cone "${patterns[@]}" >/dev/null 2>&1 || return 1
+  git -C "$dest" checkout --quiet 2>/dev/null || return 1
+  [ -f "$dest/run.sh" ] && [ -f "$dest/server.py" ]
 }
 
 # Clone into a staging dir next to INSTALL_DIR, then atomically publish it.
@@ -222,11 +255,15 @@ clone_into_install_dir() {
   INSTALL_STAGING="$staging"
 
   note "cloning $REPO_URL"
-  if ! git clone "$REPO_URL" "$staging"; then
-    cleanup_install_staging
-    INSTALL_STAGING=""
-    err "clone failed; no partial installation was published"
-    return 1
+  if ! slim_clone "$REPO_URL" "$staging"; then
+    rm -rf "$staging"
+    note "falling back to a full clone"
+    if ! git clone "$REPO_URL" "$staging"; then
+      cleanup_install_staging
+      INSTALL_STAGING=""
+      err "clone failed; no partial installation was published"
+      return 1
+    fi
   fi
 
   if [ "$mode" = "fresh" ] && [ -e "$INSTALL_DIR" ]; then
@@ -707,6 +744,79 @@ link_ccc_cli() {
 }
 
 # ---------------------------------------------------------------------------
+# Install choices (ccc_server/install_choices.py)
+# ---------------------------------------------------------------------------
+# The Mac app's first-run screen writes these before it runs this script. A
+# fresh terminal install with no choices yet records them here, from the
+# environment, with optional pieces off except the command-line tools (this
+# IS the command-line install), and says what it did. Re-running the
+# installer over an existing install changes nothing here.
+env_bool() {
+  case "$(printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]')" in
+    1|true|yes|on|y) printf '1' ;;
+    0|false|no|off|n) printf '0' ;;
+    *) printf '%s' "$2" ;;
+  esac
+}
+
+install_choice() {
+  PYTHONPATH="$INSTALL_DIR" "$PYTHON3" -m ccc_server.install_choices "$@"
+}
+
+on_off() {
+  if [ "$1" = 1 ]; then printf 'on'; else printf 'off'; fi
+}
+
+record_install_choices() {
+  [ -f "$INSTALL_DIR/ccc_server/install_choices.py" ] || return 0
+  if install_choice exists >/dev/null 2>&1; then
+    return 0
+  fi
+  if [ "$FRESH_INSTALL" != 1 ]; then
+    return 0  # an older install updating itself: keep its behaviour
+  fi
+  local cli watcher ping=1
+  cli="$(env_bool "${CCC_INSTALL_CLI:-}" 1)"
+  watcher="$(env_bool "${CCC_INSTALL_WATCHER:-}" 0)"
+  if [ "$(env_bool "${CCC_TELEMETRY_DISABLED:-}" 0)" = 1 ]; then
+    ping=0
+  fi
+  install_choice write --via installer \
+    "command_line_tools=$cli" "queue_watcher=$watcher" "anonymous_ping=$ping" >/dev/null || return 0
+  note "optional: command-line tools $(on_off "$cli"), background queue watcher $(on_off "$watcher"), anonymous daily ping $(on_off "$ping")"
+  note "agent skills and hooks are added only after you approve them in the dashboard"
+}
+
+# Where this install put things, so `ccc uninstall` (and scripts/uninstall.sh)
+# can remove all of it later, even after the app or the checkout is gone.
+write_install_manifest() {
+  local manifest="$HOME/.claude/command-center/install-manifest.json"
+  "$PYTHON3" -c '
+import json, os, shutil, sys, time
+path, install_dir, wt_dir, python, port = sys.argv[1:6]
+try:
+    data = json.load(open(path))
+except Exception:
+    data = {}
+data.update({
+    "version": 1,
+    "install_dir": install_dir,
+    "watchtower_dir": wt_dir,
+    "python": shutil.which(python) or python,
+    "port": port,
+    "updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+})
+data.setdefault("installed_at", data["updated_at"])
+os.makedirs(os.path.dirname(path), exist_ok=True)
+tmp = path + ".tmp"
+with open(tmp, "w") as f:
+    json.dump(data, f, indent=2, sort_keys=True)
+    f.write("\n")
+os.replace(tmp, path)
+' "$manifest" "$INSTALL_DIR" "${WATCHTOWER_INSTALL_DIR:-$HOME/.ccc/watchtower}" "$PYTHON3" "$PORT" 2>/dev/null || true
+}
+
+# ---------------------------------------------------------------------------
 # main
 # ---------------------------------------------------------------------------
 # CCC_APP=<folder | git URL | owner/repo> installs one shared app and locks
@@ -746,6 +856,9 @@ main() {
   step "Step 2 of 4: downloading CCC"
   sync_repo
   ok "CCC is in place at $INSTALL_DIR"
+
+  record_install_choices
+  write_install_manifest
 
   step "Step 3 of 4: installing helper tools"
   install_watchtower  # WT-26: bundle WT as CCC's queue engine

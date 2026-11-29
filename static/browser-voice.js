@@ -1,9 +1,13 @@
-// Default English read-aloud, with an explicit per-browser off switch.
+// English read-aloud in the browser. Off until the person switches it on in
+// Settings: turning it on downloads a ~65 MB voice pack to ~/.ccc/browser-voice.
+// A browser with no stored choice keeps it on only when that pack is already
+// on disk (an install from before this default), so nothing downloads unasked.
 (() => {
   'use strict';
   const key = 'ccc-browser-voice';
-  let enabled = true;
-  try { enabled = localStorage.getItem(key) !== '0'; } catch (_) {}
+  let stored = null;
+  try { stored = localStorage.getItem(key); } catch (_) {}
+  let enabled = stored === '1';
   let worker, context, loading, ready = false, epoch = 0, nextId = 0, active = null, voiceList = [];
   let message = enabled ? 'Preparing browser voice…' : 'Off. Your current voice is used.';
   const emit = detail => window.dispatchEvent(new CustomEvent('ccc:browser-voice', { detail }));
@@ -189,7 +193,7 @@
   paint();
   // AudioContext construction and model setup must not hold up the first
   // conversation paint. Explicit opt-in and speaker warmup remain immediate.
-  if (enabled) {
+  function schedulePrepare() {
     const prepare = () => setTimeout(() => { if (enabled) warm(); }, 0);
     if (window.parent !== window && new URLSearchParams(location.search).get('embed') === 'app') {
       window.addEventListener('ccc:conversation-drawn', prepare, { once: true });
@@ -204,5 +208,20 @@
     } else {
       window.addEventListener('load', prepare, { once: true });
     }
+  }
+  if (enabled) {
+    schedulePrepare();
+  } else if (stored === null) {
+    // Status only reads the disk; it never starts a download.
+    fetch('/api/browser-voice/status', { cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : null))
+      .then(status => {
+        if (!status || !status.installed || enabled) return;
+        enabled = true;
+        message = 'Preparing browser voice…';
+        paint();
+        schedulePrepare();
+      })
+      .catch(() => {});
   }
 })();
