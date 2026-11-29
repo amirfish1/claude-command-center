@@ -2268,7 +2268,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.informativeText =
             "CCC needs these to run (about 100 MB, in ~/.ccc and ~/.claude/command-center):\n"
             + "• CCC's program files, the dashboard server\n"
-            + "• WatchTower, CCC's queue engine, and its Python package (watchtower-cli)\n"
+            + "• WatchTower, CCC's queue engine, and its Python package (watchtower-cli). WatchTower is "
+            + "part of CCC, from the same developer. The package goes into your Python with pip, outside "
+            + "the app; Uninstall CCC removes it.\n"
             + "• A data folder for your settings and queue\n\n"
             + "The rest is up to you. You can change any of it later in Settings > What's installed, "
             + "and remove everything with CCC > Uninstall CCC…"
