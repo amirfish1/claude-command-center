@@ -2284,7 +2284,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let ping = box("Send an anonymous daily ping (CCC version and OS only, no ID)",
                        on: defaults.anonymousPing)
         let note = NSTextField(wrappingLabelWithString:
-            "Not installed now: the browser voice pack (about 65 MB), which you can turn on in Settings. "
+            "The ping sends CCC's version, the OS name and two yes/no flags (first open this week, "
+            + "first open this month), at most once a day, with no ID. The server keeps only your country "
+            + "and region, worked out from the connection, never the IP address. Nothing from your sessions "
+            + "or projects is sent. Turn it off here or later in Settings > What's installed.\n\n"
+            + "Not installed now: the browser voice pack (about 65 MB), which you can turn on in Settings. "
             + "Agent skills and hooks: CCC asks about each one in the dashboard before it changes any agent's config.")
         note.font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
         note.textColor = .secondaryLabelColor
