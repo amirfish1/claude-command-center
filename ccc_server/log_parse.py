@@ -763,6 +763,9 @@ class _ConvMetaCache(dict):
     """Track the title projection shared by sidebar readers."""
 
     title_snapshot = None
+    # (store file signature, project, titles) read from the persisted store
+    # by a process that does not parse transcripts (CCC-746).
+    persisted_titles = None
 
     def __setitem__(self, path, meta):
         snapshot = self.title_snapshot
@@ -1036,9 +1039,58 @@ def _archive_topic_metadata_titles(project, *, include_detached=True):
         # Parser writes replace complete entries while holding this lock.
         with _core._conv_meta_cache_lock:
             if cache.title_snapshot is None:
-                cache.title_snapshot = MappingProxyType(project(cache.items()))
+                titles = project(cache.items())
+                persisted = cache.persisted_titles
+                if persisted is not None and persisted[1] is project and persisted[2]:
+                    # Metadata this process parsed itself is newer.
+                    titles = {**persisted[2], **titles}
+                cache.title_snapshot = MappingProxyType(titles)
             return cache.title_snapshot
     return project(list(cache.items()))
+
+
+def _refresh_persisted_conv_meta_titles(project):
+    """Re-read the stored title inventory for a process that serves sidebar
+    reads without parsing transcripts itself (the list reader child).
+
+    Without it that process has no fallback titles, so every titled row
+    differed from the published history basis and each All read fell back to
+    projecting all rows (CCC-746). The scan takes over a second, so callers
+    run it off the request path. Skipped while the store files are unchanged.
+    True when the titles changed."""
+    cache = _core._conv_meta_cache
+    if not isinstance(cache, _ConvMetaCache):
+        return False
+    database = conv_meta_store.database_path(_core._CONV_META_CACHE_FILE)
+    signature = []
+    for path in (database, Path(str(database) + "-wal")):
+        try:
+            stat = os.stat(path)
+        except OSError:
+            signature.append(None)
+        else:
+            signature.append((stat.st_mtime_ns, stat.st_size))
+    signature = tuple(signature)
+    if signature[0] is None:
+        return False
+    previous = cache.persisted_titles
+    if previous is not None and previous[0] == signature and previous[1] is project:
+        return False
+    with contextlib.closing(conv_meta_store.open_reader(_core._CONV_META_CACHE_FILE)) as conn:
+        if not conv_meta_store.ready(conn, _CONV_META_SCHEMA_VERSION):
+            return False
+        titles = project(conv_meta_store.title_entries(conn, _CONV_META_SCHEMA_VERSION))
+    with _core._conv_meta_cache_lock:
+        if _core._conv_meta_cache is not cache:
+            return False
+        current = cache.persisted_titles
+        changed = current is None or current[1] is not project or current[2] != titles
+        # Keep the previous mapping when equal so the title snapshot, and the
+        # topic caches keyed on it, survive an unrelated metadata write.
+        cache.persisted_titles = (signature, project, titles if changed else current[2])
+        if changed:
+            cache.title_snapshot = None
+    return changed
 
 
 def _conv_meta_lineage(key):

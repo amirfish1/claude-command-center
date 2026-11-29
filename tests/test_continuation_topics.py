@@ -1188,6 +1188,50 @@ def test_archive_title_snapshot_reuses_metadata_until_title_changes(monkeypatch)
     assert topics._archive_fallback_titles() == {'shared': 'Native'}
 
 
+def test_process_without_parsed_metadata_uses_stored_titles(tmp_path, monkeypatch):
+    # CCC-746: the list reader child parses no transcripts. Its fallback titles
+    # come from the stored metadata; otherwise every titled row differed from
+    # the published history basis and each All read projected every row.
+    from ccc_server import conv_meta_store, log_parse
+    from ccc_server.log_parse import _ConvMetaCache
+
+    legacy = tmp_path / 'conv_meta_cache.json'
+    version = log_parse._CONV_META_SCHEMA_VERSION
+    conv_meta_store.save(legacy, version, {
+        '/p/stored.jsonl': {'custom_title': 'Stored', 'messages': 3},
+        '/p/own.jsonl': {'ai_title': 'Old'},
+        '/p/untitled.jsonl': {'mtime': 1},
+    })
+    cache = _ConvMetaCache()
+    monkeypatch.setattr(server, '_conv_meta_cache', cache)
+    monkeypatch.setattr(server, '_CONV_META_CACHE_FILE', legacy)
+    monkeypatch.setattr(server, '_codex_titles_cache', {'data': {}})
+    project = topics._project_archive_metadata_titles
+    assert topics._archive_fallback_titles() == {}
+
+    assert log_parse._refresh_persisted_conv_meta_titles(project) is True
+    assert topics._archive_fallback_titles() == {'stored': 'Stored', 'own': 'Old'}
+    snapshot = cache.title_snapshot
+    # Unchanged store files: no rescan, and the snapshot topic caches key on stays.
+    assert log_parse._refresh_persisted_conv_meta_titles(project) is False
+    assert topics._external_titles() is snapshot
+
+    # Metadata this process parsed itself is newer than the stored copy.
+    cache['/p/own.jsonl'] = {'ai_title': 'New'}
+    assert topics._external_titles() == {'stored': 'Stored', 'own': 'New'}
+    snapshot = cache.title_snapshot
+
+    # A store write that changes no title keeps the snapshot.
+    conv_meta_store.save(legacy, version, {'/p/untitled.jsonl': {'mtime': 2}})
+    assert log_parse._refresh_persisted_conv_meta_titles(project) is False
+    assert topics._external_titles() is snapshot
+
+    # A stored rename lands on the next refresh.
+    conv_meta_store.save(legacy, version, {'/p/stored.jsonl': {'custom_title': 'Renamed'}})
+    assert log_parse._refresh_persisted_conv_meta_titles(project) is True
+    assert topics._archive_fallback_titles() == {'stored': 'Renamed', 'own': 'New'}
+
+
 def test_archive_projection_reuses_committed_records_but_refreshes_titles(store, monkeypatch):
     from contextlib import closing
 

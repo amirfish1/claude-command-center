@@ -234,6 +234,23 @@ def _sidecar_stamp(srv):
     return tuple(stamps)
 
 
+def _refresh_titles():
+    """Load the dashboard's stored session titles (CCC-746).
+
+    This child never parses transcripts, so its metadata cache stays empty and
+    the sidebar topic inputs had no fallback titles. Every titled row then
+    differed from the published history basis (~5.7k rows), so each All read
+    projected all 23k rows instead of answering from the basis. Refreshed with
+    each publication; a failure keeps the previous titles."""
+    from ccc_server import continuation_topics, log_parse
+
+    try:
+        log_parse._refresh_persisted_conv_meta_titles(
+            continuation_topics._project_archive_metadata_titles)
+    except (OSError, sqlite3.Error, ValueError) as exc:
+        _note_error(exc)
+
+
 def _reload(hydrate=True):
     """Load the store's hot rows and publish them like a dashboard refresh.
 
@@ -250,6 +267,8 @@ def _reload(hydrate=True):
 
     started = time.perf_counter()
     sidecars = _sidecar_stamp(srv)
+    if hydrate:
+        _refresh_titles()
     data = archive_store.load(srv._ARCHIVE_RESPONSE_CACHE_FILE, hot=True, retain_hot_tokens=True)
     if not data:
         raise RuntimeError("archive store has no snapshot")

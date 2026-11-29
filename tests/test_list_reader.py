@@ -278,6 +278,17 @@ class ListReaderOpsTest(unittest.TestCase):
             list_reader._reload_in_background()
         self.assertEqual(self.srv.calls, [("warm", {}, "1d", True, {}), ("warm", {}, "7d", True, {})])
 
+    def test_hydrated_reload_loads_stored_titles_first(self):
+        # CCC-746: without stored titles every titled All row differed from
+        # the history basis. Only the background (hydrated) reload pays the scan.
+        self.srv._ARCHIVE_RESPONSE_CACHE_FILE = "/nonexistent/archive"
+        for hydrate, expected in ((False, 0), (True, 1)):
+            with mock.patch.object(list_reader, "_refresh_titles") as refresh, \
+                    mock.patch("ccc_server.archive_store.load", return_value=None):
+                with self.assertRaises(RuntimeError):
+                    list_reader._reload(hydrate=hydrate)
+            self.assertEqual(refresh.call_count, expected)
+
     def test_failed_reload_does_not_warm(self):
         list_reader._state["reloading"] = True
         with mock.patch.object(list_reader, "_reload", side_effect=RuntimeError("no snapshot")), \
