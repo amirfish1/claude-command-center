@@ -224,6 +224,13 @@ SLIM_EXCLUDES="/docs/images/ /docs/intro-video/ /docs/product-story/ /docs/demo/
 slim_clone() {
   local url="$1" dest="$2" pattern
   [ "${CCC_FULL_CLONE:-0}" = "1" ] && return 1
+  # A local folder (tests, a developer's own checkout) downloads nothing, and
+  # a partial clone of a shallow local repo makes git fetch missing objects
+  # one at a time, which can take minutes. Plain clone for those.
+  case "$url" in
+    file://*|/*|./*|../*|~*) return 1 ;;
+  esac
+  [ -d "$url" ] && return 1
   git clone --quiet --filter=blob:none --no-checkout "$url" "$dest" 2>/dev/null || return 1
   local patterns=("/*")
   for pattern in $SLIM_EXCLUDES; do
