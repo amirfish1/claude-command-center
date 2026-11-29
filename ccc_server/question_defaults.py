@@ -29,6 +29,11 @@ def install_helper(root, home=None, state_dir=None):
         finally:
             if os.path.exists(temporary):
                 os.unlink(temporary)
+    # ~/.local/bin is the person's PATH, not CCC's folder: only when they
+    # chose command-line tools (or the install predates that choice).
+    from ccc_server import install_choices
+    if install_choices.get("command_line_tools", home) is False:
+        return owned
     bin_dir = home / ".local" / "bin"
     bin_dir.mkdir(parents=True, exist_ok=True)
     wrapper = bin_dir / ("q-next.cmd" if os.name == "nt" else "q-next")
@@ -43,4 +48,6 @@ def install_helper(root, home=None, state_dir=None):
 
 
 if __name__ == "__main__":
+    # Run as a script (scripts/link-ccc-cli.sh): make `ccc_server` importable.
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
     install_helper(Path(__file__).resolve().parent.parent)

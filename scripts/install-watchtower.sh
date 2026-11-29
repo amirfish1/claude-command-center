@@ -336,6 +336,14 @@ wt_ensure_daemon() {
   case "${CCC_SKIP_WATCHTOWER_DAEMON:-0}" in
     1|true|True|yes|Yes) return 0 ;;
   esac
+  # The watcher becomes a login item (ai.watchtower.watcher), so it runs only
+  # when the person picked it on CCC's first-run screen. Installs from before
+  # that screen have no choices file and keep the old behaviour. With it off,
+  # WatchTower still starts the watcher itself the moment someone turns on
+  # automatic queue draining (`wt config --auto-drain on`).
+  if ! wt_install_choice queue_watcher; then
+    return 0
+  fi
   # `wt start` also syncs WatchTower's skills the first time it writes its
   # plist. Ask it not to unless the user approved that (see wt_skills_approved).
   local skip_sync=1
@@ -348,6 +356,18 @@ wt_ensure_daemon() {
     WT_SKIP_SKILL_SYNC="$skip_sync" "$WT_PYTHON" -m watchtower.cli start >/dev/null 2>&1 || true
   fi
   return 0
+}
+
+# Exit 0 when the person chose KEY on CCC's first-run screen, or when this
+# install predates that screen (no install-choices.json): old installs keep
+# their old behaviour. See ccc_server/install_choices.py.
+wt_install_choice() {
+  local root
+  root="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/.." 2>/dev/null && pwd)" || return 0
+  [ -f "$root/ccc_server/install_choices.py" ] || return 0
+  local rc=0
+  PYTHONPATH="$root" "$WT_PYTHON" -m ccc_server.install_choices get "$1" >/dev/null 2>&1 || rc=$?
+  [ "$rc" -ne 1 ]
 }
 
 # CCC writes into the user's agent config (~/.claude/skills, ~/.codex/skills,
