@@ -36777,6 +36777,12 @@ body .conv-pane[data-conv-bg] .conversations-view .event.assistant .assistant-te
 [data-translated] code { direction: ltr; unicode-bidi: isolate; }
 [data-translated] pre { text-align: left; }
 .assistant-message-action.is-busy { animation: translate-busy 1s ease-in-out infinite; }
+/* Translated (or translating) by Claude Haiku, not on-device: ✨ badge. */
+.assistant-message-action[data-translate-assistant-message] { position: relative; }
+.assistant-message-action.is-ai::after {
+  content: '✨'; position: absolute; top: -5px; right: -6px;
+  font-size: 10px; line-height: 1; pointer-events: none;
+}
 @keyframes translate-busy { 50% { opacity: 0.35; } }
 .translate-lang-menu {
   position: fixed; z-index: 10000;

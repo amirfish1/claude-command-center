@@ -1092,9 +1092,12 @@ document.addEventListener('click', async (ev) => {
     return translateTextElements(owner).some(el => translateOriginals.has(el));
   }
 
-  function setTranslateButton(owner, state, title) {
+  // engine 'haiku' marks the button with a ✨ badge (CSS .is-ai) while Claude
+  // Haiku is translating and while its translation is showing.
+  function setTranslateButton(owner, state, title, engine) {
     const btn = translateButtonFor(owner);
     if (!btn) return;
+    btn.classList.toggle('is-ai', !!state && engine === 'haiku');
     btn.classList.toggle('is-busy', state === 'busy');
     btn.classList.toggle('translated', state === 'translated');
     btn.setAttribute('aria-pressed', state === 'translated' ? 'true' : 'false');
@@ -1268,7 +1271,7 @@ document.addEventListener('click', async (ev) => {
     const name = translateLangName(target);
     const token = String(Date.now() + Math.random());
     owner.dataset.translateToken = token;
-    setTranslateButton(owner, 'busy', (haiku ? 'Claude Haiku is translating to ' : 'Translating to ') + name + '…');
+    setTranslateButton(owner, 'busy', (haiku ? 'Claude Haiku is translating to ' : 'Translating to ') + name + '…', haiku ? 'haiku' : '');
     try {
       const chrome = !haiku && translateUsesChrome();
       const source = translateUsesChrome() ? await detectLanguage(plain) : guessScriptLanguage(plain);
@@ -1309,7 +1312,7 @@ document.addEventListener('click', async (ev) => {
         el.dataset.translated = target;
         el.dataset.translateEngine = haiku ? 'haiku' : 'device';
       });
-      setTranslateButton(owner, 'translated', (haiku ? 'Translated by Claude Haiku from ' : 'Translated from ') + translateLangName(source) + ' to ' + name + ' · click for original, double-click for Claude Haiku, Shift-click to change language');
+      setTranslateButton(owner, 'translated', (haiku ? 'Translated by Claude Haiku from ' : 'Translated from ') + translateLangName(source) + ' to ' + name + ' · click for original, double-click for Claude Haiku, Shift-click to change language', haiku ? 'haiku' : '');
     } catch (e) {
       if (owner.dataset.translateToken !== token) return;
       setTranslateButton(owner, '');
