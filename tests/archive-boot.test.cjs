@@ -466,3 +466,37 @@ test('a live reader whose read makes no progress is hedged after the hedge limit
   assert.equal(settled._cccDirectLeg.ping_fails,0);
   assert.ok(settled._cccDirectLeg.pings>=2);
 });
+
+test('dash_boot sets aside time an app covered the dashboard (CCC-751)',async()=>{
+  const loader=functions(['_decodeArchiveRowLayouts','_perfListDirect','_sendDashBoot','loadArchiveAll','_perfActiveElapsed']);
+  // [covered spans, still covered since, hidden spans] -> [ms, covered_ms, hidden_ms, app_open]
+  const cases=[
+    [[[0,3419000]],null,[],[398,3419000,undefined,undefined]],
+    [[],0,[],[0,3419398,undefined,true]],
+    [[[1000,201000]],null,[[150000,250000]],[3170398,149000,100000,undefined]],
+    [[],null,[],[3419398,undefined,undefined,undefined]]];
+  for(const [segs,since,hidden,[ms,coveredMs,hiddenMs,appOpen]] of cases){
+    const events=[];
+    const response={ok:true,status:200,headers:{get:()=>null},json:async()=>({conversations:[{id:'one'}]})};
+    const state={_archiveAllInflight:new Map(),_archiveAllEtag:new Map(),_archiveAllData:new Map(),
+      _archiveAllDelta:new Map(),_archiveBootstrapConsumed:true,ARCHIVE_ALL_FETCH_TIMEOUT_MS:45000,
+      _perfHiddenSegs:hidden,_perfHiddenSince:null,_perfCoveredSegs:segs,_perfCoveredSince:since};
+    const win={__cccPerfRow(){},location:{search:''}};
+    win.top=win;
+    let calls=0;
+    const context={sharedState:state,window:win,navigator:{userAgent:'Mozilla/5.0 (X11; Linux x86_64)'},
+      performance:{now:()=>calls++===0?3419398:3419500,getEntriesByType:()=>[]},
+      URLSearchParams,AbortController,setTimeout:()=>0,clearTimeout(){},
+      _archiveWindow:()=> 'all',_clientLog(){},_perfLongTaskMs:()=>0,_convResourceTiming:()=>null,
+      _perfEvent:(kind,ms,extra)=>events.push({kind,ms,...extra}),
+      backgroundApiFetch:async()=>response};
+    vm.createContext(context); vm.runInContext(loader,context);
+    await context.loadArchiveAll({});
+    const boot=events.find(e=>e.kind==='dash_boot');
+    assert.equal(boot.ms,ms,JSON.stringify(segs)+since);
+    assert.equal(boot.detail.wall_ms,3419398);
+    assert.equal(boot.detail.covered_ms,coveredMs);
+    assert.equal(boot.detail.hidden_ms,hiddenMs);
+    assert.equal(boot.detail.app_open,appOpen);
+  }
+});

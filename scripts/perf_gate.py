@@ -63,6 +63,16 @@ def _popout_boot(row):
     return bool(detail.get("framed")) or detail.get("popout") in ("conversation", "groupchat")
 
 
+def _app_open_boot(row):
+    """dash_boot whose startup ran under an open app: the list read waits for
+    the app to close, so it timed the app, not startup. Same rule as
+    perf_events._app_open_boot (CCC-751)."""
+    if row.get("kind") != "dash_boot":
+        return False
+    detail = row.get("detail") if isinstance(row.get("detail"), dict) else {}
+    return bool(detail.get("app_open"))
+
+
 def _steady_reason(row):
     """Why a sample is not steady-state ('' when it counts)."""
     if row.get("warmup"):
@@ -73,6 +83,8 @@ def _steady_reason(row):
         return "hidden"
     if _popout_boot(row):
         return "popout"
+    if _app_open_boot(row):
+        return "app_open"
     try:
         load1, ncpu = row.get("load1"), row.get("ncpu")
         if load1 is not None and ncpu is not None and float(load1) > float(ncpu):

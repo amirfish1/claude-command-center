@@ -81,10 +81,13 @@
     } catch (_) {}
   }
 
-  function _perfActiveElapsed(t0, end) {
+  // extraSegs: more inactive [start, end) spans to set aside with the hidden
+  // ones, overlaps merged (dash_boot passes time an app covered it, CCC-751).
+  function _perfActiveElapsed(t0, end, extraSegs) {
     try {
       const segs = sharedState._perfHiddenSegs.slice();
       if (sharedState._perfHiddenSince !== null) segs.push([sharedState._perfHiddenSince, Infinity]);
+      if (Array.isArray(extraSegs)) segs.push(...extraSegs);
       segs.sort((a, b) => a[0] - b[0]);
       let hidden = 0, curS = null, curE = 0;
       for (const seg of segs) {

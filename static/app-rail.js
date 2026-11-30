@@ -372,6 +372,13 @@
     } catch (e) {}
   }
 
+  // Same test as conversation-core.js _dashboardCoveredByApp.
+  function dashboardCovered() {
+    var body = document.body;
+    if (body && body.classList.contains("ccc-mobile-app-open")) return true;
+    var early = document.getElementById("cccMobileAppFrame");
+    return !!(early && early.dataset && early.dataset.early && !early.hidden);
+  }
   function afterPaint(fn) {
     requestAnimationFrame(function () { requestAnimationFrame(fn); });
   }
@@ -906,10 +913,15 @@
     if (a.target === "_blank") return;
     if (window.__cccEnsureDashboard && typeof window.cccSwitchCoreApp !== "function") {
       e.preventDefault();
+      // An app page loads the dashboard only now: its startup is timed from
+      // this click, not from the page load under the app (CCC-751).
+      try { window.__cccLeaveAppAt = performance.now(); } catch (_) {}
       window.__cccEnsureDashboard().then(function () {
         if (typeof window.cccOpenApp !== "function" || !window.cccOpenApp(id)) {
           window.location.href = a.href;
         }
+        // Another app still covers the dashboard: this click was not a wait for it.
+        if (dashboardCovered()) { try { delete window.__cccLeaveAppAt; } catch (_) {} }
       }, function () {
         window.alert("Couldn't open the dashboard controls. Please try again.");
       });

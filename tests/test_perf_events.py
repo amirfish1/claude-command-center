@@ -384,6 +384,38 @@ class TestSummarize(PerfEventsTestBase):
         self.assertEqual(pattern["kind"], "dash_boot")
         self.assertEqual(pattern["count"], 2)
 
+    def test_app_open_dash_boot_is_not_startup(self):
+        # CCC-751: a page loaded on an open app holds its sidebar list read
+        # until the app closes. The client subtracts the covered time
+        # (covered_ms) and that row still counts; a call made while the app
+        # still covered the dashboard (app_open) had nobody waiting and must
+        # not file or count, in the server or in perf_gate.
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+        import perf_gate
+        calm = mock.patch.object(pe, "_machine_load", return_value=(0.5, 8))
+        calm.start()
+        self.addCleanup(calm.stop)
+        for ms in (pe.DASH_BOOT_MS + 400, pe.DASH_BOOT_MS + 900):
+            pe.record_event("dash_boot", ms, detail={"client": "desktop", "app_open": True,
+                                                     "covered_ms": 3419000})
+        rows = pe.read_events(0)
+        for row in rows:
+            self.assertEqual(pe._exclusion_reason(row), "app_open")
+            self.assertEqual(perf_gate._steady_reason(row), "app_open")
+        self.assertIsNone(pe.evaluate_breach_pattern(rows))
+        # A boot timed from the click that left the app still counts, and
+        # app_open only marks dash_boot.
+        left = {"kind": "dash_boot", "ms": 9000, "detail": {"covered_ms": 3419000}}
+        self.assertEqual(pe._exclusion_reason(left), "")
+        self.assertEqual(perf_gate._steady_reason(left), "")
+        self.assertEqual(perf_gate._steady_reason(
+            {"kind": "conv_open", "ms": 9000, "detail": {"app_open": True}}), "")
+        for ms in (pe.DASH_BOOT_MS + 400, pe.DASH_BOOT_MS + 900):
+            pe.record_event("dash_boot", ms, detail={"client": "desktop", "covered_ms": 5000})
+        pattern = pe.evaluate_breach_pattern(pe.read_events(0))
+        self.assertEqual(pattern["kind"], "dash_boot")
+        self.assertEqual(pattern["count"], 2)
+
     def test_hours_clamped(self):
         summary = pe.summarize(hours=99999)
         self.assertEqual(summary["hours"], 720)

@@ -4879,10 +4879,25 @@
         detail.sw_controlled = !!(navigator.serviceWorker && navigator.serviceWorker.controller);
         if (window.top !== window) detail.framed = true;
       } catch (_) {}
-      const activeMs = Math.round(_perfActiveElapsed(0, callAt));
+      const visibleMs = Math.round(_perfActiveElapsed(0, callAt));
       // Hidden startup time is not a wait anyone saw; a boot spent wholly in
       // a background tab reports 0 and is set aside as 'hidden' (CCC-738).
-      if (detail.wall_ms - activeMs > 0) detail.hidden_ms = detail.wall_ms - activeMs;
+      if (detail.wall_ms - visibleMs > 0) detail.hidden_ms = detail.wall_ms - visibleMs;
+      // Nor is time an app covered the dashboard before the user asked for
+      // it: its list read waits for the app to close, so navigation -> the
+      // call timed how long the app was open (CCC-751). A call made while an
+      // app still covers it (app_open) had nobody waiting; the server sets
+      // that row aside.
+      let activeMs = visibleMs;
+      try {
+        const covered = Array.isArray(sharedState._perfCoveredSegs) ? sharedState._perfCoveredSegs.slice() : [];
+        const since = sharedState._perfCoveredSince;
+        if (typeof since === 'number') { covered.push([since, Infinity]); detail.app_open = true; }
+        if (covered.length) {
+          activeMs = Math.min(visibleMs, Math.round(_perfActiveElapsed(0, callAt, covered)));
+          if (visibleMs - activeMs > 0) detail.covered_ms = visibleMs - activeMs;
+        }
+      } catch (_) {}
       _perfEvent('dash_boot', activeMs, { detail });
     } catch (_) {}
   }

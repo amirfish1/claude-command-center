@@ -748,7 +748,7 @@ def _alert_rows(events):
             continue
         if _fully_hidden(event):
             continue
-        if _popout_boot(event):
+        if _popout_boot(event) or _app_open_boot(event):
             continue
         if event.get("warmup"):
             if event.get("kind") != "archive_load":
@@ -785,6 +785,22 @@ def _popout_boot(row):
     return bool(detail.get("framed")) or detail.get("popout") in ("conversation", "groupchat")
 
 
+def _app_open_boot(row):
+    """dash_boot whose list call ran while an app still covered the dashboard.
+
+    While an app covers the dashboard (a page loaded on /?ccc_app=<id>) its
+    sidebar list read waits for the app to close, so navigation -> that call
+    measured how long the app stayed open: 200 s and 57 min samples (CCC-751).
+    The client now subtracts covered time up to the click that asked for the
+    dashboard (detail.covered_ms) and still counts the rest; a call made with
+    the app open (detail.app_open) had nobody waiting.
+    """
+    if row.get("kind") != "dash_boot":
+        return False
+    detail = row.get("detail") if isinstance(row.get("detail"), dict) else {}
+    return bool(detail.get("app_open"))
+
+
 def _exclusion_reason(row):
     """Why a row is left out of the filed p95, or '' when it counts.
     Rows predating the load/up_s fields count (fail toward filing)."""
@@ -796,6 +812,8 @@ def _exclusion_reason(row):
         return "hidden"
     if _popout_boot(row):
         return "popout"
+    if _app_open_boot(row):
+        return "app_open"
     try:
         load1, ncpu = row.get("load1"), row.get("ncpu")
         if load1 is not None and ncpu is not None and float(load1) > float(ncpu):

@@ -191,6 +191,8 @@
       get _cccBootId() { return _cccBootId; },
       get _perfHiddenSegs() { return _perfHiddenSegs; },
       get _perfHiddenSince() { return _perfHiddenSince; },
+      get _perfCoveredSegs() { return _perfCoveredSegs; },
+      get _perfCoveredSince() { return _perfCoveredSince; },
       get _pollerStats() { return _pollerStats; },
       get _onPollerTick() { return _onPollerTick; },
       get _pollerInflight() { return _pollerInflight; },
@@ -5848,13 +5850,40 @@
     }
     try { _flushDeferredSidebarRenderIfAny(); } catch (_) {}
   }
+  // Spans an app covered the dashboard, [start, end) in performance.now()
+  // time. The sidebar's list read waits for the app to close, so dash_boot
+  // sets this time aside like hidden time (CCC-751: 200 s and 57 min "boots"
+  // were how long an app stayed open over a page that loaded on it). A span
+  // ends when the user asked for the dashboard, so loading it still counts.
+  const _perfCoveredSegs = [];
+  let _perfCoveredSince = null;
   (function flushSidebarWhenAppCloses() {
     if (!window.MutationObserver || !document.body) return;
     let covered = _dashboardCoveredByApp();
+    try {
+      if (covered) {
+        // An early frame went up with this page's first script, so the page
+        // was covered from navigation start.
+        const early = document.getElementById('cccMobileAppFrame');
+        _perfCoveredSince = early && early.dataset && early.dataset.early ? 0 : performance.now();
+      }
+    } catch (_) {}
     const check = () => {
       const now = _dashboardCoveredByApp();
       if (now === covered) return;
       covered = now;
+      try {
+        if (now) _perfCoveredSince = performance.now();
+        else if (_perfCoveredSince !== null) {
+          // The wait for the dashboard began when the user asked to leave the
+          // app (app-rail.js), before an app page loads the dashboard itself.
+          const at = performance.now(), leave = window.__cccLeaveAppAt;
+          const end = typeof leave === 'number' && leave >= _perfCoveredSince && leave <= at ? leave : at;
+          _perfCoveredSegs.push([_perfCoveredSince, end]);
+          _perfCoveredSince = null;
+        }
+        if (!now) delete window.__cccLeaveAppAt;
+      } catch (_) {}
       if (!now) _dashboardUncovered();
     };
     // childList: an early frame for an app that no longer exists is removed.
