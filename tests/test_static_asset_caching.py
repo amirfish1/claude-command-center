@@ -43,7 +43,11 @@ def _get(server, path, headers=None, *, http_port=8090):
     hdrs = {}
     for line in lines[1:]:
         k, _, v = line.partition(":")
-        hdrs[k.strip().lower()] = v.strip()
+        name = k.strip().lower()
+        value = v.strip()
+        if name == "server-timing" and name in hdrs:
+            value = f"{hdrs[name]}, {value}"
+        hdrs[name] = value
     return status, hdrs, body
 
 

@@ -1,6 +1,7 @@
 """Repeated app boots reuse page work while edits remain immediately visible."""
 import gzip
 from pathlib import Path
+import time
 
 from tests.test_static_asset_caching import _get, _server
 
@@ -95,6 +96,7 @@ def test_unchanged_dashboard_page_revalidates_without_a_body(tmp_path, monkeypat
     source = tmp_path / 'index.html'
     source.write_text('<head></head><body>' + 'page data ' * 500 + '</body>')
     monkeypatch.setattr(server, '_INDEX_HTML_PATH', source)
+    monkeypatch.setattr(server, '_SERVER_START_TS', time.time() - server._ARCHIVE_LIST_DISK_BOOT_S - 1)
     status, headers, body = _get(server, '/', {'Accept-Encoding': 'gzip'})
     assert status == 200 and body and headers['cache-control'] == 'private, no-cache'
     etag = headers['etag']
@@ -103,6 +105,7 @@ def test_unchanged_dashboard_page_revalidates_without_a_body(tmp_path, monkeypat
     assert status == 304 and body == b''
     assert again['etag'] == etag and again['cache-control'] == 'private, no-cache'
     assert 'html-304' in again['server-timing'] and 'content-length' not in again
+    assert 'ccc-event-cursor' in again['server-timing']
     # A different encoding is a different representation.
     status, plain, body = _get(server, '/', {'If-None-Match': etag})
     assert status == 200 and plain['etag'] != etag and body.startswith(b'<head>')
