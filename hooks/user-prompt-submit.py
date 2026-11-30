@@ -39,6 +39,9 @@ and the blocked next step to the user instead of silently pausing. State
 whether the source is known; runtime cancellation text alone does not prove
 who requested it. Do not infer permission to retry, bypass a denial or lift
 a hold. Honour explicit user stops and existing permission boundaries.
+
+If you identify opportunities to improve the system or the software you are
+working on, include them in the session-state summary block.
 """
 
 
