@@ -1,0 +1,1 @@
+- Private apps can ship images and other files next to `index.html`: relative links such as `<img src="logo.png">` now load, subfolders work, and `.gif`, `.webp`, `.avif` and `.woff` are served.

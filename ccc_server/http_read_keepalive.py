@@ -17,7 +17,7 @@ def _app_read(path):
         return True
     if re.fullmatch(r"/static/[A-Za-z0-9_./-]+", parsed.path):
         return True
-    if re.fullmatch(r"/(?:view|app-static)/[a-z0-9_-]+(?:/[A-Za-z0-9_.-]+)?", parsed.path):
+    if re.fullmatch(r"/(?:view|app-static)/[a-z0-9_-]+(?:/[A-Za-z0-9_.-]+)*", parsed.path):
         return True
     if parsed.path != "/":
         return False

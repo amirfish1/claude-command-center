@@ -28808,9 +28808,13 @@ STATIC_CT_MAP = {
     ".png": "image/png",
     ".jpg": "image/jpeg",
     ".jpeg": "image/jpeg",
+    ".gif": "image/gif",
+    ".webp": "image/webp",
+    ".avif": "image/avif",
     ".ico": "image/x-icon",
     ".wasm": "application/wasm",
     ".woff2": "font/woff2",
+    ".woff": "font/woff",
 }
 
 
@@ -35896,6 +35900,9 @@ def _load_application_html(name, *, conversation_document=False):
         from ccc_server import app_initial_reads
         from ccc_server.app_kit_delivery import script_url
         source = target.read_text(encoding="utf-8")
+        if base == USER_APPS_DIR:
+            from ccc_server.app_relative_assets import rewrite
+            source = rewrite(source, name, target.parent, tuple(STATIC_CT_MAP))
         html = application_page(
             source, app_id=name, agent_id=agent_id,
             kit_url=script_url(source, STATIC_DIR, _static_asset_url("app-kit.js")))
@@ -39645,7 +39652,7 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
             # allowlist and traversal clamp as /static/ — an app directory is
             # user-authored, but it must not become a read-anything route.
             rel = path[len("/app-static/"):]
-            ext = next((c for c in STATIC_CT_MAP if rel.endswith(c)), "")
+            ext = next((c for c in STATIC_CT_MAP if rel.lower().endswith(c)), "")
             if not ext:
                 self.send_json({"error": f"not found: {path}"}, 404)
                 return

@@ -36,8 +36,12 @@ can mix them.
 
 That is the whole contract. CCC serves `index.html` at `/view/my-app` and the
 rail picks it up on the next page load. Assets in the folder are served from
-`/app-static/my-app/<file>` (`.css`, `.js`, `.svg`, `.json`, and common image
-types).
+`/app-static/my-app/<file>` (`.css`, `.js`, `.svg`, `.json`, fonts, and
+`.png`/`.jpg`/`.gif`/`.webp`/`.avif` images), including subfolders such as
+`img/hero.webp`. Plain relative links in `index.html` (`<img src="logo.png">`,
+`<link href="style.css">`) are rewritten to those URLs when the page is served,
+as long as the file exists in the app folder. URLs built in JavaScript are not
+rewritten: use `/app-static/my-app/<file>` there.
 
 Apps live under `~/.claude/command-center/` rather than in the repo so a
 reinstall, a `git pull`, or a `git clean` never touches them.
