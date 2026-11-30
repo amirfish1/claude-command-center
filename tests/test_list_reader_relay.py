@@ -70,6 +70,16 @@ class RelayTest(unittest.TestCase):
         self.assertEqual(list_reader.relay_headers_s("ab12cd34.7"), list_reader.RELAY_HEADERS_S)
         self.assertGreater(list_reader.RELAY_HISTORY_HEADERS_S, list_reader.RELAY_HEADERS_S)
 
+    def test_history_layer_tokens_wait_longer_for_headers(self):
+        # CCC-762: layer tokens got the 3 s default; the dashboard then
+        # rebuilt All itself whenever the reader took just over 3 s.
+        from ccc_server import archive_history_layer as layer
+        for prefix in ("layer-base.", layer.REBASED_TOKEN_PREFIX, layer.VIEW_TOKEN_PREFIX):
+            self.assertIn(prefix, list_reader.HISTORY_LAYER_TOKEN_PREFIXES)
+            self.assertEqual(list_reader.relay_headers_s(prefix + "0" * 32),
+                             list_reader.RELAY_HISTORY_HEADERS_S)
+        self.assertTrue(list_reader.foreign_token("layer-base." + "0" * 32, "bbbb"))
+
     def test_foreign_token(self):
         self.assertTrue(list_reader.foreign_token("aaaa.5.ctx.0", "bbbb"))
         self.assertFalse(list_reader.foreign_token("bbbb.5.ctx.0", "bbbb"))

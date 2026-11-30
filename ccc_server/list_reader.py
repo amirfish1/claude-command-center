@@ -705,9 +705,20 @@ RELAY_HEADERS_S = 3.0
 RELAY_HISTORY_HEADERS_S = 6.0
 
 
+# CCC-762: the history layer (CCC-744+) mints these tokens; the replay path
+# still uses "<nonce>.history.<fp>". Missing them gave All reads the 3 s
+# default, so a reader answering in ~3 s after a restart lost the read and
+# the dashboard rebuilt All on its own busy GIL (6-28 s page loads).
+# Kept equal to archive_history_layer's prefixes by test.
+HISTORY_LAYER_TOKEN_PREFIXES = ("layer-base.", "layer-rebased.", "layer-view.")
+
+
 def relay_headers_s(since):
     """Header wait for relaying `since`: longer for All-window history tokens."""
-    return RELAY_HISTORY_HEADERS_S if ".history." in str(since or "") else RELAY_HEADERS_S
+    token = str(since or "")
+    if ".history." in token or token.startswith(HISTORY_LAYER_TOKEN_PREFIXES):
+        return RELAY_HISTORY_HEADERS_S
+    return RELAY_HEADERS_S
 RELAY_MAX_BYTES = 64 << 20
 _RELAY_REQUEST_HEADERS = ("Accept-Encoding", "If-None-Match", "X-CCC-Archive-Boot",
                           "X-CCC-Proxy-Secret", "Authorization")

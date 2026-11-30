@@ -1,0 +1,1 @@
+- The All sidebar window no longer takes 6-28 s to load right after a restart: the dashboard now gives the list reader its full wait for All-window tokens instead of rebuilding the list itself.
