@@ -1630,7 +1630,7 @@
               <button class="status-rail-tab" type="button" role="tab" aria-selected="false" aria-controls="statusRailMetadataPane" data-rail-tab="metadata">Metadata</button>
               <button class="status-rail-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="statusRailOrchestrationPane" data-rail-tab="orchestration" data-tour="orchestration">Orchestration</button>
               <button class="status-rail-tab" type="button" role="tab" aria-selected="false" aria-controls="statusRailFilesPane" data-rail-tab="files">Files<span class="status-rail-tab-count" id="filesTabCount"></span></button>
-              <button class="status-rail-tab" type="button" role="tab" aria-selected="false" aria-controls="statusRailQueuePane" data-rail-tab="queue" data-tour="queue">Queue</button>
+              <button class="status-rail-tab" type="button" role="tab" aria-selected="false" aria-controls="statusRailQueuePane" data-rail-tab="queue" data-tour="queue">Queues</button>
               <button class="status-rail-tab" type="button" role="tab" aria-selected="false" aria-controls="statusRailAskPane" data-rail-tab="ask">Ask</button>
               <button class="status-rail-tab" type="button" role="tab" aria-selected="false" aria-controls="statusRailLogPane" data-rail-tab="log">Log</button>
             </div>
@@ -1806,7 +1806,7 @@
               </div>
             </div>
             <div class="status-rail-pane" id="statusRailAskPane" role="tabpanel" data-rail-pane="ask">
-              <div class="ask-pane">
+              <div class="ask-pane" id="askPaneContent">
                 <div class="ask-header">
                   <div class="ask-header-brand">
                     <div class="ask-avatar">M</div>
@@ -1842,7 +1842,7 @@
               </div>
             </div>
             <div class="status-rail-pane" id="statusRailLogPane" role="tabpanel" data-rail-pane="log">
-              <div class="rail-log-pane">
+              <div class="rail-log-pane" id="railLogPaneContent">
                 <div class="rail-log-toolbar">
                   <div class="activity-log-modal-scope rail-log-scope">
                     <button type="button" class="activity-log-scope-btn is-active" data-rail-log-scope="all">All</button>

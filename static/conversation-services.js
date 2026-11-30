@@ -838,6 +838,93 @@
   function _setSharedQueuePanelHost(hostName) {
     sharedState._sharedQueuePanelHost = hostName === 'sidebar' ? 'sidebar' : 'rail';
     _mountSharedQueuePanel();
+    _syncPortableRailAwayLabels();
+  }
+
+  // Status-rail tabs that do not depend on the selected session can also be
+  // opened as sidebar tabs. Each has one DOM node (listeners stay bound) that
+  // moves to whichever side opened it last; the other side shows a one-line
+  // note instead of an empty pane. Queues uses the shared queue host above.
+  const PORTABLE_RAIL_PANES = {
+    log: { flag: 'rail_log', node: 'railLogPaneContent', pane: 'statusRailLogPane', label: 'Log' },
+    ask: { flag: 'mazkir', node: 'askPaneContent', pane: 'statusRailAskPane', label: 'Ask' },
+  };
+  const _portableRailOwner = {};
+
+  function portableRailTabKeys() {
+    return Object.keys(PORTABLE_RAIL_PANES).filter(key => (0, sharedState.ff)(PORTABLE_RAIL_PANES[key].flag));
+  }
+
+  function _currentSidebarTabSafe() {
+    try { return window.CCCNavigation.getTab() || ''; } catch (_) { return ''; }
+  }
+
+  function _portableRailHostFor(key) {
+    const spec = PORTABLE_RAIL_PANES[key];
+    if (!_portableRailOwner[key]) {
+      // After a reload nobody has claimed it yet: the rail keeps it only when
+      // its own tab is showing it.
+      const pane = document.getElementById(spec.pane);
+      _portableRailOwner[key] = pane && pane.classList.contains('is-active') ? 'rail' : 'sidebar';
+    }
+    if (_portableRailOwner[key] === 'sidebar' && _currentSidebarTabSafe() === key) {
+      const host = document.getElementById('sidebarRailPaneHost');
+      if (host && host.getAttribute('data-rail-pane-key') === key) return host;
+    }
+    return document.getElementById(spec.pane);
+  }
+
+  function _mountPortableRailPanes() {
+    for (const key of Object.keys(PORTABLE_RAIL_PANES)) {
+      const node = document.getElementById(PORTABLE_RAIL_PANES[key].node);
+      const host = _portableRailHostFor(key);
+      if (node && host && node.parentElement !== host) host.insertBefore(node, host.firstChild);
+    }
+    _syncPortableRailAwayLabels();
+  }
+
+  // Park every moved pane back in the rail before the sidebar's innerHTML is
+  // replaced, so a re-render never destroys the node or its listeners.
+  function _parkPortableRailPanes() {
+    for (const key of Object.keys(PORTABLE_RAIL_PANES)) {
+      const spec = PORTABLE_RAIL_PANES[key];
+      const node = document.getElementById(spec.node);
+      const pane = document.getElementById(spec.pane);
+      if (node && pane && node.parentElement !== pane) pane.insertBefore(node, pane.firstChild);
+    }
+  }
+
+  function _claimPortableRailPane(key, side) {
+    if (key === 'queue' || key === 'queues') {
+      _setSharedQueuePanelHost(side === 'sidebar' ? 'sidebar' : 'rail');
+      return;
+    }
+    if (!PORTABLE_RAIL_PANES[key]) return;
+    _portableRailOwner[key] = side === 'sidebar' ? 'sidebar' : 'rail';
+    _mountPortableRailPanes();
+    if (key === 'ask' && typeof sharedState.askWarmUp === 'function') (0, sharedState.askWarmUp)();
+    if (key === 'log' && typeof refreshRailLogPane === 'function') refreshRailLogPane();
+  }
+
+  function _portablePaneOnSidebar(key) {
+    if (key === 'queue') {
+      const panel = document.getElementById('queuePanel');
+      const host = _sharedQueueHostElement('sidebar');
+      return !!(panel && host && panel.parentElement === host);
+    }
+    const spec = PORTABLE_RAIL_PANES[key];
+    const node = spec && document.getElementById(spec.node);
+    const host = document.getElementById('sidebarRailPaneHost');
+    return !!(node && host && node.parentElement === host);
+  }
+
+  function _syncPortableRailAwayLabels() {
+    const queuePane = document.getElementById('statusRailQueuePane');
+    if (queuePane) queuePane.classList.toggle('rail-pane-away', _portablePaneOnSidebar('queue'));
+    for (const key of Object.keys(PORTABLE_RAIL_PANES)) {
+      const pane = document.getElementById(PORTABLE_RAIL_PANES[key].pane);
+      if (pane) pane.classList.toggle('rail-pane-away', _portablePaneOnSidebar(key));
+    }
   }
 
   async function _fetchSystemServices(force) {
@@ -904,6 +991,12 @@
     const next = (tab === 'queue' || tab === 'orchestration' || tab === 'files'
       || (tab === 'ask' && _mazkirOn) || (tab === 'log' && _railLogOn)) ? tab : 'metadata';
     if (next === 'ask' && typeof sharedState.askWarmUp === 'function') (0, sharedState.askWarmUp)();
+    const _prevRailTab = (rail.querySelector('[data-rail-tab].is-active') || {}).dataset?.railTab || '';
+    // Opening a rail tab brings its pane back from the sidebar if it was there.
+    if (PORTABLE_RAIL_PANES[next]) {
+      _portableRailOwner[next] = 'rail';
+      _mountPortableRailPanes();
+    }
     rail.querySelectorAll('[data-rail-tab]').forEach(btn => {
       const key = btn.getAttribute('data-rail-tab');
       btn.hidden = (key === 'ask' && !_mazkirOn) || (key === 'log' && !_railLogOn);
@@ -919,6 +1012,8 @@
     if (next === 'queue' && queuePane) {
       _setSharedQueuePanelHost('rail');
       (0, hostServices._renderQueuePanel)();
+      // Entering Queues lands on the list of all queues; picking one drills in.
+      if (_prevRailTab !== 'queue' && typeof window.cccQueuesLanding === 'function') window.cccQueuesLanding();
     } else {
       let sidebarTab = 'inprogress';
       try { sidebarTab = window.CCCNavigation.getTab() || 'inprogress'; } catch (_) {}
@@ -960,8 +1055,12 @@
   }
 
   function _railLogPaneVisible() {
+    // Opened as a sidebar tab, the content lives in the sidebar host.
+    const content = document.getElementById('railLogPaneContent');
+    const sidebarHost = document.getElementById('sidebarRailPaneHost');
+    if (content && sidebarHost && content.parentElement === sidebarHost) return true;
     const pane = document.getElementById('statusRailLogPane');
-    return !!(pane && pane.classList.contains('is-active'));
+    return !!(pane && pane.classList.contains('is-active') && (!content || content.parentElement === pane));
   }
 
   function _renderRailLogPane() {
@@ -2442,6 +2541,8 @@
     if (!(0, sharedState.ff)('decisions_tab') && (t === 'decisions' || t === 'decisions2')) t = '';
     if (!(0, sharedState.ff)('jobs_tab') && t === 'jobs') t = '';
     if (t === 'decisions' || t === 'decisions2') return window.cccDecisionTabKey();
+    // Session-independent rail tabs (Log, Ask) also open as sidebar tabs.
+    if (portableRailTabKeys().includes(t)) return t;
     if (ticketViewOn()) {
       return (t === 'issues' || t === 'queues' || t === 'archived' || t === 'jobs') ? t : 'workers';
     }
@@ -2450,7 +2551,7 @@
     }
     return (t === 'issues' || t === 'queues' || t === 'inprogress' || t === 'archived' || t === 'coding' || t === 'workers' || t === 'jobs') ? t : 'coding';
   }
-    return { renderSplitLayout, syncNsModelPickerPillsSelection, spawnFromInlineInput, stopGroupChatReader, insertPendingSpawnCard, pollVercelDeploy, loadConversationList, captureConversationBottomAnchors, restoreConversationBottomAnchors, buildPaneElement, attachDividerDrag, spawnFirstSentence, newSessionLaunchStillCurrent, settleRepoGuessBeforeSend, spawnCwdIsMissing, offerCreateMissingSpawnCwd, awaitQueuedSpawnResult, pendingSpawnIsSelected, showClaudePrewarmFallbackRecovery, spawnStatsBegin, assignSpawnedSessionToDefaultObject, spawnUsesLogPlaceholder, refreshSelectedPendingSpawn, _setSharedQueuePanelHost, _currentSidebarTabKey, trackSpawnView, publishVercelProgress, setDeployPill, followPendingSpawnTicket, carryFlowPendingSpawnNode, _signalSnapshot, _hasSid, stampFreshSessionsAsBorn, reconcilePendingNewSessionObjectAssignments, maybeSelectPopoutConversation, restoreLastViewOrConversation, ensureAllConversationEndAffordances, removeSplitPaneSingletonChrome, renderConvRowStylePalettes, closePane, createMissingSpawnCwdAndSpawn, sysRestartWorker, resolveAutoParentNodeForRepoPath, getNewSessionSelectedObject, assignSessionNodeToParent, rememberPendingNewSessionObjectAssignment, _mountSharedQueuePanel, normalizeSidebarTabKey, persistFlowNodeParents, persistFlowNodePositions, loadPendingNewSessionObjectAssignments, savePendingNewSessionObjectAssignments, renderPopoutMissingConversation, openGroupChatReader, restoreLastConversation, storedConvRowStyle, applyConvRowStyle, rowsSpacing, rowDelineation, applyRowDelineation, updateConvRowStyleState, sysSetRestartInFlight, sysClearRestartInFlight, sysRefresh, refreshControlPlaneStatus, loadNewSessionObjectByCwd, findActiveFlowObject, newSessionObjectRepoMatchIds, newSessionObjectScopeKey, ensureNewSessionDefaultObject, _objectsApiPost, _sharedQueueHostElement, ticketViewOn, syncObjectsToServer, stopFlowNodeInspector, setStatusRailTab, syncBodyGcReaderFlag, openGcParticipantPicker, startReplay, sendHumanGcPost, wireGcMentionAutocomplete, _gcMentionMenuHandleKeydown, pollGroupChatReader, addSessionToGroupChat, conversationRowsContainId, sysSetRestartingPill, sysSetState, _sysStateFlag, _fetchSystemServices, renderSysRow, renderSysAppServerRow, renderSysKapRow, renderSysSpawnedList, renderSysNextServers, computeServerRollup, paintSysRollup, paintServerChip, renderControlPlaneStatus, isArchivedFlowObjectId, persistFlowCustomObjects, _reconcileObjectsToServer, refreshRailLogPane, _gcReplayClearHero, renderReplayControls, extractHash, gcDisplayName, getParticipantColor, markSystemBlockquotes, _mergeReplayQueueEvents, exitReplayMode, playNextReplayStep, _gcMentionRefresh, _gcMentionClose, _gcMentionCommit, buildAgentFallbackNames, updateGcInfoBar, renderGroupChatMarkdown, _gcExpandHashIds, replaceParticipantMentions, updateOrchestratorPanel, showUpdatedJustNowTick, _gcShowNewPostsPill, markActiveGroupChatTrigger, pollGcActive, formatStarted, sysDashBusySentence, sysWorkerBusySentence, sysWtBusySentence, sysPaintSvcMeta, _sysFmtCountdown, _sysParseSpawnedTimestamp, relDuration, _plural, _sysCountLabel, renderWorkerBadge, renderDrainPausedBanner, _objectsLocalState, _objectsGet, loadDeletedFlowDraftSessionIds, clearDeletedFlowDraftSessionIds, mergeServerDraftSessions, _railLogContextKey, _setRailLogMessage, _railLogPaneVisible, _renderRailLogPane, stepReplayBack, gcFallbackName, _gcReplayParseWhen, _renderReplayQueueEvent, _gcReplayHumanStep, gcTimeChip, _gcReplayCreateHero, _gcReplayHoldThenLandHero, _gcReplayAlertsHtml, _gcReplayReceiptsHtml, _gcReplayMessagePauseMs, _gcMentionDetectToken, _gcMentionParticipants, gcRelativeTime, gcInitials, gcParseChatTimestamp, gcExtractPingedNames, formatWaitingOn, renameGroupChatParticipant, setGroupChatPaused, updateActiveGroupChatPill, _gcChatsKey, absStamp, saveDeletedFlowDraftSessionIds, _isSuccessfulHeartbeat, _isRoutineInjectEvent, _syncRailLogToggleAll, _gcReplayLandHero, getActiveGroupChatPillEl, activeGroupChatPillTarget, gcShouldShowActivePill, gcEpochMs, gcSortMs, gcTriggerMs };
+    return { renderSplitLayout, syncNsModelPickerPillsSelection, spawnFromInlineInput, stopGroupChatReader, insertPendingSpawnCard, pollVercelDeploy, loadConversationList, captureConversationBottomAnchors, restoreConversationBottomAnchors, buildPaneElement, attachDividerDrag, spawnFirstSentence, newSessionLaunchStillCurrent, settleRepoGuessBeforeSend, spawnCwdIsMissing, offerCreateMissingSpawnCwd, awaitQueuedSpawnResult, pendingSpawnIsSelected, showClaudePrewarmFallbackRecovery, spawnStatsBegin, assignSpawnedSessionToDefaultObject, spawnUsesLogPlaceholder, refreshSelectedPendingSpawn, _setSharedQueuePanelHost, _mountPortableRailPanes, _parkPortableRailPanes, _claimPortableRailPane, portableRailTabKeys, _currentSidebarTabKey, trackSpawnView, publishVercelProgress, setDeployPill, followPendingSpawnTicket, carryFlowPendingSpawnNode, _signalSnapshot, _hasSid, stampFreshSessionsAsBorn, reconcilePendingNewSessionObjectAssignments, maybeSelectPopoutConversation, restoreLastViewOrConversation, ensureAllConversationEndAffordances, removeSplitPaneSingletonChrome, renderConvRowStylePalettes, closePane, createMissingSpawnCwdAndSpawn, sysRestartWorker, resolveAutoParentNodeForRepoPath, getNewSessionSelectedObject, assignSessionNodeToParent, rememberPendingNewSessionObjectAssignment, _mountSharedQueuePanel, normalizeSidebarTabKey, persistFlowNodeParents, persistFlowNodePositions, loadPendingNewSessionObjectAssignments, savePendingNewSessionObjectAssignments, renderPopoutMissingConversation, openGroupChatReader, restoreLastConversation, storedConvRowStyle, applyConvRowStyle, rowsSpacing, rowDelineation, applyRowDelineation, updateConvRowStyleState, sysSetRestartInFlight, sysClearRestartInFlight, sysRefresh, refreshControlPlaneStatus, loadNewSessionObjectByCwd, findActiveFlowObject, newSessionObjectRepoMatchIds, newSessionObjectScopeKey, ensureNewSessionDefaultObject, _objectsApiPost, _sharedQueueHostElement, ticketViewOn, syncObjectsToServer, stopFlowNodeInspector, setStatusRailTab, syncBodyGcReaderFlag, openGcParticipantPicker, startReplay, sendHumanGcPost, wireGcMentionAutocomplete, _gcMentionMenuHandleKeydown, pollGroupChatReader, addSessionToGroupChat, conversationRowsContainId, sysSetRestartingPill, sysSetState, _sysStateFlag, _fetchSystemServices, renderSysRow, renderSysAppServerRow, renderSysKapRow, renderSysSpawnedList, renderSysNextServers, computeServerRollup, paintSysRollup, paintServerChip, renderControlPlaneStatus, isArchivedFlowObjectId, persistFlowCustomObjects, _reconcileObjectsToServer, refreshRailLogPane, _gcReplayClearHero, renderReplayControls, extractHash, gcDisplayName, getParticipantColor, markSystemBlockquotes, _mergeReplayQueueEvents, exitReplayMode, playNextReplayStep, _gcMentionRefresh, _gcMentionClose, _gcMentionCommit, buildAgentFallbackNames, updateGcInfoBar, renderGroupChatMarkdown, _gcExpandHashIds, replaceParticipantMentions, updateOrchestratorPanel, showUpdatedJustNowTick, _gcShowNewPostsPill, markActiveGroupChatTrigger, pollGcActive, formatStarted, sysDashBusySentence, sysWorkerBusySentence, sysWtBusySentence, sysPaintSvcMeta, _sysFmtCountdown, _sysParseSpawnedTimestamp, relDuration, _plural, _sysCountLabel, renderWorkerBadge, renderDrainPausedBanner, _objectsLocalState, _objectsGet, loadDeletedFlowDraftSessionIds, clearDeletedFlowDraftSessionIds, mergeServerDraftSessions, _railLogContextKey, _setRailLogMessage, _railLogPaneVisible, _renderRailLogPane, stepReplayBack, gcFallbackName, _gcReplayParseWhen, _renderReplayQueueEvent, _gcReplayHumanStep, gcTimeChip, _gcReplayCreateHero, _gcReplayHoldThenLandHero, _gcReplayAlertsHtml, _gcReplayReceiptsHtml, _gcReplayMessagePauseMs, _gcMentionDetectToken, _gcMentionParticipants, gcRelativeTime, gcInitials, gcParseChatTimestamp, gcExtractPingedNames, formatWaitingOn, renameGroupChatParticipant, setGroupChatPaused, updateActiveGroupChatPill, _gcChatsKey, absStamp, saveDeletedFlowDraftSessionIds, _isSuccessfulHeartbeat, _isRoutineInjectEvent, _syncRailLogToggleAll, _gcReplayLandHero, getActiveGroupChatPillEl, activeGroupChatPillTarget, gcShouldShowActivePill, gcEpochMs, gcSortMs, gcTriggerMs };
   }
   root.CCCConversationServices = Object.freeze({ createController });
 })(typeof window === 'undefined' ? globalThis : window);

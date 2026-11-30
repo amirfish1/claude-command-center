@@ -1871,7 +1871,7 @@
   });
 
 
-  const { renderSplitLayout, syncNsModelPickerPillsSelection, spawnFromInlineInput, stopGroupChatReader, insertPendingSpawnCard, pollVercelDeploy, loadConversationList, captureConversationBottomAnchors, restoreConversationBottomAnchors, buildPaneElement, attachDividerDrag, spawnFirstSentence, newSessionLaunchStillCurrent, settleRepoGuessBeforeSend, spawnCwdIsMissing, offerCreateMissingSpawnCwd, awaitQueuedSpawnResult, pendingSpawnIsSelected, showClaudePrewarmFallbackRecovery, spawnStatsBegin, assignSpawnedSessionToDefaultObject, spawnUsesLogPlaceholder, refreshSelectedPendingSpawn, _setSharedQueuePanelHost, _currentSidebarTabKey, trackSpawnView, publishVercelProgress, setDeployPill, followPendingSpawnTicket, carryFlowPendingSpawnNode, _signalSnapshot, _hasSid, stampFreshSessionsAsBorn, reconcilePendingNewSessionObjectAssignments, maybeSelectPopoutConversation, restoreLastViewOrConversation, ensureAllConversationEndAffordances, removeSplitPaneSingletonChrome, renderConvRowStylePalettes, closePane, createMissingSpawnCwdAndSpawn, sysRestartWorker, resolveAutoParentNodeForRepoPath, getNewSessionSelectedObject, assignSessionNodeToParent, rememberPendingNewSessionObjectAssignment, _mountSharedQueuePanel, normalizeSidebarTabKey, persistFlowNodeParents, persistFlowNodePositions, loadPendingNewSessionObjectAssignments, savePendingNewSessionObjectAssignments, renderPopoutMissingConversation, openGroupChatReader, restoreLastConversation, storedConvRowStyle, applyConvRowStyle, rowsSpacing, rowDelineation, applyRowDelineation, updateConvRowStyleState, sysSetRestartInFlight, sysClearRestartInFlight, sysRefresh, refreshControlPlaneStatus, loadNewSessionObjectByCwd, findActiveFlowObject, newSessionObjectRepoMatchIds, newSessionObjectScopeKey, ensureNewSessionDefaultObject, _objectsApiPost, _sharedQueueHostElement, ticketViewOn, syncObjectsToServer, stopFlowNodeInspector, setStatusRailTab, syncBodyGcReaderFlag, openGcParticipantPicker, startReplay, sendHumanGcPost, wireGcMentionAutocomplete, _gcMentionMenuHandleKeydown, pollGroupChatReader, addSessionToGroupChat, conversationRowsContainId, sysSetRestartingPill, sysSetState, _sysStateFlag, _fetchSystemServices, renderSysRow, renderSysAppServerRow, renderSysKapRow, renderSysSpawnedList, renderSysNextServers, computeServerRollup, paintSysRollup, paintServerChip, renderControlPlaneStatus, isArchivedFlowObjectId, persistFlowCustomObjects, _reconcileObjectsToServer, refreshRailLogPane, _gcReplayClearHero, renderReplayControls, extractHash, gcDisplayName, getParticipantColor, markSystemBlockquotes, _mergeReplayQueueEvents, exitReplayMode, playNextReplayStep, _gcMentionRefresh, _gcMentionClose, _gcMentionCommit, buildAgentFallbackNames, updateGcInfoBar, renderGroupChatMarkdown, _gcExpandHashIds, replaceParticipantMentions, updateOrchestratorPanel, showUpdatedJustNowTick, _gcShowNewPostsPill, markActiveGroupChatTrigger, pollGcActive, formatStarted, sysDashBusySentence, sysWorkerBusySentence, sysWtBusySentence, sysPaintSvcMeta, _sysFmtCountdown, _sysParseSpawnedTimestamp, relDuration, _plural, _sysCountLabel, renderWorkerBadge, renderDrainPausedBanner, _objectsLocalState, _objectsGet, loadDeletedFlowDraftSessionIds, clearDeletedFlowDraftSessionIds, mergeServerDraftSessions, _railLogContextKey, _setRailLogMessage, _railLogPaneVisible, _renderRailLogPane, stepReplayBack, gcFallbackName, _gcReplayParseWhen, _renderReplayQueueEvent, _gcReplayHumanStep, gcTimeChip, _gcReplayCreateHero, _gcReplayHoldThenLandHero, _gcReplayAlertsHtml, _gcReplayReceiptsHtml, _gcReplayMessagePauseMs, _gcMentionDetectToken, _gcMentionParticipants, gcRelativeTime, gcInitials, gcParseChatTimestamp, gcExtractPingedNames, formatWaitingOn, renameGroupChatParticipant, setGroupChatPaused, updateActiveGroupChatPill, _gcChatsKey, absStamp, saveDeletedFlowDraftSessionIds, _isSuccessfulHeartbeat, _isRoutineInjectEvent, _syncRailLogToggleAll, _gcReplayLandHero, getActiveGroupChatPillEl, activeGroupChatPillTarget, gcShouldShowActivePill, gcEpochMs, gcSortMs, gcTriggerMs } = window.CCCConversationServices.createController({
+  const { renderSplitLayout, syncNsModelPickerPillsSelection, spawnFromInlineInput, stopGroupChatReader, insertPendingSpawnCard, pollVercelDeploy, loadConversationList, captureConversationBottomAnchors, restoreConversationBottomAnchors, buildPaneElement, attachDividerDrag, spawnFirstSentence, newSessionLaunchStillCurrent, settleRepoGuessBeforeSend, spawnCwdIsMissing, offerCreateMissingSpawnCwd, awaitQueuedSpawnResult, pendingSpawnIsSelected, showClaudePrewarmFallbackRecovery, spawnStatsBegin, assignSpawnedSessionToDefaultObject, spawnUsesLogPlaceholder, refreshSelectedPendingSpawn, _setSharedQueuePanelHost, _mountPortableRailPanes, _parkPortableRailPanes, _claimPortableRailPane, portableRailTabKeys, _currentSidebarTabKey, trackSpawnView, publishVercelProgress, setDeployPill, followPendingSpawnTicket, carryFlowPendingSpawnNode, _signalSnapshot, _hasSid, stampFreshSessionsAsBorn, reconcilePendingNewSessionObjectAssignments, maybeSelectPopoutConversation, restoreLastViewOrConversation, ensureAllConversationEndAffordances, removeSplitPaneSingletonChrome, renderConvRowStylePalettes, closePane, createMissingSpawnCwdAndSpawn, sysRestartWorker, resolveAutoParentNodeForRepoPath, getNewSessionSelectedObject, assignSessionNodeToParent, rememberPendingNewSessionObjectAssignment, _mountSharedQueuePanel, normalizeSidebarTabKey, persistFlowNodeParents, persistFlowNodePositions, loadPendingNewSessionObjectAssignments, savePendingNewSessionObjectAssignments, renderPopoutMissingConversation, openGroupChatReader, restoreLastConversation, storedConvRowStyle, applyConvRowStyle, rowsSpacing, rowDelineation, applyRowDelineation, updateConvRowStyleState, sysSetRestartInFlight, sysClearRestartInFlight, sysRefresh, refreshControlPlaneStatus, loadNewSessionObjectByCwd, findActiveFlowObject, newSessionObjectRepoMatchIds, newSessionObjectScopeKey, ensureNewSessionDefaultObject, _objectsApiPost, _sharedQueueHostElement, ticketViewOn, syncObjectsToServer, stopFlowNodeInspector, setStatusRailTab, syncBodyGcReaderFlag, openGcParticipantPicker, startReplay, sendHumanGcPost, wireGcMentionAutocomplete, _gcMentionMenuHandleKeydown, pollGroupChatReader, addSessionToGroupChat, conversationRowsContainId, sysSetRestartingPill, sysSetState, _sysStateFlag, _fetchSystemServices, renderSysRow, renderSysAppServerRow, renderSysKapRow, renderSysSpawnedList, renderSysNextServers, computeServerRollup, paintSysRollup, paintServerChip, renderControlPlaneStatus, isArchivedFlowObjectId, persistFlowCustomObjects, _reconcileObjectsToServer, refreshRailLogPane, _gcReplayClearHero, renderReplayControls, extractHash, gcDisplayName, getParticipantColor, markSystemBlockquotes, _mergeReplayQueueEvents, exitReplayMode, playNextReplayStep, _gcMentionRefresh, _gcMentionClose, _gcMentionCommit, buildAgentFallbackNames, updateGcInfoBar, renderGroupChatMarkdown, _gcExpandHashIds, replaceParticipantMentions, updateOrchestratorPanel, showUpdatedJustNowTick, _gcShowNewPostsPill, markActiveGroupChatTrigger, pollGcActive, formatStarted, sysDashBusySentence, sysWorkerBusySentence, sysWtBusySentence, sysPaintSvcMeta, _sysFmtCountdown, _sysParseSpawnedTimestamp, relDuration, _plural, _sysCountLabel, renderWorkerBadge, renderDrainPausedBanner, _objectsLocalState, _objectsGet, loadDeletedFlowDraftSessionIds, clearDeletedFlowDraftSessionIds, mergeServerDraftSessions, _railLogContextKey, _setRailLogMessage, _railLogPaneVisible, _renderRailLogPane, stepReplayBack, gcFallbackName, _gcReplayParseWhen, _renderReplayQueueEvent, _gcReplayHumanStep, gcTimeChip, _gcReplayCreateHero, _gcReplayHoldThenLandHero, _gcReplayAlertsHtml, _gcReplayReceiptsHtml, _gcReplayMessagePauseMs, _gcMentionDetectToken, _gcMentionParticipants, gcRelativeTime, gcInitials, gcParseChatTimestamp, gcExtractPingedNames, formatWaitingOn, renameGroupChatParticipant, setGroupChatPaused, updateActiveGroupChatPill, _gcChatsKey, absStamp, saveDeletedFlowDraftSessionIds, _isSuccessfulHeartbeat, _isRoutineInjectEvent, _syncRailLogToggleAll, _gcReplayLandHero, getActiveGroupChatPillEl, activeGroupChatPillTarget, gcShouldShowActivePill, gcEpochMs, gcSortMs, gcTriggerMs } = window.CCCConversationServices.createController({
     state: {
       get ROWS_SPACING_KEY() { return ROWS_SPACING_KEY; },
       get CONV_POPOUT_MODE() { return CONV_POPOUT_MODE; },
@@ -23112,7 +23112,7 @@
       || codingInAll(c, lane);
     const directMatch = (c, tab, search = false) => {
       if (search) {
-        if (tab === 'queues' || tab === 'jobs' || tab === 'decisions' || tab === 'decisions2') return false;
+        if (tab === 'queues' || tab === 'jobs' || tab === 'decisions' || tab === 'decisions2' || tab === 'log' || tab === 'ask') return false;
         if (tab === 'issues') return baseAllowed(c) && classifyKanbanColumn(c) === 'backlog';
       }
       if (!sessionAllowed(c) || (!search && (!_archiveEngineAllowsRow(c, engineFilter)
@@ -23390,7 +23390,7 @@
     // but avoid building the entire Active object tree behind other tabs.
     const _renderActiveTab = !_ipSearchActive && ![
       'issues', 'queues', 'jobs', 'decisions', 'decisions2', 'archived',
-      'coding', 'workers', 'ideas', 'smallbugs', 'alltickets',
+      'coding', 'workers', 'ideas', 'smallbugs', 'alltickets', 'log', 'ask',
     ].includes(_sidebarTab);
     const _sidebarScope = JSON.stringify([_sidebarTab, _ipSearchValue.toLowerCase(),
       _archiveWindow(), _archiveEngineFilter()]);
@@ -28331,6 +28331,15 @@
     // Progressive disclosure (Settings > Experimental flags, all off by
     // default): the Jobs and Decisions tabs stay hidden until their flags
     // are enabled for this machine.
+    // Session-independent right-rail tabs (Queues, Log, Ask) are sidebar tabs too.
+    const _railTabsAt = Math.max(0, _tabDefs.findIndex(tab => tab[0] === 'archived'));
+    const _railTabDefs = [];
+    if (!_tabDefs.some(tab => tab[0] === 'queues')) {
+      _railTabDefs.push(['queues', 'Queues', ((_uxqHealthCache && _uxqHealthCache.queues) || []).length]);
+    }
+    const _railTabLabels = { log: 'Log', ask: 'Ask' };
+    portableRailTabKeys().forEach(k => _railTabDefs.push([k, _railTabLabels[k] || k, 0]));
+    _tabDefs.splice(_tabDefs.some(tab => tab[0] === 'archived') ? _railTabsAt : _tabDefs.length, 0, ..._railTabDefs);
     if (!ff('jobs_tab')) _tabDefs.splice(_tabDefs.findIndex(tab => tab[0] === 'jobs'), 1);
     // One owner queue. The hosted demo has no guide page, so it keeps the older view.
     if (ff('decisions_tab')) {
@@ -28361,6 +28370,7 @@
         .replace('aria-expanded="false"', 'aria-expanded="true"'));
     const _tabBody = _sidebarTab === 'issues' ? (_forceOpen(_ghIssuesHtml, 'conv-ghissues-section') || _tabEmpty('open issues'))
       : _sidebarTab === 'queues' ? '<div class="shared-queue-host shared-queue-host-sidebar" id="sidebarQueueHost"></div>'
+      : (_sidebarTab === 'log' || _sidebarTab === 'ask') ? '<div class="rail-pane-host-sidebar" id="sidebarRailPaneHost" data-rail-pane-key="' + _sidebarTab + '"></div>'
       : _sidebarTab === 'jobs' ? '<div class="jobs-host" id="sidebarJobsHost"></div>'
       : _sidebarTab === 'decisions2' ? '<div class="decisions-host" id="sidebarDecisionGuideHost"></div>'
       : _sidebarTab === 'decisions' ? '<div class="decisions-host" id="sidebarDecisionHost"></div>'
@@ -28511,6 +28521,7 @@
     const _currentSessionsScrollTop = _currentSessionsScrollBefore ? _currentSessionsScrollBefore.scrollTop : 0;
     const _projectTreeScrollTop = _projectTreeScrollBefore ? _projectTreeScrollBefore.scrollTop : 0;
     _parkSharedQueuePanelForSidebarRender();
+    _parkPortableRailPanes();
     _readTiming?.mark('before_dom');
     $convList.innerHTML = _convListHtml;
     _readTiming?.mark('dom');
@@ -28531,6 +28542,7 @@
     _readTiming?.mark('actions');
     _updateConvTabBarHeightVar($convList);
     _mountSharedQueuePanel();
+    _mountPortableRailPanes();
     // Jobs tab: refill the fresh host from cached data (no flicker, no fetch).
     try { if (_sidebarTab === 'jobs' && window.CCCJobsTab) window.CCCJobsTab.mount(); } catch (_) {}
     try { if (window.CCCDecisionTab) window.CCCDecisionTab.mount(); } catch (_) {}
@@ -29638,9 +29650,13 @@
         } else if (typeof _mobileLastSessionTab !== 'undefined') {
           _mobileLastSessionTab = nextTab;
         }
+        let prevTab = '';
+        try { prevTab = window.CCCNavigation.getTab() || ''; } catch (_) {}
         try { window.CCCNavigation.setTab(nextTab); } catch (_) {}
         _setSharedQueuePanelHost(nextTab === 'queues' ? 'sidebar' : 'rail');
         renderArchiveList(document.getElementById('convSearch')?.value || '', { force: true });
+        if (nextTab === 'log' || nextTab === 'ask') _claimPortableRailPane(nextTab, 'sidebar');
+        if (nextTab === 'queues' && prevTab !== 'queues' && typeof window.cccQueuesLanding === 'function') window.cccQueuesLanding();
         if (typeof _syncMobileBottomNav === 'function') _syncMobileBottomNav();
       });
     }
@@ -33987,6 +34003,7 @@
   // filter string. The picker re-reads the cached health/items on each paint.
   const _uxqPicker = {
     open: false,
+    landing: false,      // shown inline as the Queues tab's first view
     filter: '',
     highlight: 0,        // index into the flattened visible results
     flat: [],            // flattened visible rows (queue + ticket), built each paint
@@ -35369,16 +35386,27 @@
       + childGlyph + liveDot + name + subsChip + ghChip + repo + right + '</div>';
   }
   // ── open / close ───────────────────────────────────────────────────────
-  function _uxqPickerOpen() {
+  // The Queues tab opens on the full list of queues, drawn inline over the
+  // panel instead of as a dropdown. Picking a queue (or esc) drills into its
+  // tickets; the queue trigger brings the list back as the usual dropdown.
+  window.cccQueuesLanding = function () {
+    _uxqPickerOpen({ landing: true });
+  };
+  function _uxqPickerOpen(opts) {
+    const landing = !!(opts && opts.landing);
     if (_uxqPicker.open) return;
     // Refuse if the Queue pane isn't mounted (no trigger).
     const $trig = document.getElementById('queueScopeTrigger');
     if (!$trig) return;
     _uxqPicker.open = true;
+    _uxqPicker.landing = landing;
     _uxqPicker.filter = '';
     _uxqPicker.highlight = 0;
     const $panel = document.getElementById('queuePanel');
-    if ($panel) $panel.classList.add('fq-picker-open');
+    if ($panel) {
+      $panel.classList.add('fq-picker-open');
+      $panel.classList.toggle('fq-picker-landing', landing);
+    }
     // Anchor the scrim + card to the trigger's bottom edge (the handoff says
     // "anchor to the trigger's bottom rather than copying 132px"). The trigger
     // stays visible + clickable above the scrim (z-index: 51).
@@ -35393,7 +35421,7 @@
       // inside it had no room for a single queue row. The sheet keeps its
       // usual start just below the panel top; CSS lifts it when that would
       // leave too little room.
-      const phoneSheet = _uxqPicker.isMobile && window.innerWidth <= 620;
+      const phoneSheet = !landing && _uxqPicker.isMobile && window.innerWidth <= 620;
       if ($panel) $panel.classList.toggle('fq-qp-viewport', phoneSheet);
       const vvTop = (window.visualViewport && window.visualViewport.offsetTop) || 0;
       $card.style.setProperty('--fq-qp-sheet-top', Math.max(8, panelTop - vvTop + 26) + 'px');
@@ -35403,8 +35431,10 @@
     // Autofocus the filter field after the DOM settles. Not on touch screens:
     // there the focus raises the keyboard over the list before the user has
     // seen a single queue (CCC-731); tapping the field still opens it.
+    // The landing view never takes focus: it appears on tab entry and at boot,
+    // where stealing focus from the composer would be wrong.
     const touch = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
-    if (touch) return;
+    if (touch || landing) return;
     setTimeout(() => {
       const $f = $card && $card.querySelector('.fq-qp-filter-input');
       if ($f) $f.focus();
@@ -35413,8 +35443,9 @@
   function _uxqPickerClose() {
     if (!_uxqPicker.open) return;
     _uxqPicker.open = false;
+    _uxqPicker.landing = false;
     const $panel = document.getElementById('queuePanel');
-    if ($panel) $panel.classList.remove('fq-picker-open');
+    if ($panel) $panel.classList.remove('fq-picker-open', 'fq-picker-landing');
     _uxqRenderQueueTrigger(_uxqItemsCache.items, _uxqLastResolvedProject);
   }
   function _uxqPickerToggle() {
@@ -35464,6 +35495,10 @@
       }
     }
     if (!_uxqPicker.open) return;
+    if (_uxqPicker.landing) {
+      const $panel = document.getElementById('queuePanel');
+      if (!$panel || !$panel.contains(document.activeElement)) return;
+    }
     if (e.key === 'Escape') {
       e.preventDefault();
       _uxqPickerClose();
@@ -36742,7 +36777,7 @@
     document.addEventListener('keydown', _uxqPickerOnKeydown, true);
     // Close the picker when clicking anywhere outside the card/trigger.
     document.addEventListener('click', (ev) => {
-      if (!_uxqPicker.open) return;
+      if (!_uxqPicker.open || _uxqPicker.landing) return;
       const $t = ev.target;
       if (!$t || !$t.closest) return;
       if ($t.closest('#queuePickerCard') || $t.closest('#queueScopeTrigger')) return;
@@ -43045,7 +43080,7 @@
       if (!row) return '';
       const lanes = _sidebarLaneModel(rows);
       const current = normalizeSidebarTabKey(window.CCCNavigation.getTab());
-      const available = tabs().filter(tab => !['queues', 'jobs', 'decisions', 'decisions2', 'issues'].includes(tab));
+      const available = tabs().filter(tab => !['queues', 'jobs', 'decisions', 'decisions2', 'issues', 'log', 'ask'].includes(tab));
       if (!available.includes('archived')) available.push('archived');
       return [current, ...available].find(tab => available.includes(tab) && lanes.matches(row, tab, search)) || '';
     };

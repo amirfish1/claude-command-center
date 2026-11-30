@@ -1,0 +1,1 @@
+- The right rail's Queue tab is now **Queues** and opens on the list of all queues; pick one to see its tickets. Queues is also a left sidebar tab in every layout, and Log and Ask (when enabled) can be opened from the left sidebar too.

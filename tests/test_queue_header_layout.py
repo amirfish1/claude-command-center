@@ -214,9 +214,9 @@ class TestQueueHeaderLayout(unittest.TestCase):
         self.assertIn('calc(100% - 360px)', app_css)
 
         open_fn = app_js[
-            app_js.index('function _uxqPickerOpen()'):
+            app_js.index('function _uxqPickerOpen('):
             app_js.index('function _uxqPickerClose()')
         ]
         self.assertIn("classList.toggle('fq-qp-viewport'", open_fn)
         self.assertIn("(pointer: coarse)", open_fn)
-        self.assertLess(open_fn.index('if (touch) return;'), open_fn.index('$f.focus()'))
+        self.assertLess(open_fn.index('if (touch || landing) return;'), open_fn.index('$f.focus()'))
