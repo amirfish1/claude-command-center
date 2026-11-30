@@ -1,0 +1,1 @@
+- Highlight-to-annotate now works on phones and touch screens: long-press a sentence in a conversation and a larger "+" appears below the selection (clear of the phone's Copy menu), and the note box has a Save button.

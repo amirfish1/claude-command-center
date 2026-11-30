@@ -1980,6 +1980,24 @@ window.addEventListener('resize', () => (0, sharedState.positionSlashCommandMenu
       sharedState._annotateTriggerEl.parentNode.removeChild(sharedState._annotateTriggerEl);
     }
     sharedState._annotateTriggerEl = null;
+    annotateInput.triggerPressed = false;
+  }
+
+  const annotateInput = { lastPointer: '', mouseDown: false, triggerPressed: false };
+
+  // CCC-761: on a phone a long-press selection fires no mouseup, so the "+"
+  // never appeared. Touch selections show it from selectionchange instead,
+  // below the selection (iOS/Android draw their Copy callout above it) and
+  // kept inside the visual viewport, with a 44px target.
+  function _annotateTouchMode() {
+    if (annotateInput.lastPointer) return annotateInput.lastPointer !== 'mouse';
+    try { return window.matchMedia('(pointer: coarse)').matches; } catch (_) { return false; }
+  }
+
+  function _annotateViewport() {
+    const vv = window.visualViewport;
+    return vv ? { left: vv.offsetLeft, top: vv.offsetTop, width: vv.width, height: vv.height }
+      : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
   }
 
   function _showAnnotateTrigger(rect) {
@@ -1989,22 +2007,39 @@ window.addEventListener('resize', () => (0, sharedState.positionSlashCommandMenu
     btn.className = 'ccc-annotation-trigger';
     btn.setAttribute('aria-label', 'Add annotation');
     btn.textContent = '+';
-    btn.style.top = Math.max(4, rect.top - 28) + 'px';
-    btn.style.left = Math.min(window.innerWidth - 32, Math.max(4, rect.right - 8)) + 'px';
+    if (_annotateTouchMode()) {
+      const size = 44, gap = 10, vp = _annotateViewport();
+      const maxTop = vp.top + vp.height - size - 4;
+      let top = rect.bottom + gap;
+      if (top > maxTop) top = Math.max(vp.top + 4, rect.top - size - gap);
+      btn.classList.add('ccc-annotation-trigger--touch');
+      btn.style.top = Math.min(maxTop, Math.max(vp.top + 4, top)) + 'px';
+      btn.style.left = Math.min(vp.left + vp.width - size - 4,
+        Math.max(vp.left + 4, rect.right - size / 2)) + 'px';
+    } else {
+      btn.style.top = Math.max(4, rect.top - 28) + 'px';
+      btn.style.left = Math.min(window.innerWidth - 32, Math.max(4, rect.right - 8)) + 'px';
+    }
+    // Tapping the button can collapse the selection before its click lands;
+    // the pressed flag keeps selectionchange from removing it mid-tap.
+    btn.addEventListener('pointerdown', (ev) => {
+      annotateInput.triggerPressed = true;
+      ev.preventDefault();
+    });
     btn.addEventListener('click', (ev) => {
       ev.stopPropagation();
+      annotateInput.triggerPressed = false;
       const range = sharedState._annotateCapturedRange;
       const eventEl = sharedState._annotateCapturedEventEl;
+      const anchor = btn.getBoundingClientRect();
       _hideAnnotateTrigger();
-      if (range && eventEl) _openAnnotatePopover(range, eventEl);
+      if (range && eventEl) _openAnnotatePopover(range, eventEl, anchor);
     });
     document.body.appendChild(btn);
     sharedState._annotateTriggerEl = btn;
   }
 
-  function installConversationInteraction43() {
-document.addEventListener('mouseup', (ev) => {
-    if (ev.target && ev.target.closest && ev.target.closest('.ccc-annotation-trigger, .ccc-annotation-popover')) return;
+  function _updateAnnotateTriggerFromSelection() {
     const info = _selectionSingleEventInfo();
     if (!info) { _hideAnnotateTrigger(); return; }
     const rect = info.range.getBoundingClientRect();
@@ -2012,11 +2047,41 @@ document.addEventListener('mouseup', (ev) => {
     sharedState._annotateCapturedRange = info.range;
     sharedState._annotateCapturedEventEl = info.eventEl;
     _showAnnotateTrigger(rect);
+  }
+
+  function installConversationInteraction43() {
+  document.addEventListener('pointerdown', (ev) => {
+    annotateInput.lastPointer = ev.pointerType || 'mouse';
+    annotateInput.triggerPressed = false;
+    if (ev.pointerType === 'mouse' && ev.button === 0) annotateInput.mouseDown = true;
+  }, true);
+  document.addEventListener('mouseup', (ev) => {
+    annotateInput.mouseDown = false;
+    if (ev.target && ev.target.closest && ev.target.closest('.ccc-annotation-trigger, .ccc-annotation-popover')) return;
+    // Compatibility mouseup after a touch tap: selectionchange owns touch.
+    if (annotateInput.lastPointer && annotateInput.lastPointer !== 'mouse') return;
+    _updateAnnotateTriggerFromSelection();
+  });
+  let selectionTimer = null;
+  document.addEventListener('selectionchange', () => {
+    // A mouse drag is still in progress: mouseup shows the trigger, as before.
+    if (annotateInput.mouseDown || annotateInput.triggerPressed) return;
+    if (sharedState._annotatePopoverEl) return;
+    clearTimeout(selectionTimer);
+    selectionTimer = setTimeout(() => {
+      if (annotateInput.mouseDown || annotateInput.triggerPressed) return;
+      if (!_annotateTouchMode()) {
+        // Desktop keeps its mouseup trigger; only drop a stale one here.
+        if (!_selectionSingleEventInfo()) _hideAnnotateTrigger();
+        return;
+      }
+      _updateAnnotateTriggerFromSelection();
+    }, 250);
   });
   }
 
   function _closeAnnotatePopover() {
-    document.removeEventListener('mousedown', _annotatePopoverOutsideHandler, true);
+    document.removeEventListener('pointerdown', _annotatePopoverOutsideHandler, true);
     if (sharedState._annotatePopoverEl && sharedState._annotatePopoverEl.parentNode) {
       sharedState._annotatePopoverEl.parentNode.removeChild(sharedState._annotatePopoverEl);
     }
@@ -2029,18 +2094,38 @@ document.addEventListener('mouseup', (ev) => {
     }
   }
 
-  function _openAnnotatePopover(range, eventEl) {
+  function _openAnnotatePopover(range, eventEl, anchorRect) {
     _closeAnnotatePopover();
-    const rect = range.getBoundingClientRect();
+    let rect = range.getBoundingClientRect();
+    // A live transcript can re-render between selecting and tapping "+",
+    // leaving the range with an empty rect: anchor to the "+" instead of
+    // dropping the popover under the header at the top of the screen.
+    if (anchorRect && !rect.width && !rect.height) rect = anchorRect;
     const pop = document.createElement('div');
     pop.className = 'ccc-annotation-popover';
-    pop.style.top = Math.max(4, rect.bottom + 6) + 'px';
-    pop.style.left = Math.min(window.innerWidth - 260, Math.max(4, rect.left)) + 'px';
+    const touch = _annotateTouchMode();
+    const vp = _annotateViewport();
+    pop.style.top = Math.min(vp.top + vp.height - (touch ? 120 : 90), Math.max(vp.top + 4, rect.bottom + 6)) + 'px';
+    pop.style.left = Math.min(vp.left + vp.width - 260, Math.max(vp.left + 4, rect.left)) + 'px';
     pop.innerHTML = '<textarea class="ccc-annotation-popover-input" placeholder="Add annotation…" rows="2"></textarea>';
+    // Android keyboards often send no usable Enter keydown (IME keyCode 229),
+    // so touch gets an explicit Save button.
+    if (touch) {
+      pop.classList.add('ccc-annotation-popover--touch');
+      pop.insertAdjacentHTML('beforeend', '<button type="button" class="ccc-annotation-popover-save">Save</button>');
+    }
     document.body.appendChild(pop);
     sharedState._annotatePopoverEl = pop;
     const ta = pop.querySelector('textarea');
     ta.focus();
+    const saveBtn = pop.querySelector('.ccc-annotation-popover-save');
+    if (saveBtn) {
+      saveBtn.addEventListener('click', () => {
+        const note = ta.value.trim();
+        _closeAnnotatePopover();
+        if (note) _saveAnnotation(range, eventEl, note);
+      });
+    }
     ta.addEventListener('keydown', (ev) => {
       if ((0, sharedState.isImeKey)(ev)) return;
       if (ev.key === 'Enter' && !ev.shiftKey) {
@@ -2053,7 +2138,7 @@ document.addEventListener('mouseup', (ev) => {
         _closeAnnotatePopover();
       }
     });
-    setTimeout(() => document.addEventListener('mousedown', _annotatePopoverOutsideHandler, true), 0);
+    setTimeout(() => document.addEventListener('pointerdown', _annotatePopoverOutsideHandler, true), 0);
   }
 
   function _saveAnnotationsForSession(sessionId, list) {
