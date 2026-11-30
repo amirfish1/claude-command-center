@@ -17111,7 +17111,8 @@ def find_all_conversations(
 # v17: Attribute native subagent prompts to their parent, not owner input.
 # v18: Restore native Antigravity parent links and launch titles.
 # v19: Carry spawned_lane through the /list projection (typed spawn markers).
-_ARCHIVE_RESPONSE_CACHE_SCHEMA_VERSION = 19
+# v20: Hermes latest_input_tokens reports the last prompt instead of session totals.
+_ARCHIVE_RESPONSE_CACHE_SCHEMA_VERSION = 20
 if test_isolation_active():
     # Same isolation as ACTIVITY_LOG_FILE: archive-build tests persist rows
     # for synthetic session ids into this shared cache (CCC-1165).

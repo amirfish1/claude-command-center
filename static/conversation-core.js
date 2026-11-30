@@ -16742,27 +16742,46 @@
     // 200k default is wrong; one click flips and persists.
     const canToggleContextLimit = engine === 'claude';
     const override = canToggleContextLimit ? _getCtxLimitOverride() : 0;
-    const limit = override || (hasLiveContext ? liveContextLimit : 0) || u.context_limit || 200000;
+    const limit = override || (hasLiveContext ? liveContextLimit : 0) || u.context_limit || (engine === 'hermes' ? 0 : 200000);
     const displayTokens = transcriptLatest || (hasLiveContext ? liveContextTokens : 0);
     const qualityPill = '';
+    // Cost pill — API list-price equivalent across supported engines. It is
+    // derived from token buckets already read for this strip, so it adds no
+    // request or transcript work.
+    const cost = Number(u.cost_usd) || 0;
+    const breakdown = u.cost_breakdown_usd || {};
+    let costPill = '';
+    if (cost > 0 && ff('bottom_bar_cost')) {
+      const fmt = (n) => n >= 1 ? '$' + n.toFixed(2) : '$' + n.toFixed(4);
+      const costTip = 'API list-price equivalent for ' + (u.model || 'unknown model') + '\n'
+        + '  Input:        ' + fmt(breakdown.input || 0) + '  (' + (u.total_input_tokens || 0).toLocaleString() + ' tok)\n'
+        + '  Cache write:  ' + fmt(breakdown.cache_creation || 0) + '  (' + (u.total_cache_creation_tokens || 0).toLocaleString() + ' tok)\n'
+        + '  Cache read:   ' + fmt(breakdown.cache_read || 0) + '  (' + (u.total_cache_read_tokens || 0).toLocaleString() + ' tok)\n'
+        + '  Output:       ' + fmt(breakdown.output || 0) + '  (' + (u.total_output_tokens || 0).toLocaleString() + ' tok)'
+        + (u.cost_basis === 'engine_fallback' && u.cost_model
+          ? '\n\nEstimated using ' + u.cost_model + ' rates because this session model is unknown.'
+          : '')
+        + '\n\nActual charges may differ for subscriptions or negotiated pricing; this is the list-price equivalent if metered through the API.';
+      costPill = ' <span class="wp-cost-pill" title="' + (0, sharedState.escapeHtml)(costTip) + '">' + fmt(cost) + '</span>';
+    }
     if (!displayTokens && !peak && !u.context_after_compact_pending) {
-      if (!modelPill && !qualityPill) {
+      if (!modelPill && !qualityPill && !costPill) {
         uSlot.innerHTML = '';
         syncInputContextVisibility(slot);
         scheduleInputContextFit();
         return;
       }
-      const title = 'No token usage samples were found for this session.\n'
+      const title = 'No context measurement was found for this session.\n'
         + 'Model: ' + (displayModel || u.model || 'unknown');
       uSlot.innerHTML = qualityPill + '<span class="wp-usage-pill wp-usage-missing" title="' + (0, sharedState.escapeHtml)(title) + '">'
         + 'ctx unavailable'
-        + '</span>' + modelPill;
+        + '</span>' + costPill + modelPill;
       syncInputContextVisibility(slot);
       scheduleInputContextFit();
       return;
     }
     const livePct = Number(u.live_context_percent || 0);
-    const calcPct = Math.round((displayTokens / limit) * 100);
+    const calcPct = limit ? Math.round((displayTokens / limit) * 100) : 0;
     const pct = Math.max(calcPct, hasLiveContext && livePct ? livePct : 0);
     let cls = 'wp-usage-pill';
     if (canToggleContextLimit) cls += ' wp-usage-clickable';
@@ -16786,33 +16805,15 @@
       : '\nLatest /context output: none captured';
     const title = u.context_after_compact_pending
       ? 'Context compacted. The next model turn will measure its rebuilt size.'
-      : (u.context_estimated ? 'Antigravity post-compaction estimate (updates next turn): ' : 'Calculated estimate: ')
-      + displayTokens.toLocaleString() + ' tokens / '
-      + limit.toLocaleString() + ' context limit' + overrideNote
-      + ' (' + calcPct + '%)'
+      : (engine === 'hermes' ? 'Last prompt: ' : u.context_estimated
+        ? 'Antigravity post-compaction estimate (updates next turn): ' : 'Calculated estimate: ')
+      + displayTokens.toLocaleString() + ' tokens'
+      + (limit ? ' / ' + limit.toLocaleString() + ' context limit' + overrideNote + ' (' + calcPct + '%)'
+        : '\nContext limit unavailable')
       + '\nModel: ' + (u.model || 'model unknown')
       + liveWhen
-      + liveNote
+      + (engine === 'hermes' ? '' : liveNote)
       + (canToggleContextLimit ? '\n\nClick to toggle between 200k and 1M.' : '');
-    // Cost pill — API list-price equivalent across supported engines. It is
-    // derived from token buckets already read for this strip, so it adds no
-    // request or transcript work.
-    const cost = Number(u.cost_usd) || 0;
-    const breakdown = u.cost_breakdown_usd || {};
-    let costPill = '';
-    if (cost > 0 && ff('bottom_bar_cost')) {
-      const fmt = (n) => n >= 1 ? '$' + n.toFixed(2) : '$' + n.toFixed(4);
-      const costTip = 'API list-price equivalent for ' + (u.model || 'unknown model') + '\n'
-        + '  Input:        ' + fmt(breakdown.input || 0) + '  (' + (u.total_input_tokens || 0).toLocaleString() + ' tok)\n'
-        + '  Cache write:  ' + fmt(breakdown.cache_creation || 0) + '  (' + (u.total_cache_creation_tokens || 0).toLocaleString() + ' tok)\n'
-        + '  Cache read:   ' + fmt(breakdown.cache_read || 0) + '  (' + (u.total_cache_read_tokens || 0).toLocaleString() + ' tok)\n'
-        + '  Output:       ' + fmt(breakdown.output || 0) + '  (' + (u.total_output_tokens || 0).toLocaleString() + ' tok)'
-        + (u.cost_basis === 'engine_fallback' && u.cost_model
-          ? '\n\nEstimated using ' + u.cost_model + ' rates because this session model is unknown.'
-          : '')
-        + '\n\nActual charges may differ for subscriptions or negotiated pricing; this is the list-price equivalent if metered through the API.';
-      costPill = ' <span class="wp-cost-pill" title="' + (0, sharedState.escapeHtml)(costTip) + '">' + fmt(cost) + '</span>';
-    }
     // Antigravity-only: running per-session totals in the exact format
     // Antigravity prints in its chat header (`11.2k in | 2.6k out | 1.0k
     // thinking`). Other engines have their own totals story (cost pill +
@@ -16881,11 +16882,12 @@
           + (u.free_provider ? ' · ' + (0, sharedState.escapeHtml)(u.free_provider) : '') + '</span>'
       : '';
     uSlot.innerHTML = qualityPill + '<span class="' + cls + '" title="' + (0, sharedState.escapeHtml)(title) + '">'
-      + _contextRingSvg(calcPct)
+      + (limit ? _contextRingSvg(calcPct) : '')
       + (u.context_after_compact_pending
         ? 'Compacted · size next turn'
-        : sourceLabelPill + (0, sharedState._formatTokens)(displayTokens) + ' / ' + (0, sharedState._formatTokens)(limit)
-          + ' <span class="wp-usage-pct">(' + calcPct + '%)</span>')
+        : sourceLabelPill + (0, sharedState._formatTokens)(displayTokens)
+          + (limit ? ' / ' + (0, sharedState._formatTokens)(limit)
+            + ' <span class="wp-usage-pct">(' + calcPct + '%)</span>' : ' context'))
       + slashContextText
       + '</span>' + peakNote + costPill + freePill + antigravityTotalsPill + modelPill + handoverPill;
     syncInputContextVisibility(slot);

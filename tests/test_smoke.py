@@ -14913,8 +14913,12 @@ class TestRepoContextHelpers(unittest.TestCase):
                     "origin": "cli",
                     "chat_type": "dm",
                     "display_name": "Hermes gateway title",
+                    "last_prompt_tokens": 413_000,
                     "updated_at": "2026-06-01T12:10:00Z",
                 },
+            }))
+            (root / "models_dev_cache.json").write_text(json.dumps({
+                "xai": {"models": {"hermes-test-model": {"limit": {"context": 500_000}}}},
             }))
             con = sqlite3.connect(db)
             try:
@@ -14991,12 +14995,19 @@ class TestRepoContextHelpers(unittest.TestCase):
                     "INSERT INTO messages (session_id, role, content, tool_call_id, tool_name, timestamp, active) VALUES (?,?,?,?,?,?,1)",
                     (child, "tool", " M server.py", "call_1", "Bash", 1780315830.0),
                 )
+                con.execute("ALTER TABLE sessions ADD COLUMN billing_provider TEXT")
+                con.execute(
+                    "UPDATE sessions SET billing_provider=?, input_tokens=?, cache_read_tokens=? WHERE id=?",
+                    ("xai-oauth", 5_000_000, 50_000_000, child),
+                )
                 con.commit()
             finally:
                 con.close()
 
+            orig_home = server.HERMES_HOME
             orig_db = server.HERMES_STATE_DB
             orig_gateway = server.HERMES_GATEWAY_SESSIONS
+            server.HERMES_HOME = root
             server.HERMES_STATE_DB = db
             server.HERMES_GATEWAY_SESSIONS = gateway
             server._HERMES_ID_CACHE["key"] = None
@@ -15017,6 +15028,16 @@ class TestRepoContextHelpers(unittest.TestCase):
                 self.assertEqual(row["engine"], "hermes")
                 self.assertEqual(row["source_platform"], "whatsapp")
                 self.assertEqual(row["model"], "hermes-test-model")
+                self.assertEqual(row["latest_input_tokens"], 413_000)
+                self.assertEqual(row["context_limit"], 500_000)
+                self.assertEqual(by_id[parent]["latest_input_tokens"], 0)
+                usage = server.extract_session_usage(child)
+                self.assertEqual(usage["latest_input_tokens"], 413_000)
+                self.assertEqual(usage["peak_input_tokens"], 0)
+                self.assertEqual(usage["context_limit"], 500_000)
+                self.assertEqual(usage["total_input_tokens"], 5_000_000)
+                self.assertEqual(usage["total_cache_read_tokens"], 50_000_000)
+                self.assertEqual(server.extract_session_usage(parent)["latest_input_tokens"], 0)
                 self.assertIn("hermes_tool_calls", row)
                 self.assertEqual(row["parent_session_id"], parent)
                 self.assertEqual(row["hermes_lineage_session_ids"], [parent, child])
@@ -15052,6 +15073,7 @@ class TestRepoContextHelpers(unittest.TestCase):
                 self.assertTrue(any(e.get("type") == "tool_result" and "server.py" in e.get("text", "") for e in events))
                 self.assertNotIn("hidden chain", json.dumps(events))
             finally:
+                server.HERMES_HOME = orig_home
                 server.HERMES_STATE_DB = orig_db
                 server.HERMES_GATEWAY_SESSIONS = orig_gateway
                 server._HERMES_ID_CACHE["key"] = None

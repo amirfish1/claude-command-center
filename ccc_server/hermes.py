@@ -9,6 +9,7 @@ in server.py are reached via `_core` at call time."""
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from functools import lru_cache
 from pathlib import Path
 import collections
 import fcntl
@@ -44,7 +45,6 @@ from ccc_server.history_search import extract_history_terms, _is_explicit_histor
 # code) run under their OWN state.db at ~/.hermes/profiles/<name>/state.db,
 # not the main gateway DB. Those are the sessions that do the real work, so
 # CCC ingests every profile DB alongside the gateway one.
-HERMES_CONTEXT_LIMIT = 200_000
 _HERMES_ID_CACHE = {"key": None, "ids": set()}
 # session_id -> owning DB path (main gateway DB or a profile DB). Rebuilt by
 # _hermes_session_ids() and keyed by the same (mtime,size) cache key.
@@ -1359,10 +1359,48 @@ def _hermes_gateway_index():
             "chat_type": entry.get("chat_type") or "",
             "display_name": entry.get("display_name") or "",
             "updated_at": entry.get("updated_at") or entry.get("created_at") or "",
+            "last_prompt_tokens": max(0, _core._codex_int(entry.get("last_prompt_tokens"))),
         }
     _core._HERMES_GATEWAY_CACHE["key"] = key
     _core._HERMES_GATEWAY_CACHE["by_session"] = dict(by_session)
     return by_session
+
+
+@lru_cache(maxsize=1)
+def _hermes_catalog_limits(path, mtime_ns, size):
+    """Keep only context limits from Hermes' local provider catalog."""
+    limits = {}
+    for provider, entry in _hermes_read_json_file(path).items():
+        models = entry.get("models") if isinstance(entry, dict) else None
+        if not isinstance(models, dict):
+            continue
+        for model, details in models.items():
+            limit = details.get("limit") if isinstance(details, dict) else None
+            context = limit.get("context") if isinstance(limit, dict) else None
+            if type(context) is int and context > 0:
+                limits[provider, model] = context
+    return limits
+
+
+def _hermes_context_limits():
+    path = Path(_core.HERMES_HOME).expanduser() / "models_dev_cache.json"
+    try:
+        st = path.stat()
+    except OSError:
+        return {}
+    return _hermes_catalog_limits(path, st.st_mtime_ns, st.st_size)
+
+
+def _hermes_context_fields(row, gateway_entry, catalog_limits):
+    # The SQLite token buckets count every request in the session. Only the
+    # gateway's last prompt measurement describes a single context window.
+    provider = row.get("billing_provider") or ""
+    if provider == "xai-oauth":
+        provider = "xai"
+    return {
+        "latest_input_tokens": gateway_entry.get("last_prompt_tokens", 0),
+        "context_limit": catalog_limits.get((provider, row.get("model")), 0),
+    }
 
 
 def _hermes_fetch_sessions(con, limit=None):
@@ -1773,7 +1811,7 @@ def _hermes_base_file_row(sid, modified, display_name, first_message="", last_pr
         "model": "",
         "reasoning_effort": "",
         "latest_input_tokens": 0,
-        "context_limit": HERMES_CONTEXT_LIMIT,
+        "context_limit": 0,
         "source_platform": "whatsapp",
         "hermes_source": "whatsapp",
         "hermes_origin": "whatsapp",
@@ -1879,6 +1917,7 @@ def find_hermes_conversations(
     cutoff = _core._session_scan_cutoff_ts(include_old)
     max_rows = _core._session_scan_file_limit(include_old)
     gateway = _hermes_gateway_index()
+    catalog_limits = _hermes_context_limits() if gateway else {}
     git_top_cache = {}
     out = []
     scanned = 0
@@ -2030,10 +2069,7 @@ def find_hermes_conversations(
                 "needs_approval_message": "",
                 "model": row.get("model") or "",
                 "reasoning_effort": "",
-                "latest_input_tokens": _core._codex_int(row.get("input_tokens"))
-                    + _core._codex_int(row.get("cache_read_tokens"))
-                    + _core._codex_int(row.get("cache_write_tokens")),
-                "context_limit": HERMES_CONTEXT_LIMIT,
+                **_hermes_context_fields(row, gw, catalog_limits),
                 "source_platform": source_platform,
                 "hermes_source": source_platform,
                 "hermes_origin": gw.get("origin") or "",
@@ -2401,7 +2437,7 @@ def _extract_hermes_usage(session_id):
         "total_cache_creation_tokens": 0,
         "total_cache_read_tokens": 0,
         "model": "",
-        "context_limit": HERMES_CONTEXT_LIMIT,
+        "context_limit": 0,
         "compact_count": 0,
         "live_context_tokens": 0,
         "live_context_limit": 0,
@@ -2419,7 +2455,8 @@ def _extract_hermes_usage(session_id):
     cache_read = _core._codex_int(row.get("cache_read_tokens"))
     cache_write = _core._codex_int(row.get("cache_write_tokens"))
     output_tokens = _core._codex_int(row.get("output_tokens"))
-    window = input_tokens + cache_read + cache_write
+    gateway_entry = _hermes_gateway_index().get(session_id, {}) if row else {}
+    catalog_limits = _hermes_context_limits() if gateway_entry else {}
     cost = row.get("actual_cost_usd")
     if cost is None:
         cost = row.get("estimated_cost_usd")
@@ -2429,8 +2466,7 @@ def _extract_hermes_usage(session_id):
         cost_usd = 0.0
     return {
         **empty,
-        "latest_input_tokens": window,
-        "peak_input_tokens": window,
+        **_hermes_context_fields(row, gateway_entry, catalog_limits),
         "total_input_tokens": input_tokens,
         "total_cache_read_tokens": cache_read,
         "total_cache_creation_tokens": cache_write,
