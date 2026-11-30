@@ -1,0 +1,1 @@
+- The end-of-conversation strip is now "Waiting on:" and also lists background commands and Monitor watches the session is still running (amber `cmd`/`watch` chips; hover for what it is and when it started), so you can see everything a finished turn is still waiting for.

@@ -3122,6 +3122,9 @@
         // and the "queued because desktop is writing" send UX.
         codexWriter: data.codex_writer || null,
         codexDesktopAttached: !!data.codex_desktop_attached,
+        // Background commands / Monitor watches still running for this
+        // Claude session (end-of-transcript "Waiting on" chips).
+        backgroundWaits: Array.isArray(data.background_waits) ? data.background_waits : [],
         // App-server live overlay (contract with the server-side owner): the
         // current in-flight item and running token usage while a turn is
         // active — including turns owned by an external writer (mobile /
@@ -12180,21 +12183,40 @@
       && (String(c.parent_session_id || '') === sid
         || String(c.id || '').startsWith(sid + ':agent-'))
       && sidebarSessionWorking(c, _applyLiveOverlayToRow(c))) : [];
-    const sig = rows.map(c => String(c.id)).join(',');
+    // Background commands and Monitor watches the session still waits on
+    // (server: ccc_server/background_waits.py via /api/session-status).
+    const ls = sharedState.liveStatus;
+    const waits = (sid && ls && ls.forSessionId === sid && ls.live && Array.isArray(ls.backgroundWaits))
+      ? ls.backgroundWaits.filter(w => w && w.id) : [];
+    const sig = rows.map(c => String(c.id)).concat(waits.map(w => 'bg:' + w.id)).join(',');
     if (existing) {
       if (existing.dataset.laneSig === sig) return;
       existing.remove();
     }
-    if (!rows.length) return;
+    if (!rows.length && !waits.length) return;
     const strip = document.createElement('div');
     strip.className = 'conv-live-lane-strip';
     strip.dataset.laneSig = sig;
-    strip.innerHTML = '<span class="clls-label">Sub-agents working:</span>' + rows.map(c => {
+    const esc = (v) => (0, sharedState.escapeHtml)(String(v || ''));
+    const escA = (v) => (0, sharedState.escapeAttr)(String(v || ''));
+    const since = (t) => {
+      const n = Number(t) || 0;
+      if (!n) return '';
+      try { return ' since ' + new Date(n * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); } catch (_) { return ''; }
+    };
+    strip.innerHTML = '<span class="clls-label">Waiting on:</span>' + rows.map(c => {
       const label = sidebarRowDisplayTitle(c.display_name || c.ai_title || (c.first_message || '') || c.id);
-      return '<button type="button" class="conv-subagent-live-chip" data-conv-open="' + (0, sharedState.escapeAttr)(String(c.id)) + '"'
-        + ' title="' + (0, sharedState.escapeAttr)('Open lane transcript: ' + label) + '">'
+      return '<button type="button" class="conv-subagent-live-chip" data-conv-open="' + escA(c.id) + '"'
+        + ' title="' + escA('Sub-agent working. Open lane transcript: ' + label) + '">'
         + '<span class="conv-subagent-live-dot" aria-hidden="true"></span>'
-        + (0, sharedState.escapeHtml)(label) + '</button>';
+        + esc(label) + '</button>';
+    }).join('') + waits.map(w => {
+      const kind = w.kind === 'monitor' ? 'Monitor watch' : 'Background command';
+      return '<span class="conv-subagent-live-chip is-bg-wait" data-bg-wait="' + escA(w.id) + '"'
+        + ' title="' + escA(kind + ' still running' + since(w.started_at) + ': ' + (w.label || w.id)) + '">'
+        + '<span class="conv-subagent-live-dot" aria-hidden="true"></span>'
+        + '<span class="clls-kind">' + (w.kind === 'monitor' ? 'watch' : 'cmd') + '</span>'
+        + esc(w.label || w.id) + '</span>';
     }).join('');
     strip.addEventListener('click', (ev) => {
       const chip = ev.target && ev.target.closest && ev.target.closest('[data-conv-open]');

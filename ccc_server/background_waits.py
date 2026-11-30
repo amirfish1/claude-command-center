@@ -1,0 +1,226 @@
+"""Background work a Claude session is still waiting on.
+
+A Claude Code turn can end while it waits on background shell commands
+(`Bash run_in_background`, or a foreground command moved to the background
+after its timeout) and `Monitor` watches. The transcript records each start
+("Command running in background with ID: X", "Monitor started (task X, expires
+in Nm ...)") and each end (a `<task-notification>` carrying `<status>`, a
+"Monitor expired" event, or a `TaskStop`). Whatever started and has not ended
+is still running, as long as the Claude process that started it is alive.
+
+Cost: only the open session's transcript is read, incrementally. Each path
+keeps its byte offset and parse state, so a poll reads just the bytes appended
+since the last one; a shrink (rewrite) resets the state.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+from datetime import datetime
+
+_BG_START_RE = re.compile(r"(?:Command running in background with ID: |moved to the background \(ID: )([A-Za-z0-9_-]+)")
+_MON_START_RE = re.compile(r"Monitor started \(task ([A-Za-z0-9_-]+)(?:, expires in (\d+)m)?")
+_NOTIF_RE = re.compile(r"<task-id>([A-Za-z0-9_-]+)</task-id>(.*?)</task-notification>", re.S)
+_MARKERS = ("in background with ID", "moved to the background", "Monitor started",
+            "<task-id>", '"TaskStop"', '"Bash"', '"Monitor"')
+_MAX_LABEL = 80
+_MAX_STATES = 64
+
+_LOCK = threading.Lock()
+_STATES = {}  # path -> state dict
+_PID_START = {}  # pid -> (proc_stamp, epoch)
+
+
+def _new_state():
+    return {"offset": 0, "size": 0, "mtime": 0.0, "labels": {}, "running": {}, "done": set()}
+
+
+def _ts(value):
+    try:
+        return datetime.fromisoformat(str(value).replace("Z", "+00:00")).timestamp()
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _text_of(content):
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for b in content:
+            if isinstance(b, dict):
+                if isinstance(b.get("text"), str):
+                    parts.append(b["text"])
+                elif "content" in b:
+                    parts.append(_text_of(b.get("content")))
+            elif isinstance(b, str):
+                parts.append(b)
+        return "\n".join(parts)
+    return ""
+
+
+def _label_for(name, inp):
+    inp = inp if isinstance(inp, dict) else {}
+    label = str(inp.get("description") or "").strip()
+    if not label:
+        label = str(inp.get("command") or "").strip().splitlines()[0] if inp.get("command") else name
+    label = re.sub(r"\s+", " ", label)
+    return label if len(label) <= _MAX_LABEL else label[:_MAX_LABEL - 1] + "…"
+
+
+def _consume_line(state, line):
+    if not any(m in line for m in _MARKERS):
+        return
+    try:
+        row = json.loads(line)
+    except ValueError:
+        return
+    if not isinstance(row, dict):
+        return
+    ts = _ts(row.get("timestamp")) or time.time()
+    msg = row.get("message") if isinstance(row.get("message"), dict) else {}
+    content = msg.get("content")
+    # Notifications arrive as user text, queue-operation rows, or reminders;
+    # scanning the raw line catches every shape.
+    if "<task-id>" in line:
+        for tid, body in _NOTIF_RE.findall(line):
+            if "<status>" in body or "Monitor expired" in body or "Monitor stopped" in body:
+                state["done"].add(tid)
+                state["running"].pop(tid, None)
+    if not isinstance(content, list):
+        return
+    for b in content:
+        if not isinstance(b, dict):
+            continue
+        if b.get("type") == "tool_use":
+            name = b.get("name")
+            inp = b.get("input") if isinstance(b.get("input"), dict) else {}
+            if name in ("Bash", "Monitor") and b.get("id"):
+                labels = state["labels"]
+                labels[b["id"]] = (name, _label_for(name, inp))
+                if len(labels) > 400:
+                    for k in list(labels)[:200]:
+                        labels.pop(k, None)
+            elif name == "TaskStop":
+                tid = str(inp.get("task_id") or inp.get("shell_id") or "")
+                if tid:
+                    state["done"].add(tid)
+                    state["running"].pop(tid, None)
+        elif b.get("type") == "tool_result":
+            text = _text_of(b.get("content"))
+            if not text:
+                continue
+            kind, label = state["labels"].get(b.get("tool_use_id"), ("Bash", "Background command"))
+            m = _MON_START_RE.search(text)
+            if m:
+                tid = m.group(1)
+                expires = ts + int(m.group(2)) * 60 if m.group(2) else 0.0
+                if tid not in state["done"]:
+                    state["running"][tid] = {"id": tid, "kind": "monitor", "label": label,
+                                             "started_at": ts, "expires_at": expires}
+                continue
+            m = _BG_START_RE.search(text)
+            if m:
+                tid = m.group(1)
+                if tid not in state["done"]:
+                    state["running"][tid] = {"id": tid, "kind": "command", "label": label,
+                                             "started_at": ts, "expires_at": 0.0}
+
+
+def _pid_start_epoch(pid):
+    """Start time (unix seconds) of `pid`, memoized per pid; 0.0 if unknown."""
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return 0.0
+    stamp = ""
+    try:
+        with open(f"/proc/{pid}/stat", encoding="utf-8") as fh:
+            stamp = fh.read().rsplit(")", 1)[1].split()[19]
+    except (OSError, IndexError):
+        stamp = ""
+    cached = _PID_START.get(pid)
+    if cached and (not stamp or cached[0] == stamp):
+        return cached[1]
+    epoch = 0.0
+    if stamp:
+        try:
+            from ccc_server import restart_recovery
+            boot = restart_recovery.boot_time()
+            if boot:
+                epoch = boot + int(stamp) / float(os.sysconf("SC_CLK_TCK"))
+        except (ValueError, OSError, ImportError):
+            epoch = 0.0
+    elif sys.platform == "darwin":
+        try:
+            out = subprocess.run(["ps", "-p", str(pid), "-o", "lstart="], capture_output=True,
+                                 text=True, timeout=2).stdout.strip()
+            epoch = time.mktime(time.strptime(out, "%a %b %d %H:%M:%S %Y")) if out else 0.0
+        except (OSError, ValueError, subprocess.SubprocessError):
+            epoch = 0.0
+    if len(_PID_START) > 256:
+        _PID_START.clear()
+    _PID_START[pid] = (stamp, epoch)
+    return epoch
+
+
+def _scan(path):
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    key = str(path)
+    state = _STATES.get(key)
+    if state is None or st.st_size < state["offset"]:
+        state = _new_state()
+    if st.st_size != state["size"] or st.st_mtime != state["mtime"]:
+        try:
+            with open(path, "rb") as fh:
+                fh.seek(state["offset"])
+                chunk = fh.read()
+        except OSError:
+            return None
+        end = chunk.rfind(b"\n")
+        if end >= 0:
+            for raw in chunk[:end].split(b"\n"):
+                if raw:
+                    _consume_line(state, raw.decode("utf-8", "replace"))
+            state["offset"] += end + 1
+        state["size"], state["mtime"] = st.st_size, st.st_mtime
+    if key not in _STATES and len(_STATES) >= _MAX_STATES:
+        _STATES.pop(next(iter(_STATES)), None)
+    _STATES[key] = state
+    return state
+
+
+def background_waits(path, pid=None, now=None):
+    """Background commands and monitors still running for this transcript.
+
+    `pid` is the live Claude process; tasks started before it started belong
+    to an earlier process and died with it.
+    """
+    if not path:
+        return []
+    now = time.time() if now is None else now
+    with _LOCK:
+        state = _scan(path)
+        if not state:
+            return []
+        items = list(state["running"].values())
+    since = _pid_start_epoch(pid) if pid else 0.0
+    out = []
+    for it in items:
+        if since and it["started_at"] and it["started_at"] < since - 5:
+            continue
+        if it["expires_at"] and it["expires_at"] < now:
+            continue
+        out.append({"id": it["id"], "kind": it["kind"], "label": it["label"],
+                    "started_at": it["started_at"]})
+    out.sort(key=lambda x: x["started_at"])
+    return out
