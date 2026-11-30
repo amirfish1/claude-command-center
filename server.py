@@ -38873,13 +38873,21 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
             # Background commands / Monitor watches the open Claude session
             # still waits on (incremental tail parse of this one transcript).
             status["background_waits"] = []
-            if sid and status.get("live") and not (is_codex_status or is_acp_status or is_gemini_status or is_antigravity_status or is_hermes_status):
+            # With no live process: watches that died with it (e.g. a machine
+            # restart) and that the agent has not answered yet. The session
+            # will not wake for these on its own.
+            status["stopped_waits"] = []
+            if sid and not (is_codex_status or is_acp_status or is_gemini_status or is_antigravity_status or is_hermes_status):
                 try:
                     from ccc_server import background_waits as _bg_waits
                     from ccc_server.session_graph import _find_session_jsonl as _bgw_find
-                    status["background_waits"] = _bg_waits.background_waits(_bgw_find(sid), status.get("pid"))
+                    if status.get("live"):
+                        status["background_waits"] = _bg_waits.background_waits(_bgw_find(sid), status.get("pid"))
+                    else:
+                        status["stopped_waits"] = _bg_waits.stopped_waits(_bgw_find(sid))
                 except Exception:
                     status["background_waits"] = []
+                    status["stopped_waits"] = []
             if is_codex_status:
                 _schedule_codex_managed_app_server_warmup()
                 _schedule_codex_app_server_thread_status_refresh(sid)

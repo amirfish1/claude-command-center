@@ -1231,6 +1231,17 @@
     background: color-mix(in srgb, #d29922 15%, transparent);
   }
   .conv-live-lane-strip .clls-row.is-bg-wait .conv-subagent-live-dot { background: #d29922; }
+  .conv-live-lane-strip.is-stopped .clls-label { color: var(--red, #f85149); }
+  .conv-live-lane-strip .clls-row.is-bg-wait.is-stopped {
+    border-color: color-mix(in srgb, #f85149 35%, transparent);
+    background: color-mix(in srgb, #f85149 6%, transparent);
+  }
+  .conv-live-lane-strip .clls-row.is-bg-wait.is-stopped:hover,
+  .conv-live-lane-strip .clls-row.is-bg-wait.is-stopped:focus-visible {
+    background: color-mix(in srgb, #f85149 13%, transparent);
+  }
+  .conv-live-lane-strip .clls-row.is-stopped .conv-subagent-live-dot { background: #f85149; animation: none; }
+  .conv-live-lane-strip .clls-row.is-stopped .clls-text { text-decoration: line-through; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); }
   .conv-live-lane-strip .clls-kind {
     flex: 0 0 auto;
     min-width: 38px;
@@ -17715,6 +17726,16 @@
   /* Mobile: hide the desktop-only working row right group — replaced by
      the two-line body + static dot. */
   #queuePanel.fq-mobile .fq-working-row .fq-working-right { display: none; }
+  /* Landing view: the Queues tab opens on the full queue list, drawn inline
+     over the whole panel (no scrim, no floating card). Comes after the mobile
+     sheet rules so it wins at equal specificity. */
+  #queuePanel.fq-picker-landing { position: relative; }
+  #queuePanel.fq-picker-landing .fq-qp { display: flex; flex-direction: column; position: absolute; inset: 0; }
+  #queuePanel.fq-picker-landing .fq-qp-backdrop { display: none; }
+  #queuePanel.fq-picker-landing .fq-qp-card {
+    position: absolute; inset: 0; top: 0; max-height: none;
+    border: 0; border-radius: 0; box-shadow: none;
+  }
   /* Status filter toggle (All | Open) — segmented control in the Queue header. */
   .fq-filter {
     display: inline-flex; border: 1px solid var(--border); border-radius: 4px;
@@ -24896,6 +24917,33 @@ body.has-gc-reader .pwa-install-banner {
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
+}
+/* Log / Ask opened as sidebar tabs: the rail pane's content moves here. */
+#convList:has(> .rail-pane-host-sidebar) {
+  display: flex;
+  flex-direction: column;
+  overflow-y: hidden !important;
+}
+#convList:has(> .rail-pane-host-sidebar) > .conv-tab-bar { flex: 0 0 auto; }
+.rail-pane-host-sidebar {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+.rail-pane-host-sidebar > .rail-log-pane,
+.rail-pane-host-sidebar > .ask-pane { flex: 1 1 auto; min-height: 0; height: auto; }
+/* More sidebar tabs (Queues, Log, Ask) must not push the bar wider. */
+.conv-tab-bar { overflow-x: auto; scrollbar-width: none; }
+.conv-tab-bar::-webkit-scrollbar { display: none; }
+/* The rail side of a pane that is open in the sidebar says so. */
+.status-rail-pane.rail-pane-away::before {
+  content: "Open in the left sidebar. Click this tab again to bring it here.";
+  padding: 12px;
+  display: block;
+  color: var(--text-muted);
+  font-size: 12px;
 }
 .shared-queue-host-sidebar > .files-queue-panel {
   flex: 1 1 auto;

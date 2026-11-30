@@ -100,6 +100,25 @@ class BackgroundWaitsTest(unittest.TestCase):
         self.assertEqual(bw._safe_output_path({"id": "b1", "output_path": "/x/tasks/b2.output"}), "")
         self.assertEqual(bw._safe_output_path({"id": "b1", "output_path": "/x/tasks/b1.output"}), "/x/tasks/b1.output")
 
+    def test_killed_watch_is_stopped_until_agent_answers(self):
+        self._append(
+            _use("t1", "Bash", {"command": "wait-reply", "description": "Wait for reply", "run_in_background": True}, "2026-11-30T10:00:00Z"),
+            _result("t1", "Command running in background with ID: b1.", "2026-11-30T10:00:01Z"),
+            _use("t2", "Bash", {"command": "ok", "description": "Finished", "run_in_background": True}, "2026-11-30T10:00:02Z"),
+            _result("t2", "Command running in background with ID: b2.", "2026-11-30T10:00:03Z"),
+            _notif("b2", "2026-11-30T10:01:00Z"),
+            {"type": "queue-operation", "operation": "enqueue", "timestamp": "2026-11-30T10:05:00Z",
+             "content": "<task-notification>\n<task-id>b1</task-id>\n<status>killed</status>\n</task-notification>"},
+        )
+        now = bw._ts("2026-11-30T10:06:00Z")
+        self.assertEqual(bw.background_waits(self.path, now=now), [])
+        got = bw.stopped_waits(self.path, now=now)
+        self.assertEqual([(w["id"], w["label"]) for w in got], [("b1", "Wait for reply")])
+        self.assertEqual(bw.stopped_waits(self.path, now=now + 2 * 86400), [])
+        self._append({"type": "assistant", "timestamp": "2026-11-30T10:07:00Z",
+                      "message": {"role": "assistant", "content": [{"type": "text", "text": "re-arming"}]}})
+        self.assertEqual(bw.stopped_waits(self.path, now=now), [])
+
 
 if __name__ == "__main__":
     unittest.main()

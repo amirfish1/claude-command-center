@@ -3125,6 +3125,8 @@
         // Background commands / Monitor watches still running for this
         // Claude session (end-of-transcript "Waiting on" chips).
         backgroundWaits: Array.isArray(data.background_waits) ? data.background_waits : [],
+        // Watches that died with the process and the agent has not answered.
+        stoppedWaits: Array.isArray(data.stopped_waits) ? data.stopped_waits : [],
         // App-server live overlay (contract with the server-side owner): the
         // current in-flight item and running token usage while a turn is
         // active — including turns owned by an external writer (mobile /
@@ -12180,7 +12182,8 @@
     const esc = (v) => (0, sharedState.escapeHtml)(String(v || ''));
     const escA = (v) => (0, sharedState.escapeAttr)(String(v || ''));
     const got = _bgWaitOut.get(sid + ':' + w.id);
-    const body = !w.has_output ? 'No output file for this ' + (w.kind === 'monitor' ? 'watch' : 'command') + '; events arrive in the transcript.'
+    const body = (w.stopped && !w.has_output) ? 'Stopped when the session process ended. Its output is gone; send the session a message to have it re-arm this.'
+      : !w.has_output ? 'No output file for this ' + (w.kind === 'monitor' ? 'watch' : 'command') + '; events arrive in the transcript.'
       : !got ? 'Loading output…'
         : got.error ? 'Output unavailable (' + got.error + ').'
           : (got.text || '').trim() ? got.text : '(no output yet)';
@@ -12196,7 +12199,7 @@
     const strip = view && view.querySelector(':scope > .conv-live-lane-strip');
     const sid = strip ? strip.dataset.sid || '' : '';
     if (!sid) return;
-    strip.querySelectorAll('.clls-bg.is-open').forEach((row) => {
+    strip.querySelectorAll('.clls-bg.is-open[data-has-output="1"]').forEach((row) => {
       const tid = row.getAttribute('data-bg-wait') || '';
       const key = sid + ':' + tid;
       const prev = _bgWaitOut.get(key);
@@ -12243,9 +12246,15 @@
     // Background commands and Monitor watches the session still waits on
     // (server: ccc_server/background_waits.py via /api/session-status).
     const ls = sharedState.liveStatus;
-    const waits = (sid && ls && ls.forSessionId === sid && ls.live && Array.isArray(ls.backgroundWaits))
+    const lsFor = !!(sid && ls && ls.forSessionId === sid);
+    const waits = (lsFor && ls.live && Array.isArray(ls.backgroundWaits))
       ? ls.backgroundWaits.filter(w => w && w.id) : [];
-    const sig = rows.map(c => String(c.id)).concat(waits.map(w => 'bg:' + w.id
+    // No live process: show the watches that died with it, so a reply that
+    // says "when X happens I'll ..." isn't mistaken for something watching.
+    const stopped = (lsFor && !ls.live && Array.isArray(ls.stoppedWaits))
+      ? ls.stoppedWaits.filter(w => w && w.id).map(w => Object.assign({}, w, { stopped: true })) : [];
+    if (stopped.length) waits.push(...stopped);
+    const sig = rows.map(c => String(c.id)).concat(waits.map(w => (w.stopped ? 'stop:' : 'bg:') + w.id
       + (_bgWaitOpen.has(sid + ':' + w.id) ? ':open' : ''))).join(',');
     if (existing) {
       if (existing.dataset.laneSig === sig && sig) {
@@ -12270,7 +12279,9 @@
     };
     // One row per wait. Sub-agent rows open the lane transcript; background
     // rows expand in place to show the command and its live output tail.
-    strip.innerHTML = '<div class="clls-label">Waiting on</div>' + rows.map(c => {
+    const onlyStopped = !rows.length && waits.length && waits.every(w => w.stopped);
+    strip.classList.toggle('is-stopped', !!onlyStopped);
+    strip.innerHTML = '<div class="clls-label">' + (onlyStopped ? 'Stopped: nothing is watching these' : 'Waiting on') + '</div>' + rows.map(c => {
       const label = sidebarRowDisplayTitle(c.display_name || c.ai_title || (c.first_message || '') || c.id);
       return '<button type="button" class="clls-row" data-conv-open="' + escA(c.id) + '"'
         + ' title="' + escA('Open sub-agent transcript: ' + label) + '">'
@@ -12280,13 +12291,15 @@
         + '<span class="clls-go" aria-hidden="true">›</span></button>';
     }).join('') + waits.map(w => {
       const open = _bgWaitOpen.has(sid + ':' + w.id);
-      return '<div class="clls-bg' + (open ? ' is-open' : '') + '" data-bg-wait="' + escA(w.id) + '">'
-        + '<button type="button" class="clls-row is-bg-wait" data-bg-toggle="' + escA(w.id) + '" aria-expanded="' + (open ? 'true' : 'false') + '"'
-        + ' title="' + escA((open ? 'Hide' : 'Show') + ' command and live output') + '">'
+      return '<div class="clls-bg' + (open ? ' is-open' : '') + '" data-bg-wait="' + escA(w.id) + '" data-has-output="' + (w.has_output ? '1' : '0') + '">'
+        + '<button type="button" class="clls-row is-bg-wait' + (w.stopped ? ' is-stopped' : '') + '" data-bg-toggle="' + escA(w.id) + '" aria-expanded="' + (open ? 'true' : 'false') + '"'
+        + ' title="' + escA(w.stopped
+          ? 'Stopped when the session process ended; the session will not wake for this. Click for the command.'
+          : (open ? 'Hide' : 'Show') + ' command and live output') + '">'
         + '<span class="conv-subagent-live-dot" aria-hidden="true"></span>'
         + '<span class="clls-kind">' + (w.kind === 'monitor' ? 'watch' : 'cmd') + '</span>'
         + '<span class="clls-text">' + esc(w.label || w.id) + '</span>'
-        + '<span class="clls-since">' + esc(since(w.started_at)) + '</span>'
+        + '<span class="clls-since">' + esc(w.stopped ? (w.ended_at ? 'stopped ' + since(w.ended_at).replace(/^since /, '') : 'stopped') : since(w.started_at)) + '</span>'
         + '<span class="clls-go" aria-hidden="true">' + (open ? '▾' : '▸') + '</span></button>'
         + (open ? _bgWaitPanelHtml(view, sid, w) : '')
         + '</div>';

@@ -31,9 +31,9 @@ _MARKERS = ("in background with ID", "moved to the background", "Monitor started
             "<task-id>", '"TaskStop"', '"Bash"', '"Monitor"')
 _OUTPUT_RE = re.compile(r"Output is being written to: (\S+?\.output)")
 _MAX_LABEL = 80
-_MAX_COMMAND = 2000
+_MAX_COMMAND = 1000
 _TAIL_BYTES = 6000
-_MAX_STATES = 64
+_MAX_STATES = 32
 
 _LOCK = threading.Lock()
 _STATES = {}  # path -> state dict
@@ -41,7 +41,7 @@ _PID_START = {}  # pid -> (proc_stamp, epoch)
 
 
 def _new_state():
-    return {"offset": 0, "size": 0, "mtime": 0.0, "labels": {}, "running": {}, "done": set()}
+    return {"offset": 0, "size": 0, "mtime": 0.0, "labels": {}, "running": {}, "done": set(), "stopped": {}}
 
 
 def _ts(value):
@@ -78,6 +78,18 @@ def _label_for(name, inp):
 
 
 def _consume_line(state, line):
+    # A killed watch stays "stopped" until the agent answers after the kill
+    # (then it has seen the notice and chose whether to re-arm).
+    if state["stopped"] and '"assistant"' in line:
+        try:
+            row = json.loads(line)
+        except ValueError:
+            row = None
+        if isinstance(row, dict) and row.get("type") == "assistant":
+            ts = _ts(row.get("timestamp"))
+            if ts:
+                for tid in [t for t, it in state["stopped"].items() if it["ended_at"] < ts]:
+                    state["stopped"].pop(tid, None)
     if not any(m in line for m in _MARKERS):
         return
     try:
@@ -95,7 +107,9 @@ def _consume_line(state, line):
         for tid, body in _NOTIF_RE.findall(line):
             if "<status>" in body or "Monitor expired" in body or "Monitor stopped" in body:
                 state["done"].add(tid)
-                state["running"].pop(tid, None)
+                item = state["running"].pop(tid, None)
+                if item and "<status>killed</status>" in body:
+                    state["stopped"][tid] = dict(item, ended_at=ts)
     if not isinstance(content, list):
         return
     for b in content:
@@ -254,7 +268,7 @@ def output_tail(path, task_id, max_bytes=_TAIL_BYTES):
         return None
     with _LOCK:
         state = _scan(path)
-        item = dict(state["running"].get(str(task_id)) or {}) if state else {}
+        item = dict(state["running"].get(str(task_id)) or state["stopped"].get(str(task_id)) or {}) if state else {}
     out_path = _safe_output_path(item) if item else ""
     if not out_path:
         return None
@@ -271,3 +285,35 @@ def output_tail(path, task_id, max_bytes=_TAIL_BYTES):
     if truncated and "\n" in text:
         text = text.split("\n", 1)[1]
     return {"text": text, "size": st.st_size, "mtime": st.st_mtime, "truncated": truncated, "missing": False}
+
+
+_STOPPED_MAX_AGE = 24 * 3600
+
+
+def stopped_waits(path, now=None):
+    """Watches that died with the session process and nobody re-armed.
+
+    For a session with no live process: commands killed with it (a
+    `killed` notice the agent has not answered yet) plus any still marked
+    running, since those died with the process too. Only the last day counts.
+    """
+    if not path:
+        return []
+    now = time.time() if now is None else now
+    with _LOCK:
+        state = _scan(path)
+        if not state:
+            return []
+        items = [dict(it) for it in state["stopped"].values()]
+        items += [dict(it, ended_at=0.0) for it in state["running"].values()]
+    out = []
+    for it in items:
+        when = it.get("ended_at") or it.get("started_at") or 0.0
+        if not when or now - when > _STOPPED_MAX_AGE:
+            continue
+        out.append({"id": it["id"], "kind": it["kind"], "label": it["label"],
+                    "started_at": it["started_at"], "ended_at": it.get("ended_at") or 0.0,
+                    "tool_use_id": it.get("tool_use_id", ""), "command": it.get("command", ""),
+                    "has_output": bool(_safe_output_path(it)) and os.path.exists(_safe_output_path(it))})
+    out.sort(key=lambda x: x["started_at"])
+    return out

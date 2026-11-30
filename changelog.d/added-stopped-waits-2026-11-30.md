@@ -1,0 +1,1 @@
+- When a session has no running process, the end of its conversation now lists the watchers that died with it (for example after a machine restart) under "Stopped: nothing is watching these", so a reply that says "when X happens I will ..." is not mistaken for something still watching.
