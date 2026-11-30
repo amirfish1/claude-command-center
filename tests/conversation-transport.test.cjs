@@ -12,7 +12,7 @@ function fixture(options = {}) {
     addEventListener(name, callback) { this.listeners[name]=callback; }
     close() { this.closed=true; }
   }
-  const context = {EventSource, JSON, performance, AbortSignal,
+  const context = {EventSource, JSON, performance, AbortSignal, URL,
     setTimeout(fn,ms) { timers.set(++timerId,{fn,ms}); return timerId; },
     clearTimeout(id) { timers.delete(id); }, window:{},
     fetch:options.fetch || (async()=>{throw new Error('unexpected network');})};
@@ -20,7 +20,8 @@ function fixture(options = {}) {
   const state = {splitState:{panes,activeIndex:0},conversationsData:[],archiveData:[],sessionSourceByConv:{},
     codexSpawnPreviews:new Set(),claudeSpawnAwaitingFirstPaint:new Map(),_perfConvOpen:null,
     CONV_CACHE_PAINT_HOLD_MS:0,CONV_CACHE_READ_BUDGET_MS:0,
-    escapeHtml:text=>text,renderConversationEvents(events,pid,options) { rendered.push({events,pid,options}); return true; }};
+    escapeHtml:text=>text,escapeAttr:text=>text,
+    renderConversationEvents(events,pid,options) { rendered.push({events,pid,options}); return true; }};
   Object.defineProperties(state,{
     currentConversation:{get:()=>panes[state.splitState.activeIndex].conversationId},
     currentSession:{get:()=>({id:state.currentConversation})},
@@ -37,6 +38,7 @@ function fixture(options = {}) {
     noteAppEmbedDrawn:(...args)=>ready.push(args),_flushAfterConvTailAfterPaint(){},
     convPaneElById:()=>({classList:{toggle(){}}}),restorePendingSendEchoes(){},
     spawnStatsMark(){},renderSpawnStatsPanel(){},_convCachePutSoon(){},
+    optimisticPromptForSession:()=>'',
     ...options.pending,
   };
   // The constructor reads stable service functions; live values remain getters.
@@ -181,5 +183,41 @@ test('late success or failure cannot replace a newly selected pane',async()=>{
     else resolve({events:[{type:'assistant',text:'Old response'}],last_line:9});
     await read;assert.equal(h.views[0].innerHTML,'New conversation');
     assert.equal(h.rendered.length,0);assert.deepEqual(h.ready,[]);
+  }
+});
+
+test('an empty local UUID can offer its transcript on a confirmed paired machine', async () => {
+  const id = '00000000-0000-4000-8000-000000000123';
+  const row = {session_id:id, node_id:'peer', source:'codex', owned_here:true};
+  const node = {node_id:'peer', ok:true, name:'Laptop', web_url_state:'ok', web_url:'https://peer.example/'};
+  for (const variant of ['owned','stale','bad-url','ambiguous','superseded','local']) {
+    let lookedUp = false;
+    const h = fixture({
+      load: async () => variant === 'local'
+        ? {engine:'claude', events:[{line:1}], last_line:1}
+        : {engine:'claude', events:[], last_line:0},
+      fetch: async url => {
+        assert.equal(url, '/api/sessions?federated=1&peers_only=1&limit=60');
+        lookedUp = true;
+        if (variant === 'superseded') h.panes[0].conversationId = 'other';
+        const sessions = [{...row, stale:variant === 'stale'}];
+        if (variant === 'ambiguous') sessions.push({...row, node_id:'another-peer'});
+        const nodes = [{...node, web_url:variant === 'bad-url' ? 'javascript:alert(1)' : node.web_url}];
+        return {ok:true, json:async () => ({sessions, nodes})};
+      },
+    });
+    h.panes[0].conversationId = id;
+    const result = await h.controller.fetchConversationEvents('left');
+    assert.equal(lookedUp, variant !== 'local', variant);
+    if (variant === 'owned') {
+      assert.equal(result, 'peer');
+      assert.match(h.views[0].innerHTML, new RegExp('https://peer.example/\\?ccc_popout=conversation&conv=' + id + '&source=codex'));
+      assert.match(h.views[0].innerHTML, /Open transcript on Laptop/);
+      assert.equal(h.rendered.length, 0);
+    } else {
+      assert.equal(result, undefined, variant);
+      assert.doesNotMatch(h.views[0].innerHTML, /data-peer-conversation/, variant);
+      assert.equal(h.rendered.length, variant === 'superseded' ? 0 : 1, variant);
+    }
   }
 });

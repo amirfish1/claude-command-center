@@ -341,12 +341,12 @@
       } else {
         stopPkoodTailPoller();
         if (state.$pkoodKillBtn) state.$pkoodKillBtn.style.display = 'none';
-        await fetchConversationEvents(paneId);
+        const transcriptLocation = await fetchConversationEvents(paneId);
         // A boot restore can still be awaiting this fetch when the user opens
         // New Session or another card. fetchConversationEvents discards its
         // stale render, and this companion guard prevents the old selection
         // from reopening its canonical/spawn streams afterward.
-        if (pane.conversationId !== id) return;
+        if (pane.conversationId !== id || transcriptLocation === 'peer') return;
         if (source !== 'backlog' && source !== 'hermes' && !isPendingSpawn) startConvStream(paneId);
         // Block-level streaming from the spawn log — only succeeds if the
         // backend finds a CCC-spawned headless process for this session.

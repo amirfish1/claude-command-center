@@ -1,0 +1,1 @@
+- When a session transcript lives on a paired machine, the conversation pane offers a link to open it on that machine.

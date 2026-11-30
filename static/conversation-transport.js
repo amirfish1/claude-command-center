@@ -101,6 +101,30 @@
     pane.eventSource = null;
   }
 
+  async function findPairedConversation(id) {
+    try {
+      const response = await fetch('/api/sessions?federated=1&peers_only=1&limit=60', {
+        cache: 'no-store', cccPriority: 'user', signal: AbortSignal.timeout(8000),
+      });
+      if (!response.ok) return null;
+      const { sessions, nodes } = await response.json();
+      const matches = sessions.filter(row => row.session_id === id && row.owned_here && !row.stale);
+      if (matches.length !== 1) return null;
+      const row = matches[0];
+      const node = nodes.find(candidate => candidate.node_id === row.node_id && !candidate.self
+        && candidate.ok && !candidate.stale && candidate.web_url_state === 'ok');
+      if (!node?.web_url) return null;
+      const url = new URL(node.web_url);
+      if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return null;
+      url.searchParams.set('ccc_popout', 'conversation');
+      url.searchParams.set('conv', id);
+      if (row.source) url.searchParams.set('source', row.source);
+      return { url: url.href, name: node.name || 'paired machine' };
+    } catch (_) {
+      return null;
+    }
+  }
+
   async function fetchConversationEvents(paneId) {
     if (paneId) {
       const idx = paneIndexByPaneId(paneId);
@@ -318,6 +342,23 @@
       // while the fetch was in-flight), discard the stale response.
       const currentPane = paneByPaneId(fetchPaneId);
       if (!currentPane || currentPane.conversationId !== id) return;
+      // An unqualified link can land on a dashboard that has no local copy.
+      // The local reader returns an empty Claude payload for unknown UUIDs.
+      if (_freshOpen && !_loadingEarlier && !_cachedPreview && data.engine === 'claude'
+          && data.last_line === 0 && data.events?.length === 0
+          && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)
+          && !state.codexSpawnPreviews.has(id) && !optimisticPromptForSession(id)) {
+        const peer = await findPairedConversation(id);
+        if (paneByPaneId(fetchPaneId) !== currentPane || currentPane.conversationId !== id) return;
+        if (peer && !currentPane.lastLine && !$view.querySelector('.event.user_text.pending, [data-live-key]')) {
+          $view.innerHTML = '<div class="empty-state" style="height:auto;padding:40px;">'
+            + '<a style="color:var(--accent)" target="_blank" rel="noopener noreferrer" data-peer-conversation'
+            + ' href="' + (0, state.escapeAttr)(peer.url) + '">Open transcript on '
+            + (0, state.escapeHtml)(peer.name) + '</a></div>';
+          noteAppEmbedDrawn(id, false);
+          return 'peer';
+        }
+      }
       if (!_loadingEarlier && !_freshOpen && currentPane.antigravityProvisional
           && !data.antigravity_provisional) {
         return (0, state.selectConversation)(id, fetchPaneId);
