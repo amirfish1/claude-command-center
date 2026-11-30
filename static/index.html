@@ -1359,9 +1359,8 @@
       <div class="mobile-actions-wrap">
         <button type="button" class="mobile-actions-btn" id="convSimpleActionsBtn" data-qtag-badge aria-haspopup="menu" aria-expanded="false" aria-label="Task actions"><span aria-hidden="true">&#8942;</span></button>
         <div class="mobile-actions-menu" id="convSimpleActionsMenu" role="menu" hidden>
-          <!-- Narrow-viewport copy of the rail's transcript view control (the
-               status rail is hidden on phones). Synced by _syncConvViewSegs;
-               clicks go through its document-level delegate. -->
+          <!-- Narrow-viewport transcript view control, synced with the
+               desktop Reading options menu by _syncConvViewSegs. -->
           <span class="conv-view-seg mobile-view-seg" role="radiogroup" aria-label="Transcript view"><button type="button" data-conv-view="compact" role="radio" aria-checked="false">Compact</button><button type="button" data-conv-view="normal" role="radio" aria-checked="true">Normal</button></span>
           <button type="button" class="mobile-actions-item" data-simple-action="questions" role="menuitem" data-qtag-menu hidden>Open questions</button>
           <button type="button" class="mobile-actions-item" data-simple-action="locate" role="menuitem" hidden>Locate in session view</button>
@@ -1612,9 +1611,6 @@
         <aside class="status-rail" id="statusRail" data-tour="status-rail" aria-label="Session status rail">
           <div class="status-rail-resizer" id="statusRailResizer" role="separator" aria-orientation="vertical" aria-label="Resize status rail" aria-controls="statusRail" tabindex="0" title="Drag to resize the status rail; drag to the right edge to hide it"></div>
           <div class="status-rail-topbar" id="statusRailTopbar">
-            <!-- CCC-454: transcript view segmented control (Compact | Normal |
-                 Verbose). Verbose keeps tool calls and command details expanded. -->
-            <span class="conv-view-seg" id="convViewSeg" role="radiogroup" aria-label="Transcript view"><button type="button" data-conv-view="compact" role="radio" aria-checked="false" title="Compact: dense, no per-message metadata">Compact</button><button type="button" data-conv-view="normal" role="radio" aria-checked="true" title="Normal transcript">Normal</button><button type="button" data-conv-view="verbose" role="radio" aria-checked="false" title="Verbose: tool calls and command details expanded">Verbose</button></span>
             <button type="button" id="statusRailAnnotateBtn" class="status-rail-annotate" title="Annotate the visible page and save a local note for agent context." aria-label="Annotate">&#9998;</button>
             <!-- Quick-close X — collapses the rail without having to drag
                  the resizer or find the topbar toggle. Wired below in
