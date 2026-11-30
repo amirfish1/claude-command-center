@@ -101,7 +101,8 @@
       const model=el('select');modelSelect(model,entry.engine,entry.model,false,{engines,disabled:draft.disabled_engines || []});
       const effort=el('select');effortSelect(effort,entry.engine,entry.effort);
       for(const [labelText,node] of [['Engine',engine],['Model',model],['Effort',effort]]) { const label=el('label',labelText);label.append(node);row.append(label); }
-      window.cccChoiceEligibility?.decorate(engine,{kind:'engine',engine:()=>engine.value,context:()=>({engines,disabled:draft.disabled_engines || []})});
+      const routeHint=el('small',null,'routing-engine-hint');engine.after(routeHint);
+      window.cccChoiceEligibility?.decorate(engine,{routeHint,kind:'engine',engine:()=>engine.value,context:()=>({engines,disabled:draft.disabled_engines || []})});
       window.cccChoiceEligibility?.decorate(model,{kind:'model',engine:()=>engine.value,context:()=>({engines,disabled:draft.disabled_engines || []})});
       engine.addEventListener('change',()=>{entry.engine=engine.value;entry.model='';entry.effort='';changed();renderChain();container.querySelectorAll('fieldset')[index]?.querySelectorAll('select')[1]?.focus();});
       model.addEventListener('change',()=>{entry.model=model.value;changed();});effort.addEventListener('change',()=>{entry.effort=effort.value;changed();});

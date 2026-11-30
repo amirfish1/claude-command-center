@@ -52715,6 +52715,11 @@
     }
     const on = (type, handler) => boxes.forEach(box => box.addEventListener(type, handler));
     on('click', event => {
+      const toggle = event.target.closest('[data-ao-expand]');
+      if (toggle) {
+        toggle.setAttribute('aria-expanded', String(toggle.getAttribute('aria-expanded') !== 'true'));
+        return;
+      }
       const setup = event.target.closest('[data-ao-setup]');
       if (setup) { openEngineSetupPopup(setup.dataset.aoSetup); return; }
       const inherit = event.target.closest('[data-ao-inherit]');
@@ -53168,10 +53173,15 @@
     const select = '<select class="ao-select ao-q-select" data-ao-queue-engine="' + escapeHtml(q.queue) + '" aria-label="Engine for ' + escapeHtml(q.queue) + '">'
       + '<option value=""' + (pinned ? '' : ' selected') + '>Default · ' + escapeHtml(aoEngineLabel(wd.engine) || 'worker default') + '</option>'
       + [...engines].map(e => '<option value="' + escapeHtml(e) + '"' + (pinned && q.pins.engine === e ? ' selected' : '') + '>' + escapeHtml(aoEngineLabel(e)) + '</option>').join('') + '</select>';
+    const overrides = Object.values(q.pins || {}).some(Boolean);
+    const summary = overrides ? [aoEngineLabel(q.engine), q.model, q.effort].filter(Boolean).join(' · ') : 'Worker default';
+    const field = (label, control) => '<label class="ao-phone-field"><span>' + label + '</span>' + control + '</label>';
     return '<div role="listitem" class="ao-q' + (q.auto_drain ? '' : ' is-manual') + '" style="--eng-hue:' + ((ENGINE_HUB_META[q.engine] || {}).hue ?? 210) + '">'
+      + '<button type="button" class="ao-phone-toggle" aria-expanded="false" data-ao-expand="' + escapeHtml(q.queue) + '"><strong>' + escapeHtml(q.queue)
+      + '</strong><small>' + escapeHtml(summary) + '</small></button>'
       + '<span class="ao-q-name"' + (q.auto_drain ? '' : ' title="Manual queue: workers start only when you ask"') + '>' + escapeHtml(q.queue) + '</span>'
-      + '<span class="ao-q-route">' + aoMono(q.engine) + select + '</span>'
-      + aoQueueFieldSelect(q, 'model') + aoQueueFieldSelect(q, 'effort') + '</div>';
+      + field('Engine', '<span class="ao-q-route">' + aoMono(q.engine) + select + '</span>')
+      + field('Model', aoQueueFieldSelect(q, 'model')) + field('Effort', aoQueueFieldSelect(q, 'effort')) + '</div>';
   }
   function renderAgentsOverview() {
     const groups = document.getElementById('aoEngGroups');
@@ -53187,6 +53197,27 @@
     _agentsOverviewSig = sig;
     document.getElementById('aoDefaultsBar').innerHTML = aoDefaultsBarHtml();
     document.getElementById('aoWorkerDefaultsBar').innerHTML = aoDefaultsBarHtml('worker');
+    const workerBar = document.getElementById('aoWorkerDefaultsBar');
+    const shortcuts = workerBar.querySelector('.ao-chips');
+    const preset = document.createElement('select');
+    preset.className = 'ao-worker-preset ao-select';
+    preset.setAttribute('aria-label', 'Queue worker preset');
+    const choices = Array.from(shortcuts.querySelectorAll('button'));
+    choices.forEach((button, index) => {
+      const name = button.cloneNode(true);
+      name.querySelector('.orch-glyph')?.remove();
+      preset.add(new Option(name.textContent, index, false, button.getAttribute('aria-checked') === 'true'));
+    });
+    preset.addEventListener('change', () => choices[preset.selectedIndex].click());
+    shortcuts.after(preset);
+    workerBar.querySelectorAll('.ao-def-fine select').forEach(select => {
+      const field = document.createElement('label');
+      field.className = 'ao-phone-field';
+      const caption = document.createElement('span');
+      caption.textContent = select.hasAttribute('data-ao-pick') ? 'Engine' : select.getAttribute('aria-label');
+      select.before(field);
+      field.append(caption, select);
+    });
     const ready = rows.filter(r => r.state === 'ready');
     if (rows.length) {
       const order = Object.keys(ENGINE_HUB_META);
@@ -53212,7 +53243,11 @@
     document.getElementById('aoQueueTitle').textContent = queues.length + ' queues';
     document.getElementById('aoQueueSub').textContent = own
       ? own + ' with their own engine' : '';
+    const expanded = new Set(Array.from(list.querySelectorAll('[data-ao-expand][aria-expanded="true"]'), node => node.dataset.aoExpand));
     list.innerHTML = queues.length ? queues.map(q => aoQueueRow(q, ready.map(r => r.engine))).join('') : '<p class="settings-empty">No queues configured.</p>';
+    list.querySelectorAll('[data-ao-expand]').forEach(node => {
+      if (expanded.has(node.dataset.aoExpand)) node.setAttribute('aria-expanded', 'true');
+    });
   }
   async function refreshAgentsOverview() {
     if (!agentsOverviewVisible()) return;

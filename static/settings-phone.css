@@ -1,0 +1,81 @@
+.ao-phone-toggle, .ao-worker-preset, .ao-phone-field > span:first-child { display: none; }
+.ao-phone-field { display: contents; }
+
+@media (max-width: 700px) {
+  #agentsOverviewQueues .ao-block {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    padding: 0;
+  }
+  #aoWorkerDefaultsBar {
+    padding: 16px;
+    gap: 14px;
+    border-radius: 14px;
+  }
+  #aoWorkerDefaultsBar .ao-def-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  #aoWorkerDefaultsBar .ao-def-label { font-size: 20px; font-weight: 650; color: var(--text); }
+  #aoWorkerDefaultsBar :is(.ao-chips, .ao-def-label:empty, .eng-mono) { display: none; }
+  #aoWorkerDefaultsBar .ao-worker-preset { display: block; }
+  #aoWorkerDefaultsBar .ao-def-fine { border-top: 1px solid var(--border); padding-top: 12px; margin: 0; }
+  #agentsOverviewQueues :is(select.ao-select, .settings-action-btn, .ao-q-btn),
+  #settingsSection-routing :is(select, .settings-action-btn) {
+    font: inherit;
+    font-size: 16px !important;
+    min-height: 44px;
+    border-radius: 9px;
+    padding-inline: 10px;
+  }
+  #agentsOverviewQueues select.ao-select { width: 100%; max-width: 100% !important; height: 44px; }
+  #aoWorkerDefaultsBar .ao-q-btn { justify-self: stretch; margin: 4px 0 0; }
+  #agentsOverviewQueues .ao-head { flex-direction: row; align-items: center; justify-content: space-between; }
+  #agentsOverviewQueues .ao-launch-preview summary { padding-block: 12px; font-size: 15px; }
+  #agentsOverviewQueues .ao-q { padding: 0 14px; border-left: none; gap: 0; }
+  #agentsOverviewQueues .ao-q-name, #agentsOverviewQueues .ao-mini-mono { display: none; }
+  .ao-phone-toggle {
+    position: relative;
+    display: grid;
+    gap: 3px;
+    width: 100%;
+    padding: 12px 26px 12px 0;
+    text-align: start;
+    font: inherit;
+    background: transparent;
+    border: 0;
+    color: var(--text);
+    overflow-wrap: anywhere;
+  }
+  .ao-phone-toggle strong { font-size: 16px; }
+  .ao-phone-toggle small { font-size: 14px; color: var(--text-muted); }
+  .ao-phone-toggle::after {
+    content: '';
+    position: absolute;
+    right: 3px;
+    top: 45%;
+    width: 8px;
+    height: 8px;
+    border: solid var(--text-muted);
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+  }
+  .ao-phone-toggle[aria-expanded=true]::after { transform: rotate(225deg); }
+  .ao-phone-field { display: grid; gap: 4px; min-width: 0; }
+  .ao-phone-field > span:first-child { display: block; color: var(--text-muted); font-size: 14px; font-weight: 600; }
+  .ao-phone-toggle[aria-expanded=false] ~ .ao-phone-field { display: none; }
+  .ao-q .ao-phone-field { padding-bottom: 12px; }
+  #settingsSection-routing > h2 { font-size: 22px; line-height: 1.2; text-wrap: balance; }
+  #routingPolicyChain > label { display: flex; gap: 10px; align-items: center; min-height: 44px; }
+  #routingPolicyChain input[type=checkbox] { width: 20px; height: 20px; flex: none; }
+  #settingsSection-routing .routing-policy-route {
+    grid-template-columns: minmax(0,1fr);
+    padding: 14px;
+    background: var(--bg);
+    border-radius: 14px;
+  }
+  .routing-policy-route legend { padding-inline: 6px; font-weight: 650; }
+  .routing-policy-route label { font-size: 14px; font-weight: 600; color: var(--text-muted); }
+  .routing-policy-route .routing-policy-toolbar { border-top: 1px solid var(--border); padding-top: 12px; gap: 6px; }
+  #settingsSection-routing .routing-policy-route button { flex: 1 1 auto; font-size: 14px !important; }
+}
+.routing-engine-hint { color: var(--text-muted); font-size: 14px; font-weight: 400; line-height: 1.4; overflow-wrap: anywhere; }
+.routing-engine-hint:empty { display: none; }

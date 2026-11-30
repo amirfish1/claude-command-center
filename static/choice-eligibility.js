@@ -50,7 +50,9 @@
       if(spec.kind==='engine'&&!node.value)return {node,rank:-1,index};
       node.disabled=row.disabled;
       const suffix=spec.kind==='engine'?row.reason||row.observation:row.reason||(row.unknown?'Stored/manual identifier · catalog unchecked':row.capabilities.join(', '));
-      node.textContent=labels.get(node)+(suffix?' · '+suffix:'');node.title=suffix;
+      const routeHint = spec.routeHint && node.value === value;
+      node.textContent=labels.get(node)+(suffix && !routeHint?' · '+suffix:'');node.title=suffix;
+      if(routeHint) spec.routeHint.textContent=suffix || '';
       return {node,rank:row.rank,index};
     });
     rows.sort((a,b)=>a.rank-b.rank||a.index-b.index).forEach(row=>select.append(row.node));select.value=value;
