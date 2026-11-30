@@ -866,8 +866,13 @@
     const sending = sessionIsOptimisticallySending(c.session_id || c.id);
     if (sending) return !c.trashed;
     const finishedTicket = c.idea_ticket && !(c.explicitly_archived ?? c.idea_ticket.explicitly_archived);
+    // Task-tool subagent rows ("<parent>:agent-<id>") own no process or
+    // sidecar; the server sets is_live from the transcript tail only while
+    // the lane is mid-turn, so for them is_live IS the working signal.
+    const taskSubagentWorking = !!live.is_live && String(c.id || '').includes(':agent-');
     return (!c.archived || finishedTicket || sending) && !c.trashed && !live.needs_approval && !live.question_waiting
       && (sessionIsOptimisticallySending(c.session_id || c.id) || c.pending_spawn
+        || taskSubagentWorking
         || live.state === 'working' || live.codex_state === 'working'
         || (live.is_live && live.sidecar_status === 'active' && live.sidecar_in_flight));
   }
@@ -3942,6 +3947,9 @@
     }
     const state = String(row.state || '').toLowerCase();
     if (state && state !== 'interactive') return state === 'working';
+    // Task-subagent rows have no hook state; is_live is transcript-tail
+    // liveness, set only mid-turn.
+    if (String(row.id || '').includes(':agent-')) return !!row.is_live;
     return !!optimistic;
   }
 
