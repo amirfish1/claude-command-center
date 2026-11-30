@@ -445,14 +445,16 @@ def _decision_rank(row: dict) -> int:
     return 0 if row.get("provenance") == "extracted_user_quote" else 1
 
 
-def decisions_all(topic: str, limit: int, local_decisions) -> dict:
+def decisions_all(topic: str, limit: int, local_decisions, *, repo: str | None = None) -> dict:
     """scope=all decisions: each machine extracts owner quotes only from its
     own transcripts, so ask every paired machine and merge. Quotes from any
     machine come before snippets; within a kind, newest first."""
     node = _self_node()
+    args = {"topic": topic, "limit": min(limit, 30)}
+    if repo:
+        args["repo"] = repo
     local, local_ms, entries = _with_local(
-        lambda: local_decisions(topic, limit), "memory_decisions",
-        {"topic": topic, "limit": min(limit, 30)})
+        lambda: local_decisions(topic, limit), "memory_decisions", args)
     rows = [{**r, "node_name": node["name"], "local": True}
             for r in local.get("results") or []]
     for e in entries:

@@ -29,6 +29,7 @@ def test_push_gate_requires_pytest_and_a_passing_run(tmp_path, python_state):
             'if [ "$1" = "-c" ]; then exit '
             + ("1" if python_state == "no_pytest" else "0")
             + '; fi\n'
+            '[ "$1" = "-m" ] && [ "$2" = "pytest" ] || exit 0\n'
             'printf "%s\\n" "$*" > "$GATE_CALL"\n'
             + ("exit 1\n" if python_state == "fails" else "exit 0\n")
         )

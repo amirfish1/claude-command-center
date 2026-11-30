@@ -148,14 +148,10 @@
     "  line-height: 1; display: grid; place-items: center; padding: 0;",
     "}",
     ".ccc-apps-close:hover { color: #e6e9ee; border-color: #39414d; }",
-    /* Scoped to :has() because this style block is injected even when the
-       rail itself never mounts (app_rail flag off / new-user preview) — the
-       feature gate lives in boot(), while this <style> goes in at eval.
-       Zeroing the var on a rail-less body also pulls every
-       `var(--ccc-rail-w, 76px)` fixed-position consumer (conv-list restore
-       button, toasts, embedded app frames) back to the left edge. */
-    "body:not(:has(> .ccc-side-nav)) { --ccc-rail-w: 0px; }",
-    "body:has(> .ccc-side-nav) { padding-left: var(--ccc-rail-w, " + RAIL_DEFAULT + "px);",
+    /* The stylesheet is installed before boot() checks the feature flag.
+       Keep the fixed-position offsets at zero until the rail mounts. */
+    "body:not(.ccc-app-rail-mounted) { --ccc-rail-w: 0px; }",
+    "body.ccc-app-rail-mounted { padding-left: var(--ccc-rail-w, " + RAIL_DEFAULT + "px);",
     "       box-sizing: border-box; }",
     /* Drag handle straddling the rail's right edge. */
     ".ccc-rail-resizer {",
@@ -1327,6 +1323,7 @@
     applyWidth(railW);
     render(cachedApps() || FALLBACK);
     document.body.appendChild(nav);
+    document.body.classList.add("ccc-app-rail-mounted");
     document.body.appendChild(accWrap);
     document.body.appendChild(pop);
     mountResizer();

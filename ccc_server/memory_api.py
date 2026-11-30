@@ -452,7 +452,8 @@ def decisions(topic: str, limit: int = 10, repo: str | None = None,
     if scope == "all":
         from ccc_server import memory_fanout as _fanout
         return _fanout.decisions_all(topic, limit,
-                                     lambda t, n: decisions(t, limit=n, repo=repo))
+                                     lambda t, n: decisions(t, limit=n, repo=repo),
+                                     repo=repo)
     from ccc_server import decision_extraction as _dex
 
     t = (topic or "").strip()

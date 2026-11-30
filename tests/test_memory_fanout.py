@@ -236,6 +236,22 @@ def test_decisions_all_merges_peer_quotes_before_snippets(script):
     assert out["scope"] == "all" and out["peers_unreachable"] == ["third"]
 
 
+def test_decisions_all_passes_repo_filter_to_peers(script, monkeypatch):
+    monkeypatch.setattr("ccc_server.decision_extraction.search_decisions", lambda *a, **kw: [])
+    monkeypatch.setattr(memory_api, "_decision_hits", lambda *a: [])
+    rows = [{"session_id": "wanted", "repo": "widgets"},
+            {"session_id": "other", "repo": "tools"}]
+
+    def peer_decisions(action, args):
+        assert action == "memory_decisions"
+        return {"results": [row for row in rows if not args.get("repo") or row["repo"] == args["repo"]]}
+
+    script.by_node[PEER_A["node_id"]] = peer_decisions
+    script.by_node[PEER_B["node_id"]] = _raise("timeout")
+    result = memory_api.decisions("storage", limit=1, repo="tools", scope="all")
+    assert [row["session_id"] for row in result["results"]] == ["other"]
+
+
 # -- shipped_all -----------------------------------------------------------------
 
 

@@ -714,7 +714,7 @@ def _federation_execute_route(envelope, peer=None):
         # route action always answers from this node's own local index
         # ("memory fan-out is one hop, never transitive", federation.md).
         args = {**args, "scope": "local"}
-        for key in ("q", "topic", "path"):
+        for key in ("q", "topic", "path", "repo"):
             if isinstance(args.get(key), str) and len(args[key]) > _MEMORY_ARG_STR_CAP:
                 args[key] = args[key][:_MEMORY_ARG_STR_CAP]
         # memory_shipped's `shas` (spec section 4.1: optional, <=20) isn't

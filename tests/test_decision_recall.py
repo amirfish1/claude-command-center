@@ -184,7 +184,8 @@ def test_mcp_and_cli_over_real_http(decision_env, capsys):
         spec = importlib.util.spec_from_loader(loader.name, loader)
         cli = importlib.util.module_from_spec(spec)
         loader.exec_module(cli)
-        assert cli.main(["--server", base, "decisions", "queue engine", "--repo", "widget-repo"]) == 0
+        assert cli.main(["--server", base, "decisions", "queue engine",
+                         "--repo", "widget-repo", "--scope", "local"]) == 0
         out = capsys.readouterr().out
         assert "[user quote (candidate)]" in out and ".jsonl:3" in out and "SQLite" in out
     finally:
