@@ -209,6 +209,9 @@
     "}",
     ".ccc-account:hover { background: #1a1d23; color: #ccc; }",
     ".ccc-account[aria-expanded=\"true\"] { background: #23272e; color: #ccc; }",
+    ".ccc-account-wrap.ccc-account-footer { position: static; width: auto; }",
+    ".ccc-account-footer .ccc-account { width: 30px; height: 30px; padding: 0; justify-content: center; }",
+    ".ccc-account-footer .ccc-account-label, .ccc-account-footer + #settingsBtn { display: none; }",
     ".ccc-account-ava {",
     "  position: relative; width: 34px; height: 34px; border-radius: 50%;",
     "  background: #23272e; border: 1px solid #333a44; color: #cfd4db;",
@@ -216,6 +219,7 @@
     "  text-transform: none; letter-spacing: 0; line-height: 1;",
     "}",
     ".ccc-account-ava svg { display: block; width: 18px; height: 18px; }",
+    ".ccc-account-footer .ccc-account-ava { width: 26px; height: 26px; }",
     ".ccc-account-dot {",
     "  position: absolute; right: -2px; bottom: -2px; width: 11px; height: 11px;",
     "  border-radius: 50%; border: 2px solid #0f1115; background: #5f6772;",
@@ -229,6 +233,11 @@
     "  background: #14171d; border: 1px solid #2a303a; border-radius: 11px;",
     "  box-shadow: 0 14px 44px rgba(0,0,0,.5); color: #cfd4db;",
     "  font: 12px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;",
+    "}",
+    ".ccc-account-pop.ccc-account-footer-pop {",
+    "  left: var(--ccc-account-left); bottom: var(--ccc-account-bottom);",
+    "  width: min(276px, calc(100% - 16px)); box-sizing: border-box;",
+    "  max-height: calc(100% - var(--ccc-account-bottom) - 8px); overflow-y: auto;",
     "}",
     ".ccc-account-pop .acc-head { display: flex; align-items: center; gap: 10px; }",
     ".ccc-account-pop .acc-ava { width: 32px; height: 32px; font-size: 14px; flex-shrink: 0; }",
@@ -269,7 +278,8 @@
     /* The dashboard owns mobile bottom navigation in both UI modes. */
     "@media (max-width: 700px) {",
     "  .ccc-side-nav { padding-top: calc(12px + env(safe-area-inset-top, 0px)); }",
-    "  body.has-mobile-bottom-nav :is(.ccc-side-nav, .ccc-rail-resizer, .ccc-report-flag, .ccc-account-wrap, .ccc-account-pop) { display: none; }",
+    "  body.has-mobile-bottom-nav :is(.ccc-side-nav, .ccc-rail-resizer, .ccc-report-flag,",
+    "    .ccc-account-wrap:not(.ccc-account-footer), .ccc-account-pop:not(.ccc-account-footer-pop)) { display: none; }",
     "  body.has-mobile-bottom-nav { padding-left: 0; }",
     "}"
   ].join("\n");
@@ -479,6 +489,7 @@
   var ACCOUNT_CACHE_KEY = "ccc-rail-account-v1";
   var ACCOUNT_POLL_MS = 30000;
   var desktopSettings = window.matchMedia("(min-width: 1201px)");
+  var footerSettings = document.querySelector(".sidebar-footer #settingsBtn");
   var NETWORK_HANDOFF_PARAM = "open_network";
   // Static icon for the signed-out avatar; identity text never goes through
   // innerHTML — the paired letter is written with textContent like the rest.
@@ -504,6 +515,7 @@
   accAva.appendChild(accDot);
   accountBtn.appendChild(accAva);
   var accLabel = document.createElement("span");
+  accLabel.className = "ccc-account-label";
   accLabel.textContent = "Account";
   accountBtn.appendChild(accLabel);
   // Fixed wrapper keeps the avatar at the viewport bottom no matter how far
@@ -573,7 +585,6 @@
   pop.appendChild(popActions);
 
   // Move the existing nodes so their handlers and usage badge stay intact.
-  // Smaller layouts keep their footer because the account menu can be hidden.
   var dashboardTools = null;
   var dashboardNodes = [];
   var dashboardMenu = document.createElement('nav');
@@ -597,14 +608,14 @@
         return {node: node, anchor: anchor};
       }).filter(Boolean);
     }
-    dashboardMenu.hidden = !desktopSettings.matches;
+    var fullMenu = hasFullAccountMenu();
+    dashboardMenu.hidden = !fullMenu;
     dashboardNodes.forEach(function (entry) {
-      if (desktopSettings.matches) dashboardMenu.appendChild(entry.node);
-      else tools.insertBefore(entry.node, entry.anchor.nextSibling);
+      if (fullMenu && entry.node.parentNode !== dashboardMenu) dashboardMenu.appendChild(entry.node);
+      if (!fullMenu && entry.node.parentNode !== tools) tools.insertBefore(entry.node, entry.anchor.nextSibling);
     });
   }
   window.addEventListener('ccc:dashboard-tools-ready', placeDashboardTools);
-  desktopSettings.addEventListener('change', placeDashboardTools);
   placeDashboardTools();
 
   var lastStatus = cachedStatus();
@@ -681,27 +692,35 @@
     if (popOpen) renderPop();
   }
 
+  function hasFullAccountMenu() {
+    return accWrap.classList.contains("ccc-account-footer") ||
+      (accWrap.parentElement === document.body && desktopSettings.matches &&
+        !document.documentElement.classList.contains("ccc-focus"));
+  }
+
   function syncSettingsEntry(status) {
-    var desktop = desktopSettings.matches;
-    var settings = document.getElementById("settingsBtn");
-    document.body.classList.toggle("ccc-rail-settings", desktop);
-    popSettings.hidden = !desktop;
-    accLabel.textContent = desktop ? "Settings" : "Account";
-    accountBtn.title = (desktop ? "Settings and account: " : "Account: ") + status;
-    accountBtn.setAttribute("aria-label", desktop ? "Settings and account" : "Account");
-    pop.setAttribute("aria-label", desktop ? "Settings and account" : "Account");
-    if (settings) {
-      if (desktop) {
-        settings.removeAttribute("data-tour");
+    var fullMenu = hasFullAccountMenu();
+    var label = fullMenu ? "Settings and account" : "Account";
+    document.body.classList.toggle("ccc-rail-settings", fullMenu);
+    popSettings.hidden = !fullMenu;
+    accLabel.textContent = fullMenu ? "Settings" : "Account";
+    accountBtn.title = label + ": " + status;
+    accountBtn.setAttribute("aria-label", label);
+    pop.setAttribute("aria-label", label);
+    if (footerSettings) {
+      if (fullMenu) {
+        footerSettings.removeAttribute("data-tour");
         accountBtn.setAttribute("data-tour", "settings");
       } else {
-        settings.setAttribute("data-tour", "settings");
+        footerSettings.setAttribute("data-tour", "settings");
         accountBtn.removeAttribute("data-tour");
       }
     }
   }
   desktopSettings.addEventListener("change", function () {
+    placeAccount();
     paintAccount();
+    placeDashboardTools();
     if (popOpen && popSettings.hidden && document.activeElement === popSettings) popPrimary.focus();
   });
 
@@ -855,6 +874,8 @@
     accountBtn.setAttribute("aria-expanded", "true");
     renderPop();
     pop.style.display = "";
+    positionFooterPop();
+    window.addEventListener("resize", positionFooterPop);
     document.addEventListener("pointerdown", onDocPointer, true);
     document.addEventListener("keydown", onPopKey, true);
     fetchStatus();
@@ -867,9 +888,18 @@
     popOpen = false;
     accountBtn.setAttribute("aria-expanded", "false");
     pop.style.display = "none";
+    window.removeEventListener("resize", positionFooterPop);
     document.removeEventListener("pointerdown", onDocPointer, true);
     document.removeEventListener("keydown", onPopKey, true);
     if (restoreFocus !== false) accountBtn.focus();
+  }
+
+  function positionFooterPop() {
+    if (!pop.classList.contains("ccc-account-footer-pop")) return;
+    var anchor = accountBtn.getBoundingClientRect();
+    var left = Math.min(anchor.right, document.documentElement.clientWidth - 8) - pop.offsetWidth;
+    pop.style.setProperty("--ccc-account-left", Math.max(8, left) + "px");
+    pop.style.setProperty("--ccc-account-bottom", Math.max(8, window.innerHeight - anchor.top + 8) + "px");
   }
 
   function onDocPointer(e) {
@@ -891,15 +921,6 @@
     if (popOpen) closePop();
     else openPop();
   });
-  // Pairing, unpairing and config saves in the Network dialog notify the
-  // rail through this event (static/cloud-relay.js), so the avatar repaints
-  // without waiting for the next poll.
-  window.addEventListener("ccc-cloud-relay-change", function () { fetchStatus(); });
-  document.addEventListener("visibilitychange", function () {
-    if (!document.hidden) fetchStatus();
-  });
-  setInterval(function () { if (!document.hidden) fetchStatus(); }, ACCOUNT_POLL_MS);
-
   var nav = document.createElement("nav");
   nav.className = "ccc-side-nav";
   nav.setAttribute("aria-label", "Applications");
@@ -1185,7 +1206,13 @@
     var focused = only.length === 1;
     if (focused) apps = only;
     nav.classList.toggle("focused", focused);
-    document.documentElement.classList.toggle("ccc-focus", focused);
+    var wasFocused = document.documentElement.classList.contains("ccc-focus");
+    if (nav.isConnected && document.documentElement.classList.toggle("ccc-focus", focused) !== wasFocused) {
+      closePop(false);
+      placeAccount();
+      paintAccount();
+      placeDashboardTools();
+    }
     window.cccRailApps = apps;
     window.dispatchEvent(new CustomEvent("ccc:apps", { detail: apps }));
     var activeId = activeIdFor(apps);
@@ -1318,23 +1345,51 @@
     document.body.appendChild(grip);
   }
 
+  function placeAccount() {
+    var inFooter = !!footerSettings && (!nav.isConnected ||
+      (!desktopSettings.matches && document.body.classList.contains("has-mobile-bottom-nav") &&
+        !nav.classList.contains("focused")));
+    var host = inFooter ? footerSettings.parentElement : nav.isConnected && document.body;
+    if (!host || accWrap.parentElement === host) return;
+    var hadFocus = accountBtn === document.activeElement || pop.contains(document.activeElement);
+    closePop(false);
+    accWrap.classList.toggle("ccc-account-footer", inFooter);
+    accountBtn.classList.toggle("sidebar-footer-btn", inFooter);
+    pop.classList.toggle("ccc-account-footer-pop", inFooter);
+    if (inFooter) host.insertBefore(accWrap, footerSettings);
+    else document.body.appendChild(accWrap);
+    if (hadFocus) accountBtn.focus();
+    if (!pop.isConnected) {
+      document.body.appendChild(pop);
+      window.addEventListener("ccc-cloud-relay-change", function () { fetchStatus(); });
+      document.addEventListener("visibilitychange", function () {
+        if (!document.hidden) fetchStatus();
+      });
+      setInterval(function () { if (!document.hidden) fetchStatus(); }, ACCOUNT_POLL_MS);
+      fetchStatus();
+      openNetworkFromLocation();
+    }
+    paintAccount();
+    placeDashboardTools();
+  }
+
   function mount() {
     if (!document.body) return;
     applyWidth(railW);
-    render(cachedApps() || FALLBACK);
     document.body.appendChild(nav);
     document.body.classList.add("ccc-app-rail-mounted");
-    document.body.appendChild(accWrap);
-    document.body.appendChild(pop);
+    render(cachedApps() || FALLBACK);
+    placeAccount();
+    if (footerSettings) {
+      // The dashboard can toggle mobile navigation without changing viewport width.
+      new MutationObserver(placeAccount).observe(document.body, { attributeFilter: ["class"] });
+    }
     mountResizer();
     var mobileNav = document.createElement("script");
     mobileNav.src = "/static/mobile-app-nav.js";
     document.head.appendChild(mobileNav);
     refresh();
     reportArrival();
-    paintAccount();
-    fetchStatus();
-    openNetworkFromLocation();
   }
 
   // The Applications settings page calls this after a toggle, reorder, or
@@ -1401,6 +1456,8 @@
     return false;
   }
   function boot() {
+    if (window.__CCC_CONVERSATION_POPOUT__) return;
+    if (footerSettings) placeAccount();
     if (newUserPreview()) return;
     if (window.__CCC_FLAGS__) {
       if (railFlagOn()) mount();

@@ -1,0 +1,1 @@
+- The session sidebar shows the avatar and its full settings and account menu when the Applications rail is hidden.

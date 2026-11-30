@@ -36161,7 +36161,8 @@ body.conv-compact .conversations-view .cc-run-open .cc-run-thumbs { display: non
 @media (max-width: 1200px) {
   html.has-mobile-bottom-nav { --ccc-rail-w: 0px !important; }
   body.has-mobile-bottom-nav { padding-left: 0 !important; }
-  body.has-mobile-bottom-nav :is(.ccc-side-nav, .ccc-rail-resizer, .ccc-report-flag, .ccc-account-wrap, .ccc-account-pop) { display: none !important; }
+  body.has-mobile-bottom-nav :is(.ccc-side-nav, .ccc-rail-resizer, .ccc-report-flag,
+    .ccc-account-wrap:not(.ccc-account-footer), .ccc-account-pop:not(.ccc-account-footer-pop)) { display: none !important; }
 }
 
 /* Reading on a phone gets the whole screen. Back restores the session list
