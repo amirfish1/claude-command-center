@@ -1780,7 +1780,10 @@
                       <button class="fq-filter-btn" type="button" data-uxq-type-filter="feature">Features</button>
                     </div>
                     <span class="files-count" id="queueCount"></span>
-                    <input type="text" id="queueSearchInput" class="fq-search-input" placeholder="Search issues…" aria-label="Search queue tickets">
+                    <div class="fq-search-wrap">
+                      <input type="text" id="queueSearchInput" class="fq-search-input" placeholder="Search issues…" aria-label="Search queue tickets">
+                      <button type="button" id="queueSearchClear" class="conv-search-clear" title="Clear search" aria-label="Clear queue ticket search">&times;</button>
+                    </div>
                   </div>
                   <div class="fq-status-strip" id="queueStatusStrip" hidden></div>
                   <div class="files-queue-list" id="sidebarQueueList"></div>

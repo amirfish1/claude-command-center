@@ -36812,6 +36812,12 @@
     if ($queueSearch) {
       $queueSearch.addEventListener('input', () => { _uxqResetHistoryPage(); _renderQueuePanel(); });
       $queueSearch.addEventListener('click', (e) => e.stopPropagation());
+      document.getElementById('queueSearchClear')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        $queueSearch.value = '';
+        $queueSearch.dispatchEvent(new Event('input', { bubbles: true }));
+        $queueSearch.focus();
+      });
     }
   }
 
