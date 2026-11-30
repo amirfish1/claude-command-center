@@ -334,6 +334,15 @@ class TestDeadNotifyAlerts(_Fixture):
             alert = self.collect(now=NOW + 30)["alerts"][0]
         self.assertEqual(alert["age_seconds"], 90)
 
+    def test_unreadable_snapshot_keeps_last_good_ticket_state(self):
+        # A resolved question must not resurface because one snapshot read
+        # failed (truncated or mid-write file): reuse the last good index.
+        self._write_outbox([self._dead_notify("Q-1")])
+        self._write_ticket("closed", False, ts=NOW + 10)
+        self.assertEqual(self.collect()["alerts"], [])
+        self.items_path.write_text('{"items": [')
+        self.assertEqual(self.collect(now=NOW + 30)["alerts"], [])
+
     def test_snapshot_not_read_without_dead_notice_candidates(self):
         self._write_outbox([self._dead_notify("Q-1", status="pending")])
         with patch.object(wt_alerts, "_alert_ticket_snapshot",

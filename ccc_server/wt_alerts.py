@@ -385,17 +385,22 @@ def _alert_ticket_snapshot(path):
     with _lock:
         if _ticket_snapshot_cache["key"] == key:
             return _ticket_snapshot_cache["items"]
+        # A failed read of a newer file must not turn every ticket into
+        # "unknown": that resurfaced long-resolved notices (a closed OPS
+        # question 37 days old) whenever one read of the 50 MB file failed.
+        # Fall back to the last good index; the next poll retries the file.
+        last_good = _ticket_snapshot_cache["items"]
     try:
         with path.open(encoding="utf-8") as f:
             opened = os.fstat(f.fileno())
             data = json.load(f)
             if _ticket_snapshot_key(path, os.fstat(f.fileno())) != _ticket_snapshot_key(path, opened):
-                return {}
-    except (OSError, ValueError):
-        return {}
+                return last_good
+    except (OSError, ValueError, MemoryError):
+        return last_good
     rows = data.get("items") if isinstance(data, dict) else None
     if not isinstance(rows, list):
-        return {}
+        return last_good
     return remember_ticket_snapshot(path, opened, rows)
 
 
