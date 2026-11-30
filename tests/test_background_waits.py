@@ -52,6 +52,13 @@ class BackgroundWaitsTest(unittest.TestCase):
         self._append(_use("t4", "TaskStop", {"task_id": "b2"}, "2026-11-30T10:12:00Z"))
         self.assertEqual([w["id"] for w in bw.background_waits(self.path, now=1796040000)], ["b1"])
 
+    def test_output_quoting_a_start_is_not_a_start(self):
+        self._append(
+            _use("q1", "Bash", {"command": "rg 'in background' other.jsonl", "description": "Grep"}, "2026-11-30T10:00:00Z"),
+            _result("q1", "x.jsonl:3\nCommand running in background with ID: b7\nMonitor started (task k7, expires in 9m", "2026-11-30T10:00:01Z"),
+        )
+        self.assertEqual(bw.background_waits(self.path, now=bw._ts("2026-11-30T10:01:00Z")), [])
+
     def test_monitor_expiry_and_expired_event(self):
         self._append(
             _use("m1", "Monitor", {"command": "tail -f log", "description": "Watch deploy"}, "2026-11-30T10:00:00Z"),

@@ -24,8 +24,11 @@ import threading
 import time
 from datetime import datetime
 
-_BG_START_RE = re.compile(r"(?:Command running in background with ID: |moved to the background \(ID: )([A-Za-z0-9_-]+)")
-_MON_START_RE = re.compile(r"Monitor started \(task ([A-Za-z0-9_-]+)(?:, expires in (\d+)m)?")
+# Anchored to the start of the tool result: Claude Code's own notice opens
+# the result, while a command whose output merely quotes these phrases (a grep
+# over another transcript) must not count as a start.
+_BG_START_RE = re.compile(r"\s*(?:Command running in background with ID: |Command[^\n]{0,200}?moved to the background \(ID: )([A-Za-z0-9_-]+)")
+_MON_START_RE = re.compile(r"\s*Monitor started \(task ([A-Za-z0-9_-]+)(?:, expires in (\d+)m)?")
 _NOTIF_RE = re.compile(r"<task-id>([A-Za-z0-9_-]+)</task-id>(.*?)</task-notification>", re.S)
 _MARKERS = ("in background with ID", "moved to the background", "Monitor started",
             "<task-id>", '"TaskStop"', '"Bash"', '"Monitor"', "SUBSCRIBED: ", "FILED: ")
@@ -145,7 +148,7 @@ def _consume_line(state, line):
             out_m = _OUTPUT_RE.search(text)
             extra = {"tool_use_id": str(b.get("tool_use_id") or ""), "command": command,
                      "output_path": out_m.group(1) if out_m else ""}
-            m = _MON_START_RE.search(text)
+            m = _MON_START_RE.match(text)
             if m:
                 tid = m.group(1)
                 expires = ts + int(m.group(2)) * 60 if m.group(2) else 0.0
@@ -153,7 +156,7 @@ def _consume_line(state, line):
                     state["running"][tid] = dict(extra, id=tid, kind="monitor", label=label,
                                                  started_at=ts, expires_at=expires)
                 continue
-            m = _BG_START_RE.search(text)
+            m = _BG_START_RE.match(text)
             if m:
                 tid = m.group(1)
                 if tid not in state["done"]:
