@@ -29,11 +29,11 @@ def spawn_request(monkeypatch):
     monkeypatch.setattr(server, '_log_activity', activity)
     monkeypatch.setattr(shipped_check, 'check_shipped_for_spawn', warning)
 
-    def submit(prompt, name=''):
+    def submit(prompt, name='', **options):
         request = object.__new__(server.CommandCenterHandler)
         request.path = '/api/sessions/spawn'
         request.command = 'POST'
-        body = json.dumps({'prompt': prompt, 'name': name, 'engine': 'claude'}).encode()
+        body = json.dumps({'prompt': prompt, 'name': name, 'engine': 'claude', **options}).encode()
         request.headers = {'Content-Length': str(len(body))}
         request.rfile = io.BytesIO(body)
         request._check_proxy_secret = lambda: True
@@ -47,6 +47,14 @@ def spawn_request(monkeypatch):
         return spawn, warning, activity, request.result[1]
 
     return submit
+
+
+def test_spawn_lanes_reach_the_registry_tagger(spawn_request, monkeypatch):
+    tag = Mock()
+    monkeypatch.setattr(server, '_tag_spawn_task_meta_in_registry', tag)
+    spawn_request('Scheduled verification', spawn_lane='other')
+    assert tag.call_args.kwargs['session_id'] == 'test-child'
+    assert tag.call_args.kwargs['meta']['spawn_lane'] == 'other'
 
 
 @pytest.mark.parametrize('prompt,name', [

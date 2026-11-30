@@ -104,6 +104,19 @@ def test_tag_helper_stamps_meta_by_pid():
     assert entry["task_summary"] == "s"
 
 
+@pytest.mark.parametrize("already_resolved", [False, True])
+def test_spawn_lane_survives_native_id_resolution(monkeypatch, tmp_path, already_resolved):
+    monkeypatch.setattr(server, "SPAWN_MARKERS_DIR", tmp_path / "spawn-markers")
+    _write_registry([{"pid": 333, "session_id": "sid-3" if already_resolved else None}])
+    server._tag_spawn_task_meta_in_registry(pid=333, meta={"spawn_lane": "other"})
+    if not already_resolved:
+        server._update_spawn_session_id_in_registry(333, "sid-3")
+
+    rows = [{"session_id": "sid-3", "spawned_via": "cli"}]
+    server._apply_spawn_markers(rows)
+    assert rows == [{"session_id": "sid-3", "spawned_via": "cli", "spawned_lane": "other"}]
+
+
 def test_remove_spawn_archives_to_history_not_delete():
     _write_registry([{
         "pid": 444, "session_id": "sid-4", "name": "lane",

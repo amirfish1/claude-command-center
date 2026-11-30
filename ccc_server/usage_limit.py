@@ -1378,14 +1378,17 @@ def _update_spawn_session_id_in_registry(pid, session_id, spawned_via=""):
         return
     clean_via = str(spawned_via or "").strip()
     resolved_origin = []
+    resolved_lane = ""
     try:
         def _update(entries):
+            nonlocal resolved_lane
             updated = False
             for entry in entries:
                 if entry.get("pid") == pid:
                     if entry.get("session_id") != session_id:
                         entry["session_id"] = session_id
                         updated = True
+                        resolved_lane = entry.get("spawn_lane") or resolved_lane
                     if clean_via and entry.get("spawned_via") != clean_via:
                         entry["spawned_via"] = clean_via
                         updated = True
@@ -1393,6 +1396,8 @@ def _update_spawn_session_id_in_registry(pid, session_id, spawned_via=""):
             return updated
 
         _core._mutate_spawn_registry(_update)
+        if resolved_lane:
+            _core._merge_spawn_marker(session_id, lane=resolved_lane)
     except Exception as e:
         print(f"  [spawn-registry] could not update session_id for pid {pid} ({e})")
     # Capture the origin during the registry mutation: a short run may be

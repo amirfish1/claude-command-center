@@ -5969,6 +5969,7 @@ def _append_custom_repo(path_str):
 
 
 _SESSION_LANE_VALUES = {"coding", "workers", "messages", "other"}
+_SESSION_LANE_LOCK = threading.Lock()
 
 
 
@@ -6026,16 +6027,7 @@ def _get_session_lane_override(session_id):
 
 def _set_session_lane_override(session_id, lane):
     """Persist an All-tab lane override. Empty/invalid lane clears it."""
-    sid = str(session_id or "").strip()
-    if not sid:
-        raise ValueError("missing session_id")
-    clean = _normalize_session_lane(lane)
-    overrides = _load_session_lane_overrides()
-    if clean:
-        overrides[sid] = clean
-    else:
-        overrides.pop(sid, None)
-    _save_session_lane_overrides(overrides)
+    clean, _ = _set_session_lane_overrides([session_id], lane)
     return clean
 
 
@@ -6052,13 +6044,14 @@ def _set_session_lane_overrides(session_ids, lane):
     if not ids:
         raise ValueError("missing session_id")
     clean = _normalize_session_lane(lane)
-    overrides = _load_session_lane_overrides()
-    for sid in ids:
-        if clean:
-            overrides[sid] = clean
-        else:
-            overrides.pop(sid, None)
-    _save_session_lane_overrides(overrides)
+    with _SESSION_LANE_LOCK:
+        overrides = _load_session_lane_overrides()
+        for sid in ids:
+            if clean:
+                overrides[sid] = clean
+            else:
+                overrides.pop(sid, None)
+        _save_session_lane_overrides(overrides)
     return clean, ids
 
 
@@ -6600,7 +6593,7 @@ def _tag_spawn_runtime_in_registry(pid=None, session_id=None, runtime=""):
 
 
 def _tag_spawn_task_meta_in_registry(pid=None, session_id=None, meta=None):
-    """Stamp task_key/prompt_hash/task_summary onto a spawn registry entry.
+    """Stamp task and placement metadata onto a spawn registry entry.
 
     Fallback path for spawns whose registry row was written without the
     per-request meta — worker-routed engines (the thread-local set in this
@@ -6612,13 +6605,17 @@ def _tag_spawn_task_meta_in_registry(pid=None, session_id=None, meta=None):
         return
     clean = {
         k: str(meta.get(k) or "").strip()
-        for k in ("task_key", "prompt_hash", "task_summary")
+        for k in ("task_key", "prompt_hash", "task_summary", "spawn_lane")
     }
     clean = {k: v for k, v in clean.items() if v}
     if not clean:
         return
 
+    resolved_sid = session_id
+
     def _stamp(entry):
+        nonlocal resolved_sid
+        resolved_sid = resolved_sid or entry.get("session_id")
         changed = False
         for k, v in clean.items():
             if entry.get(k) != v:
@@ -6644,6 +6641,11 @@ def _tag_spawn_task_meta_in_registry(pid=None, session_id=None, meta=None):
                 changed = _stamp(entry) or changed
         return changed
     _mutate_spawn_registry(_mutator)
+    if resolved_sid and clean.get("spawn_lane"):
+        try:
+            _merge_spawn_marker(resolved_sid, lane=clean["spawn_lane"])
+        except (OSError, ValueError) as exc:
+            _log_activity("spawn", "LANE_MARKER_ERR", f"session={resolved_sid} error={exc}")
 
 
 # Idempotent-spawn guard. Two requests carrying the same dedupe key race
@@ -46226,6 +46228,10 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                     "error": "outcome_id is no longer supported",
                 }, 400)
                 return
+            spawn_lane = payload.get("spawn_lane")
+            if spawn_lane is not None and spawn_lane not in ("other", "workers"):
+                self.send_json({"ok": False, "error": "spawn_lane must be other or workers"}, 400)
+                return
             # Placement: `node` (a paired peer's node_id or name) routes the
             # spawn to that CCC. Return routing and hierarchy are rewritten
             # to global refs so the child can report across machines.
@@ -46260,6 +46266,7 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                 "task_key": task_key,
                 "prompt_hash": prompt_hash,
                 "task_summary": task_summary,
+                "spawn_lane": spawn_lane,
             }
             engine_raw = payload.get("engine")
             engine, model = _spawn_request_engine_and_model(payload)

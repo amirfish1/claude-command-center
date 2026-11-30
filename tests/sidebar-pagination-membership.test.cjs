@@ -157,6 +157,22 @@ test('live unticketed decisions reach All and Ticket view when routine terminal 
   assert.equal(model.matches(explicitOther, 'archived', false), true);
 });
 
+test('a chosen Other lane wins over attention and ticket routing and can be cleared', () => {
+  const ticket = {ref: 'TEST-1', queue: 'IDEAS'};
+  const moved = row('moved', {all_lane_override: 'other', idea_ticket: ticket});
+  const scheduled = row('scheduled', {spawned_via: 'cli', spawned_lane: 'other', idea_ticket: ticket});
+  for (const item of [moved, scheduled]) {
+    const {model} = setup([item], {open: item.session_id, ticketView: true});
+    for (const tab of ['inprogress', 'alltickets', 'ideas', 'workers']) {
+      assert.equal(model.matches(item, tab, false), false, tab);
+    }
+    assert.equal(model.matches(item, 'archived', false), true);
+    assert.equal(item.idea_ticket, ticket);
+  }
+  moved.all_lane_override = '';
+  assert.equal(setup([moved]).model.matches(moved, 'ideas', false), true);
+});
+
 test('CCC-714: a ticketless session waiting on the owner without chips, or open, is in All', () => {
   // f1acbe56 shape: no ticket, an owner step and no next_actions, on a board
   // with more than 50 ticketless coding sessions.

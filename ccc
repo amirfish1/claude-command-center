@@ -2572,6 +2572,10 @@ def cmd_spawn(args):
     prompt = " ".join(args.prompt).strip()
     if not prompt and not sys.stdin.isatty():
         prompt = sys.stdin.read().strip()
+    lane = getattr(args, "lane", None)
+    if args.continue_from and lane:
+        print("ccc spawn: --lane is unavailable with --continue-from", file=sys.stderr)
+        return 2
     if args.continue_from and getattr(args, "antigravity_account", None):
         print("ccc spawn: an existing session keeps its account; choose --antigravity-account for a new session", file=sys.stderr)
         return 2
@@ -2589,6 +2593,8 @@ def cmd_spawn(args):
               file=sys.stderr)
         return 2
     payload = {"prompt": prompt}
+    if lane:
+        payload["spawn_lane"] = lane
     if getattr(args, "antigravity_account", None):
         if args.antigravity_account not in ("primary", "secondary"):
             print("ccc spawn: --antigravity-account must be primary or secondary", file=sys.stderr)
@@ -3637,6 +3643,8 @@ def main(argv=None):
                    help="reasoning effort for engines with a ladder — see the "
                         "EFFORTS in `ccc models`")
     p.add_argument("--name", help="display name for the session")
+    p.add_argument("--lane", choices=("other", "workers"),
+                   help="dashboard tab for a new session")
     p.add_argument("--task-key", metavar="KEY",
                    help="dedupe contract: if a lane already carries this key "
                         "(repo-scoped), return it with existing:true instead "

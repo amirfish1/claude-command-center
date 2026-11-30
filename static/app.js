@@ -12479,7 +12479,10 @@
     if (item.btn && item.btn.isConnected) return item.btn;
     const sid = row.dataset.sessionId;
     const fresh = sid && document.querySelector('[data-session-id="' + CSS.escape(sid) + '"]');
-    return fresh ? _swipeOwnButton(fresh, '[data-role="' + CSS.escape(item.role) + '"]') : null;
+    if (!fresh) return null;
+    const lane = item.btn?.dataset.lane;
+    const laneSelector = lane === undefined ? '' : '[data-lane="' + CSS.escape(lane) + '"]';
+    return _swipeOwnButton(fresh, '[data-role="' + CSS.escape(item.role) + '"]' + laneSelector);
   }
   let _rowSheetEl = null;
   function closeRowActionSheet() {
@@ -22963,6 +22966,8 @@
       const lane = String((c && c.spawned_lane) || '').trim();
       return lane === 'workers' || lane === 'other' ? lane : '';
     };
+    const explicitlyOther = (c, override = _allTabLaneOverride(c)) =>
+      override === 'other' || (!override && _spawnMarkerLane(c) === 'other');
     const _isExternalSpawnRow = (c) => {
       if (!c) return false;
       const via = String(c.spawned_via || '').trim().toLowerCase();
@@ -23025,14 +23030,15 @@
     };
     const _allTabLaneFor = (c, seen = new Set()) => {
       if (isUtility(c)) return 'other';
+      const override = _allTabLaneOverride(c);
+      if (explicitlyOther(c, override)) return 'other';
       const ticketLane = _ideaTicketLane(c);
       // Return the lane outright: folded topics point earlier legs at their
       // newest leg, so walking parents would land on the hand-off's own lane.
       if ((ticketLane || continuationParentId(c)) && _automatedTopic(c)) {
-        return _allTabLaneOverride(c) || 'workers';
+        return override || 'workers';
       }
       if (ticketLane) return ticketLane;
-      const override = _allTabLaneOverride(c);
       if (override) return override;
       const id = _allTabSessionId(c);
       if (id && seen.has(id)) return _allTabNaturalLane(c);
@@ -23116,7 +23122,7 @@
       if (tab === 'alltickets') return ticketViewLane(c, lane);
       if (tab === 'ideas' || tab === 'smallbugs' || tab === 'coding' || tab === 'workers') return lane === tab;
       if (tab === 'archived') return c.trashed || otherLane(c);
-      if (tab === 'inprogress') return classifyKanbanColumn(c) !== 'archived';
+      if (tab === 'inprogress') return !explicitlyOther(c) && classifyKanbanColumn(c) !== 'archived';
       return true;
     };
     const viewCaches = new Map();
@@ -23156,7 +23162,7 @@
     };
     return { sessionId: _allTabSessionId, parentId: _allTabParentId,
       byId: _allTabById, laneFor, ticketFor: _ideaTicketFor, parentIds, workerSessionIds: _wtWorkerSessionIds,
-      ideaTicketsOn: _ideaTicketsOn, ticketlessInAll, ticketView, ticketViewLane, otherLane, matches,
+      ideaTicketsOn: _ideaTicketsOn, ticketlessInAll, ticketView, ticketViewLane, otherLane, explicitlyOther, matches,
       // Ticket view: the owner's own tickets share the page with the worker
       // fleet, so a busy queue cannot push a Features ticket off it.
       priority: (c, tab) => ticketView && tab === 'workers' && ticketViewLane(c),
@@ -23481,6 +23487,7 @@
     //     work has started.
     //   - archived: same as before.
     const _sessionConvs = [];
+    const _explicitOtherConvs = [];
     // Dedup guard for the In Progress list (CCC-34): the same session can
     // arrive twice in `convs` (e.g. an Antigravity session discovered from the
     // app AND a CCC-spawned headless entry), which rendered two identical
@@ -23611,6 +23618,10 @@
       // The tab filter has already run, so collect text matches here before
       // the normal state buckets and ticket grouping reshape them.
       if (_ipSearchActive) _textSearchConvs.push(c);
+      if (!c.trashed && _sidebarLanes.explicitlyOther(c)) {
+        _explicitOtherConvs.push(c);
+        continue;
+      }
       // An unresolved formal approval is actionable regardless of lifecycle
       // classification. In particular, worker-owned Codex app-server turns can
       // look ended to the dashboard process while still holding an approval
@@ -24662,6 +24673,14 @@
           ? '<button class="conv-lane-btn is-workers" data-role="move-lane" data-lane="coding" title="Move to Coding tab" aria-label="Move to Coding tab">&#128188;</button>'
           : '<button class="conv-lane-btn" data-role="move-lane" data-lane="workers" title="Move to Workers tab" aria-label="Move to Workers tab">&#128188;</button>')
         : '');
+      const moveOtherBtn = !isBacklogRow && !isGithubPrRow && !_childLaneRow && !c.pending_spawn
+        && !c.trashed && !_isOtherUtilityRow(c)
+        ? currentLane === 'other'
+          ? '<button class="conv-lane-btn" data-role="move-lane" data-lane="" title="Restore automatic tab" aria-label="Restore automatic tab">&#8617;</button>'
+          : !_sidebarLanes.explicitlyOther(c)
+            ? '<button class="conv-lane-btn" data-role="move-lane" data-lane="other" title="Move to Other tab" aria-label="Move to Other tab">&#8943;</button>'
+            : ''
+        : '';
       if (isBacklogRow) {
         const _issueAttr = escapeAttr(c.issue_number || '');
         const _titleAttr = escapeAttr(c.display_name || c.ai_title || c.first_message || '');
@@ -25241,7 +25260,7 @@
             +     quickTrashBtn
             +     '<button type="button" class="conv-kebab-btn" data-role="kebab" title="Actions" aria-label="Row actions"><span class="conv-kebab-dot"></span><span class="conv-kebab-dot"></span><span class="conv-kebab-dot"></span></button>'
             +   '</span>'
-            +   '<span class="conv-row-actions">' + lifecycleButtons + sessionIdChipHtml + ((opts.evergreenAgent && !_egSingleLine) ? '' : pctBadgeRowActionHtml) + wakeBtn + summaryActionBtn + mergeBtn + startBtn + pinBtn + handoffBtn + moveLaneBtn + elevateObjectBtn + detachSubsessionBtn + '</span>'
+            +   '<span class="conv-row-actions">' + lifecycleButtons + sessionIdChipHtml + ((opts.evergreenAgent && !_egSingleLine) ? '' : pctBadgeRowActionHtml) + wakeBtn + summaryActionBtn + mergeBtn + startBtn + pinBtn + handoffBtn + moveLaneBtn + moveOtherBtn + elevateObjectBtn + detachSubsessionBtn + '</span>'
             + '</span>'
           + '</div>'
           + evergreenMetaRowHtml
@@ -27288,6 +27307,7 @@
       _openAskConvs,
       _readyToMergeConvs,
       _mainArchivedConvs,
+      _explicitOtherConvs,
     );
     // Synthesized open-PR rows (source 'github_pr') are kept out of the All
     // list — mixed into the session list they read as sessions and confuse.
@@ -30539,15 +30559,16 @@
         if (!(await moveSessionIdeaTicket(sessionId, queue))) btn.disabled = false;
       });
     });
-    $convList.querySelectorAll('.conv-lane-btn:not(.conv-idea-move-btn):not(.conv-handoff-btn)').forEach(btn => {
+    $convList.querySelectorAll('[data-role="move-lane"]').forEach(btn => {
       btn.addEventListener('click', async (ev) => {
         ev.stopPropagation();
         ev.preventDefault();
         const item = btn.closest('.conv-item');
         const convId = item && item.dataset.id;
         const sessionId = item && item.dataset.sessionId;
-        const lane = btn.getAttribute('data-lane') === 'coding' ? 'coding' : 'workers';
+        const lane = btn.dataset.lane;
         if (!convId || !sessionId) return;
+        btn.disabled = true;
         const patchRows = (rows) => {
           if (!Array.isArray(rows)) return;
           for (const row of rows) {
@@ -30567,9 +30588,12 @@
           patchRows(archiveData);
           _convListRenderSig = null;
           renderArchiveList(document.getElementById('convSearch')?.value || '', { force: true });
-          showOpToast('Moved to ' + (lane === 'workers' ? 'Workers' : 'Coding') + ' tab');
+          showOpToast(lane ? 'Moved to ' + lane[0].toUpperCase() + lane.slice(1) + ' tab'
+            : 'Automatic tab restored');
         } catch (err) {
           showOpToast('Move failed (' + err.message + ')', 'error');
+        } finally {
+          btn.disabled = false;
         }
       });
     });
