@@ -15949,6 +15949,7 @@
     if (!sid) return;
     try {
       const res = await fetch('/api/session/' + encodeURIComponent(sid) + '/workspace');
+      if (!res.ok) return;
       const data = await res.json();
       if (sharedState._workspaceSessionIdByPane[pid] !== sid) return;
       sharedState._workspaceDataByPane[pid] = data;
@@ -15978,7 +15979,10 @@
     if (!slot || !wsSlot || !sharedState._workspaceDataByPane[paneId]) return;
     const w = sharedState._workspaceDataByPane[paneId];
     if (!w.cwd) {
-      wsSlot.innerHTML = '';
+      const session = (0, sharedState.paneByPaneId)(paneId)?.currentSession;
+      wsSlot.innerHTML = session?.source === 'hermes'
+        ? '<span class="wp-base" title="Hermes did not record a working directory for this session">No workspace recorded</span>'
+        : '';
       syncInputContextVisibility(slot);
       return;
     }
