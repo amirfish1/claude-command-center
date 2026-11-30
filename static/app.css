@@ -1306,6 +1306,9 @@
     overflow: auto;
   }
   .conv-live-lane-strip .clls-cmd { max-height: 96px; color: var(--text-muted); }
+  .conv-live-lane-strip .clls-plain { color: var(--text); line-height: 1.4; }
+  .conv-live-lane-strip .clls-cmd-wrap > summary { cursor: pointer; color: var(--text-muted); font-size: 11px; }
+  .conv-live-lane-strip .clls-cmd-wrap[open] > summary { margin-bottom: 4px; }
   .conv-live-lane-strip .clls-out { max-height: 220px; }
   .conv-live-lane-strip .clls-jump {
     align-self: flex-start;

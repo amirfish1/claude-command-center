@@ -12183,18 +12183,29 @@
     const esc = (v) => (0, sharedState.escapeHtml)(String(v || ''));
     const escA = (v) => (0, sharedState.escapeAttr)(String(v || ''));
     const got = _bgWaitOut.get(sid + ':' + w.id);
-    const body = (w.stopped && !w.has_output) ? 'Stopped when the session process ended. Its output is gone; send the session a message to have it re-arm this.'
-      : !w.has_output ? 'No output file for this ' + (w.kind === 'monitor' ? 'watch' : 'command') + '; events arrive in the transcript.'
+    const at = (t) => { try { return new Date(Number(t) * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); } catch (_) { return ''; } };
+    const mins = w.started_at ? Math.max(0, Math.round((Date.now() / 1000 - Number(w.started_at)) / 60)) : 0;
+    const dur = mins >= 60 ? Math.floor(mins / 60) + ' h ' + (mins % 60) + ' min' : mins + ' min';
+    // Plain words first; the raw script stays one click away.
+    const plain = w.stopped
+      ? 'Stopped when the session process ended, so the session will not wake for it. Send the session a message to have it start this again.'
+      : w.kind === 'monitor'
+        ? 'Watching since ' + at(w.started_at) + ' (' + dur + '). Each new line it prints is sent to the session.'
+        : 'Running since ' + at(w.started_at) + ' (' + dur + '). When it finishes, the session wakes up and reads what it printed.';
+    const body = !w.has_output ? ''
       : !got ? 'Loading output…'
         : got.error ? 'Output unavailable (' + got.error + ').'
-          : (got.text || '').trim() ? got.text : '(no output yet)';
+          : (got.text || '').trim() ? got.text : _BG_NO_OUTPUT;
     return '<div class="clls-panel">'
-      + (w.command ? '<pre class="clls-cmd">' + esc(w.command) + '</pre>' : '')
-      + '<pre class="clls-out" data-bg-out="' + escA(w.id) + '">' + esc(body) + '</pre>'
+      + '<div class="clls-plain">' + esc(plain) + '</div>'
+      + (w.has_output ? '<pre class="clls-out" data-bg-out="' + escA(w.id) + '">' + esc(body) + '</pre>' : '')
+      + (w.command ? '<details class="clls-cmd-wrap"><summary>Show the command</summary><pre class="clls-cmd">' + esc(w.command) + '</pre></details>' : '')
       // Only offer the jump when that call is on the loaded transcript page.
       + (w.tool_use_id && view && view.querySelector('.tool-call[data-tool-use-id="' + (window.CSS && CSS.escape ? CSS.escape(w.tool_use_id) : w.tool_use_id) + '"]') ? '<button type="button" class="clls-jump" data-bg-jump="' + escA(w.tool_use_id) + '">Show the call in the transcript</button>' : '')
       + '</div>';
   }
+
+  const _BG_NO_OUTPUT = 'Nothing printed yet. Many of these print only when they finish.';
 
   function _refreshBgWaitOutputs(view, force) {
     const strip = view && view.querySelector(':scope > .conv-live-lane-strip');
@@ -12216,7 +12227,7 @@
           _bgWaitOut.set(key, entry);
           const pre = strip.querySelector('.clls-out[data-bg-out="' + (window.CSS && CSS.escape ? CSS.escape(tid) : tid) + '"]');
           if (!pre) return;
-          const txt = entry.error ? 'Output unavailable (' + entry.error + ').' : (entry.text.trim() ? entry.text : '(no output yet)');
+          const txt = entry.error ? 'Output unavailable (' + entry.error + ').' : (entry.text.trim() ? entry.text : _BG_NO_OUTPUT);
           if (pre.textContent !== txt) {
             const atEnd = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 8;
             pre.textContent = txt;
