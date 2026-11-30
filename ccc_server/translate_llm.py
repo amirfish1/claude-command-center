@@ -72,8 +72,11 @@ def resolve_api_key():
     try:
         from ccc_server import vault
         entries = vault.vault_list_entries()
+        # Env-var-tagged entries first, then any entry named like
+        # "anthropic-api-key" / "anthropic-api-key.token" (ccc secret request).
         names = [e.get("name") for e in entries if e.get("env_var") == "ANTHROPIC_API_KEY"]
-        names += [n for n in ("anthropic-api-key", "anthropic") if n not in names]
+        names += [e.get("name") for e in entries
+                  if "anthropic" in str(e.get("name") or "").lower() and e.get("name") not in names]
         for name in names:
             value = vault.vault_get_value(name) if name else None
             if _looks_like_key(value):

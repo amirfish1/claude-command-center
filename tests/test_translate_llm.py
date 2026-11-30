@@ -74,3 +74,17 @@ def test_env_key_must_look_like_anthropic(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "AIza-not-anthropic")
     # A non sk-ant value in the env is skipped (later stores may still supply one).
     assert tl.resolve_api_key() != "AIza-not-anthropic"
+
+
+def test_vault_entry_from_secret_request(monkeypatch):
+    import types, sys
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    fake = types.SimpleNamespace(
+        vault_list_entries=lambda: [{"name": "openai-live-key", "env_var": "OPENAI_API_KEY"},
+                                    {"name": "anthropic-api-key.token"}],
+        vault_get_value=lambda n: {"anthropic-api-key.token": "sk-ant-vault"}.get(n),
+    )
+    import ccc_server
+    monkeypatch.setattr(ccc_server, "vault", fake, raising=False)
+    monkeypatch.setitem(sys.modules, "ccc_server.vault", fake)
+    assert tl.resolve_api_key() == "sk-ant-vault"
