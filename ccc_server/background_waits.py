@@ -29,7 +29,10 @@ _MON_START_RE = re.compile(r"Monitor started \(task ([A-Za-z0-9_-]+)(?:, expires
 _NOTIF_RE = re.compile(r"<task-id>([A-Za-z0-9_-]+)</task-id>(.*?)</task-notification>", re.S)
 _MARKERS = ("in background with ID", "moved to the background", "Monitor started",
             "<task-id>", '"TaskStop"', '"Bash"', '"Monitor"')
+_OUTPUT_RE = re.compile(r"Output is being written to: (\S+?\.output)")
 _MAX_LABEL = 80
+_MAX_COMMAND = 2000
+_TAIL_BYTES = 6000
 _MAX_STATES = 64
 
 _LOCK = threading.Lock()
@@ -103,7 +106,7 @@ def _consume_line(state, line):
             inp = b.get("input") if isinstance(b.get("input"), dict) else {}
             if name in ("Bash", "Monitor") and b.get("id"):
                 labels = state["labels"]
-                labels[b["id"]] = (name, _label_for(name, inp))
+                labels[b["id"]] = (name, _label_for(name, inp), str(inp.get("command") or "")[:_MAX_COMMAND])
                 if len(labels) > 400:
                     for k in list(labels)[:200]:
                         labels.pop(k, None)
@@ -116,21 +119,24 @@ def _consume_line(state, line):
             text = _text_of(b.get("content"))
             if not text:
                 continue
-            kind, label = state["labels"].get(b.get("tool_use_id"), ("Bash", "Background command"))
+            _name, label, command = state["labels"].get(b.get("tool_use_id"), ("Bash", "Background command", ""))
+            out_m = _OUTPUT_RE.search(text)
+            extra = {"tool_use_id": str(b.get("tool_use_id") or ""), "command": command,
+                     "output_path": out_m.group(1) if out_m else ""}
             m = _MON_START_RE.search(text)
             if m:
                 tid = m.group(1)
                 expires = ts + int(m.group(2)) * 60 if m.group(2) else 0.0
                 if tid not in state["done"]:
-                    state["running"][tid] = {"id": tid, "kind": "monitor", "label": label,
-                                             "started_at": ts, "expires_at": expires}
+                    state["running"][tid] = dict(extra, id=tid, kind="monitor", label=label,
+                                                 started_at=ts, expires_at=expires)
                 continue
             m = _BG_START_RE.search(text)
             if m:
                 tid = m.group(1)
                 if tid not in state["done"]:
-                    state["running"][tid] = {"id": tid, "kind": "command", "label": label,
-                                             "started_at": ts, "expires_at": 0.0}
+                    state["running"][tid] = dict(extra, id=tid, kind="command", label=label,
+                                                 started_at=ts, expires_at=0.0)
 
 
 def _pid_start_epoch(pid):
@@ -221,6 +227,47 @@ def background_waits(path, pid=None, now=None):
         if it["expires_at"] and it["expires_at"] < now:
             continue
         out.append({"id": it["id"], "kind": it["kind"], "label": it["label"],
-                    "started_at": it["started_at"]})
+                    "started_at": it["started_at"], "tool_use_id": it.get("tool_use_id", ""),
+                    "command": it.get("command", ""), "has_output": bool(_safe_output_path(it))})
     out.sort(key=lambda x: x["started_at"])
     return out
+
+
+def _safe_output_path(item):
+    """The task's own output file, only if it is named after the task id."""
+    path = str(item.get("output_path") or "")
+    tid = str(item.get("id") or "")
+    if not path or not tid or os.path.basename(path) != tid + ".output":
+        return ""
+    if os.sep + "tasks" + os.sep not in path:
+        return ""
+    return path
+
+
+def output_tail(path, task_id, max_bytes=_TAIL_BYTES):
+    """Last bytes of a still-running background task's output.
+
+    Only tasks the transcript itself recorded are readable, so the API never
+    takes a file path from the client.
+    """
+    if not path or not task_id:
+        return None
+    with _LOCK:
+        state = _scan(path)
+        item = dict(state["running"].get(str(task_id)) or {}) if state else {}
+    out_path = _safe_output_path(item) if item else ""
+    if not out_path:
+        return None
+    try:
+        st = os.stat(out_path)
+        with open(out_path, "rb") as fh:
+            if st.st_size > max_bytes:
+                fh.seek(st.st_size - max_bytes)
+            data = fh.read(max_bytes)
+    except OSError:
+        return {"text": "", "size": 0, "mtime": 0.0, "truncated": False, "missing": True}
+    text = data.decode("utf-8", "replace")
+    truncated = st.st_size > max_bytes
+    if truncated and "\n" in text:
+        text = text.split("\n", 1)[1]
+    return {"text": text, "size": st.st_size, "mtime": st.st_mtime, "truncated": truncated, "missing": False}

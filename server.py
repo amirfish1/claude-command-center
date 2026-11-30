@@ -38684,6 +38684,19 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                 "session_id": sid,
                 "events": _get_queued_events_for_session(sid),
             })
+        elif re.match(r"^/api/session/[a-zA-Z0-9_-]+/background-wait/[A-Za-z0-9_-]+/output$", path):
+            # Tail of a background command the session still waits on (the
+            # transcript-end "Waiting on" rows). The file path comes from the
+            # transcript's own launch record, never from the client.
+            parts = path.split("/")
+            sid, task_id = parts[3], parts[5]
+            from ccc_server import background_waits as _bg_waits
+            from ccc_server.session_graph import _find_session_jsonl as _bgw_find
+            tail = _bg_waits.output_tail(_bgw_find(sid), task_id)
+            if tail is None:
+                self.send_json({"ok": False, "error": "not_running"}, status=404)
+            else:
+                self.send_json(dict(tail, ok=True, session_id=sid, task_id=task_id))
         elif re.match(r"^/api/session/[a-zA-Z0-9_-]+/inject-receipt$", path):
             # CCC-28: additive read so an agent (or a human) can ask "is a
             # message from this session still unproven" directly instead of

@@ -12171,6 +12171,58 @@
   // but its own status update controls when it is removed.
   const outcomeBannerSelector = ':scope > .conv-outcome-banner[data-outcome-sig]';
 
+  // Expanded background-wait rows (key "<sid>:<task id>") and their last
+  // fetched output tail; refreshed at most every 4s while a row is open.
+  const _bgWaitOpen = new Set();
+  const _bgWaitOut = new Map();
+
+  function _bgWaitPanelHtml(view, sid, w) {
+    const esc = (v) => (0, sharedState.escapeHtml)(String(v || ''));
+    const escA = (v) => (0, sharedState.escapeAttr)(String(v || ''));
+    const got = _bgWaitOut.get(sid + ':' + w.id);
+    const body = !w.has_output ? 'No output file for this ' + (w.kind === 'monitor' ? 'watch' : 'command') + '; events arrive in the transcript.'
+      : !got ? 'Loading output…'
+        : got.error ? 'Output unavailable (' + got.error + ').'
+          : (got.text || '').trim() ? got.text : '(no output yet)';
+    return '<div class="clls-panel">'
+      + (w.command ? '<pre class="clls-cmd">' + esc(w.command) + '</pre>' : '')
+      + '<pre class="clls-out" data-bg-out="' + escA(w.id) + '">' + esc(body) + '</pre>'
+      // Only offer the jump when that call is on the loaded transcript page.
+      + (w.tool_use_id && view && view.querySelector('.tool-call[data-tool-use-id="' + (window.CSS && CSS.escape ? CSS.escape(w.tool_use_id) : w.tool_use_id) + '"]') ? '<button type="button" class="clls-jump" data-bg-jump="' + escA(w.tool_use_id) + '">Show the call in the transcript</button>' : '')
+      + '</div>';
+  }
+
+  function _refreshBgWaitOutputs(view, force) {
+    const strip = view && view.querySelector(':scope > .conv-live-lane-strip');
+    const sid = strip ? strip.dataset.sid || '' : '';
+    if (!sid) return;
+    strip.querySelectorAll('.clls-bg.is-open').forEach((row) => {
+      const tid = row.getAttribute('data-bg-wait') || '';
+      const key = sid + ':' + tid;
+      const prev = _bgWaitOut.get(key);
+      const now = Date.now();
+      if (!force && prev && (prev.inflight || now - prev.at < 4000)) return;
+      _bgWaitOut.set(key, Object.assign({}, prev || {}, { inflight: true, at: now }));
+      fetch('/api/session/' + encodeURIComponent(sid) + '/background-wait/' + encodeURIComponent(tid) + '/output', { cache: 'no-store' })
+        .then(r => r.json().catch(() => ({ ok: false, error: 'HTTP ' + r.status })))
+        .then((d) => {
+          const entry = d && d.ok
+            ? { text: String(d.text || ''), at: Date.now() }
+            : { error: (d && d.error) || 'error', at: Date.now() };
+          _bgWaitOut.set(key, entry);
+          const pre = strip.querySelector('.clls-out[data-bg-out="' + (window.CSS && CSS.escape ? CSS.escape(tid) : tid) + '"]');
+          if (!pre) return;
+          const txt = entry.error ? 'Output unavailable (' + entry.error + ').' : (entry.text.trim() ? entry.text : '(no output yet)');
+          if (pre.textContent !== txt) {
+            const atEnd = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 8;
+            pre.textContent = txt;
+            if (atEnd) pre.scrollTop = pre.scrollHeight;
+          }
+        })
+        .catch(() => { _bgWaitOut.set(key, { error: 'network', at: Date.now() }); });
+    });
+  }
+
   // Working-subagent strip at the end of the open transcript: one chip per
   // lane still mid-turn, so a turn-end glance inside the conversation shows
   // who is still running. sidebarSessionWorking counts a task lane's
@@ -12193,11 +12245,13 @@
     const ls = sharedState.liveStatus;
     const waits = (sid && ls && ls.forSessionId === sid && ls.live && Array.isArray(ls.backgroundWaits))
       ? ls.backgroundWaits.filter(w => w && w.id) : [];
-    const sig = rows.map(c => String(c.id)).concat(waits.map(w => 'bg:' + w.id)).join(',');
+    const sig = rows.map(c => String(c.id)).concat(waits.map(w => 'bg:' + w.id
+      + (_bgWaitOpen.has(sid + ':' + w.id) ? ':open' : ''))).join(',');
     if (existing) {
       if (existing.dataset.laneSig === sig && sig) {
         // Events appended after it would strand it mid-transcript.
         if (existing.nextElementSibling && existing.nextElementSibling.matches('.event, .user-msg')) view.appendChild(existing);
+        _refreshBgWaitOutputs(view, false);
         return;
       }
       existing.remove();
@@ -12206,29 +12260,64 @@
     const strip = document.createElement('div');
     strip.className = 'conv-live-lane-strip';
     strip.dataset.laneSig = sig;
+    strip.dataset.sid = sid;
     const esc = (v) => (0, sharedState.escapeHtml)(String(v || ''));
     const escA = (v) => (0, sharedState.escapeAttr)(String(v || ''));
     const since = (t) => {
       const n = Number(t) || 0;
       if (!n) return '';
-      try { return ' since ' + new Date(n * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); } catch (_) { return ''; }
+      try { return 'since ' + new Date(n * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); } catch (_) { return ''; }
     };
-    strip.innerHTML = '<span class="clls-label">Waiting on:</span>' + rows.map(c => {
+    // One row per wait. Sub-agent rows open the lane transcript; background
+    // rows expand in place to show the command and its live output tail.
+    strip.innerHTML = '<div class="clls-label">Waiting on</div>' + rows.map(c => {
       const label = sidebarRowDisplayTitle(c.display_name || c.ai_title || (c.first_message || '') || c.id);
-      return '<button type="button" class="conv-subagent-live-chip" data-conv-open="' + escA(c.id) + '"'
-        + ' title="' + escA('Sub-agent working. Open lane transcript: ' + label) + '">'
+      return '<button type="button" class="clls-row" data-conv-open="' + escA(c.id) + '"'
+        + ' title="' + escA('Open sub-agent transcript: ' + label) + '">'
         + '<span class="conv-subagent-live-dot" aria-hidden="true"></span>'
-        + esc(label) + '</button>';
+        + '<span class="clls-kind">agent</span>'
+        + '<span class="clls-text">' + esc(label) + '</span>'
+        + '<span class="clls-go" aria-hidden="true">›</span></button>';
     }).join('') + waits.map(w => {
-      const kind = w.kind === 'monitor' ? 'Monitor watch' : 'Background command';
-      return '<span class="conv-subagent-live-chip is-bg-wait" data-bg-wait="' + escA(w.id) + '"'
-        + ' title="' + escA(kind + ' still running' + since(w.started_at) + ': ' + (w.label || w.id)) + '">'
+      const open = _bgWaitOpen.has(sid + ':' + w.id);
+      return '<div class="clls-bg' + (open ? ' is-open' : '') + '" data-bg-wait="' + escA(w.id) + '">'
+        + '<button type="button" class="clls-row is-bg-wait" data-bg-toggle="' + escA(w.id) + '" aria-expanded="' + (open ? 'true' : 'false') + '"'
+        + ' title="' + escA((open ? 'Hide' : 'Show') + ' command and live output') + '">'
         + '<span class="conv-subagent-live-dot" aria-hidden="true"></span>'
         + '<span class="clls-kind">' + (w.kind === 'monitor' ? 'watch' : 'cmd') + '</span>'
-        + esc(w.label || w.id) + '</span>';
+        + '<span class="clls-text">' + esc(w.label || w.id) + '</span>'
+        + '<span class="clls-since">' + esc(since(w.started_at)) + '</span>'
+        + '<span class="clls-go" aria-hidden="true">' + (open ? '▾' : '▸') + '</span></button>'
+        + (open ? _bgWaitPanelHtml(view, sid, w) : '')
+        + '</div>';
     }).join('');
     strip.addEventListener('click', (ev) => {
-      const chip = ev.target && ev.target.closest && ev.target.closest('[data-conv-open]');
+      const t = ev.target;
+      const jump = t && t.closest && t.closest('[data-bg-jump]');
+      if (jump) {
+        ev.preventDefault(); ev.stopPropagation();
+        const tid = jump.getAttribute('data-bg-jump') || '';
+        const call = tid && view.querySelector('.tool-call[data-tool-use-id="' + (window.CSS && CSS.escape ? CSS.escape(tid) : tid) + '"]');
+        if (call) {
+          const det = call.closest('details');
+          if (det && !det.open) det.open = true;
+          call.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          call.classList.add('clls-flash');
+          setTimeout(() => call.classList.remove('clls-flash'), 1600);
+        }
+        return;
+      }
+      const toggle = t && t.closest && t.closest('[data-bg-toggle]');
+      if (toggle) {
+        ev.preventDefault(); ev.stopPropagation();
+        const key = sid + ':' + (toggle.getAttribute('data-bg-toggle') || '');
+        if (_bgWaitOpen.has(key)) _bgWaitOpen.delete(key); else _bgWaitOpen.add(key);
+        strip.dataset.laneSig = '';
+        updateLiveLaneStrip(view);
+        _refreshBgWaitOutputs(view, true);
+        return;
+      }
+      const chip = t && t.closest && t.closest('[data-conv-open]');
       if (!chip) return;
       ev.preventDefault();
       ev.stopPropagation();
@@ -12236,6 +12325,7 @@
       try { if (openId) (0, sharedState.selectConversation)(openId); } catch (_) {}
     });
     view.appendChild(strip);
+    _refreshBgWaitOutputs(view, false);
   }
 
   function updateSessionOutcomeBanner(view) {

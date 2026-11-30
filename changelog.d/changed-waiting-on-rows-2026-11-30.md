@@ -1,0 +1,1 @@
+- The "Waiting on" block at the end of a conversation now lists one item per row. Sub-agent rows open their transcript; background command rows expand to show the command and its live output, with a link to the call in the transcript.

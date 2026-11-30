@@ -78,6 +78,28 @@ class BackgroundWaitsTest(unittest.TestCase):
         finally:
             bw._pid_start_epoch = orig
 
+    def test_output_tail_only_for_recorded_running_task(self):
+        tasks = os.path.join(tempfile.mkdtemp(), "tasks")
+        os.makedirs(tasks)
+        out = os.path.join(tasks, "b9.output")
+        with open(out, "w") as fh:
+            fh.write("line1\nline2\n")
+        self._append(
+            _use("t9", "Bash", {"command": "tail -f x", "description": "Tail", "run_in_background": True}, "2026-11-30T10:00:00Z"),
+            _result("t9", f"Command running in background with ID: b9. Output is being written to: {out}. You will be notified", "2026-11-30T10:00:01Z"),
+        )
+        got = bw.background_waits(self.path, now=1796040000)
+        self.assertEqual((got[0]["tool_use_id"], got[0]["command"], got[0]["has_output"]), ("t9", "tail -f x", True))
+        self.assertEqual(bw.output_tail(self.path, "b9")["text"], "line1\nline2\n")
+        self.assertIsNone(bw.output_tail(self.path, "nope"))
+        self._append(_notif("b9", "2026-11-30T10:05:00Z"))
+        self.assertIsNone(bw.output_tail(self.path, "b9"))
+
+    def test_output_path_must_be_named_after_task(self):
+        self.assertEqual(bw._safe_output_path({"id": "b1", "output_path": "/etc/passwd"}), "")
+        self.assertEqual(bw._safe_output_path({"id": "b1", "output_path": "/x/tasks/b2.output"}), "")
+        self.assertEqual(bw._safe_output_path({"id": "b1", "output_path": "/x/tasks/b1.output"}), "/x/tasks/b1.output")
+
 
 if __name__ == "__main__":
     unittest.main()

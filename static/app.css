@@ -1184,23 +1184,111 @@
     cursor: default; opacity: 0.65;
   }
 
-  /* Working-subagent strip appended at the end of the open transcript: one
-     chip per lane still mid-turn, so a finished parent turn answers "who is
-     still running". Shares the sidebar's live-lane chip styling. */
+  /* "Waiting on" block appended at the end of the open transcript: one row
+     per sub-agent still mid-turn (opens its transcript) and per background
+     command / Monitor watch (expands to its command and live output). */
   .conv-live-lane-strip {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
     margin: 4px 0 10px;
-    font-size: 11px;
+    max-width: 760px;
+    font-size: 12px;
     color: var(--text-muted);
   }
   .conv-live-lane-strip .clls-label {
     color: var(--green, #3fb950);
     font-weight: 600;
-    margin-right: 2px;
+    margin-bottom: 1px;
   }
+  .conv-live-lane-strip .clls-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+    padding: 3px 8px;
+    border: 1px solid color-mix(in srgb, #39c5cf 30%, transparent);
+    border-radius: 6px;
+    background: color-mix(in srgb, #39c5cf 7%, transparent);
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .conv-live-lane-strip .clls-row:hover,
+  .conv-live-lane-strip .clls-row:focus-visible {
+    background: color-mix(in srgb, #39c5cf 15%, transparent);
+    outline: none;
+  }
+  .conv-live-lane-strip .clls-row.is-bg-wait {
+    border-color: color-mix(in srgb, #d29922 35%, transparent);
+    background: color-mix(in srgb, #d29922 7%, transparent);
+  }
+  .conv-live-lane-strip .clls-row.is-bg-wait:hover,
+  .conv-live-lane-strip .clls-row.is-bg-wait:focus-visible {
+    background: color-mix(in srgb, #d29922 15%, transparent);
+  }
+  .conv-live-lane-strip .clls-row.is-bg-wait .conv-subagent-live-dot { background: #d29922; }
+  .conv-live-lane-strip .clls-kind {
+    flex: 0 0 auto;
+    min-width: 38px;
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--text-muted);
+  }
+  .conv-live-lane-strip .clls-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .conv-live-lane-strip .clls-since {
+    flex: 0 0 auto;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+  .conv-live-lane-strip .clls-go { flex: 0 0 auto; color: var(--text-muted); }
+  .conv-live-lane-strip .clls-panel {
+    margin: 2px 0 4px 14px;
+    padding: 6px 8px;
+    border-left: 2px solid color-mix(in srgb, #d29922 45%, transparent);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .conv-live-lane-strip .clls-cmd,
+  .conv-live-lane-strip .clls-out {
+    margin: 0;
+    padding: 6px 8px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 11px;
+    line-height: 1.4;
+    white-space: pre-wrap;
+    word-break: break-word;
+    overflow: auto;
+  }
+  .conv-live-lane-strip .clls-cmd { max-height: 96px; color: var(--text-muted); }
+  .conv-live-lane-strip .clls-out { max-height: 220px; }
+  .conv-live-lane-strip .clls-jump {
+    align-self: flex-start;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent, #58a6ff);
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+  }
+  .conv-live-lane-strip .clls-jump:hover { text-decoration: underline; }
+  .tool-call.clls-flash { outline: 2px solid #d29922; outline-offset: 2px; border-radius: 4px; }
 
   .event.user_text.pending {
     font-style: italic; opacity: 0.62; position: relative;
@@ -7532,24 +7620,6 @@
     background: rgba(57, 197, 207, 0.16);
     border-color: rgba(57, 197, 207, 0.5);
     outline: none;
-  }
-  /* Background command / Monitor watch the session still waits on: same
-     chip, amber, not clickable (there is no transcript to open). */
-  .conv-subagent-live-chip.is-bg-wait {
-    cursor: default;
-    border-color: rgba(210, 153, 34, 0.35);
-    background: rgba(210, 153, 34, 0.08);
-  }
-  .conv-subagent-live-chip.is-bg-wait:hover {
-    color: var(--text-muted);
-    background: rgba(210, 153, 34, 0.08);
-    border-color: rgba(210, 153, 34, 0.35);
-  }
-  .conv-subagent-live-chip.is-bg-wait .conv-subagent-live-dot { background: #d29922; }
-  .conv-subagent-live-chip .clls-kind {
-    flex: 0 0 auto;
-    font-weight: 600;
-    opacity: 0.75;
   }
   .conv-subagent-live-dot {
     flex: 0 0 auto;
