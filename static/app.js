@@ -28478,7 +28478,6 @@
     // every refresh tick. The user is looking at the input, not the
     // list, so missing the animation is the right trade.
     const _flipBefore = new Map();
-    const _flipBeforeOrder = new Map();
     const _activeEl = document.activeElement;
     const _userIsTyping = !!(_activeEl && (_activeEl.tagName === 'TEXTAREA'
       || (_activeEl.tagName === 'INPUT' && /^(text|search|email|url|tel|password)$/i.test(_activeEl.type || 'text'))));
@@ -28493,8 +28492,11 @@
         // tree's old position → a huge phantom delta → 7 rows "moved" every
         // render. Track only the first instance per id.
         if (id && !_flipBefore.has(id)) {
-          _flipBeforeOrder.set(id, _flipBefore.size);
-          _flipBefore.set(id, row.getBoundingClientRect().top);
+          _flipBefore.set(id, {
+            order: _flipBefore.size,
+            top: row.getBoundingClientRect().top,
+            section: row.closest('[data-session-section]')?.dataset.sessionSection,
+          });
         }
       }
     }
@@ -28610,12 +28612,15 @@
         // tree twin — otherwise both animate from one stored position.
         if (_flipSeen.has(id)) continue;
         _flipSeen.add(id);
-        const oldTop = _flipBefore.get(id);
-        if (oldTop === undefined) continue;
-        const oldOrder = _flipBeforeOrder.get(id);
-        if (oldOrder < _flipLastOrder) _flipReordered = true;
-        _flipLastOrder = oldOrder;
-        _flipMatched.push({ row, oldTop });
+        const before = _flipBefore.get(id);
+        if (!before) continue;
+        // A lifecycle change removes the row from one section and inserts it
+        // in another. Sliding it between them overlaps the intervening rows
+        // and makes the rest of the list animate even though it kept its order.
+        if (before.section !== row.closest('[data-session-section]')?.dataset.sessionSection) continue;
+        if (before.order < _flipLastOrder) _flipReordered = true;
+        _flipLastOrder = before.order;
+        _flipMatched.push({ row, oldTop: before.top });
       }
       // Stable relative order already suppresses animation below. Check it
       // before geometry reads: measuring the new list after decorator writes
