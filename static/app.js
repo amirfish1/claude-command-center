@@ -31190,8 +31190,20 @@
     const text = msg ? msg.getAttribute('data-raw-text') : '';
     const label = (host && host.classList.contains('conv-frozen-ask') && !host.dataset.original)
       ? 'Your message' : 'Original ask';
-    if (text) _uxqOpenNoteModal(label, text, 'is-original-ask');
+    if (!text) return;
+    // CCC-753: inside an embedded pane (the subagent lane iframe) a fixed
+    // overlay is sized to the frame, not the phone screen, and safe-area
+    // insets are 0, so the header and x could sit off-screen or under the
+    // status bar. Open the reader in the same-origin top window instead.
+    try {
+      if (window.top !== window && typeof window.top.cccOpenNoteModal === 'function') {
+        window.top.cccOpenNoteModal(label, text, 'is-original-ask');
+        return;
+      }
+    } catch (_) { /* cross-origin parent: open here */ }
+    _uxqOpenNoteModal(label, text, 'is-original-ask');
   });
+  window.cccOpenNoteModal = (label, text, extraClass) => _uxqOpenNoteModal(label, text, extraClass);
 
   // Breadcrumb pop-out button — delegated so it survives every
   // updatePaneHeader innerHTML rewrite. Pops out whatever conversation

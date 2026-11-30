@@ -3296,18 +3296,21 @@
     return [...new Set(found)];
   }
 
-  function _uxqCloseNoteModal() {
-    if (!sharedState._uxqNoteModalEl) return;
-    sharedState._uxqNoteModalEl.remove();
+  function _uxqCloseNoteModal(opts) {
+    const overlay = sharedState._uxqNoteModalEl;
+    if (!overlay) return;
+    overlay.remove();
     sharedState._uxqNoteModalEl = null;
     if (sharedState._uxqNoteModalKeydownHandler) {
       document.removeEventListener('keydown', sharedState._uxqNoteModalKeydownHandler);
       sharedState._uxqNoteModalKeydownHandler = null;
     }
+    // A reopen keeps the history entry (open() reuses it); a real close pops it.
+    if (!(opts && opts.reopening) && overlay._historyHandle) overlay._historyHandle.release();
   }
 
   function _uxqOpenNoteModal(label, text, extraClass) {
-    _uxqCloseNoteModal();
+    _uxqCloseNoteModal({ reopening: true });
     const overlay = document.createElement('div');
     // Opened from inside the ticket-detail modal (.uxq-td-overlay, z-index
     // 100000) — needs a higher stacking context or it renders invisibly
@@ -3329,6 +3332,11 @@
     overlay.querySelector('.uxq-note-modal-close').addEventListener('click', closeIt);
     sharedState._uxqNoteModalKeydownHandler = (e) => { if ((0, sharedState.isImeKey)(e)) return; if (e.key === 'Escape') closeIt(); };
     document.addEventListener('keydown', sharedState._uxqNoteModalKeydownHandler);
+    if (window.cccModalHistory) {
+      overlay._historyHandle = window.cccModalHistory.open('note', () => {
+        if (sharedState._uxqNoteModalEl === overlay) _uxqCloseNoteModal();
+      });
+    }
   }
 
   function _uxqInitTicketZoom(modal) {
@@ -3526,7 +3534,11 @@
 
   function _uxqOpenItemModal(item) {
     const existing = document.getElementById('uxqItemModal');
-    if (existing) existing.remove();
+    if (existing) {
+      // Replaced in place: drop the old Escape listener, keep its history entry.
+      if (typeof existing._uxqTeardown === 'function') existing._uxqTeardown();
+      existing.remove();
+    }
     if (!item) {
       (0, sharedState.showOpToast)('Queue item not found. Refresh Queue and try again.', 'error');
       return;
@@ -4096,9 +4108,14 @@
     _uxqLoadLinkedConversation(modal, ref);
     _uxqInitTicketZoom(modal);
 
-    const close = () => { modal.remove(); document.removeEventListener('keydown', onKey, true); };
+    const teardown = () => document.removeEventListener('keydown', onKey, true);
+    const close = () => { modal.remove(); teardown(); historyHandle.release(); };
     const onKey = (e) => { if ((0, sharedState.isImeKey)(e)) return; if (e.key === 'Escape') { e.preventDefault(); close(); } };
     document.addEventListener('keydown', onKey, true);
+    modal._uxqTeardown = teardown;
+    const historyHandle = window.cccModalHistory
+      ? window.cccModalHistory.open('ticket', () => { modal.remove(); teardown(); })
+      : { release() {} };
     modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
 
     modal.querySelectorAll('[data-ux-close]').forEach(btn => btn.addEventListener('click', close));
@@ -5667,6 +5684,55 @@
       _writeArchiveSidebarCache, _scheduleArchiveSidebarCache, _mergeArchiveListDelta, loadArchiveAll, _renderArchiveLoadingStages, _archiveListStillShowsLoader,
       _scheduleArchiveStuckRetry, _archiveListFetchInflight, _recoverArchiveRenderIfStuck, _scheduleArchiveStaleRetry, _hydrateArchiveSideData, _startArchiveProgressPoll, _stopArchiveProgressPoll, refreshArchiveData,
     };
+  }
+
+  // CCC-753: modal overlays get a history entry so the phone back gesture
+  // (and the Android back button) closes the top modal instead of leaving
+  // the app. A standalone PWA has no browser back button, so a modal whose
+  // close control is hidden would otherwise trap the user. open() returns a
+  // handle; the modal's own close path calls handle.release(), which pops
+  // the entry it pushed (and swallows that popstate). Reopening the same
+  // kind of modal in place reuses the entry instead of stacking another.
+  // Capture phase, registered at script load, so it runs before the app's
+  // core-app/mobile-nav popstate handlers and can stop them.
+  if (!root.cccModalHistory && typeof root.addEventListener === 'function' && root.history) {
+    const stack = [];
+    let seq = 0;
+    let swallow = 0;
+    root.addEventListener('popstate', (ev) => {
+      if (swallow > 0) { swallow -= 1; ev.stopImmediatePropagation(); return; }
+      const want = ev.state && ev.state.cccModal;
+      const closed = [];
+      while (stack.length && stack[stack.length - 1].id !== want) closed.push(stack.pop());
+      if (!closed.length) return;
+      ev.stopImmediatePropagation();
+      closed.forEach((entry) => { try { entry.onBack(); } catch (_) {} });
+    }, true);
+    root.cccModalHistory = Object.freeze({
+      open(key, onBack) {
+        const handle = { release() {} };
+        const hist = root.history;
+        const top = stack[stack.length - 1];
+        if (top && top.key === key && hist.state && hist.state.cccModal === top.id) {
+          top.handle = handle;
+          top.onBack = onBack;
+        } else {
+          const id = 'm' + (++seq) + '-' + Date.now().toString(36);
+          try { hist.pushState({ ...(hist.state || {}), cccModal: id }, ''); } catch (_) { return handle; }
+          stack.push({ key, id, handle, onBack });
+        }
+        handle.release = () => {
+          const i = stack.findIndex((entry) => entry.handle === handle);
+          if (i < 0) return;
+          const [entry] = stack.splice(i, 1);
+          if (i === stack.length && hist.state && hist.state.cccModal === entry.id) {
+            swallow += 1;
+            try { hist.back(); } catch (_) { swallow -= 1; }
+          }
+        };
+        return handle;
+      },
+    });
   }
 
   root.CCCConversationDetails = Object.freeze({ createController, createArchiveController });

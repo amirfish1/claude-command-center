@@ -18963,15 +18963,18 @@
     return Number.isNaN(parsed.getTime()) ? raw.replace(' UTC', '') : parsed.toLocaleString();
   }
 
-  function closeActivityLogModal() {
-    if (!sharedState._activityLogModalEl) return;
-    sharedState._activityLogModalEl._activityLogRequest?.abort();
-    sharedState._activityLogModalEl.remove();
+  function closeActivityLogModal(opts) {
+    const overlay = sharedState._activityLogModalEl;
+    if (!overlay) return;
+    overlay._activityLogRequest?.abort();
+    overlay.remove();
     sharedState._activityLogModalEl = null;
     if (sharedState._activityLogModalKeydownHandler) {
       document.removeEventListener('keydown', sharedState._activityLogModalKeydownHandler);
       sharedState._activityLogModalKeydownHandler = null;
     }
+    // A reopen keeps the history entry (open() reuses it); a real close pops it (CCC-753).
+    if (!(opts && opts.reopening) && overlay._historyHandle) overlay._historyHandle.release();
   }
 
   async function _loadActivityLogInto(overlay, body, sessionId, scopeAll) {
@@ -19005,9 +19008,9 @@
   }
 
   function openActivityLogModal(sessionId, titleHint) {
-    closeActivityLogModal();
+    closeActivityLogModal({ reopening: true });
     const overlay = document.createElement('div');
-    overlay.className = 'settings-modal-overlay open';
+    overlay.className = 'settings-modal-overlay activity-log-overlay open';
     // No toggle at all when there's no session to scope to in the first
     // place (opened without a session_id) — "This session"/"All" would
     // both show the same thing.
@@ -19033,6 +19036,11 @@
     overlay.querySelector('.activity-log-modal-close').addEventListener('click', closeIt);
     sharedState._activityLogModalKeydownHandler = (e) => { if (isImeKey(e)) return; if (e.key === 'Escape') closeIt(); };
     document.addEventListener('keydown', sharedState._activityLogModalKeydownHandler);
+    if (window.cccModalHistory) {
+      overlay._historyHandle = window.cccModalHistory.open('activity-log', () => {
+        if (sharedState._activityLogModalEl === overlay) closeActivityLogModal();
+      });
+    }
 
     const body = overlay.querySelector('.activity-log-modal-body');
     overlay.querySelectorAll('.activity-log-scope-btn').forEach((btn) => {

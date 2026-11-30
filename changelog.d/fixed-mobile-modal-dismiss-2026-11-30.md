@@ -1,0 +1,1 @@
+- On a phone, the Original-ask reader, ticket notes, ticket details and the Activity log can always be closed: the header and a larger × stay below the status bar, the phone back gesture closes the modal instead of leaving the app, and a subagent transcript opens the reader full-screen rather than inside its frame.

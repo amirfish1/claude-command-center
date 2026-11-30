@@ -32689,6 +32689,40 @@ body.mobile-ask-open .mobile-bottom-nav { z-index: 950; }
 }
 .uxq-note-overlay.is-original-ask .uxq-note-modal-body .tp-body code { font-size: 0.85em; }
 
+/* CCC-753: on phones the note / Original-ask reader and the Activity log
+   sized themselves from 100vh and centred in the fixed overlay, which skips
+   body's safe-area padding (same trap as CCC-1230 for ticket detail). In the
+   iOS standalone PWA the header and its x landed under the status bar, so a
+   long ask left no way out. Inset the overlay by the safe areas, size the
+   card from the overlay, keep a backdrop margin to tap, and give x a 44px
+   target. */
+@media (max-width: 700px) {
+  .uxq-note-overlay,
+  .activity-log-overlay {
+    box-sizing: border-box;
+    padding: calc(14px + env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px))
+             calc(14px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
+  }
+  .uxq-note-overlay .uxq-note-modal,
+  .uxq-note-overlay.is-original-ask .uxq-note-modal {
+    width: 100%;
+    max-height: 100%;
+  }
+  .activity-log-overlay .activity-log-modal {
+    width: 100%;
+    height: 100%;
+  }
+  .uxq-note-overlay.is-original-ask .uxq-note-modal-body { padding: 16px 18px 22px; }
+  .uxq-note-modal-header,
+  .activity-log-modal-header { padding-top: 6px; padding-bottom: 6px; }
+  .uxq-note-modal-close,
+  .activity-log-modal-close {
+    width: 44px; height: 44px;
+    background: var(--surface-2); color: var(--text);
+    font-size: 24px;
+  }
+}
+
 /* Federated sidebar (static/federated-sidebar.js): peer machines' sessions.
    Deliberately not .conv-item, so the local list's delegated row handlers
    (select, drag, archive, prefetch) never see these rows. */
