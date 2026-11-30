@@ -12146,8 +12146,48 @@
   // but its own status update controls when it is removed.
   const outcomeBannerSelector = ':scope > .conv-outcome-banner[data-outcome-sig]';
 
+  // Working-subagent strip at the end of the open transcript: one chip per
+  // lane still mid-turn, so a turn-end glance inside the conversation shows
+  // who is still running. sidebarSessionWorking counts a task lane's
+  // transcript-tail is_live as working (lanes own no process or sidecar).
+  function updateLiveLaneStrip(view) {
+    if (!view) return;
+    const existing = view.querySelector(':scope > .conv-live-lane-strip');
+    const sid = (sharedState.currentSession && sharedState.currentSession.id) ? String(sharedState.currentSession.id) : '';
+    const rows = sid ? (sharedState.conversationsData || []).filter(c => c && !c.trashed
+      && (String(c.parent_session_id || '') === sid
+        || String(c.id || '').startsWith(sid + ':agent-'))
+      && sidebarSessionWorking(c, _applyLiveOverlayToRow(c))) : [];
+    const sig = rows.map(c => String(c.id)).join(',');
+    if (existing) {
+      if (existing.dataset.laneSig === sig) return;
+      existing.remove();
+    }
+    if (!rows.length) return;
+    const strip = document.createElement('div');
+    strip.className = 'conv-live-lane-strip';
+    strip.dataset.laneSig = sig;
+    strip.innerHTML = '<span class="clls-label">Working:</span>' + rows.map(c => {
+      const label = sidebarRowDisplayTitle(c.display_name || c.ai_title || (c.first_message || '') || c.id);
+      return '<button type="button" class="conv-subagent-live-chip" data-conv-open="' + (0, sharedState.escapeAttr)(String(c.id)) + '"'
+        + ' title="' + (0, sharedState.escapeAttr)('Open lane transcript: ' + label) + '">'
+        + '<span class="conv-subagent-live-dot" aria-hidden="true"></span>'
+        + (0, sharedState.escapeHtml)(label) + '</button>';
+    }).join('');
+    strip.addEventListener('click', (ev) => {
+      const chip = ev.target && ev.target.closest && ev.target.closest('[data-conv-open]');
+      if (!chip) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const openId = chip.getAttribute('data-conv-open') || '';
+      try { if (openId) (0, sharedState.selectConversation)(openId); } catch (_) {}
+    });
+    view.appendChild(strip);
+  }
+
   function updateSessionOutcomeBanner(view) {
     if (!view) return;
+    try { updateLiveLaneStrip(view); } catch (_) {}
     // An already-painted banner stays put when the recomputed outcome is
     // identical: this runs on every 5s liveStatus poll, and the 'incomplete'
     // path re-renders only after an async not-live confirm, so removing it
@@ -12167,7 +12207,7 @@
     for (let i = view.children.length - 1; i >= 0; i--) {
       const n = view.children[i];
       if (!n || n.nodeType !== 1) continue;
-      if (n.matches('.conv-sticky-header, .conv-outcome-banner, .conv-load-earlier, .is-pinned-in-sticky')) continue;
+      if (n.matches('.conv-sticky-header, .conv-outcome-banner, .conv-load-earlier, .is-pinned-in-sticky, .conv-live-lane-strip')) continue;
       if (n.classList.contains('event') && n.classList.contains('tool_result')) continue;
       lastNode = n;
       break;

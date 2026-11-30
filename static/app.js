@@ -25537,29 +25537,10 @@
         currentChildDepth: entry.item.depth,
         subagentCompact: false,
       }))).join('');
-      // Live-lane chips sit under the parent row: each still-working lane is
-      // a one-tap jump to its transcript, visible while the lanes stay
-      // collapsed so a turn-end glance shows who is still running.
-      const liveLaneStripHtml = (() => {
-        const chips = presentation.activeRows
-          .filter(entry => !entry.bridge)
-          .map(entry => {
-            const card = _ultraFreshCurrent(entry.item.card) || entry.item.card;
-            const openId = String((card && card.id) || '');
-            if (!openId) return '';
-            const label = _subagentChipLabel(card);
-            return '<button type="button" class="conv-subagent-live-chip" data-subagent-chip-sid="' + escapeAttr(openId) + '"'
-              + ' title="' + escapeAttr('Working: ' + label) + '">'
-              + '<span class="conv-subagent-live-dot" aria-hidden="true"></span>'
-              + escapeHtml(label) + '</button>';
-          }).join('');
-        return chips ? '<div class="conv-subagent-live-strip">' + chips + '</div>' : '';
-      })();
       return '<div class="conv-subagent-cluster' + (expanded ? ' is-expanded' : '')
         + (cluster.familyNest ? ' is-family-nest' : '') + '"'
         + ' data-subagent-parent-sid="' + escapeAttr(parentId) + '">'
         + _renderRow(rootItem.card, parentOpts)
-        + liveLaneStripHtml
         // The "↳ N lanes" chip on the parent toggles the lanes both ways, so
         // the body carries no separate Collapse footer.
         + '<div class="conv-subagent-cluster-body"' + (renderDescendants ? '' : ' data-lanes-deferred="true" data-deferred-lane-ids="' + deferredIds + '"') + '>' + descendantsHtml + '</div>'

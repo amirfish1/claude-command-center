@@ -1,1 +1,1 @@
-Parent session rows now show a clickable chip for each subagent lane that is still working, with a green pulsing dot — visible even while the lanes list is collapsed, and one tap opens that lane's transcript.
+The end of an open conversation now shows a "Working:" strip of clickable chips — one per subagent lane still mid-turn, each with a green pulsing dot — so a finished parent turn tells you which lanes are still running; clicking a chip opens that lane's transcript.

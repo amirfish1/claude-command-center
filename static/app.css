@@ -1184,6 +1184,24 @@
     cursor: default; opacity: 0.65;
   }
 
+  /* Working-subagent strip appended at the end of the open transcript: one
+     chip per lane still mid-turn, so a finished parent turn answers "who is
+     still running". Shares the sidebar's live-lane chip styling. */
+  .conv-live-lane-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    margin: 4px 0 10px;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+  .conv-live-lane-strip .clls-label {
+    color: var(--green, #3fb950);
+    font-weight: 600;
+    margin-right: 2px;
+  }
+
   .event.user_text.pending {
     font-style: italic; opacity: 0.62; position: relative;
   }
@@ -7473,14 +7491,8 @@
     background: rgba(139, 148, 158, 0.16);
     border-color: rgba(139, 148, 158, 0.30);
   }
-  /* Live-lane strip: one chip per still-working subagent under the parent
-     row, visible while the lanes list stays collapsed. */
-  .conv-subagent-live-strip {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 3px;
-    margin: 1px 0 3px 18px;
-  }
+  /* Live-lane chip: one per still-working subagent, used by the
+     transcript-end .conv-live-lane-strip. */
   .conv-subagent-live-chip {
     display: inline-flex;
     align-items: center;
