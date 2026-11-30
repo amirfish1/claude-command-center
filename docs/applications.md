@@ -111,7 +111,10 @@ The kit adds two things:
 
 - **One agent, on the right.** A resizable pane holding the app's builder
   agent: a normal session started in the app's folder the first time you press
-  "Start the agent". Ask it to change the page or add a routine.
+  "Start the agent". Ask it to change the page or add a routine. To use a
+  session you already have instead, press "Use a session" and pick it from
+  your last 7 days, or paste its id. CCC does not send it a message.
+  (`POST /api/apps/agent` with `{"app": ..., "session_id": ...}` does the same.)
 - **Routines.** One card per routine with its schedule, its last result, an
   on/off switch and "Run now", plus a box that asks the agent to build a new
   one. Click a card to see its last 10 runs and edit its name, icon and

@@ -43816,6 +43816,14 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                 result, status = _app_routines.update_routine(payload, USER_APPS_DIR)
             elif path == "/api/apps/routines/delete":
                 result, status = _app_routines.delete_routine(app_id, rid, USER_APPS_DIR)
+            elif payload.get("session_id"):
+                # Use a session the owner already has as the app's agent.
+                from ccc_server.session_graph import _find_session_jsonl
+                if not _find_session_jsonl(payload.get("session_id")):
+                    result, status = {"ok": False, "error": "No Claude session with that id"}, 404
+                else:
+                    result, status = _app_routines.attach_agent(
+                        app_id, payload.get("session_id"), USER_APPS_DIR)
             else:
                 result, status = _app_routines.ensure_agent(
                     app_id, port, fresh=payload.get("fresh") is True, apps_dir=USER_APPS_DIR,

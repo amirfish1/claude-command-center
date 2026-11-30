@@ -210,6 +210,19 @@ class AgentDefaultsTests(unittest.TestCase):
             self.assertEqual(post.call_args.args[2]["model"], "changed-model")
             self.assertEqual(post.call_args.args[2]["engine"], "claude")
 
+    def test_attach_existing_session_as_agent(self):
+        with patch.object(ar, "_post_json", return_value={"session_id": "first"}) as post:
+            ar.ensure_agent("demo", 0, apps_dir=self.base)
+            r, status = ar.attach_agent("demo", "75c07c55-3de2", apps_dir=self.base)
+            self.assertEqual((status, r["session_id"]), (200, "75c07c55-3de2"))
+            # Attaching never spawns or wakes a session; later calls reuse it.
+            self.assertEqual(ar.ensure_agent("demo", 0, apps_dir=self.base)[0]["session_id"], "75c07c55-3de2")
+            self.assertEqual(post.call_count, 1)
+        agent = ar.load_state(self.folder)["agent"]
+        self.assertEqual(agent["earlier_session_ids"], ["first"])
+        self.assertEqual(ar.attach_agent("demo", 'bad id"', apps_dir=self.base)[1], 400)
+        self.assertEqual(ar.attach_agent("nope", "abc", apps_dir=self.base)[1], 404)
+
     def test_agent_routine_uses_same_worker_defaults(self):
         self.save(worker_engine="codex", worker_model="routine-model",
                   worker_reasoning_effort="medium")

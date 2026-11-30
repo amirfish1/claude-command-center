@@ -71,6 +71,13 @@
     '.ccck-tips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 12px;border-bottom:1px solid var(--k-line);font:13px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--k-muted)}',
     '.ccck-tip{font:inherit;color:var(--k-text);background:var(--k-tile);border:1px solid var(--k-line);border-radius:999px;padding:4px 11px;cursor:pointer}.ccck-tip:hover{border-color:var(--k-accent)}',
     '.ccck-modes{display:none}',
+    '.ccck-picker{position:absolute;inset:0;display:flex;flex-direction:column;text-align:left;color:var(--k-text)}.ccck-picker .ccck-bar{padding:8px 12px}',
+    '.ccck-q{margin:10px 12px 6px;font:inherit;color:var(--k-text);background:var(--k-bg);border:1px solid var(--k-line);border-radius:8px;padding:7px 10px}',
+    '.ccck-picker .ccck-note{margin:0 12px}',
+    '.ccck-picks{flex:1;min-height:0;overflow:auto;padding:4px 8px 12px}',
+    '.ccck-pick{display:flex;flex-direction:column;gap:2px;width:100%;text-align:left;font:inherit;color:var(--k-text);background:none;border:1px solid transparent;border-radius:8px;padding:7px 8px;cursor:pointer}',
+    '.ccck-pick:hover,.ccck-pick[aria-current]{background:var(--k-tile);border-color:var(--k-line)}',
+    '.ccck-pick .t{display:flex;gap:6px;align-items:center;font-size:13px}.ccck-pick .m{font-size:12px;color:var(--k-muted)}',
     '@media(max-width:900px){.ccck-shell{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}.ccck-modes{display:flex;gap:6px;padding:8px 12px;border-bottom:1px solid var(--k-line);background:var(--k-panel)}.ccck-grip{display:none}.ccck-content,.ccck-side{height:auto;min-height:0}.ccck-shell[data-mode="app"] .ccck-side,.ccck-shell[data-mode="agent"] .ccck-content{display:none}}',
     '.ccck-modes .ccck-btn[aria-pressed="true"]{border-color:var(--k-accent)}',
     '.ccck-routines{font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--k-text)}',
@@ -325,7 +332,50 @@
   }
   function showHero(html) { hero.hidden = false; hero.innerHTML = html; }
   function noAgent() {
-    showHero('<div class="big">🤖</div><div><b>This app has no agent yet.</b><br>The agent builds and changes the app for you.</div><button type="button" class="ccck-btn pri" data-k="start">Start the agent</button>');
+    showHero('<div class="big">🤖</div><div><b>This app has no agent yet.</b><br>The agent builds and changes the app for you.</div><button type="button" class="ccck-btn pri" data-k="start">Start the agent</button><button type="button" class="ccck-btn" data-k="pick">Use a session you have</button>');
+  }
+  // Pick one of the owner's sessions (last 7 days, or any by id) as the agent.
+  var picked = null;
+  function sessionTitle(c) { return c.display_name || c.ai_title || (c.first_message || '').slice(0, 90) || c.session_id; }
+  function drawPicks(q) {
+    var box = hero.querySelector('.ccck-picks');
+    if (!box) return;
+    if (!picked) { box.innerHTML = '<div class="ccck-note">Loading your sessions…</div>'; return; }
+    q = (q || '').trim().toLowerCase();
+    var rows = picked.filter(function (c) {
+      return !q || c.session_id.toLowerCase().indexOf(q) === 0 ||
+        (sessionTitle(c) + ' ' + (c.folder_label || '')).toLowerCase().indexOf(q) >= 0;
+    }).slice(0, 40);
+    var html = rows.map(function (c) {
+      return '<button type="button" class="ccck-pick" data-sid="' + esc(c.session_id) + '"' + (c.session_id === agentId ? ' aria-current="true"' : '') + '>' +
+        '<span class="t">' + (c.is_live ? '<span class="ccck-dot good" title="Running"></span>' : '') + esc(sessionTitle(c)) + '</span>' +
+        '<span class="m">' + esc(c.folder_label || '') + ' · ' + esc(rel(c.mtime || c.modified || 0)) + ' · ' + esc(c.session_id.slice(0, 8)) + '</span></button>';
+    }).join('');
+    if (!rows.length && /^[A-Za-z0-9_.:-]{8,200}$/.test(q)) {
+      html = '<button type="button" class="ccck-pick" data-sid="' + esc(q) + '"><span class="t">Use session ' + esc(q) + '</span><span class="m">Not in the last 7 days</span></button>';
+    }
+    box.innerHTML = html || '<div class="ccck-note">No session matches. Paste a full session id to use an older one.</div>';
+  }
+  function pickSession() {
+    showHero('<div class="ccck-picker"><div class="ccck-bar"><span>Use a session you have</span><span class="sp"></span><button type="button" class="ccck-btn" data-k="unpick">Cancel</button></div>' +
+      '<input class="ccck-q" placeholder="Search by title or folder, or paste a session id" aria-label="Find a session"><div class="ccck-note" data-k2="err" hidden></div><div class="ccck-picks"></div></div>');
+    var q = hero.querySelector('.ccck-q');
+    q.addEventListener('input', function () { drawPicks(q.value); });
+    q.focus();
+    drawPicks('');
+    if (!picked) api('/api/conversations/list?window=7d&stale_ok=1').then(function (r) {
+      picked = ((r && r.conversations) || []).filter(function (c) { return c && c.session_id && !c.trashed; })
+        .sort(function (a, b) { return (b.mtime || 0) - (a.mtime || 0); });
+      drawPicks(q.value);
+    });
+  }
+  function usePicked(sid) {
+    var err = hero.querySelector('[data-k2="err"]');
+    api('/api/apps/agent', { app: APP, session_id: sid }).then(function (r) {
+      if (!r.ok) { if (err) { err.hidden = false; err.textContent = 'Could not use it: ' + (r.error || 'unknown error'); } return; }
+      if (agentId && agentId !== r.session_id) dropFrame(agentId);
+      agentId = r.session_id; rememberAgent(agentId); ready.agent = 'yes'; showSession(agentId, 'Agent');
+    });
   }
   function startAgent(fresh) {
     showHero('<div class="big">🤖</div><div>Starting the agent…</div>');
@@ -351,7 +401,7 @@
     content.parentNode.insertBefore(shell, content);
     var modes = $('nav', 'ccck-modes', '<button type="button" class="ccck-btn" data-mode="app" aria-pressed="true">App</button><button type="button" class="ccck-btn" data-mode="agent" aria-pressed="false">Agent</button>');
     var grip = $('div', 'ccck-grip'); grip.setAttribute('role', 'separator'); grip.setAttribute('aria-orientation', 'vertical'); grip.title = 'Drag to resize';
-    var side = $('aside', 'ccck-side', '<div class="ccck-bar"><span data-k="name">Agent</span><span class="sp"></span><button type="button" class="ccck-btn" data-k="back" hidden>Back to the app’s agent</button><button type="button" class="ccck-btn" data-k="fresh" title="Start a new agent for this app">New agent</button></div><div class="ccck-tips" hidden></div><div class="ccck-frames"><div class="ccck-hero"></div></div>');
+    var side = $('aside', 'ccck-side', '<div class="ccck-bar"><span data-k="name">Agent</span><span class="sp"></span><button type="button" class="ccck-btn" data-k="back" hidden>Back to the app’s agent</button><button type="button" class="ccck-btn" data-k="pick" title="Use one of your sessions as this app’s agent">Use a session</button><button type="button" class="ccck-btn" data-k="fresh" title="Start a new agent for this app">New agent</button></div><div class="ccck-tips" hidden></div><div class="ccck-frames"><div class="ccck-hero"></div></div>');
     content.classList.add('ccck-content');
     shell.appendChild(modes); shell.appendChild(content); shell.appendChild(grip); shell.appendChild(side);
     frames = side.querySelector('.ccck-frames'); hero = side.querySelector('.ccck-hero');
@@ -366,7 +416,11 @@
     modes.addEventListener('click', function (e) { var b = e.target.closest('[data-mode]'); if (b) setMode(b.dataset.mode); });
     side.addEventListener('click', function (e) {
       var k = e.target.closest('[data-k]'); k = k && k.dataset.k;
+      var pick = e.target.closest('[data-sid]');
+      if (pick) { usePicked(pick.dataset.sid); return; }
       if (k === 'start') startAgent(false);
+      else if (k === 'pick') pickSession();
+      else if (k === 'unpick') { if (agentId) showSession(agentId, 'Agent'); else noAgent(); }
       else if (k === 'back') showSession(agentId, 'Agent');
       else if (k === 'fresh' && confirm('Start a new agent for this app? The current one stays in your sessions.')) startAgent(true);
     });

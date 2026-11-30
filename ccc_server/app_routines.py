@@ -798,6 +798,26 @@ def report(payload, port, apps_dir=None):
     return {"ok": True}, 200
 
 
+def attach_agent(app_id, session_id, apps_dir=None):
+    """Make an existing session the app's agent. The session is not woken."""
+    folder = app_dir(app_id, apps_dir)
+    if folder is None:
+        return {"ok": False, "error": "unknown app"}, 404
+    sid = str(session_id or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9_.:-]{1,200}", sid):
+        return {"ok": False, "error": "not a session id"}, 400
+    with _lock:
+        state = load_state(folder)
+        old = state.get("agent") if isinstance(state.get("agent"), dict) else {}
+        earlier = [s for s in (old.get("earlier_session_ids") or []) if isinstance(s, str)]
+        if old.get("session_id") and old["session_id"] != sid:
+            earlier.append(old["session_id"])
+        state["agent"] = {"session_id": sid, "started_at": time.time(), "attached": True,
+                          "earlier_session_ids": [s for s in earlier if s != sid][-20:]}
+        _write_json_atomic(folder / STATE_NAME, state)
+    return {"ok": True, "session_id": sid, "existing": True, "attached": True}, 200
+
+
 def ensure_agent(app_id, port, fresh=False, apps_dir=None, docs_path=""):
     """The app's one builder agent: return it, or start it on first use."""
     folder = app_dir(app_id, apps_dir)
