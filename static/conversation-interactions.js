@@ -1080,7 +1080,8 @@ document.addEventListener('click', async (ev) => {
     return clones.map(c => c.innerHTML);
   }
 
-  const TRANSLATE_BTN_TITLE = 'Translate (on-device; Shift-click to change language)';
+  const TRANSLATE_BTN_TITLE = 'Translate (click: on-device · double-click: Claude Haiku · Shift-click: language)';
+  const TRANSLATE_DBLCLICK_MS = 260;
   const translateOriginals = new WeakMap();
 
   function translateButtonFor(owner) {
@@ -1109,6 +1110,7 @@ document.addEventListener('click', async (ev) => {
       if (orig.dir == null) el.removeAttribute('dir'); else el.setAttribute('dir', orig.dir);
       el.removeAttribute('lang');
       delete el.dataset.translated;
+      delete el.dataset.translateEngine;
     }
     delete owner.dataset.translateToken;
     setTranslateButton(owner, '');
@@ -1190,9 +1192,9 @@ document.addEventListener('click', async (ev) => {
     return 'en';
   }
 
-  // Translate a clone with Bergamot's HTML mode, block by block, so bold,
-  // links and inline code survive. Code blocks and math stay untouched.
-  async function bergamotTranslateNodes(sourceEls, translator, from, to) {
+  // Clone the turn and split it into translation units (HTML fragments) for
+  // Bergamot's HTML mode and for Haiku. Code blocks and math stay untouched.
+  function translateFragments(sourceEls) {
     const clones = sourceEls.map(el => {
       const clone = el.cloneNode(true);
       [clone, ...clone.querySelectorAll('[dir]')].forEach(n => n.removeAttribute('dir'));
@@ -1227,14 +1229,38 @@ document.addEventListener('click', async (ev) => {
       flush();
     }
     clones.forEach(collect);
+    return { clones, blocks };
+  }
+
+  // Bergamot, block by block, so bold, links and inline code survive.
+  async function bergamotTranslateNodes(sourceEls, translator, from, to) {
+    const { clones, blocks } = translateFragments(sourceEls);
     await Promise.all(blocks.map(block => translator.translate({ from, to, text: block.innerHTML, html: true })
       .then(res => { block.innerHTML = res.target.text; })));
     return clones.map(c => c.innerHTML);
   }
 
+  // Double-click path: the same fragments go to Claude Haiku 5.5 through the
+  // CCC server (ccc_server/translate_llm.py), which holds the API key.
+  async function haikuTranslateNodes(sourceEls, target) {
+    const { clones, blocks } = translateFragments(sourceEls);
+    if (!blocks.length) return clones.map(c => c.innerHTML);
+    const r = await fetch('/api/translate/llm', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ target, fragments: blocks.map(b => b.innerHTML) }),
+    });
+    let data = null;
+    try { data = await r.json(); } catch (_) {}
+    if (!r.ok || !data || !data.ok) throw new Error((data && data.error) || ('HTTP ' + r.status));
+    blocks.forEach((block, i) => { block.innerHTML = data.translations[i]; });
+    return clones.map(c => c.innerHTML);
+  }
+
   // Swap the turn's text for its translation in place; the original HTML is
   // kept so the same button restores it.
-  async function translateInPlace(owner, target) {
+  async function translateInPlace(owner, target, engine) {
+    const haiku = engine === 'haiku';
     const sourceEls = translateTextElements(owner).filter(el => !translateOriginals.has(el));
     if (!sourceEls.length) return;
     const plain = sourceEls.map(e => e.innerText || e.textContent || '').join('\n\n');
@@ -1242,19 +1268,21 @@ document.addEventListener('click', async (ev) => {
     const name = translateLangName(target);
     const token = String(Date.now() + Math.random());
     owner.dataset.translateToken = token;
-    setTranslateButton(owner, 'busy', 'Translating to ' + name + '…');
+    setTranslateButton(owner, 'busy', (haiku ? 'Claude Haiku is translating to ' : 'Translating to ') + name + '…');
     try {
-      const chrome = translateUsesChrome();
-      const source = chrome ? await detectLanguage(plain) : guessScriptLanguage(plain);
+      const chrome = !haiku && translateUsesChrome();
+      const source = translateUsesChrome() ? await detectLanguage(plain) : guessScriptLanguage(plain);
       if (source.split('-')[0] === target.split('-')[0]) {
         setTranslateButton(owner, '');
         (0, sharedState.showOpToast)('Already in ' + name, 'warning');
         return;
       }
-      const cacheKey = source + '>' + target + '\u0000' + plain;
+      const cacheKey = (haiku ? 'haiku:' : '') + source + '>' + target + '\u0000' + plain;
       let htmls = translationCache.get(cacheKey);
       if (!htmls) {
-        if (chrome) {
+        if (haiku) {
+          htmls = await haikuTranslateNodes(sourceEls, target);
+        } else if (chrome) {
           const translator = await translatorFor(source, target, loaded => {
             if (owner.dataset.translateToken === token) setTranslateButton(owner, 'busy', 'Downloading ' + name + ' model… ' + Math.round((loaded || 0) * 100) + '%');
           });
@@ -1279,8 +1307,9 @@ document.addEventListener('click', async (ev) => {
         el.setAttribute('dir', TRANSLATE_RTL.has(target) ? 'rtl' : 'ltr');
         el.lang = target;
         el.dataset.translated = target;
+        el.dataset.translateEngine = haiku ? 'haiku' : 'device';
       });
-      setTranslateButton(owner, 'translated', 'Translated from ' + translateLangName(source) + ' to ' + name + ' · click for original, Shift-click to change language');
+      setTranslateButton(owner, 'translated', (haiku ? 'Translated by Claude Haiku from ' : 'Translated from ') + translateLangName(source) + ' to ' + name + ' · click for original, double-click for Claude Haiku, Shift-click to change language');
     } catch (e) {
       if (owner.dataset.translateToken !== token) return;
       setTranslateButton(owner, '');
@@ -1328,16 +1357,28 @@ document.addEventListener('click', (ev) => {
     if (!btn) return;
     ev.preventDefault();
     ev.stopPropagation();
-    if (!translateUsesChrome() && !(typeof WebAssembly === 'object' && typeof Worker === 'function')) {
-      (0, sharedState.showOpToast)('Translate is not available in this browser', 'error');
-      return;
-    }
     const owner = btn.closest('.event.assistant') || btn.closest('.kimi-answer-meta') || btn.closest('.ask-turn-a');
     if (!owner) return;
     const target = translateDefaultTarget();
     if (ev.shiftKey || !target) { openTranslateLangMenu(btn, owner); return; }
-    if (ownerIsTranslated(owner) || btn.classList.contains('is-busy')) { showOriginal(owner); return; }
-    translateInPlace(owner, target);
+    // Double-click = Claude Haiku. The single click waits out the
+    // double-click window so it never starts an on-device run first.
+    clearTimeout(btn._translateClickTimer);
+    if (ev.detail >= 2) {
+      showOriginal(owner);
+      translateInPlace(owner, target, 'haiku');
+      return;
+    }
+    const single = () => {
+      if (ownerIsTranslated(owner) || btn.classList.contains('is-busy')) { showOriginal(owner); return; }
+      if (!translateUsesChrome() && !(typeof WebAssembly === 'object' && typeof Worker === 'function')) {
+        (0, sharedState.showOpToast)('On-device Translate is not available here; double-click for Claude Haiku', 'error');
+        return;
+      }
+      translateInPlace(owner, target);
+    };
+    if (ev.detail === 0) single();
+    else btn._translateClickTimer = setTimeout(single, TRANSLATE_DBLCLICK_MS);
   });
 document.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape') closeTranslateLangMenu();

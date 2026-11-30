@@ -36938,6 +36938,10 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
         elif path == "/api/leftover/proposals":
             from ccc_server import leftover
             leftover.handle_api_get(self, parsed)
+        elif path == "/api/translate/llm":
+            # Haiku Translate availability (is an Anthropic key configured).
+            from ccc_server import translate_llm
+            translate_llm.handle_api_get(self)
         elif path == "/api/auto-rerun":
             # RESIL-9: opt-in "rerun once" for dead sessions / scheduled jobs.
             from ccc_server import auto_rerun
@@ -41963,6 +41967,12 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
             from ccc_server import free_router
             if free_router.handle_api_post(self, path):
                 return
+        if path == "/api/translate/llm":
+            # Double-click Translate: Claude Haiku 5.5 (ccc_server/translate_llm.py).
+            # Same-origin was already enforced at the top of do_POST.
+            from ccc_server import translate_llm
+            translate_llm.handle_api_post(self)
+            return
         if path == "/api/decisions-fix/report":
             # Local evidence only; inherits the POST origin/PIN checks above.
             from ccc_server import decision_reports

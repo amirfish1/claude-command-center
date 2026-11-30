@@ -1567,7 +1567,7 @@ onDashboardDocumentReady(() => {
       + '<button type="button" class="assistant-message-action" data-read-assistant-message title="Read answer aloud" aria-label="Read answer aloud">&#128266;</button>'
       + '<button type="button" class="assistant-message-action" data-copy-assistant-message title="Copy answer" aria-label="Copy answer">&#128203;</button>'
       + ((typeof self !== 'undefined' && ('Translator' in self || (typeof WebAssembly === 'object' && typeof Worker === 'function')))
-        ? '<button type="button" class="assistant-message-action" data-translate-assistant-message title="Translate (on-device; Shift-click to change language)" aria-label="Translate answer">&#127760;</button>'
+        ? '<button type="button" class="assistant-message-action" data-translate-assistant-message title="Translate (click: on-device · double-click: Claude Haiku · Shift-click: language)" aria-label="Translate answer">&#127760;</button>'
         : '')
       + '</span>';
   }

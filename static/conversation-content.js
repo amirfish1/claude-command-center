@@ -199,7 +199,7 @@
   function translateAssistantButtonHtml() {
     if (typeof self === 'undefined') return '';
     if (!('Translator' in self) && !(typeof WebAssembly === 'object' && typeof Worker === 'function')) return '';
-    return '<button type="button" class="assistant-message-action" data-translate-assistant-message title="Translate (on-device; Shift-click to change language)" aria-label="Translate assistant message">&#127760;</button>';
+    return '<button type="button" class="assistant-message-action" data-translate-assistant-message title="Translate (click: on-device · double-click: Claude Haiku · Shift-click: language)" aria-label="Translate assistant message">&#127760;</button>';
   }
 
   function assistantMessageActionsHtml(ev) {
