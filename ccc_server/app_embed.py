@@ -161,6 +161,25 @@ def application_json(html, element_id, data):
     return _insert_json_element(html, _json_element(element_id, data))
 
 
+_KIT_REF = re.compile(r'/static/app-kit\.js')
+
+
+def with_app_kit(html, app_id):
+    """Give every user app the agent pane, even a page that never added the kit.
+
+    Pages that already load the kit (statically or from their own script)
+    are left alone. An app opts out with "agent": false in its app.json;
+    the caller checks that.
+    """
+    if _KIT_REF.search(html) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", str(app_id)):
+        return html
+    tag = f'<script src="/static/app-kit.js" data-app="{app_id}" defer></script>'
+    close = re.search(r"</head\s*>", html, re.I)
+    if close:
+        return html[:close.start()] + tag + html[close.start():]
+    return tag + html
+
+
 def application_page(html, app_id, agent_id=None, kit_url="/static/app-kit.js"):
     """Give the shared kit its current agent without another network read."""
     if agent_id is None:

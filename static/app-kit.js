@@ -16,7 +16,11 @@
 //      agent to build a new routine.
 //
 // Mark the page's own content with data-ccc-content (default: <main>) and,
-// optionally, where the routine cards go with data-ccc-routines.
+// optionally, where the routine cards go with data-ccc-routines. A page with
+// neither has its body's own elements wrapped, and then shows routine cards
+// only where it marks data-ccc-routines.
+// The server adds this tag to every user app page that lacks it; an app
+// opts out of the agent pane with "agent": false in app.json.
 //
 // Load time. The kit reports how long the app took to be fully ready (its
 // own content drawn and the agent pane showing its conversation) as the
@@ -51,6 +55,7 @@
     '[data-theme="light"]{--k-bg:#f5f6f8;--k-panel:#fff;--k-line:#d9dee6;--k-text:#1a1f29;--k-muted:#5d6878;--k-accent:#1f6fd0;--k-good:#1c8a50;--k-bad:#c62828;--k-tile:#eef1f5}',
     '.ccck-shell{display:grid;grid-template-columns:minmax(0,1fr) 5px var(--ccck-w,36%);height:100vh;color:var(--k-text)}',
     '.ccck-content{min-width:0;overflow:auto;height:100vh}',
+    '.ccck-wrapped{display:flex;flex-direction:column}.ccck-wrapped>iframe{flex:1;min-height:0}',
     '.ccck-grip{cursor:col-resize;background:var(--k-line);touch-action:none}.ccck-grip:hover,body.ccck-drag .ccck-grip{background:var(--k-accent)}',
     'body.ccck-drag iframe{pointer-events:none}body.ccck-drag{user-select:none;cursor:col-resize}',
     '.ccck-side{min-width:0;display:flex;flex-direction:column;background:var(--k-panel);height:100vh}',
@@ -567,8 +572,28 @@
     });
   }
 
+  // A page with no <main> (say, one full-size iframe onto a local server)
+  // still gets the agent pane: its own elements move into a wrapper. The
+  // rail's elements (class ccc-*) and scripts stay where they are.
+  function wrapBody() {
+    var body = document.body;
+    if (!body) return null;
+    var keep = /^(SCRIPT|STYLE|LINK|TEMPLATE|NOSCRIPT)$/;
+    var own = Array.prototype.filter.call(body.childNodes, function (n) {
+      if (n.nodeType === 3) return /\S/.test(n.nodeValue);
+      if (n.nodeType !== 1 || keep.test(n.tagName)) return false;
+      return !/(^|\s)ccc-/.test(n.className || '');
+    });
+    if (!own.length) return null;
+    var w = $('div', 'ccck-wrapped');
+    w.setAttribute('data-ccc-content', '');
+    body.insertBefore(w, own[0]);
+    own.forEach(function (n) { w.appendChild(n); });
+    return w;
+  }
+
   function boot() {
-    var content = document.querySelector('[data-ccc-content]') || document.querySelector('main');
+    var content = document.querySelector('[data-ccc-content]') || document.querySelector('main') || wrapBody();
     if (!content) return;
     if (!thumb) {
       buildShell(content);
@@ -591,7 +616,9 @@
         ready.agent = 'none'; noAgent();
       }
     } else { ready.agent = 'none'; }
-    buildRoutines(content);
+    // A wrapped page is usually one full-size frame: routine cards would push
+    // under it. It gets them only where it marks data-ccc-routines.
+    if (!content.classList.contains('ccck-wrapped') || content.querySelector('[data-ccc-routines]')) buildRoutines(content);
     refresh();
     // Keep the cards current without a refresh button.
     setInterval(function () { if (!document.hidden && !parked()) refresh(); }, 10000);

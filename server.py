@@ -35899,6 +35899,11 @@ def _load_application_html(name, *, conversation_document=False):
         if base == USER_APPS_DIR:
             from ccc_server.app_relative_assets import rewrite
             source = rewrite(source, name, target.parent, tuple(STATIC_CT_MAP))
+        if folder is not None and base == USER_APPS_DIR:
+            meta = app_routines.load_routines(folder)[1]
+            if meta.get("agent") is not False:
+                from ccc_server.app_embed import with_app_kit
+                source = with_app_kit(source, name)
         html = application_page(
             source, app_id=name, agent_id=agent_id,
             kit_url=script_url(source, STATIC_DIR, _static_asset_url("app-kit.js")))

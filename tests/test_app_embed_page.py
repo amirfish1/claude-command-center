@@ -116,3 +116,22 @@ def test_agent_metadata_works_for_static_and_dynamic_shared_kit_loaders():
     result = application_page(dynamic, "demo", "current", "/static/app-kit.js?v=123")
     assert "s.src='/static/app-kit.js?v=123'" in result
     assert result.index('id="cccAppAgent"') < result.index('s.src=')
+
+
+def test_with_app_kit_adds_the_kit_to_a_page_without_it():
+    from ccc_server.app_embed import with_app_kit
+    page = "<html><head><title>P</title></head><body><iframe src='/proxy/p/'></iframe></body></html>"
+    out = with_app_kit(page, "portfolio")
+    assert '<script src="/static/app-kit.js" data-app="portfolio" defer></script></head>' in out
+    # The normal page pipeline then gives it the current agent.
+    assert 'id="cccAppAgent"' in application_page(out, "portfolio", "abc")
+
+
+def test_with_app_kit_leaves_pages_that_load_the_kit_alone():
+    from ccc_server.app_embed import with_app_kit
+    static = '<head></head><script src="/static/app-kit.js" data-app="x" data-ready="event"></script>'
+    dynamic = "<head></head><script>s.src='/static/app-kit.js'</script>"
+    assert with_app_kit(static, "x") == static
+    assert with_app_kit(dynamic, "x") == dynamic
+    assert with_app_kit("<p>hi</p>", 'bad"id') == "<p>hi</p>"
+    assert with_app_kit("<p>hi</p>", "x").startswith('<script src="/static/app-kit.js"')
