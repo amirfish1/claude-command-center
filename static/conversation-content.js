@@ -1885,10 +1885,9 @@
 
   // Keep the transcript sources in place for reconciliation, paging and tool
   // result routing. Only their collapsed presentation is replaced by a slot.
-  // One turn reads as one "Working" block: narration that is followed by more
-  // activity folds into it and shows as its live note, replaced in place. Text
-  // after the last activity (the answer, or narration not yet followed by a
-  // tool) stays visible below the block. User messages end the block.
+  // Plain narration followed by more activity folds into the Working block
+  // as its live note. Formatted replies and user messages end the block, and
+  // text after the last activity stays visible in the transcript.
   function _syncActivityRuns(view) {
     const stale = new Set(view.querySelectorAll('.activity-run'));
     const sources = new Set(view.querySelectorAll('.activity-run-source'));
@@ -2003,8 +2002,11 @@
       if (!needsAttention && el.matches('.thinking-run, .tool-call-group, .tool-call, .kimi-tool-group, .kimi-tool')) {
         members.push(...pendingText, el);
         pendingText = [];
-      } else if (el.matches('.assistant-text') && !el.closest('.ccc-video-cleared')) {
-        // Held until we know whether more activity follows in this turn.
+      } else if (el.matches('.assistant-text') && !el.closest('.ccc-video-cleared')
+          && el.childElementCount === 1 && el.firstElementChild.matches('div:not([class])')
+          && !el.querySelector('a, code, strong, img, [role="img"]')) {
+        // The live note is plain text. Keep formatted and multiline replies
+        // in the transcript so more activity cannot flatten or replace them.
         pendingText.push(el);
       } else {
         flush();

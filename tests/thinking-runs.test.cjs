@@ -317,5 +317,28 @@ test('real renderers replace consecutive thoughts in a steady slot, then preserv
       await page.evaluate(() => window.activityTimerTest.render('result', [], 0));
       assert.deepEqual(await readTimers(), []);
     }
+    // A formatted reply can be followed by another tool in the same turn.
+    // The collapsed Working disclosure must leave the original Markdown visible.
+    for (const width of [1280, 390]) {
+      await page.setViewport({width, height:850});
+      const formattedReply = await page.evaluate(() => {
+        const h = window.thinkingTest, paneId = h.activePaneId(), view = h.getConvViewForPane(paneId);
+        view.closest('.conv-pane').classList.remove('is-webui-session', 'is-codex-session');
+        view.replaceChildren();
+        const render = (line, block) => h.renderConversationEvents(
+          [{type:'assistant',line,blocks:[block]}], paneId, {initialLoad:true}
+        );
+        render(1100001, {kind:'text',text:'**Progress summary**\n- First item\n- Second item\n\nA separate paragraph.'});
+        const report = view.querySelector('.assistant-text');
+        render(1100002, {kind:'tool_use',name:'Bash',id:'after-report',detail:'Verify the report'});
+        const run = view.querySelector('.activity-run');
+        return run.querySelector('.activity-run-preview').textContent === 'Verify the report...'
+          && !run.querySelector('.activity-run-note').textContent
+          && report.querySelector('h3').checkVisibility()
+          && report.querySelectorAll('li').length === 2
+          && report.querySelector(':scope > div:last-child').textContent === 'A separate paragraph.';
+      });
+      assert.equal(formattedReply, true, 'Markdown remains visible at ' + width + 'px');
+    }
   } finally { await browser.close(); }
 });
