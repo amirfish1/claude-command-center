@@ -12189,7 +12189,7 @@
     const strip = document.createElement('div');
     strip.className = 'conv-live-lane-strip';
     strip.dataset.laneSig = sig;
-    strip.innerHTML = '<span class="clls-label">Working:</span>' + rows.map(c => {
+    strip.innerHTML = '<span class="clls-label">Sub-agents working:</span>' + rows.map(c => {
       const label = sidebarRowDisplayTitle(c.display_name || c.ai_title || (c.first_message || '') || c.id);
       return '<button type="button" class="conv-subagent-live-chip" data-conv-open="' + (0, sharedState.escapeAttr)(String(c.id)) + '"'
         + ' title="' + (0, sharedState.escapeAttr)('Open lane transcript: ' + label) + '">'
