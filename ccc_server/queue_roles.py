@@ -113,6 +113,9 @@ def set_roles(queue: str, updates) -> dict:
     key = _match_queue(config, queue)
     if not key:
         return {"ok": False, "error": f"unknown queue {queue!r}"}
+    from .queue_policy import validate_routing_edit
+    from .settings_insights import routing_locked
+    current = config.get_queue_config(key)
     errors = {}
     for role, value in updates.items():
         if role not in config.ROLE_KEYS:
@@ -125,6 +128,15 @@ def set_roles(queue: str, updates) -> dict:
             errors[role] = "engine and model must be one line"
             continue
         try:
+            if role == "planner" and routing_locked(current):
+                proposed = dict(current)
+                for field, value in (("planner_engine", eng), ("planner_model", mdl)):
+                    if value:
+                        proposed[field] = value
+                    else:
+                        proposed.pop(field, None)
+                validate_routing_edit(current, proposed)
+                continue
             config.set_role(key, role, eng, mdl)
         except ValueError as e:
             errors[role] = str(e)

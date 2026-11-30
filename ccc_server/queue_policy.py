@@ -5,13 +5,23 @@ import os
 import stat
 import tempfile
 
-from .settings_insights import revision
+from .settings_insights import revision, routing_locked
 
 FIELDS = ('engine', 'model', 'effort', 'fallback_to_default_worker', 'headroom_dispatch')
+LOCKED_FIELDS = ('engine', 'model', 'planner_engine', 'planner_model',
+                 'fallback_to_default_worker', 'headroom_dispatch')
 
 
 class StalePreview(ValueError):
     pass
+
+
+def validate_routing_edit(before, after):
+    if routing_locked(before) and any(
+        (field in before, before.get(field)) != (field in after, after.get(field))
+        for field in LOCKED_FIELDS
+    ):
+        raise ValueError('Worker routing is locked for this queue. Change reserved routes through WatchTower.')
 
 
 def read(path):
@@ -59,6 +69,7 @@ def prepare(config, name, changes):
             result[key].pop(field, None)
         else:
             result[key][field] = value
+    validate_routing_edit(config[key], result[key])
     diff = [{'key': field, 'before': config[key].get(field), 'before_set': field in config[key],
              'after': result[key].get(field), 'after_set': field in result[key]}
             for field in FIELDS if (field in config[key], config[key].get(field)) != (field in result[key], result[key].get(field))]

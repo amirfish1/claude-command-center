@@ -13,6 +13,8 @@ import tempfile
 from pathlib import Path
 from .settings_preferences import _lock
 from .configuration_history import sync_directory
+from .queue_policy import LOCKED_FIELDS, validate_routing_edit
+from .settings_insights import routing_locked
 
 
 locked = _lock
@@ -124,6 +126,10 @@ def save_queue_form(core, payload, normalized, session_link):
             conf.pop('fallback_to_default_worker', None)
         if conf.get('headroom_dispatch') is None:
             conf.pop('headroom_dispatch', None)
+        if routing_locked(previous):
+            for key in LOCKED_FIELDS:
+                if key not in payload and key in previous:
+                    conf[key] = previous[key]
         wt = core._wt_config if core._WT_CONFIG_AVAILABLE else None
         repo = conf.get('github_repo', '')
         if repo:
@@ -180,6 +186,7 @@ def save_queue_form(core, payload, normalized, session_link):
         for key in ('claim_types',):
             if not conf.get(key):
                 conf.pop(key, None)
+        validate_routing_edit(previous, conf)
         if matched and matched != name:
             del config[matched]
         config[name] = conf

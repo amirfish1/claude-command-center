@@ -70,6 +70,20 @@ class QueueRolesTest(unittest.TestCase):
         self.assertIn("builder", state["errors"])
         self.assertEqual(wt_config.role_override("RQ", "verifier"), ("", ""))
 
+    def test_locked_planner_keeps_its_pin_and_other_roles_remain_editable(self):
+        pick = self.codex_models[0]
+        wt_config.set_role("RQ", "planner", "codex", pick)
+        data = wt_config._load()
+        data["RQ"]["worker_routing_locked"] = True
+        wt_config._save(data)
+        state = queue_roles.set_roles("RQ", {
+            "planner": {"engine": "", "model": ""},
+            "verifier": {"engine": "codex", "model": pick},
+        })
+        self.assertIn("routing is locked", state["errors"]["planner"])
+        self.assertEqual(wt_config.role_override("RQ", "planner"), ("codex", pick))
+        self.assertEqual(wt_config.role_override("RQ", "verifier"), ("codex", pick))
+
     def test_unknown_queue(self):
         self.assertFalse(queue_roles.role_state("NOPE")["ok"])
         self.assertFalse(queue_roles.set_roles("NOPE", {})["ok"])

@@ -113,6 +113,21 @@ def test_queue_native_api_preserves_absence_metadata_and_manual_scope(api):
     assert 'not-a-secret' not in store.path.read_text()
 
 
+def test_history_cannot_undo_a_locked_queue_pin(state):
+    path = server._wt_config_path()
+    original = history.read(path)
+    original['MANUAL']['worker_routing_locked'] = True
+    pinned = copy.deepcopy(original)
+    pinned['MANUAL']['fallback_to_default_worker'] = False
+    path.write_text(json.dumps(original))
+    state.publish('queue', 'MANUAL', original, pinned, lambda: history.atomic(path, pinned))
+    entry = state.snapshot()['entries'][0]
+    assert entry['reversible']
+    with pytest.raises(ValueError, match='routing is locked'):
+        state.preview(entry['id'])
+    assert history.read(path) == pinned
+
+
 @pytest.mark.parametrize('changes',[{'worker_inherit_session':True},{'worker_inherit_session':False}])
 def test_inheritance_exact_retained_snapshot_round_trip(state,changes):
     if not changes['worker_inherit_session']:save({'worker_inherit_session':True})

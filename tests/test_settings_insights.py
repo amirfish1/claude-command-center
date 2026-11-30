@@ -39,12 +39,14 @@ class SettingsInsightsTests(unittest.TestCase):
         defaults = {'worker_engine': 'codex'}
         cfg = {'AUTO': {'auto_drain': True, 'engine': 'claude', 'model': 'old', 'effort': 'high', 'desired_workers': 3, 'extra': {'keep': True}},
                'MANUAL': {'auto_drain': False, 'engine': 'claude'},
+               'RESERVED': {'auto_drain': True, 'engine': 'claude', 'model': 'reserved', 'worker_routing_locked': True},
                'ARCHIVED': {'archived': True, 'auto_drain': True, 'engine': 'claude'}}
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'config.json'
             path.write_text(json.dumps(cfg))
             path.chmod(0o640)
             view = queue_overview(cfg, defaults)
+            self.assertTrue(next(row for row in view['queues'] if row['queue'] == 'RESERVED')['worker_routing_locked'])
             payload = dict(scope='auto', revision=view['revision'], defaults_revision=view['defaults_revision'])
             self.assertEqual(apply_worker_defaults(path, payload, defaults), ['AUTO'])
             self.assertEqual(path.stat().st_mode & 0o777, 0o640)
@@ -57,7 +59,9 @@ class SettingsInsightsTests(unittest.TestCase):
             view = queue_overview(saved, defaults)
             payload.update(scope='all', revision=view['revision'])
             self.assertEqual(apply_worker_defaults(path, payload, defaults), ['MANUAL'])
-            self.assertEqual(json.loads(path.read_text())['ARCHIVED'], cfg['ARCHIVED'])
+            saved = json.loads(path.read_text())
+            self.assertEqual(saved['ARCHIVED'], cfg['ARCHIVED'])
+            self.assertEqual(saved['RESERVED'], cfg['RESERVED'])
 
     def test_default_change_invalidates_preview(self):
         cfg = {'ONE': {'engine': 'claude'}}

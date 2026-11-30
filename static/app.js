@@ -52458,7 +52458,7 @@
     const data = settingsQueueSnapshot;
     if (!data) return;
     const scope = document.getElementById('settingsQueueScope').value;
-    const rows = data.queues.filter(row => (scope === 'all' || row.auto_drain) && Object.keys(row.pins).length);
+    const rows = data.queues.filter(row => (scope === 'all' || row.auto_drain) && !row.worker_routing_locked && Object.keys(row.pins).length);
     const host = document.getElementById('settingsQueuePreviewBody');
     const target = data.worker_default;
     host.hidden = false;
@@ -52466,7 +52466,7 @@
       host.innerHTML = '<p>Choose and save a worker engine before applying it to queues.</p><button type="button" class="settings-action-btn" data-settings-go="defaults">Choose worker default →</button>';
       return;
     }
-    host.innerHTML = '<strong>' + rows.length + ' queues will follow ' + escapeHtml(target.engine) + '</strong><p>' + escapeHtml(target.model) + ' · ' + escapeHtml(target.effort) + '</p><p>Clear engine, model and effort pins for: ' + escapeHtml(rows.map(row => row.queue).join(', ') || 'none; already inherited') + '.</p><p>Auto-drain status, worker counts, fallback rules and running workers stay as they are.</p>' + (rows.length ? '<button type="button" class="settings-action-btn eng-primary" id="settingsQueueConfirm">Apply to ' + rows.length + ' queues</button> ' : '') + '<button type="button" class="settings-action-btn" id="settingsQueueCancel">Cancel</button>';
+    host.innerHTML = '<strong>' + rows.length + ' queues will follow ' + escapeHtml(target.engine) + '</strong><p>' + escapeHtml(target.model) + ' · ' + escapeHtml(target.effort) + '</p><p>Clear engine, model and effort pins for: ' + escapeHtml(rows.map(row => row.queue).join(', ') || 'none') + '.</p><p>Queues with locked worker routing are excluded.</p>' + (rows.length ? '<button type="button" class="settings-action-btn eng-primary" id="settingsQueueConfirm">Apply to ' + rows.length + ' queues</button> ' : '') + '<button type="button" class="settings-action-btn" id="settingsQueueCancel">Cancel</button>';
     document.getElementById('settingsQueueCancel').onclick = () => { host.hidden = true; };
     document.getElementById('settingsQueueConfirm')?.addEventListener('click', async (event) => {
       if (settingsQueueBusy) return;

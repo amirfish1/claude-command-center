@@ -95,6 +95,24 @@ def test_complete_queue_single_publication_unknown_metadata_and_links(api, monke
     assert not {'fallback_to_default_worker','session_id','offer_workers'} & conf.keys()
 
 
+def test_queue_form_preserves_omitted_locked_routes_and_rejects_clears(api):
+    request, base, effects = api
+    path = base / 'queue-config.json'
+    reserved = {'worker_routing_locked': True, 'engine': 'claude', 'model': 'reserved',
+                'planner_engine': 'claude', 'planner_model': 'reserved',
+                'fallback_to_default_worker': False, 'headroom_dispatch': False}
+    path.write_text(json.dumps({'SAMPLE': reserved}))
+    assert request('/api/queue/config', {'queue': 'SAMPLE', 'desired_workers': 2})[0] == 200
+    saved = json.loads(path.read_text())['SAMPLE']
+    assert saved['desired_workers'] == 2
+    assert {key: saved[key] for key in reserved} == reserved
+    before = path.read_bytes()
+    effects.clear()
+    code, result = request('/api/queue/config', {'queue': 'SAMPLE', 'engine': '', 'model': ''})
+    assert code == 400 and 'routing is locked' in result['error']
+    assert path.read_bytes() == before and not effects
+
+
 @pytest.mark.parametrize('field,value', [('github_repo','bad repo'),('github_repo','owner/repo'),('effort','invalid'),('grace_s',-1),('session_id','invalid/session'),('model','blocked')])
 def test_queue_late_validation_never_partially_saves(api, field, value):
     request, base, effects = api

@@ -280,13 +280,15 @@ class History:
         if before is None: raise Stale('Configuration is no longer available')
         after=copy.deepcopy(before)
         if scope=='queue':
-            from .queue_policy import entry as queue_entry
+            from .queue_policy import entry as queue_entry, validate_routing_edit
             target=queue_entry(after,entry['target']);candidate=after[target]
         else: target='';candidate=after
         for change in entry['changes']:
             v=change['before']
             if v['present']: candidate[change['key']]=copy.deepcopy(v['value'])
             else: candidate.pop(change['key'],None)
+        if scope == 'queue':
+            validate_routing_edit(before[target], candidate)
         validate_restore(self.core,scope,candidate,entry['changes'])
         if sources != self.sources(): raise Stale('Sources changed during validation; preview again')
         result={'entry_id':entry_id,'scope':scope,'target':target,'history_revision':state['revision'],'sources':sources,

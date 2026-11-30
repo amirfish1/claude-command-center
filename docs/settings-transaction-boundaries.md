@@ -21,6 +21,11 @@ worker tuple consumed by worker dispatchers, queue pins, worker fallback provide
 chains, and Claude-only managed profiles. One staged editor does not imply one
 runtime consumer.
 
+For a reserved queue, set `worker_routing_locked` to `true` on its entry in
+the local WatchTower queue configuration. CCC protects the saved builder and
+planner engine/model and the fallback and headroom overrides. Bulk defaults
+skip the queue. Operators can update the reserved pins through `wt config`.
+
 ## Native publication and deliberate separate operations
 
 | Editor / action | Inspected writer | Finding and next implementation boundary |

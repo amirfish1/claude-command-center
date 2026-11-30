@@ -42,6 +42,10 @@ def model_usage(records, now):
         'coverage': 'Indexed local Claude and Codex transcripts plus retained CCC launch history. Unrecorded initial models are shown separately.'}
 
 
+def routing_locked(config):
+    return config.get('worker_routing_locked') is True
+
+
 def queue_overview(config, defaults, resolve=None):
     rows = []
     for name, conf in sorted(config.items()):
@@ -56,6 +60,7 @@ def queue_overview(config, defaults, resolve=None):
                      'engine': engine, 'model': model or 'Engine default', 'effort': effort or 'Engine default',
                      'workers': conf.get('desired_workers', 1),
                      'pins': {k: conf[k] for k in ('engine', 'model', 'effort') if conf.get(k)},
+                     'worker_routing_locked': routing_locked(conf),
                      'fallback': conf.get('fallback_to_default_worker'),
                      'headroom': conf.get('headroom_dispatch')})
     return {'ok': True, 'queues': rows, 'revision': revision(config), 'defaults_revision': revision(defaults),
@@ -80,7 +85,9 @@ def apply_worker_defaults(path, payload, defaults):
         raise ValueError('Select and save a worker engine in Session defaults first.')
     changed = []
     for name, conf in config.items():
-        if not isinstance(conf, dict) or conf.get('archived') or (payload['scope'] == 'auto' and not conf.get('auto_drain')):
+        if not isinstance(conf, dict) or conf.get('archived') or routing_locked(conf):
+            continue
+        if payload['scope'] == 'auto' and not conf.get('auto_drain'):
             continue
         if any(conf.get(k) for k in ('engine', 'model', 'effort')):
             changed.append(name)

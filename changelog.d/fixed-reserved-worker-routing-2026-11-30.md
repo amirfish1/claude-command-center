@@ -1,0 +1,1 @@
+- Dashboard settings preserve the builder, planner, and fallback routing for WatchTower queues configured with `worker_routing_locked: true`.

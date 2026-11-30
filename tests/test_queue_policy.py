@@ -92,6 +92,25 @@ def test_apply_only_explicit_exceptions_preserves_every_other_value(api):
     assert saved['plan']['fallback']['source'] == 'queue_pin'  # explicit Off preserved
 
 
+@pytest.mark.parametrize('changes', [dict(engine=None, model=None),
+                                    dict(engine='codex', model='gpt-5-codex'),
+                                    dict(fallback_to_default_worker=True),
+                                    dict(headroom_dispatch=None)])
+def test_locked_routing_rejects_dashboard_changes_without_writing(api, changes):
+    request, queues, _, original = api
+    original['DEMO']['worker_routing_locked'] = True
+    queues.write_text(json.dumps(original))
+    before = queues.read_bytes()
+    rev = request()[1]['policy_revision']
+    code, result = request({'queue': 'DEMO', 'policy_action': 'preview',
+                            'expected_revision': rev, 'changes': changes})
+    assert code == 400 and 'routing is locked' in result['error']
+    assert queues.read_bytes() == before
+    payload, view = preview(request, {'effort': 'medium'})
+    assert apply(request, payload, view)[0] == 200
+    assert json.loads(queues.read_text())['DEMO'] == dict(original['DEMO'], effort='medium')
+
+
 def test_explicit_off_and_follow_default_have_different_durable_semantics(api):
     request, queues, _, _ = api
     payload, view = preview(request, {'fallback_to_default_worker': None})
