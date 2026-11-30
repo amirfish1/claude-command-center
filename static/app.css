@@ -7473,6 +7473,59 @@
     background: rgba(139, 148, 158, 0.16);
     border-color: rgba(139, 148, 158, 0.30);
   }
+  /* Live-lane strip: one chip per still-working subagent under the parent
+     row, visible while the lanes list stays collapsed. */
+  .conv-subagent-live-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    margin: 1px 0 3px 18px;
+  }
+  .conv-subagent-live-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 200px;
+    padding: 1px 7px 1px 6px;
+    border: 1px solid rgba(57, 197, 207, 0.30);
+    border-radius: 999px;
+    background: rgba(57, 197, 207, 0.08);
+    color: var(--text-muted);
+    font-family: inherit;
+    font-size: 10px;
+    font-weight: 500;
+    line-height: 1.4;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+  }
+  .conv-subagent-live-chip:hover,
+  .conv-subagent-live-chip:focus-visible {
+    color: var(--text);
+    background: rgba(57, 197, 207, 0.16);
+    border-color: rgba(57, 197, 207, 0.5);
+    outline: none;
+  }
+  .conv-subagent-live-dot {
+    flex: 0 0 auto;
+    position: relative;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #39d2c0;
+  }
+  .conv-subagent-live-dot::after {
+    content: '';
+    position: absolute; inset: 0;
+    border-radius: 50%;
+    background: rgba(57, 210, 192, 0.55);
+    animation: ccc-working-dot-pulse 1.8s ease-in-out infinite;
+    pointer-events: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .conv-subagent-live-dot::after { animation: none; opacity: 0.3; }
+  }
   .conv-subagent-cluster-arrow { flex: 0 0 auto; opacity: 0.7; }
   .conv-subagent-cluster-summary {
     min-width: 0;
@@ -19074,6 +19127,12 @@
     box-shadow: 0 4px 12px rgba(0,0,0,0.35);
   }
   .ccc-annotation-trigger:hover { filter: brightness(1.1); }
+  .ccc-annotation-trigger--touch {
+    width: 44px;
+    height: 44px;
+    font-size: 24px;
+    touch-action: manipulation;
+  }
 
   .ccc-annotation-popover {
     position: fixed;
@@ -19084,6 +19143,18 @@
     padding: 6px;
     width: 240px;
     box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+  }
+  .ccc-annotation-popover--touch { display: flex; flex-direction: column; gap: 6px; }
+  .ccc-annotation-popover-save {
+    align-self: flex-end;
+    min-height: 36px;
+    padding: 0 16px;
+    border: none;
+    border-radius: 6px;
+    background: var(--accent);
+    color: #fff;
+    font: inherit;
+    font-size: 14px;
   }
   .ccc-annotation-popover-input {
     width: 100%;

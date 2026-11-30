@@ -1,0 +1,1 @@
+Parent session rows now show a clickable chip for each subagent lane that is still working, with a green pulsing dot — visible even while the lanes list is collapsed, and one tap opens that lane's transcript.
