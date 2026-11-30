@@ -1,0 +1,1 @@
+- The "Waiting on" strip at the end of a conversation now also lists what the last reply says it is waiting on (an outside reply, a deploy), marked "not watched" when no background command or watch will wake the session for it.

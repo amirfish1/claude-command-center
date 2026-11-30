@@ -1242,6 +1242,17 @@
   }
   .conv-live-lane-strip .clls-row.is-stopped .conv-subagent-live-dot { background: #f85149; animation: none; }
   .conv-live-lane-strip .clls-row.is-stopped .clls-text { text-decoration: line-through; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); }
+  .conv-live-lane-strip .clls-row.is-pending {
+    cursor: default;
+    border-color: color-mix(in srgb, #d29922 35%, transparent);
+    background: color-mix(in srgb, #d29922 5%, transparent);
+  }
+  .conv-live-lane-strip .clls-row.is-pending .conv-subagent-live-dot { background: #d29922; animation: none; }
+  .conv-live-lane-strip .clls-row.is-pending.is-stopped {
+    border-color: color-mix(in srgb, #f85149 35%, transparent);
+    background: color-mix(in srgb, #f85149 6%, transparent);
+  }
+  .conv-live-lane-strip .clls-row.is-pending.is-stopped .clls-text { text-decoration: none; }
   .conv-live-lane-strip .clls-kind {
     flex: 0 0 auto;
     min-width: 38px;

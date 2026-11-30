@@ -12226,6 +12226,36 @@
     });
   }
 
+  // Remaining actions from the open session's last footer that wait on
+  // something outside the session: owner "external", or a trigger phrase
+  // ("when ...", "once ...", "on her reply"). Hidden while the session works.
+  const _PENDING_TRIGGER_RE = /\b(?:when|once|after|until|as soon as|on (?:her|his|their|the|a) (?:reply|answer|response)|waits? (?:on|for)|awaiting)\b/i;
+  function _footerPendingWaits(sid, busy) {
+    if (!sid || busy) return [];
+    const c = (sharedState.conversationsData || []).find(r => r && String(r.id) === sid);
+    const ls = sharedState.liveStatus;
+    if (!c || (ls && ls.forSessionId === sid && ls.sidecarInFlight)) return [];
+    try { if (sidebarSessionWorking(c, _applyLiveOverlayToRow(c))) return []; } catch (_) {}
+    const comp = c.session_state && c.session_state.completion;
+    const acts = comp && Array.isArray(comp.remaining_actions) ? comp.remaining_actions.slice() : [];
+    // The server lifts "when it deploys" waits out of remaining_actions.
+    if (comp && Array.isArray(comp.deploy_waits)) {
+      acts.unshift(...comp.deploy_waits.filter(t => typeof t === 'string').map(t => ({ text: t, deploy: true })));
+    }
+    const out = [];
+    for (const a of acts) {
+      if (!a || typeof a.text !== 'string') continue;
+      const owner = _attentionActionOwner(a);
+      if (owner === 'user') continue;
+      const ext = owner === 'external';
+      if (!ext && !a.deploy && !_PENDING_TRIGGER_RE.test(a.text)) continue;
+      const text = a.text.replace(/^\s*(?:agent|external|user|owner)\s*:\s*/i, '').trim();
+      if (text) out.push({ kind: a.deploy ? 'deploy' : ext ? 'reply' : 'when', text: text.length > 140 ? text.slice(0, 139) + '…' : text });
+      if (out.length >= 4) break;
+    }
+    return out;
+  }
+
   // Working-subagent strip at the end of the open transcript: one chip per
   // lane still mid-turn, so a turn-end glance inside the conversation shows
   // who is still running. sidebarSessionWorking counts a task lane's
@@ -12254,8 +12284,13 @@
     const stopped = (lsFor && !ls.live && Array.isArray(ls.stoppedWaits))
       ? ls.stoppedWaits.filter(w => w && w.id).map(w => Object.assign({}, w, { stopped: true })) : [];
     if (stopped.length) waits.push(...stopped);
+    // Things the last reply's footer says it is waiting on (an outside reply,
+    // "when #123 deploys ..."). With no background command or watch running,
+    // nothing will wake the session for them, so say so.
+    const pending = _footerPendingWaits(sid, rows.length > 0);
+    const watched = waits.some(w => !w.stopped);
     const sig = rows.map(c => String(c.id)).concat(waits.map(w => (w.stopped ? 'stop:' : 'bg:') + w.id
-      + (_bgWaitOpen.has(sid + ':' + w.id) ? ':open' : ''))).join(',');
+      + (_bgWaitOpen.has(sid + ':' + w.id) ? ':open' : ''))).concat(pending.map(p => 'pend:' + (watched ? 'w:' : 'u:') + p.text)).join(',');
     if (existing) {
       if (existing.dataset.laneSig === sig && sig) {
         // Events appended after it would strand it mid-transcript.
@@ -12265,7 +12300,7 @@
       }
       existing.remove();
     }
-    if (!rows.length && !waits.length) return;
+    if (!rows.length && !waits.length && !pending.length) return;
     const strip = document.createElement('div');
     strip.className = 'conv-live-lane-strip';
     strip.dataset.laneSig = sig;
@@ -12279,9 +12314,9 @@
     };
     // One row per wait. Sub-agent rows open the lane transcript; background
     // rows expand in place to show the command and its live output tail.
-    const onlyStopped = !rows.length && waits.length && waits.every(w => w.stopped);
+    const onlyStopped = !rows.length && !watched && (waits.length || pending.length);
     strip.classList.toggle('is-stopped', !!onlyStopped);
-    strip.innerHTML = '<div class="clls-label">' + (onlyStopped ? 'Stopped: nothing is watching these' : 'Waiting on') + '</div>' + rows.map(c => {
+    strip.innerHTML = '<div class="clls-label">' + (onlyStopped ? 'Waiting on, but nothing is watching' : 'Waiting on') + '</div>' + rows.map(c => {
       const label = sidebarRowDisplayTitle(c.display_name || c.ai_title || (c.first_message || '') || c.id);
       return '<button type="button" class="clls-row" data-conv-open="' + escA(c.id) + '"'
         + ' title="' + escA('Open sub-agent transcript: ' + label) + '">'
@@ -12303,6 +12338,16 @@
         + '<span class="clls-go" aria-hidden="true">' + (open ? '▾' : '▸') + '</span></button>'
         + (open ? _bgWaitPanelHtml(view, sid, w) : '')
         + '</div>';
+    }).join('') + pending.map(p => {
+      const unwatched = !watched && !rows.length;
+      return '<div class="clls-row is-pending' + (unwatched ? ' is-stopped' : '') + '"'
+        + ' title="' + escA(unwatched
+          ? 'The last reply says it waits on this, but no background command or watch is running, so the session will not wake for it. Send it a message to arm a watch.'
+          : 'From the last reply\'s remaining actions.') + '">'
+        + '<span class="conv-subagent-live-dot" aria-hidden="true"></span>'
+        + '<span class="clls-kind">' + esc(p.kind) + '</span>'
+        + '<span class="clls-text">' + esc(p.text) + '</span>'
+        + '<span class="clls-since">' + (unwatched ? 'not watched' : '') + '</span></div>';
     }).join('');
     strip.addEventListener('click', (ev) => {
       const t = ev.target;

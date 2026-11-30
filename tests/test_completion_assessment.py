@@ -250,6 +250,9 @@ def _pushed_awaiting_deploy():
 def test_pushed_work_waiting_only_on_a_deploy_is_ready_to_close():
     result = _completion_assessment(_pushed_awaiting_deploy())
     assert result["ready_to_close"] is True and result["remaining_actions"] == []
+    # The lifted waits stay visible for the transcript's "Waiting on" strip.
+    assert result["deploy_waits"] == ["external: Scheduled release deploys commit abc123.",
+                                      "After deployment, verify the alert is gone."]
 
 
 def test_deploy_wait_does_not_excuse_unpushed_or_other_open_work():

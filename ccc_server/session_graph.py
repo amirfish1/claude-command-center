@@ -1641,6 +1641,8 @@ def _completion_assessment(value):
         result["caveats"] = [c for c in result["caveats"]
                              if not (c["blocking"] and _is_deploy_wait(c["text"]))]
         result["deploy_pending"] = True
+        # Still something the session waits on; the transcript strip shows it.
+        result["deploy_waits"] = [a["text"] for a in deploy_waits]
     reasons = []
     if ("scope" in result and not result["scope"]["closure_met"]
             and not result.get("deploy_pending")):
