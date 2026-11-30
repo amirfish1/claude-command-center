@@ -1582,3 +1582,90 @@ def test_archive_projection_collects_unloaded_detached_metadata_titles(store, tm
             'legacy': 'Legacy title',
         }
         assert set(detached) == {'alpha.jsonl'}
+
+
+def _peer_during_each_read(store, monkeypatch, action, times):
+    """Run a peer write between each attempt's opening and closing revision."""
+    from contextlib import closing
+
+    filename = store.execute('PRAGMA database_list').fetchone()[2]
+    native = topics._archive_native_titles
+    calls = []
+
+    def disturbed(roots):
+        if len(calls) < times:
+            calls.append(len(calls))
+            with closing(sqlite3.connect(filename)) as peer:
+                peer.execute('PRAGMA wal_autocheckpoint=0')
+                action(peer, len(calls))
+        return native(roots)
+
+    monkeypatch.setattr(topics, '_archive_native_titles', disturbed)
+    return calls
+
+
+def _wal_store(store, monkeypatch):
+    store.execute('PRAGMA journal_mode=WAL')
+    store.execute('CREATE TABLE unrelated_activity (stamp TEXT)')
+    topics._connection(store)
+    with store:
+        store.execute("INSERT INTO continuation_topics VALUES ('root', '', 'root', 'Old', 0)")
+    store.execute('PRAGMA wal_checkpoint(TRUNCATE)')
+    monkeypatch.setattr(topics, '_ARCHIVE_TOPIC_SNAPSHOT', (None, None, None))
+    monkeypatch.setattr(topics, '_ARCHIVE_TOPIC_TRANSITIONS', {})
+    return topics.archive_projection_inputs(store, max_rows=20)
+
+
+def test_archive_topic_read_survives_checkpoints_during_every_attempt(store, monkeypatch):
+    # CCC-752: an I/O-heavy checkpoint moved the main-file signature inside
+    # both attempts, so a forced All read fell back to the 14.5 s rebuild.
+    inputs, edges, before = _wal_store(store, monkeypatch)
+
+    def checkpoint(peer, _n):
+        with peer:
+            peer.execute("INSERT INTO unrelated_activity VALUES ('x')")
+        assert peer.execute('PRAGMA wal_checkpoint(TRUNCATE)').fetchone() == (0, 0, 0)
+
+    calls = _peer_during_each_read(store, monkeypatch, checkpoint, times=topics._ARCHIVE_TOPIC_READ_ATTEMPTS)
+    diagnostics = {}
+    result = topics.archive_projection_inputs(store, max_rows=20, diagnostics=diagnostics)
+
+    assert result is not None, diagnostics
+    refreshed, new_edges, after = result
+    assert calls == [0]
+    assert diagnostics['topics_checkpoint_during_read']
+    assert after[2] != before[2] and after[3:] == before[3:]
+    assert refreshed[0] is inputs[0] and new_edges is edges
+    # The pinned cut carries the post-checkpoint signature forward.
+    assert topics.archive_projection_inputs(store, max_rows=20) is not None
+
+
+def test_archive_topic_read_retries_past_concurrent_topic_writes(store, monkeypatch):
+    _wal_store(store, monkeypatch)
+
+    def rename(peer, n):
+        with peer:
+            peer.execute("UPDATE continuation_topics SET topic_title=?", (f'Title {n}',))
+
+    calls = _peer_during_each_read(store, monkeypatch, rename, times=2)
+    diagnostics = {}
+    result = topics.archive_projection_inputs(store, max_rows=20, diagnostics=diagnostics)
+
+    assert result is not None, diagnostics
+    assert calls == [0, 1]
+    assert diagnostics['topics_retried']
+    assert result[0][0]['root'][2] == 'Title 2'
+
+
+def test_archive_topic_read_reports_which_version_fields_kept_changing(store, monkeypatch):
+    _wal_store(store, monkeypatch)
+
+    def rename(peer, n):
+        with peer:
+            peer.execute("UPDATE continuation_topics SET topic_title=?", (f'Title {n}',))
+
+    _peer_during_each_read(store, monkeypatch, rename, times=topics._ARCHIVE_TOPIC_READ_ATTEMPTS)
+    diagnostics = {}
+    assert topics.archive_projection_inputs(store, max_rows=20, diagnostics=diagnostics) is None
+    assert diagnostics['topics_unavailable'] == 'changed_during_read'
+    assert {'revision', 'witness'} <= set(diagnostics['topics_changed_fields'])

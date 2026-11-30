@@ -37,6 +37,12 @@ _ARCHIVE_TOPIC_CONNECTION = (None, None)
 _ARCHIVE_TOPIC_TRANSITIONS = {}
 _ARCHIVE_TOPIC_TRANSITION_LIMIT = 32
 _ARCHIVE_TOPIC_COMMIT_LIMIT = 8
+# CCC-752: forced All reads follow a spawn, archive or refresh, which are the
+# moments topic rows get written. Two attempts lost that race and sent the
+# read to the legacy 23k-row rebuild (14.5 s); later attempts reuse or
+# advance the snapshot, so each retry costs milliseconds.
+_ARCHIVE_TOPIC_READ_ATTEMPTS = 4
+_ARCHIVE_VERSION_FIELDS = ('format', 'database', 'file', 'revision', 'schema', 'witness')
 _TOPIC_INSERT_HISTORY = 'continuation_topic_cache_inserts'
 _TOPIC_CUT_WITNESS = 'continuation_topic_cache_witness'
 _TOPIC_CUT_TRIGGER = 'ccc_topic_cache_state_witness'
@@ -667,7 +673,8 @@ def archive_projection_inputs(conn, *, max_rows, max_native_roots=32, diagnostic
         # A replaced database can leave an older reader on its previous inode.
         # Reuse only on the connection that read the cut.
         owner, version, snapshot = _ARCHIVE_TOPIC_SNAPSHOT
-        for attempt in range(2):
+        current = None
+        for attempt in range(_ARCHIVE_TOPIC_READ_ATTEMPTS):
             with timing("revision"):
                 current = _archive_read_version(conn) if owner is conn else None
                 reused = owner is conn and current == version
@@ -741,6 +748,12 @@ def archive_projection_inputs(conn, *, max_rows, max_native_roots=32, diagnostic
                 native = _archive_native_titles(native_roots)
             with timing("revision"):
                 current = _archive_read_version(conn)
+            if current != version and _same_archive_cut_after_checkpoint(version, current):
+                # A WAL checkpoint during the read moved only the main-file
+                # signature; revision and witness prove the same cut.
+                version = current
+                if diagnostics is not None:
+                    diagnostics["topics_checkpoint_during_read"] = True
             if current == version:
                 _ARCHIVE_TOPIC_SNAPSHOT = conn, version, snapshot
                 if guard_transitions is not None and transition is not None:
@@ -752,6 +765,10 @@ def archive_projection_inputs(conn, *, max_rows, max_native_roots=32, diagnostic
                     if attempt:
                         diagnostics["topics_retried"] = True
                 return (by_sid, indexed, fallback, native), edges, version
+        if diagnostics is not None and current is not None and version is not None:
+            diagnostics["topics_changed_fields"] = [
+                name for name, before, after in zip(_ARCHIVE_VERSION_FIELDS, version, current)
+                if before != after] or ["shape"]
         return unavailable("changed_during_read")
     except (OSError, sqlite3.Error, RuntimeError, TypeError, ValueError) as exc:
         return unavailable(type(exc).__name__)
