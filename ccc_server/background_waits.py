@@ -28,7 +28,12 @@ _BG_START_RE = re.compile(r"(?:Command running in background with ID: |moved to 
 _MON_START_RE = re.compile(r"Monitor started \(task ([A-Za-z0-9_-]+)(?:, expires in (\d+)m)?")
 _NOTIF_RE = re.compile(r"<task-id>([A-Za-z0-9_-]+)</task-id>(.*?)</task-notification>", re.S)
 _MARKERS = ("in background with ID", "moved to the background", "Monitor started",
-            "<task-id>", '"TaskStop"', '"Bash"', '"Monitor"')
+            "<task-id>", '"TaskStop"', '"Bash"', '"Monitor"', "SUBSCRIBED: ", "FILED: ")
+# WatchTower ticket subscriptions: `wt subscribe REF` prints
+# "SUBSCRIBED: <target> -> REF[:slug]" (UNSUBSCRIBED undoes it) and
+# `wt add --subscribe` prints "FILED: REF ..." then "you'll be notified".
+_SUB_RE = re.compile(r"\b(UN)?SUBSCRIBED: (\S+) -> ([A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d+)")
+_FILED_SUB_RE = re.compile(r"FILED: ([A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d+)[^\n]*\n\s*you'll be notified")
 _OUTPUT_RE = re.compile(r"Output is being written to: (\S+?\.output)")
 _MAX_LABEL = 80
 _MAX_COMMAND = 1000
@@ -41,7 +46,8 @@ _PID_START = {}  # pid -> (proc_stamp, epoch)
 
 
 def _new_state():
-    return {"offset": 0, "size": 0, "mtime": 0.0, "labels": {}, "running": {}, "done": set(), "stopped": {}}
+    return {"offset": 0, "size": 0, "mtime": 0.0, "labels": {}, "running": {}, "done": set(), "stopped": {},
+            "subs": {}, "sid": ""}
 
 
 def _ts(value):
@@ -133,6 +139,8 @@ def _consume_line(state, line):
             text = _text_of(b.get("content"))
             if not text:
                 continue
+            if "SUBSCRIBED: " in text or "you'll be notified" in text:
+                _consume_subscriptions(state, text, ts, str(b.get("tool_use_id") or ""))
             _name, label, command = state["labels"].get(b.get("tool_use_id"), ("Bash", "Background command", ""))
             out_m = _OUTPUT_RE.search(text)
             extra = {"tool_use_id": str(b.get("tool_use_id") or ""), "command": command,
@@ -151,6 +159,23 @@ def _consume_line(state, line):
                 if tid not in state["done"]:
                     state["running"][tid] = dict(extra, id=tid, kind="command", label=label,
                                                  started_at=ts, expires_at=0.0)
+
+
+def _consume_subscriptions(state, text, ts, tool_use_id):
+    for un, target, ref in _SUB_RE.findall(text):
+        # Only this session's own subscriptions (the default target is the
+        # caller's session id); subscribing someone else is not a wait.
+        if state["sid"] and target.split(":")[-1] != state["sid"]:
+            continue
+        if un:
+            state["subs"].pop(ref, None)
+        else:
+            state["subs"][ref] = {"ref": ref, "started_at": ts, "tool_use_id": tool_use_id}
+    for ref in _FILED_SUB_RE.findall(text):
+        state["subs"][ref] = {"ref": ref, "started_at": ts, "tool_use_id": tool_use_id}
+    if len(state["subs"]) > 200:
+        for k in list(state["subs"])[:100]:
+            state["subs"].pop(k, None)
 
 
 def _pid_start_epoch(pid):
@@ -199,6 +224,7 @@ def _scan(path):
     state = _STATES.get(key)
     if state is None or st.st_size < state["offset"]:
         state = _new_state()
+        state["sid"] = os.path.splitext(os.path.basename(key))[0]
     if st.st_size != state["size"] or st.st_mtime != state["mtime"]:
         try:
             with open(path, "rb") as fh:
@@ -317,3 +343,20 @@ def stopped_waits(path, now=None):
                     "has_output": bool(_safe_output_path(it)) and os.path.exists(_safe_output_path(it))})
     out.sort(key=lambda x: x["started_at"])
     return out
+
+
+def ticket_subscriptions(path):
+    """WatchTower tickets this session subscribed to (newest last).
+
+    The caller filters out closed tickets; a subscription to an open ticket
+    is something the session will be woken for.
+    """
+    if not path:
+        return []
+    with _LOCK:
+        state = _scan(path)
+        if not state:
+            return []
+        subs = [dict(v) for v in state["subs"].values()]
+    subs.sort(key=lambda x: x["started_at"])
+    return subs

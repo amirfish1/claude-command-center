@@ -119,6 +119,35 @@ class BackgroundWaitsTest(unittest.TestCase):
                       "message": {"role": "assistant", "content": [{"type": "text", "text": "re-arming"}]}})
         self.assertEqual(bw.stopped_waits(self.path, now=now), [])
 
+    def test_ticket_subscriptions_follow_this_sessions_subscribe_and_unsubscribe(self):
+        me = os.path.splitext(os.path.basename(self.path))[0]
+        self._append(
+            _use("s1", "Bash", {"command": "wt subscribe OPS-1"}, "2026-11-30T10:00:00Z"),
+            _result("s1", f"SUBSCRIBED: {me} -> OPS-1:fix-thing", "2026-11-30T10:00:01Z"),
+            _use("s2", "Bash", {"command": "wt subscribe OPS-2 other"}, "2026-11-30T10:00:02Z"),
+            _result("s2", "SUBSCRIBED: someone-else -> OPS-2", "2026-11-30T10:00:03Z"),
+            _use("s3", "Bash", {"command": "wt add -q BYM-UX --subscribe"}, "2026-11-30T10:00:04Z"),
+            _result("s3", "FILED: BYM-UX-97:shared-lab  Shared lab\n  you'll be notified", "2026-11-30T10:00:05Z"),
+        )
+        self.assertEqual([s["ref"] for s in bw.ticket_subscriptions(self.path)], ["OPS-1", "BYM-UX-97"])
+        self._append(
+            _use("s4", "Bash", {"command": "wt unsubscribe OPS-1"}, "2026-11-30T10:01:00Z"),
+            _result("s4", f"UNSUBSCRIBED: {me} -> OPS-1", "2026-11-30T10:01:01Z"),
+        )
+        self.assertEqual([s["ref"] for s in bw.ticket_subscriptions(self.path)], ["BYM-UX-97"])
+
+    def test_open_ticket_waits_drop_closed_and_unknown(self):
+        import server
+        items = [{"ref": "OPS-1", "status": "closed", "title": "done"},
+                 {"ref": "OPS-2", "status": "awaiting_answer", "title": "asks", "slug": "asks"}]
+        orig = server._wt_list_items_for_requests
+        server._wt_list_items_for_requests = lambda: items
+        try:
+            got = server._open_ticket_waits([{"ref": "OPS-1"}, {"ref": "OPS-2", "started_at": 5}, {"ref": "OPS-9"}])
+        finally:
+            server._wt_list_items_for_requests = orig
+        self.assertEqual([(t["ref"], t["status"], t["title"]) for t in got], [("OPS-2", "awaiting_answer", "asks")])
+
 
 if __name__ == "__main__":
     unittest.main()

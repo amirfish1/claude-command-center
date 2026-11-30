@@ -3981,6 +3981,34 @@ def _wt_list_items_for_requests():
     return _wt_list_items_snapshot_only()
 
 
+_wt_ref_index_memo = {"items": None, "index": {}}
+
+
+def _open_ticket_waits(subs):
+    """Subscribed tickets that are still open, from the cached ticket list
+    (never waits on WatchTower; the ref index is rebuilt only when the cached
+    list object changes)."""
+    if not subs:
+        return []
+    items = _wt_list_items_for_requests() or []
+    if _wt_ref_index_memo["items"] is not items:
+        index = {}
+        for it in items:
+            if isinstance(it, dict) and it.get("ref"):
+                index[str(it["ref"])] = it
+        _wt_ref_index_memo.update(items=items, index=index)
+    index = _wt_ref_index_memo["index"]
+    out = []
+    for sub in subs:
+        it = index.get(sub.get("ref"))
+        if not it or str(it.get("status") or "") in ("closed", "done", "cancelled"):
+            continue
+        out.append({"ref": sub["ref"], "slug": str(it.get("slug") or ""),
+                    "title": str(it.get("title") or "")[:140], "status": str(it.get("status") or ""),
+                    "needs_input": bool(it.get("needs_input")), "started_at": sub.get("started_at") or 0})
+    return out
+
+
 _wt_detached_title_memo = {"key": None, "items": []}
 
 
@@ -38878,14 +38906,19 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
             # restart) and that the agent has not answered yet. The session
             # will not wake for these on its own.
             status["stopped_waits"] = []
+            # Open WatchTower tickets the session subscribed to: WatchTower
+            # messages the session when they move, so it is waiting on them.
+            status["ticket_waits"] = []
             if sid and not (is_codex_status or is_acp_status or is_gemini_status or is_antigravity_status or is_hermes_status):
                 try:
                     from ccc_server import background_waits as _bg_waits
                     from ccc_server.session_graph import _find_session_jsonl as _bgw_find
+                    _bgw_path = _bgw_find(sid)
                     if status.get("live"):
-                        status["background_waits"] = _bg_waits.background_waits(_bgw_find(sid), status.get("pid"))
+                        status["background_waits"] = _bg_waits.background_waits(_bgw_path, status.get("pid"))
                     else:
-                        status["stopped_waits"] = _bg_waits.stopped_waits(_bgw_find(sid))
+                        status["stopped_waits"] = _bg_waits.stopped_waits(_bgw_path)
+                    status["ticket_waits"] = _open_ticket_waits(_bg_waits.ticket_subscriptions(_bgw_path))
                 except Exception:
                     status["background_waits"] = []
                     status["stopped_waits"] = []

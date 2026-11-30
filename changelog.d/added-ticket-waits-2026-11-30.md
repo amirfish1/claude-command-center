@@ -1,0 +1,1 @@
+- The "Waiting on" strip lists open WatchTower tickets the session subscribed to, with their state; click one to open the ticket.

@@ -3127,6 +3127,7 @@
         backgroundWaits: Array.isArray(data.background_waits) ? data.background_waits : [],
         // Watches that died with the process and the agent has not answered.
         stoppedWaits: Array.isArray(data.stopped_waits) ? data.stopped_waits : [],
+        ticketWaits: Array.isArray(data.ticket_waits) ? data.ticket_waits : [],
         // App-server live overlay (contract with the server-side owner): the
         // current in-flight item and running token usage while a turn is
         // active — including turns owned by an external writer (mobile /
@@ -12288,9 +12289,12 @@
     // "when #123 deploys ..."). With no background command or watch running,
     // nothing will wake the session for them, so say so.
     const pending = _footerPendingWaits(sid, rows.length > 0);
-    const watched = waits.some(w => !w.stopped);
+    // Open WatchTower tickets it subscribed to: WatchTower messages the
+    // session when they move, so these count as watched.
+    const tickets = (lsFor && Array.isArray(ls.ticketWaits)) ? ls.ticketWaits.filter(t => t && t.ref) : [];
+    const watched = waits.some(w => !w.stopped) || tickets.length > 0;
     const sig = rows.map(c => String(c.id)).concat(waits.map(w => (w.stopped ? 'stop:' : 'bg:') + w.id
-      + (_bgWaitOpen.has(sid + ':' + w.id) ? ':open' : ''))).concat(pending.map(p => 'pend:' + (watched ? 'w:' : 'u:') + p.text)).join(',');
+      + (_bgWaitOpen.has(sid + ':' + w.id) ? ':open' : ''))).concat(tickets.map(t => 'tk:' + t.ref + ':' + t.status)).concat(pending.map(p => 'pend:' + (watched ? 'w:' : 'u:') + p.text)).join(',');
     if (existing) {
       if (existing.dataset.laneSig === sig && sig) {
         // Events appended after it would strand it mid-transcript.
@@ -12300,7 +12304,7 @@
       }
       existing.remove();
     }
-    if (!rows.length && !waits.length && !pending.length) return;
+    if (!rows.length && !waits.length && !pending.length && !tickets.length) return;
     const strip = document.createElement('div');
     strip.className = 'conv-live-lane-strip';
     strip.dataset.laneSig = sig;
@@ -12338,6 +12342,16 @@
         + '<span class="clls-go" aria-hidden="true">' + (open ? '▾' : '▸') + '</span></button>'
         + (open ? _bgWaitPanelHtml(view, sid, w) : '')
         + '</div>';
+    }).join('') + tickets.map(t => {
+      const state = t.needs_input || t.status === 'awaiting_answer' ? 'needs answer'
+        : String(t.status || '').replace(/_/g, ' ');
+      return '<a href="#" class="clls-row is-ticket watchtower-ticket-link" data-watchtower-ticket="' + escA(t.ref) + '"'
+        + ' title="' + escA('Subscribed: WatchTower messages this session when ' + t.ref + ' moves. Click to open the ticket.') + '">'
+        + '<span class="conv-subagent-live-dot" aria-hidden="true"></span>'
+        + '<span class="clls-kind">ticket</span>'
+        + '<span class="clls-text">' + esc(t.ref + (t.title ? ' · ' + t.title : '')) + '</span>'
+        + '<span class="clls-since">' + esc(state) + '</span>'
+        + '<span class="clls-go" aria-hidden="true">›</span></a>';
     }).join('') + pending.map(p => {
       const unwatched = !watched && !rows.length;
       return '<div class="clls-row is-pending' + (unwatched ? ' is-stopped' : '') + '"'
