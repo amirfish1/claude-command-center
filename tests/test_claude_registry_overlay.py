@@ -33,6 +33,23 @@ def test_live_terminal_session_overlays_until_real_row_arrives(env):
     assert server._archive_overlay_claude_registry_sessions([{'session_id': 'term-session'}]) == []
 
 
+def test_live_registry_overlay_reads_a_lane_added_after_the_row_is_cached(env, monkeypatch, tmp_path):
+    server, *_ = env
+    monkeypatch.setattr(server, 'SPAWN_MARKERS_DIR', tmp_path / 'markers')
+    original, = server._archive_overlay_claude_registry_sessions([])
+    cache = server._ARCHIVE_CLAUDE_REG_CACHE
+    cache['built_at'] = server.time.monotonic()
+    monkeypatch.setattr(server, '_live_registry_conversation_row',
+                        lambda *a, **kw: pytest.fail('existing registry row should be reused'))
+
+    server._merge_spawn_marker('term-session', lane='other')
+    row, = server._archive_overlay_claude_registry_sessions([])
+    projected = server._archive_list_project_row(row, parents={}, resumes={})
+
+    assert projected['spawned_lane'] == 'other'
+    assert 'spawned_lane' not in original
+
+
 def test_existing_registry_sessions_skip_row_metadata_without_hiding_new_sessions(env, monkeypatch):
     server, registry, calls, reg_dir = env
     built = []

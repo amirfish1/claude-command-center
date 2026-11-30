@@ -21909,9 +21909,18 @@ def _archive_overlay_claude_registry_sessions(rows, *, existing_ids=None):
     # Building launch titles, repository metadata and branch information is
     # only useful when the current registry can actually fill a snapshot gap.
     reg_rows = _archive_claude_registry_rows(candidate_ids=candidates, registry=registry)
-    if not reg_rows:
-        return []
-    return [r for r in reg_rows if str(r.get("session_id") or r.get("id") or "") not in existing]
+    out = []
+    for row in reg_rows:
+        sid = str(row.get("session_id") or row.get("id") or "")
+        if sid in existing:
+            continue
+        # The marker can land after the registry row is cached. Read only
+        # this gap row's marker and leave the reusable registry row intact.
+        marker = (_decode_spawn_marker_file(SPAWN_MARKERS_DIR / f"{sid}.json")
+                  if sid and Path(sid).name == sid else None)
+        lane = (marker or {}).get("lane")
+        out.append(dict(row, spawned_lane=lane) if lane else row)
+    return out
 
 
 _ARCHIVE_WT_WORKERS_LOCK = threading.Lock()
