@@ -237,6 +237,36 @@ test('busy send restoration retains staging and a direct delivery removes the tr
   assert.deepEqual(result, { restoredInTray: true, delivered: true, transcript: true, tray: false });
 });
 
+test('a late delivery ACK cannot put a reconciled busy send back in the transcript', async () => {
+  const result = await fixture(() => {
+    currentSession.source = 'claude';
+    currentSession.engine = 'claude';
+    const text = 'Next step, please.';
+    const pending = appendPendingSendEcho(text, 'session', 'main');
+    const staged = pending.entry.busySend;
+    const view = getConvView();
+    const ts = new Date(pending.entry.ts + 100).toISOString();
+    view.append(reconcileUserEvent({ text, ts }, 'main', view));
+    markPendingSendDelivered(pending, { ok: true, via: 'spawn-fifo' });
+    reconcileRenderedUserRows(view, 'main');
+    restorePendingSendEchoes('conversation', 'main');
+    return {
+      staged,
+      bubbles: [...view.querySelectorAll('.event.user_text .user-msg')].map(el => el.textContent),
+      deliveryNotes: view.querySelectorAll('.send-delivered-note').length,
+      tracked: _pendingSends.length,
+      saved: fixturePane.pendingSendsByConv.conversation || [],
+    };
+  }, undefined, true);
+  assert.deepEqual(result, {
+    staged: true,
+    bubbles: ['Next step, please.'],
+    deliveryNotes: 0,
+    tracked: 0,
+    saved: [],
+  });
+});
+
 test('idle sends stay in the transcript and rejected busy sends remove the empty tray', async () => {
   const result = await fixture(() => {
     conversationsData[0].codex_state = 'idle';

@@ -5928,6 +5928,9 @@
 
   function markPendingSendDelivered(pending, data) {
     if (!pending || !pending.entry) return;
+    // The transcript can acknowledge a busy send before the HTTP reply.
+    // Once the send is retired, a late reply must not reinsert its bubble.
+    if (pending.list && !pending.list.includes(pending.entry)) return;
     if (pending.entry.timer) { clearTimeout(pending.entry.timer); pending.entry.timer = null; }
     const div = pending.element;
     if (!div) return;

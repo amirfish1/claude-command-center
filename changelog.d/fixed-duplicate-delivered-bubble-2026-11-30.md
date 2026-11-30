@@ -1,0 +1,1 @@
+- Keep a late delivery confirmation from adding a second copy of a message already shown in the conversation.
