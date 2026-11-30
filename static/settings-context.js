@@ -6,7 +6,7 @@
   'use strict';
   const get = id => document.getElementById(id);
   const make = (tag, text) => { const el = document.createElement(tag); if (text) el.textContent = text; return el; };
-  let hooks, list, branding, reader, queue, parking, mounted = false, brandingOpened = false, brandingTarget, borrowed = false;
+  let hooks, list, advanced, branding, reader, queue, parking, mounted = false, brandingOpened = false, brandingTarget, borrowed = false;
   const phone = () => matchMedia('(max-width:1200px)').matches || document.documentElement.classList.contains('ccc-mobile-list-view');
   const routes = {
     'list-presentation': 'list', 'folder-chips': 'list', 'chips': 'list',
@@ -111,6 +111,7 @@
       clampQueue(); get('settingsQueueRhsListToggle')?.focus(); return true;
     }
     hooks.openList(); syncList();
+    if (advanced) advanced.open = true;
     if (phone()) {
       if (get('sidebarMoreMenu')?.hidden) get('sidebarMoreBtn')?.click();
       const details = list.closest('details'); if (details) details.open = true;
@@ -139,6 +140,8 @@
       [data-context-preferences] .settings-toggle {flex-shrink:0}
       [data-context-preferences] button:focus-visible,[data-context-preferences] select:focus-visible {outline:2px solid var(--accent);outline-offset:2px}
       #contextListPreferences h3,#contextQueuePreferences h3 {font-size:12px;margin:6px 0}
+      #contextListPreferences .settings-context-advanced > summary {font-size:12px;margin:6px 0;color:var(--text-muted);cursor:pointer}
+      #contextListPreferences .settings-context-advanced[open] > summary {margin-bottom:0}
       #contextListPreferences {width:100%;padding:4px}
       #contextQueuePreferences {padding:8px 12px;width:min(300px,calc(100vw - 32px))}
       #queueMoreMenu {z-index:1500;max-width:calc(100vw - 16px);overflow-y:auto;overscroll-behavior:contain}
@@ -201,14 +204,20 @@
     list.setAttribute('aria-label', 'List presentation · This browser'); list.append(make('h3', 'List presentation · This browser'));
     const chipRow = document.querySelector('[data-segmented-group="chips"]')?.closest('.settings-row');
     if (chipRow) list.append(chipRow);
+    // The everyday surface of this card is the chips picker; the GitHub-issues
+    // and separate-tabs toggles plus the reset button are advanced reshaping
+    // of the list, so they live under a collapsed "Advanced" disclosure.
+    advanced = make('details'); advanced.className = 'settings-context-advanced';
+    advanced.append(make('summary', 'Advanced'));
     for (const id of ['settingsGhIssuesToggle', 'settingsSeparateTabsToggle']) { const element = row(id); if (element) {
       const description = element.querySelector('.settings-row-desc');
       if (description) description.textContent = id === 'settingsGhIssuesToggle' ? 'Include GitHub issues in the session list.' : 'Show Issues and Queues tabs instead of Coding and Workers.';
-      list.append(element);
+      advanced.append(element);
     } }
-    const cycle = get('chipsColorToggle'); if (cycle) { cycle.hidden = true; list.append(cycle); }
+    const cycle = get('chipsColorToggle'); if (cycle) { cycle.hidden = true; advanced.append(cycle); }
     const listReset = make('button', 'Reset list presentation'); listReset.type = 'button'; listReset.className = 'settings-action-btn'; listReset.dataset.resetList = '';
-    listReset.addEventListener('click', () => hooks.resetList()); list.append(listReset);
+    listReset.addEventListener('click', () => hooks.resetList()); advanced.append(listReset);
+    list.append(advanced);
     list.addEventListener('click', hooks.preferenceClick);
 
     const queueRow = row('settingsQueueRhsListToggle');

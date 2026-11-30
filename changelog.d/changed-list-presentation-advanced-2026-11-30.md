@@ -1,0 +1,1 @@
+- Progressive disclosure: in the sidebar "View options" menu's List presentation card, the GitHub-issues and separate-tabs toggles and the Reset list presentation button now sit behind a collapsed "Advanced" disclosure, leaving the chip-color picker as the default surface.
