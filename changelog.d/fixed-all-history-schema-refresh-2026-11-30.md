@@ -1,0 +1,1 @@
+- Rebuild the All conversation sidebar's saved history basis in the background after an archive schema change, so refreshes can resume using the faster history layer.

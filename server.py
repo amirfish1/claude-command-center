@@ -20282,14 +20282,10 @@ def _archive_history_artifact(target):
     return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns
 
 
-def _archive_history_rebase_cut(cut, key):
+def _archive_history_rebase_cut(cut, key, raw):
     """Prepare a replacement basis for a large transition before a browser asks."""
     from ccc_server import archive_history_layer as layer
 
-    scope = _archive_history_scope(key)
-    raw = layer.load_basis(layer.basis_path(_ARCHIVE_RESPONSE_CACHE_FILE), scope)
-    if raw is None:
-        return None
     inputs = cut[0]
     basis = _archive_history_select_basis({}, key, raw, inputs, "", ("gzip",))
     if "gzip" not in basis.frames:
@@ -20591,11 +20587,19 @@ def _archive_history_publisher_main(rebase_source=None, *, refresh_source=None, 
         if seven_day:
             return publish_scoped()
         if refresh_source is not None:
-            with _archive_history_read_cut(key, {}, time.time(), captured_hot=snapshot,
-                                           topic_reader=reader) as cut:
-                basis = _archive_history_rebase_cut(cut, key) if cut is not None else None
-            published = basis is not None and layer.write_basis(
-                rebased_target, _archive_history_scope(key), basis, previous=previous_target)
+            scope = _archive_history_scope(key)
+            raw = layer.load_basis(layer.basis_path(_ARCHIVE_RESPONSE_CACHE_FILE), scope)
+            if raw is None:
+                # A row-schema change can leave files on disk that neither HTTP
+                # process can use. Rebasing requires a compatible raw basis.
+                published = _archive_history_publish_basis(
+                    key, {}, {}, captured_hot=snapshot, topic_reader=reader) is not None
+            else:
+                with _archive_history_read_cut(key, {}, time.time(), captured_hot=snapshot,
+                                               topic_reader=reader) as cut:
+                    basis = _archive_history_rebase_cut(cut, key, raw) if cut is not None else None
+                published = basis is not None and layer.write_basis(
+                    rebased_target, scope, basis, previous=previous_target)
             # An optional bounded artifact must not mask the All result.
             with contextlib.suppress(OSError, ValueError, sqlite3.Error):
                 publish_scoped()
@@ -20658,6 +20662,9 @@ def _archive_history_start_publication(*, rebase=None, refresh_source=None, refr
         else:
             target = layer.rebased_path(_ARCHIVE_RESPONSE_CACHE_FILE)
         previous = _archive_history_artifact(target)
+        if stage == "sidebar_refresh_basis":
+            raw_target = layer.basis_path(_ARCHIVE_RESPONSE_CACHE_FILE)
+            raw_before = _archive_history_artifact(raw_target)
         try:
             with background_work.slot(), contextlib.ExitStack() as stack:
                 source = refresh_link
@@ -20707,6 +20714,10 @@ def _archive_history_start_publication(*, rebase=None, refresh_source=None, refr
                 "stage": stage,
                 "published": published,
             }
+            if stage == "sidebar_refresh_basis":
+                raw_after = _archive_history_artifact(raw_target)
+                raw_published = result.returncode == 0 and raw_after is not None and raw_after != raw_before
+                diagnostics.update(published=published or raw_published, raw_published=raw_published)
             if refresh_snapshot is not None:
                 diagnostics["retained_rows"] = source is not refresh_link
             if published and seven_day:
@@ -24105,15 +24116,12 @@ def _archive_compute_rows_detached(key, cache_options, serve_generation):
             )
             if (stored and not pending and not basis and key == _archive_response_cache_key()
                     and len(rows) >= _ARCHIVE_HISTORY_REBASE_MIN_CHANGES):
-                from ccc_server.archive_history_layer import basis_path as sidebar_basis_path
-
                 # The first complete transfer is self-contained. Hand off the
                 # file before cleanup and keep the accepted row references in
                 # case the diff retained rows from the previous snapshot.
                 _archive_history_start_publication(
                     refresh_source=output_name,
-                    refresh_snapshot=(rows, result.get("transfer_rows") or {}),
-                    seven_day=not sidebar_basis_path(_ARCHIVE_RESPONSE_CACHE_FILE).is_file())
+                    refresh_snapshot=(rows, result.get("transfer_rows") or {}))
         _rt3 = time.perf_counter()
         _rphase["store_ms"] = round((_rt3 - _rt2) * 1000.0, 1)
         _rphase["rows"] = len(rows)

@@ -1225,6 +1225,62 @@ def test_detached_rebase_keeps_boot_basis_and_publishes_exact_order(tmp_path, mo
     assert layer.load_basis(previous_path, scope) == published
 
 
+@pytest.mark.parametrize("has_old_basis", [False, True])
+def test_complete_refresh_recovers_missing_or_incompatible_all_basis(tmp_path, monkeypatch, has_old_basis):
+    from ccc_server import cpu_priority, ship_graph
+    import sqlite3
+
+    archive = tmp_path / "archive.json"
+    monkeypatch.setattr(server, "_ARCHIVE_RESPONSE_CACHE_FILE", archive)
+    monkeypatch.setattr(server, "_WT_DISPLAY_SNAPSHOT_ONLY", False)
+    monkeypatch.setattr(server, "_archive_serve_cache", {})
+    monkeypatch.setattr(server, "_archive_serve_version", 0)
+    monkeypatch.setattr(server, "_load_conv_meta_cache", lambda **kwargs: None)
+    monkeypatch.setattr(server._session_graph, "load", lambda: None)
+    monkeypatch.setattr(cpu_priority, "set_background_priority", lambda _: None)
+    monkeypatch.setattr(layer.list_encoding, "_zstd", lambda raw: None)
+    database = tmp_path / "graph.db"
+    with contextlib.closing(sqlite3.connect(database)):
+        pass
+    monkeypatch.setattr(ship_graph, "_get_db_path", lambda: database)
+    key = server._archive_response_cache_key()
+    rows = [{"session_id": "current", "latest_input_tokens": 25}]
+    inputs = layer.read_inputs(inventory("current"), {}, {}, (), overlay_maps=(), edges=())
+    metadata = {"window": "all", "count": len(rows)}
+    target = layer.basis_path(archive)
+    if has_old_basis:
+        old_rows = [{"session_id": "current", "latest_input_tokens": 100}]
+        old = layer.make_basis(inputs, (), {}, dict(metadata, conversations=old_rows))
+        assert layer.write_basis(target, "previous-row-schema", old)
+
+    result_file = tmp_path / "refresh.json"
+    server._write_archive_refresh_result(result_file, {"ok": True, "key": key, "rows": rows})
+
+    def read_cut(*args, captured_hot, **kwargs):
+        assert captured_hot[0] == rows
+        return contextlib.nullcontext((inputs, {}))
+
+    def project(cut, previous, *, phases, persist_topics):
+        assert cut[0] == inputs
+        assert previous is None
+        assert not persist_topics
+        return layer.View(inputs, frozenset(), {}, "view", metadata, {}), rows, []
+
+    monkeypatch.setattr(server, "_archive_history_read_cut", read_cut)
+    monkeypatch.setattr(server, "_archive_history_project_cut", project)
+    monkeypatch.setattr(server, "_archive_serve_bounded_rows", lambda *args: rows)
+    monkeypatch.setattr(server, "_archive_list_source_overlays", lambda *args: (rows, ()))
+    monkeypatch.setattr(server, "_archive_publish_seven_day_basis", lambda *args: False)
+
+    assert server._archive_history_publisher_main(refresh_source=result_file)
+    basis = layer.load_basis(target, server._archive_history_scope(key))
+    assert basis is not None
+    payload_bytes = zlib.decompressobj(wbits=31).decompress(basis.frames["gzip"])
+    payload = json.loads(payload_bytes.removeprefix(layer._LAYER_PREFIX))
+    [(layout, values)] = payload["conversations"]
+    assert dict(zip(payload["row_layouts"][layout], values)) == rows[0]
+
+
 def test_refresh_rebases_only_large_hot_changes(tmp_path, monkeypatch):
     monkeypatch.setattr(layer.list_encoding, "_zstd", lambda raw: None)
     archive = tmp_path / "archive.json"
@@ -1255,9 +1311,9 @@ def test_refresh_rebases_only_large_hot_changes(tmp_path, monkeypatch):
 
     monkeypatch.setattr(server, "_archive_history_project_cut", project)
     after = guards(new_rows)
-    assert server._archive_history_rebase_cut((before,), key) is None
-    assert server._archive_history_rebase_cut((guards([new_rows[0], *old_rows[1:]]),), key) is None
-    refreshed = server._archive_history_rebase_cut((after,), key)
+    assert server._archive_history_rebase_cut((before,), key, basis) is None
+    assert server._archive_history_rebase_cut((guards([new_rows[0], *old_rows[1:]]),), key, basis) is None
+    refreshed = server._archive_history_rebase_cut((after,), key, basis)
     assert refreshed.inputs == after
     assert refreshed.working == {"a", "b"}
     raw = zlib.decompressobj(wbits=31).decompress(refreshed.frames["gzip"])
