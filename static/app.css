@@ -32771,6 +32771,12 @@ body.mobile-ask-open .mobile-bottom-nav { z-index: 950; }
   font-size: inherit; line-height: inherit; max-width: none; max-height: none;
 }
 .uxq-note-overlay.is-original-ask .uxq-note-modal-body .tp-body code { font-size: 0.85em; }
+/* CCC-764: tapping the phone header title opens this reader with the full
+   session name as its heading. */
+.uxq-note-overlay.is-session-title .uxq-note-modal-title {
+  font-size: 18px; line-height: 1.35; overflow-wrap: anywhere;
+}
+#mobileConvTitle[role="button"], #simpleConvTitle[role="button"] { cursor: pointer; }
 
 /* CCC-753: on phones the note / Original-ask reader and the Activity log
    sized themselves from 100vh and centred in the fixed overlay, which skips

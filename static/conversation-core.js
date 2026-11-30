@@ -8532,10 +8532,28 @@
 
   function isTouchPrimary() { return sharedState._coarsePointerMQ.matches || sharedState._anyCoarsePointerMQ.matches; }
 
+  // CCC-764: the phone header title is ellipsized to one line; tapping it
+  // opens the full name and original ask (delegated handler in app.js).
+  function _markMobileHeaderTitle(el, name) {
+    el.dataset.fullName = name || '';
+    if (name) {
+      el.tabIndex = 0;
+      el.setAttribute('role', 'button');
+      el.setAttribute('aria-haspopup', 'dialog');
+    } else {
+      el.removeAttribute('tabindex');
+      el.removeAttribute('role');
+      el.removeAttribute('aria-haspopup');
+    }
+  }
+
   function syncMobileOriginalAsk(text) {
     if (!sharedState.$mobileOriginalAsk || !sharedState.$mobileOriginalAskText) return;
     const cleaned = String(text || '').replace(/\s+/g, ' ').trim();
     sharedState.$mobileOriginalAskText.textContent = cleaned;
+    // CCC-764: the phone header title opens the reader with this ask, so
+    // keep the unflattened text (paragraphs, lists) for it.
+    sharedState.$mobileOriginalAsk.dataset.rawText = String(text || '').trim();
     sharedState.$mobileOriginalAsk.hidden = !cleaned;
     sharedState.$mobileOriginalAsk.classList.remove('is-expanded');
     sharedState.$mobileOriginalAsk.setAttribute('aria-expanded', 'false');
@@ -11565,6 +11583,7 @@
         mobileTitleEl.innerHTML = '<span class="mobile-conv-name">' + (0, sharedState.escapeHtml)(name) + '</span>' + (opts.category === undefined ? sessionDriverHtml(fullRow, undefined, true) : '');
         mobileTitleEl.title = name;
         mobileTitleEl.hidden = !name;
+        _markMobileHeaderTitle(mobileTitleEl, name);
       }
     }
     // Mirror the active pane's breadcrumb into the global toolbar slot

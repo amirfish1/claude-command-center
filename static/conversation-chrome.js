@@ -1030,6 +1030,19 @@
       driverHtml = (0, sharedState.sessionDriverHtml)(row, undefined, true);
     } catch (_) {}
     el.innerHTML = '<span class="mobile-conv-name">' + (0, sharedState.escapeHtml)(name.length > 60 ? name.slice(0, 60) + '…' : (name || 'This task')) + '</span>' + driverHtml;
+    // CCC-764: tapping the title opens the full name and original ask
+    // (delegated handler in app.js).
+    el.dataset.fullName = name;
+    el.title = name;
+    if (name) {
+      el.tabIndex = 0;
+      el.setAttribute('role', 'button');
+      el.setAttribute('aria-haspopup', 'dialog');
+    } else {
+      el.removeAttribute('tabindex');
+      el.removeAttribute('role');
+      el.removeAttribute('aria-haspopup');
+    }
   }
 
   function _simpleSyncTechStrip(id) {

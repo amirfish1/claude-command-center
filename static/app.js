@@ -10246,6 +10246,42 @@
       $mobileOriginalAsk.title = expanded ? 'Collapse original ask' : 'Show the full original ask';
     });
   }
+  // CCC-764: on phones the header title (#mobileConvTitle, or Simple mode's
+  // #simpleConvTitle) is cut to one line. Tapping it opens the reading modal
+  // with the full session name as its heading and the original ask below.
+  function openMobileHeaderTitleReader(el) {
+    const name = String(el.dataset.fullName || '').trim();
+    if (!name) return;
+    // The rendered first prompt syncs into #mobileOriginalAsk; a tail-loaded
+    // window may not include it, so fall back to the sticky panel's ask and
+    // then the session row's own record of it.
+    let ask = String(($mobileOriginalAsk && $mobileOriginalAsk.dataset.rawText) || '').trim();
+    if (!ask) {
+      const pane = convPaneElById(activePaneId());
+      const msg = (pane && pane.querySelector('.csh-ask-original .user-msg[data-raw-text]'))
+        || document.querySelector('.csh-ask-original .user-msg[data-raw-text]');
+      ask = String((msg && msg.getAttribute('data-raw-text')) || '').trim();
+    }
+    if (!ask) {
+      const row = rowForConversationId(currentConversation);
+      const raw = row && (row.original_ask || row.first_message);
+      if (raw) ask = String(cleanIssuePrompt(raw) || '').trim();
+    }
+    _uxqOpenNoteModal(name, ask ? '**Original ask**\n\n' + ask : 'No original ask recorded for this session.',
+      'is-original-ask is-session-title');
+  }
+  document.addEventListener('click', (ev) => {
+    const el = ev.target && ev.target.closest && ev.target.closest('#mobileConvTitle, #simpleConvTitle');
+    if (!el || el.hidden) return;
+    openMobileHeaderTitleReader(el);
+  });
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Enter' && ev.key !== ' ') return;
+    const el = ev.target && ev.target.closest && ev.target.closest('#mobileConvTitle, #simpleConvTitle');
+    if (!el || el.hidden) return;
+    ev.preventDefault();
+    openMobileHeaderTitleReader(el);
+  });
   // CCC-1172: the pane header's two asks (the session title and the latest
   // user message) ellipsize in one row. Hover shows each in full via the
   // title attr; click — or Enter/Space on the focused span — toggles
