@@ -12177,7 +12177,12 @@
   // transcript-tail is_live as working (lanes own no process or sidecar).
   function updateLiveLaneStrip(view) {
     if (!view) return;
-    const existing = view.querySelector(':scope > .conv-live-lane-strip');
+    // Keep exactly one strip, the last one: the load-earlier prepend detaches
+    // the transcript (strip included), renders the earlier page (which paints
+    // a fresh strip), then re-appends the old nodes after it.
+    const strips = view.querySelectorAll(':scope > .conv-live-lane-strip');
+    for (let i = 0; i < strips.length - 1; i++) strips[i].remove();
+    const existing = strips.length ? strips[strips.length - 1] : null;
     const sid = (sharedState.currentSession && sharedState.currentSession.id) ? String(sharedState.currentSession.id) : '';
     const rows = sid ? (sharedState.conversationsData || []).filter(c => c && !c.trashed
       && (String(c.parent_session_id || '') === sid
@@ -12190,7 +12195,11 @@
       ? ls.backgroundWaits.filter(w => w && w.id) : [];
     const sig = rows.map(c => String(c.id)).concat(waits.map(w => 'bg:' + w.id)).join(',');
     if (existing) {
-      if (existing.dataset.laneSig === sig) return;
+      if (existing.dataset.laneSig === sig && sig) {
+        // Events appended after it would strand it mid-transcript.
+        if (existing.nextElementSibling && existing.nextElementSibling.matches('.event, .user-msg')) view.appendChild(existing);
+        return;
+      }
       existing.remove();
     }
     if (!rows.length && !waits.length) return;
@@ -15163,6 +15172,10 @@
     const renderedFirstUser = sharedState._firstUserMsgRendered;
     const renderedDynamicAsk = sharedState._dynamicAskState;
     $view.appendChild(oldNodes);
+    // The earlier page painted its own transcript-end strip before the old
+    // nodes (with the live strip) came back; drop all but the last one.
+    const laneStrips = $view.querySelectorAll(':scope > .conv-live-lane-strip');
+    for (let i = 0; i < laneStrips.length - 1; i++) laneStrips[i].remove();
     const stickyHeaders = Array.from($view.querySelectorAll('.conv-sticky-header'));
     if (stickyHeaders.length) {
       const keep = stickyHeaders[0];
