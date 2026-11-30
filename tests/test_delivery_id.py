@@ -273,6 +273,49 @@ def test_typed_continue_queues_during_codex_compaction_and_drains_once(queue_env
     assert _queued_events(SID) == []
 
 
+@pytest.mark.parametrize("emit_attribution", ["0", "1"])
+def test_grok_composer_continue_after_permission_timeout(queue_env, monkeypatch, emit_attribution):
+    from unittest.mock import Mock
+
+    monkeypatch.setenv("CCC_ATTRIBUTION_EMIT", emit_attribution)
+    monkeypatch.setattr(server, "_is_codex_session", lambda sid: False)
+    monkeypatch.setattr(server, "_session_acp_harness", lambda sid: "grok")
+    monkeypatch.setattr(server, "find_session_cwd", lambda sid: str(queue_env))
+    monkeypatch.setattr(server, "session_live_status", lambda *args, **kw: {
+        "live": True, "status": "idle", "kind": "acp", "tty": None,
+    })
+    monkeypatch.setattr(server, "_inject_budget_check", lambda *args: None)
+    monkeypatch.setattr(server, "_is_auto_resume_opted_in", lambda sid: False)
+    monkeypatch.setattr(server, "_pending_writer_compatibility_status", lambda: {"ok": True})
+    prompt = Mock(return_value={"ok": True, "via": "grok-acp"})
+    monkeypatch.setattr(server, "_acp_prompt", prompt)
+
+    marker = {"message": "Waiting for your next prompt", "type": ""}
+    monkeypatch.setattr(server, "_read_notification_state", lambda sid: marker)
+    result = server._inject_text_into_session(
+        SID, "continue", source="composer", attr=attribution.dashboard_human(SID, "continue"),
+        idempotency_key="inject:after-timeout",
+    )
+    assert result["ok"] and not result.get("queued")
+    assert prompt.call_args.args == ("grok", SID, "continue")
+
+    prompt.reset_mock()
+    marker["message"] = "Tool permission requested"
+    automatic = server._queue_terminal_input(SID, "continue")
+    assert not automatic["ok"] and automatic["auto_resume_opt_in_required"]
+    result = server._inject_text_into_session(
+        SID, "continue", source="composer", attr=attribution.dashboard_human(SID, "continue"),
+        idempotency_key="inject:while-awaiting-approval",
+    )
+    assert result["ok"] and result["queued"]
+    prompt.assert_not_called()
+    server._pending_terminal_input_queue.clear()
+    server._load_pending_inputs()
+    (row,) = server._pending_terminal_input_queue[SID]
+    assert row == "continue" and row.pending_id == result["delivery_id"]
+    assert not server._is_unattended_auto_continue(row)
+
+
 def test_dashboard_compaction_persists_followup_before_liveness_lookup(queue_env, monkeypatch):
     from ccc_server import compact
 

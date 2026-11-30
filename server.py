@@ -31333,7 +31333,9 @@ def _notification_is_blocking(notif):
             # perm_alive: a permission error does not prove the hook exited.
             if not _path_pid_alive(pid, perm_alive=True):
                 return False
-    msg = str(notif.get("message") or "").lower()
+    msg = str(notif.get("message") or "").strip().lower()
+    if msg.rstrip(".") == "waiting for your next prompt":
+        return False
     if "waiting for your input" in msg or "waiting for input" in msg:
         return False
     return True

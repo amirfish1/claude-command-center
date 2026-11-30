@@ -34,6 +34,7 @@ from ccc_server import core as _core
 from ccc_server import test_isolation_active as _test_isolation_active
 from ccc_server import liveness as _liveness
 from ccc_server.engines import _serialize_session_delivery
+from ccc_server.pending_inputs import _is_typed_dashboard_continue
 
 # ---------------------------------------------------------------------------
 # Stage 2 of the WatchTower messaging handover (docs/messaging-design.md in
@@ -1767,7 +1768,11 @@ def _inject_text_into_session(session_id, text, **kwargs):
         text = attribution.carry(text, attr, app="ccc")
         attribution_recorded = attribution.journal(attr, app="ccc", event="inject")
     else:
-        kwargs.pop("attr", None)
+        attr = kwargs.pop("attr", None)
+        # The queue's safety check still needs typed-continue evidence when
+        # attribution headers and journaling are disabled.
+        if _is_typed_dashboard_continue(text, attr):
+            kwargs["attr"] = attr
     if kwargs.get("same_session") or kwargs.get("no_queue"):
         # Generic dedupe includes queued/forwarded deliveries, so it cannot
         # attest to this stronger contract. Bypass it as well as the router.

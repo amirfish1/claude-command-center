@@ -3679,6 +3679,13 @@ def _queue_terminal_input(session_id, text, status=None, reason_hint=None):
         if not _core._refresh_pending_inputs_for_session(session_id):
             return {"ok": False, "error": "failed to refresh pending inputs"}
         if _is_unattended_auto_continue(text):
+            import sender_envelope as attribution
+
+            attr = attribution.current()
+            if _is_typed_dashboard_continue(text, attr):
+                return _core._queue_terminal_input_unlocked(
+                    session_id, _new_pending_entry(text, attr=attr), status, reason_hint,
+                )
             try:
                 with _core._auto_resume_exclusive_lock():
                     if not _core._is_auto_resume_opted_in(session_id):

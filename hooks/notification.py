@@ -57,6 +57,11 @@ def main():
             json.dump(marker, f)
         os.replace(tmp, path)
 
+        # Grok sends this idle notice after a cancelled permission request.
+        # Replace the older marker, but don't announce another approval.
+        if str(message).strip().lower().rstrip(".") == "waiting for your next prompt":
+            return
+
         # macOS banner so the user knows Claude is blocked on a permission
         # prompt even when CCC isn't focused. Falls through silently on
         # non-macOS systems or when CCC_NOTIFY=0.
