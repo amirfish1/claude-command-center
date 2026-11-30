@@ -622,8 +622,12 @@ def ack_wt_alerts(ids, path=None, now=None):
         acks = load_wt_alert_acks(path)
         for i in ids:
             acks[i] = now
-        # Prune stale acks so the file never grows without bound.
-        acks = {k: v for k, v in acks.items() if now - v < _ACK_RETENTION_S}
+        # Prune stale acks so the file never grows without bound. Dead-notice
+        # alerts never age out (age alone never clears them), so their acks
+        # must not either: pruning one resurfaced a notice acked a month ago.
+        # They stay bounded by the outbox's dead messages.
+        acks = {k: v for k, v in acks.items()
+                if k.startswith("dead-notify:") or now - v < _ACK_RETENTION_S}
         _save_wt_alert_acks(acks, path)
     return acks
 

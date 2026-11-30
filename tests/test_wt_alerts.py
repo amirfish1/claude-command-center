@@ -433,6 +433,12 @@ class TestAcks(_Fixture):
         self.assertEqual(set(json.loads(self.acks.read_text())), {"new"})
         self.assertFalse((self.acks.parent / (self.acks.name + ".tmp")).exists())
 
+    def test_dead_notice_acks_outlive_retention(self):
+        # A dead notice never ages out, so neither may its ack.
+        wt_alerts.ack_wt_alerts(["dead-notify:OPS-1"], path=self.acks, now=NOW - 40 * 86400)
+        acks = wt_alerts.ack_wt_alerts(["new"], path=self.acks, now=NOW)
+        self.assertEqual(set(acks), {"dead-notify:OPS-1", "new"})
+
 
 class TestStaticWiring(unittest.TestCase):
     def test_alert_strip_sits_above_the_queue_health_list(self):
