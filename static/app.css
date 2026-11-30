@@ -5692,6 +5692,20 @@
     border-color: color-mix(in srgb, var(--accent) 72%, var(--border));
     background: rgba(88,166,255,0.16);
   }
+  .spawn-cwd-create-btn {
+    flex: 0 0 auto;
+    min-height: 38px;
+    padding: 0 9px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 12px;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .spawn-cwd-create-btn:hover,
+  .spawn-cwd-create-btn[aria-expanded="true"] { border-color: var(--accent); }
   /* Repo auto-guess chips beside the folder picker (new-session only). */
   .smart-repo-status {
     display: inline-flex; align-items: center; justify-content: center;
@@ -33942,12 +33956,12 @@ body.has-img-lightbox-open .ffv-overlay { visibility: hidden; }
 }
 
 /* ── Phone new-session screen: just pick a folder, pick a model, type ─────
-   The hero copy, model price/compare table, fresh-folder form, typing help,
+   The hero copy, model price/compare table, inactive fresh-folder form, typing help,
    stale LAST WRITTEN line and transcript navigation are hidden here.
    Folder and model become one swipeable row of chips each; the folder path
    input, worktree toggle, group labels and the Free pill are dropped. */
 @media (max-width: 1200px) {
-  .conv-pane.has-new-session-context .ns-hero-quiet > :not(.ns-advisor):not(.ns-model-comparison.is-manual-expanded),
+  .conv-pane.has-new-session-context .ns-hero-quiet > :not(.ns-advisor, .ns-model-comparison.is-manual-expanded, .ns-new-project-details[open]),
   .conv-pane.has-new-session-context .conv-last-written,
   .conv-pane.has-new-session-context .conv-transcript-nav:not([hidden]),
   .conv-pane.has-new-session-context .conv-scroll-speak-btn,
@@ -35089,7 +35103,7 @@ html.ccc-mobile-list-view .sh-more-filters > * { max-width: 100%; }
 .spawn-cwd-change { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
 .spawn-cwd-change:hover { color: var(--text); }
 body.ccc-spawn-cwd-collapsed #spawnCwdQuickChips,
-body.ccc-spawn-cwd-collapsed .spawn-cwd-row > :not(#spawnCwdSummary):not(#spawnCwdGuessChip),
+body.ccc-spawn-cwd-collapsed .spawn-cwd-row > :not(#spawnCwdSummary, #spawnCwdGuessChip, #spawnCwdCreateBtn),
 body.ccc-spawn-cwd-collapsed .spawn-cwd-guess-note { display: none !important; }
 body.ccc-spawn-cwd-collapsed .conv-input-context.visible.is-new-session { grid-template-areas: "cwd worktree"; }
 

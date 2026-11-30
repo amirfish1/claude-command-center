@@ -21748,7 +21748,8 @@
     const nameEl = $view.querySelector('#nsNewProjectName');
     const createBtn = $view.querySelector('#nsNewProjectCreate');
     const hintEl = $view.querySelector('#nsNewProjectHint');
-    if (!nameEl || !createBtn) return;
+    const details = $view.querySelector('#nsNewProjectDetails');
+    if (!nameEl || !createBtn || !details) return;
     const slugify = s => String(s || '').trim().toLowerCase()
       .replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
     // The ONE CWD field (CCC-102) is the adopted #spawnCwdPicker. The
@@ -21756,12 +21757,33 @@
     // while the field still holds our last auto-suggestion, so a manual
     // edit is never clobbered.
     let _lastAutoCwd = '';
+    let cwdAtOpen = getSpawnCwd();
+    const trigger = document.getElementById('spawnCwdCreateBtn');
+    if (trigger) {
+      trigger.setAttribute('aria-expanded', 'false');
+      // The button survives each rebuild of the new-session stage.
+      // Keep the composer in place until a touch on the button becomes a click.
+      trigger.onpointerdown = ev => { if (ev.pointerType === 'touch') ev.preventDefault(); };
+      trigger.onclick = () => {
+        if (!details.isConnected) return;
+        details.open = !details.open;
+        if (details.open) details.querySelector('summary').focus();
+      };
+    }
+    details.addEventListener('toggle', () => {
+      if (!details.isConnected) return;
+      trigger?.setAttribute('aria-expanded', String(details.open));
+      if (details.open) {
+        cwdAtOpen = getSpawnCwd();
+        _lastAutoCwd = '';
+      }
+    });
     const suggestCwd = () => {
       const slug = slugify(nameEl.value);
       const picker = document.getElementById('spawnCwdPicker');
       if (!slug || !picker) return;
       const cur = (picker.value || '').trim();
-      if (!_lastAutoCwd || cur === _lastAutoCwd || cur === '') {
+      if (cur === (_lastAutoCwd || cwdAtOpen) || cur === '') {
         _lastAutoCwd = '~/dev/' + slug;
         setSpawnCwdInputValue(_lastAutoCwd, { focus: false });
       }
@@ -21785,8 +21807,11 @@
     if (!nameEl.value) rollName();
     nameEl.addEventListener('focus', () => suggestCwd());
     const submit = async () => {
-      const target = (getSpawnCwd() || '').trim() || ('~/dev/' + slugify(nameEl.value));
-      if (!target || createBtn.disabled) return;
+      if (createBtn.disabled) return;
+      // The prefilled name is ready to submit without editing the CWD.
+      // Keep a destination the user changed after opening the form.
+      const cwd = getSpawnCwd();
+      const target = (cwd && (_lastAutoCwd || cwd !== cwdAtOpen)) ? cwd : '~/dev/' + slugify(nameEl.value);
       createBtn.disabled = true;
       createBtn.textContent = 'Creating…';
       try {
