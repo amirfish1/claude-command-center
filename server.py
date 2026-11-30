@@ -20201,6 +20201,12 @@ _ARCHIVE_HISTORY_STATE = {"basis": None, "views": collections.OrderedDict(),
 _ARCHIVE_HISTORY_PUBLISH_LOCK = threading.Lock()
 _ARCHIVE_HISTORY_PUBLISH_LAST_START = None
 _ARCHIVE_HISTORY_REBASE_MIN_CHANGES = 1024
+# CCC-752: a forced All read has no cheap fallback (the legacy rebuild took
+# 6-22 s), so it waits out a cold projection on the basis lock (~3 s on a new
+# reader) instead of the 1 s bound ordinary reads use. Stays under the
+# browser's 8 s direct-read hedge.
+_ARCHIVE_HISTORY_LOCK_TIMEOUT_S = 1
+_ARCHIVE_HISTORY_FORCED_LOCK_TIMEOUT_S = 6
 _ARCHIVE_HISTORY_COLD_REBASE_MAX_ROWS = 512
 _ARCHIVE_HISTORY_AGED_TAIL_BYTES = 512 << 10
 _ARCHIVE_HISTORY_AGED_TAIL_SECONDS = 15 * 60
@@ -20890,7 +20896,8 @@ def _archive_history_raw_basis(state, key, phases):
 
 
 def _archive_history_response(key, cache_options, since, saved_order, encodings, *, phases, check_client,
-                              wide_order_spans=False, row_layouts=False):
+                              wide_order_spans=False, row_layouts=False,
+                              lock_timeout=_ARCHIVE_HISTORY_LOCK_TIMEOUT_S):
     """Build one exact All response using a stored projection basis."""
     import sqlite3
     from ccc_server import archive_history_layer as layer, continuation_topics
@@ -20899,8 +20906,9 @@ def _archive_history_response(key, cache_options, since, saved_order, encodings,
     # validated projection time to finish before falling back to another
     # expensive full reader, while bounding the delay on a busy host.
     with _archive_history_timing(phases, "basis_lock"):
-        acquired = _ARCHIVE_HISTORY_LOCK.acquire(timeout=1)
+        acquired = _ARCHIVE_HISTORY_LOCK.acquire(timeout=lock_timeout)
     if not acquired:
+        phases["basis_lock_timeout_s"] = lock_timeout
         return None
     try:
         if check_client is not None:
@@ -40891,11 +40899,15 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                     wide_order_spans = qs.get("wide_order_spans") == ["1"]
                     row_layouts = qs.get("row_layouts", ["0"])[0] == "1"
 
+                    lock_timeout = (_ARCHIVE_HISTORY_LOCK_TIMEOUT_S if stale_ok
+                                    else _ARCHIVE_HISTORY_FORCED_LOCK_TIMEOUT_S)
+
                     def build_history(check_client):
                         return _archive_history_response(
                             list_cache_key, cache_options, since, saved_order, encodings,
                             phases=history_phases, check_client=check_client,
-                            wide_order_spans=wide_order_spans, row_layouts=row_layouts)
+                            wide_order_spans=wide_order_spans, row_layouts=row_layouts,
+                            lock_timeout=lock_timeout)
 
                     try:
                         layer_response = _archive_list_history_projection(

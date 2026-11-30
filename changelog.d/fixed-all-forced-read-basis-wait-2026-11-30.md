@@ -1,0 +1,1 @@
+- A forced All sidebar refresh right after the dashboard restarts no longer takes ~20 seconds: it waits for the first list build to finish instead of rebuilding every row itself.

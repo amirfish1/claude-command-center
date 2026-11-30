@@ -1251,3 +1251,80 @@ def test_forced_all_read_uses_history_layer_and_kicks_refresh(monkeypatch, stale
     assert projections[0][1] == 'layer-view.prev'
     forced = [call for call in hot_calls if call.get('force_refresh')]
     assert len(forced) == (0 if stale_ok else 1)
+
+
+@pytest.mark.parametrize('stale_ok', [True, False])
+def test_forced_all_read_waits_longer_for_the_history_basis(monkeypatch, stale_ok):
+    """CCC-752: a forced All read gave up on the basis lock after 1 s while a
+    cold projection (~3 s on a new reader) held it, then paid the 22 s legacy
+    rebuild. Forced reads get the longer bound; ordinary reads keep 1 s."""
+    import http.client
+    import server
+
+    timeouts = []
+
+    def history(*args, lock_timeout, **kwargs):
+        timeouts.append(lock_timeout)
+        return b'{"history_layer":{}}', None, '"layer-view.next"'
+
+    monkeypatch.setattr(server, '_archive_list_disk_candidate', lambda *a, **kw: None)
+    monkeypatch.setattr(server, '_archive_serve_hot_rows_versioned', lambda *a, **kw: ([], True, 0))
+    monkeypatch.setattr(server, '_archive_history_response', history)
+    url = ('/api/conversations/list?window=all' + ('&stale_ok=1' if stale_ok else '')
+           + '&row_layouts=1&order_spans=1&history_layer=1&since=layer-view.prev')
+    httpd = server.http.server.ThreadingHTTPServer(('127.0.0.1', 0), server.CommandCenterHandler)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    try:
+        conn = http.client.HTTPConnection(*httpd.server_address, timeout=5)
+        try:
+            conn.request('GET', url, headers={'Accept-Encoding': 'gzip'})
+            response = conn.getresponse()
+            assert response.status == 200
+            response.read()
+        finally:
+            conn.close()
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+        thread.join(timeout=5)
+    assert timeouts == [server._ARCHIVE_HISTORY_LOCK_TIMEOUT_S if stale_ok
+                        else server._ARCHIVE_HISTORY_FORCED_LOCK_TIMEOUT_S]
+    assert server._ARCHIVE_HISTORY_FORCED_LOCK_TIMEOUT_S > 3 > server._ARCHIVE_HISTORY_LOCK_TIMEOUT_S
+
+
+def test_history_basis_lock_timeout_is_bounded_and_reported():
+    import server
+
+    class Acquired(Exception):
+        pass
+
+    def acquired():
+        raise Acquired
+
+    release = threading.Event()
+    holding = threading.Event()
+
+    def hold():
+        with server._ARCHIVE_HISTORY_LOCK:
+            holding.set()
+            release.wait(5)
+
+    holder = threading.Thread(target=hold, daemon=True)
+    holder.start()
+    assert holding.wait(5)
+    try:
+        phases = {}
+        assert server._archive_history_response(
+            'k', {}, '', '', ('gzip',), phases=phases, check_client=acquired, lock_timeout=0.05) is None
+        assert phases['basis_lock_timeout_s'] == 0.05
+        threading.Timer(0.2, release.set).start()
+        phases = {}
+        with pytest.raises(Acquired):
+            server._archive_history_response(
+                'k', {}, '', '', ('gzip',), phases=phases, check_client=acquired, lock_timeout=5)
+        assert 'basis_lock_timeout_s' not in phases
+        assert not server._ARCHIVE_HISTORY_LOCK.locked()
+    finally:
+        release.set()
+        holder.join(5)
