@@ -797,6 +797,56 @@ def test_persisted_basis_replays_and_validates_when_the_current_projection_agree
     assert json.loads(gzip.decompress(body))["patch"]["same_order"] is True
 
 
+@pytest.mark.parametrize("stale_reads", [1, 2])
+def test_all_read_rereads_a_cut_a_topic_write_made_stale(tmp_path, monkeypatch, stale_reads):
+    """CCC-755: one topic write between the cut and saving its topics used to
+    drop a stale_ok All poll into the full legacy rebuild (14 s live)."""
+    from collections import OrderedDict
+    from ccc_server import continuation_topics
+
+    monkeypatch.setattr(layer.list_encoding, "_zstd", lambda raw: b"frame:" + raw)
+    inputs = layer.read_inputs(inventory("a"), {}, {}, (), overlay_maps=(), edges=())
+    metadata = {"ok": True, "window": "all", "count": 1}
+    path = tmp_path / "archive.json"
+    key = server._archive_response_cache_key()
+    basis = layer.make_basis(inputs, set(), {}, dict(metadata, conversations=[{"session_id": "a"}]))
+    assert layer.write_basis(layer.basis_path(path), server._archive_history_scope(key), basis)
+    monkeypatch.setattr(server, "_ARCHIVE_RESPONSE_CACHE_FILE", path)
+    monkeypatch.setattr(server, "_ARCHIVE_HISTORY_STATE",
+                        {"basis": None, "views": OrderedDict(), "loaded": False})
+    cuts = []
+
+    def read_cut(*args, **kwargs):
+        cuts.append(kwargs["phases"])
+        return contextlib.nullcontext((inputs, {"tickets": None}))
+
+    monkeypatch.setattr(server, "_archive_history_read_cut", read_cut)
+    monkeypatch.setattr(server, "_trace_row_flicker", lambda *args, **kwargs: None)
+    monkeypatch.setattr(server, "_archive_list_ticket_effects", lambda *args, **kwargs: None)
+    projections = []
+
+    def projection(cut, previous, **kwargs):
+        projections.append(previous)
+        if len(projections) <= stale_reads:
+            raise continuation_topics.StaleArchiveTopicCut(["revision"])
+        return layer.View(inputs, frozenset(), {}, "candidate", metadata, {}), [], []
+
+    monkeypatch.setattr(server, "_archive_history_project_cut", projection)
+    phases = {}
+    result = server._archive_history_response(key, {}, "", "", ("gzip",), phases=phases,
+                                              check_client=None)
+    assert len(cuts) == len(projections) == 2
+    assert cuts[0] is not cuts[1]
+    if stale_reads == 1:
+        assert result[1:] == ("gzip", '"d-' + basis.token + '"')
+        assert phases["stale_topic_cuts"] == [["revision"]]
+        assert "fallback" not in phases
+    else:
+        assert result is None
+        assert phases["stale_topic_cuts"] == [["revision"], ["revision"]]
+        assert phases["fallback"] == "StaleArchiveTopicCut"
+
+
 def test_cold_rebased_basis_defers_raw_load_and_honors_saved_validators(tmp_path, monkeypatch):
     from collections import OrderedDict
 

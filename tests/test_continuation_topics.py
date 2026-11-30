@@ -1063,6 +1063,37 @@ def test_archive_projection_cannot_persist_after_indexed_origin_changes(store):
     ).fetchone() == ('root', 'root')
 
 
+def test_archive_projection_persists_across_a_checkpoint_but_names_real_changes(store, monkeypatch):
+    """CCC-755: a WAL checkpoint between the cut and the save moves only the
+    main-file signature; it must not throw the projection away."""
+    from contextlib import closing
+
+    inputs, _, version = _wal_store(store, monkeypatch)
+    filename = store.execute("PRAGMA database_list").fetchone()[2]
+    with closing(sqlite3.connect(filename)) as peer:
+        peer.execute('PRAGMA wal_autocheckpoint=0')
+        with peer:
+            peer.execute("INSERT INTO unrelated_activity VALUES ('x')")
+        assert peer.execute('PRAGMA wal_checkpoint(TRUNCATE)').fetchone() == (0, 0, 0)
+    current = topics._archive_read_version(store)
+    assert current[2] != version[2] and current[3:] == version[3:]
+
+    topics.attach_archive_topics([row('solo', 'Solo topic')], conn=store, names={},
+                                inputs=inputs, version=version)
+    assert store.execute(
+        "SELECT topic_title FROM continuation_topics WHERE sid='solo'"
+    ).fetchone() == ('Solo topic',)
+
+    inputs, _, version = topics.archive_projection_inputs(store, max_rows=20)
+    with closing(sqlite3.connect(filename)) as peer, peer:
+        peer.execute("UPDATE continuation_topics SET topic_title='Renamed' WHERE sid='root'")
+    with pytest.raises(topics.StaleArchiveTopicCut) as stale:
+        topics.attach_archive_topics([row('next', 'Next topic')], conn=store, names={},
+                                    inputs=inputs, version=version)
+    assert 'revision' in stale.value.fields
+    assert store.execute("SELECT 1 FROM continuation_topics WHERE sid='next'").fetchone() is None
+
+
 def test_archive_projection_advances_its_own_committed_topic_snapshot(store, monkeypatch):
     store.execute('PRAGMA journal_mode=WAL')
     monkeypatch.setattr(topics, '_ARCHIVE_TOPIC_SNAPSHOT', (None, None, None))

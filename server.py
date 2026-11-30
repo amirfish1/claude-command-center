@@ -20207,6 +20207,8 @@ _ARCHIVE_HISTORY_REBASE_MIN_CHANGES = 1024
 # browser's 8 s direct-read hedge.
 _ARCHIVE_HISTORY_LOCK_TIMEOUT_S = 1
 _ARCHIVE_HISTORY_FORCED_LOCK_TIMEOUT_S = 6
+# Re-read an All cut a concurrent topic write made stale (CCC-755).
+_ARCHIVE_HISTORY_STALE_CUT_ATTEMPTS = 2
 _ARCHIVE_HISTORY_COLD_REBASE_MAX_ROWS = 512
 _ARCHIVE_HISTORY_AGED_TAIL_BYTES = 512 << 10
 _ARCHIVE_HISTORY_AGED_TAIL_SECONDS = 15 * 60
@@ -20944,69 +20946,83 @@ def _archive_history_response(key, cache_options, since, saved_order, encodings,
                 return None
         else:
             basis = preferred
-        now = time.time()
-        with _archive_history_timing(phases, "read_cut"):
-            with _archive_history_read_cut(
-                key, cache_options, now, phases=phases.setdefault("guard", {}),
-                check_client=check_client,
-            ) as cut:
-                if cut is None:
-                    return None
-                if preferred is None and previous is None:
-                    with _archive_history_timing(phases, "select_basis"):
-                        basis = _archive_history_select_basis(
-                            state, key, basis, cut[0], since, encodings)
-                if previous is None and since == basis.token:
-                    previous = basis
-                encoding = next((item for item in encodings if item in basis.frames), None)
-                if encoding is None:
-                    return None
-                saved_previous = None
-                if previous is None and since and since.startswith(layer.REBASED_TOKEN_PREFIX):
-                    with _archive_history_timing(phases, "load_previous_rebased"):
-                        saved_previous = _archive_history_previous_rebased_view(state, key, since)
-                    previous = saved_previous
-                delta = previous is not None
-                base = previous if delta else basis
-                # Try the already decoded artifact with a small hydration
-                # budget that includes overlay and family changes.
-                cold_probe = preferred is not None and not delta
-                result = _archive_history_project_cut(
-                    cut, base, phases=phases.setdefault("projection", {}), check_client=check_client,
-                    max_rows=(_ARCHIVE_HISTORY_COLD_REBASE_MAX_ROWS
-                              if cold_probe or saved_previous is not None else
-                              _ARCHIVE_HISTORY_SAVED_VIEW_MAX_ROWS if restored is not None else None))
-                if result is None and (saved_previous is not None or restored is not None):
-                    phases["previous_rebased_fallback" if restored is None
-                           else "saved_view_fallback"] = phases["projection"]
-                    base, delta, cold_probe = basis, False, preferred is not None
-                    phases["projection"] = {}
-                    result = _archive_history_project_cut(
-                        cut, base, phases=phases["projection"], check_client=check_client,
-                        max_rows=_ARCHIVE_HISTORY_COLD_REBASE_MAX_ROWS if cold_probe else None)
-                if result is None and cold_probe:
-                    probe = phases["cold_rebased_probe"] = phases["projection"]
-                    basis = _archive_history_raw_basis(state, key, phases)
-                    if basis is not None:
-                        # An oversized probe can still use the standard
-                        # selection and its larger projection budget.
-                        if "scope_rejected" in probe or probe.get("expanded_scope_rejected"):
+        for attempt in range(_ARCHIVE_HISTORY_STALE_CUT_ATTEMPTS):
+            now = time.time()
+            try:
+                with _archive_history_timing(phases, "read_cut"):
+                    with _archive_history_read_cut(
+                        key, cache_options, now, phases=phases.setdefault("guard", {}),
+                        check_client=check_client,
+                    ) as cut:
+                        if cut is None:
+                            return None
+                        if preferred is None and previous is None:
                             with _archive_history_timing(phases, "select_basis"):
                                 basis = _archive_history_select_basis(
                                     state, key, basis, cut[0], since, encodings)
+                        if previous is None and since == basis.token:
+                            previous = basis
                         encoding = next((item for item in encodings if item in basis.frames), None)
-                        if encoding is not None:
-                            base = basis
+                        if encoding is None:
+                            return None
+                        saved_previous = None
+                        if previous is None and since and since.startswith(layer.REBASED_TOKEN_PREFIX):
+                            with _archive_history_timing(phases, "load_previous_rebased"):
+                                saved_previous = _archive_history_previous_rebased_view(state, key, since)
+                            previous = saved_previous
+                        delta = previous is not None
+                        base = previous if delta else basis
+                        # Try the already decoded artifact with a small hydration
+                        # budget that includes overlay and family changes.
+                        cold_probe = preferred is not None and not delta
+                        result = _archive_history_project_cut(
+                            cut, base, phases=phases.setdefault("projection", {}), check_client=check_client,
+                            max_rows=(_ARCHIVE_HISTORY_COLD_REBASE_MAX_ROWS
+                                      if cold_probe or saved_previous is not None else
+                                      _ARCHIVE_HISTORY_SAVED_VIEW_MAX_ROWS if restored is not None else None))
+                        if result is None and (saved_previous is not None or restored is not None):
+                            phases["previous_rebased_fallback" if restored is None
+                                   else "saved_view_fallback"] = phases["projection"]
+                            base, delta, cold_probe = basis, False, preferred is not None
                             phases["projection"] = {}
                             result = _archive_history_project_cut(
-                                cut, base, phases=phases["projection"], check_client=check_client)
-                            phases["cold_rebased_fallback"] = True
-                if result is None:
-                    phases["needs_basis"] = True
-                    return None
-                phases["rebased"] = base.token.startswith(layer.REBASED_TOKEN_PREFIX)
-                current, changed, effects = result
-                ticket_state = cut[1]["tickets"]
+                                cut, base, phases=phases["projection"], check_client=check_client,
+                                max_rows=_ARCHIVE_HISTORY_COLD_REBASE_MAX_ROWS if cold_probe else None)
+                        if result is None and cold_probe:
+                            probe = phases["cold_rebased_probe"] = phases["projection"]
+                            basis = _archive_history_raw_basis(state, key, phases)
+                            if basis is not None:
+                                # An oversized probe can still use the standard
+                                # selection and its larger projection budget.
+                                if "scope_rejected" in probe or probe.get("expanded_scope_rejected"):
+                                    with _archive_history_timing(phases, "select_basis"):
+                                        basis = _archive_history_select_basis(
+                                            state, key, basis, cut[0], since, encodings)
+                                encoding = next((item for item in encodings if item in basis.frames), None)
+                                if encoding is not None:
+                                    base = basis
+                                    phases["projection"] = {}
+                                    result = _archive_history_project_cut(
+                                        cut, base, phases=phases["projection"], check_client=check_client)
+                                    phases["cold_rebased_fallback"] = True
+                        if result is None:
+                            phases["needs_basis"] = True
+                            return None
+                        phases["rebased"] = base.token.startswith(layer.REBASED_TOKEN_PREFIX)
+                        current, changed, effects = result
+                        ticket_state = cut[1]["tickets"]
+                break
+            except continuation_topics.StaleArchiveTopicCut as exc:
+                # CCC-755: a topic write landed between this cut and saving
+                # its projection. Re-reading the cut costs ~1 s; giving up
+                # rebuilt all 23k rows through the legacy reader (8-14 s).
+                phases.setdefault("stale_topic_cuts", []).append(exc.fields or ["unknown"])
+                if attempt + 1 >= _ARCHIVE_HISTORY_STALE_CUT_ATTEMPTS:
+                    raise
+                if check_client is not None:
+                    check_client()
+                phases.pop("guard", None)
+                phases.pop("projection", None)
         for view in reversed(views.values()):
             if view.metadata == current.metadata and layer.same_projection(view.inputs, current.inputs):
                 current = layer.View(current.inputs, current.working, current.activity,

@@ -403,6 +403,16 @@ class UnavailableArchiveProjection(Exception):
 class StaleArchiveTopicCut(UnavailableArchiveProjection):
     """A tracked topic input changed before the projection could be saved."""
 
+    def __init__(self, fields=None):
+        super().__init__()
+        # Which _ARCHIVE_VERSION_FIELDS moved, for the list_server diagnostic.
+        self.fields = fields
+
+
+def _archive_changed_fields(before, after):
+    return [name for name, old, new in zip(_ARCHIVE_VERSION_FIELDS, before, after)
+            if old != new] or ["shape"]
+
 
 def archive_cut_superseded(version):
     """Check whether a known local commit superseded this exact read version."""
@@ -766,9 +776,7 @@ def archive_projection_inputs(conn, *, max_rows, max_native_roots=32, diagnostic
                         diagnostics["topics_retried"] = True
                 return (by_sid, indexed, fallback, native), edges, version
         if diagnostics is not None and current is not None and version is not None:
-            diagnostics["topics_changed_fields"] = [
-                name for name, before, after in zip(_ARCHIVE_VERSION_FIELDS, version, current)
-                if before != after] or ["shape"]
+            diagnostics["topics_changed_fields"] = _archive_changed_fields(version, current)
         return unavailable("changed_during_read")
     except (OSError, sqlite3.Error, RuntimeError, TypeError, ValueError) as exc:
         return unavailable(type(exc).__name__)
@@ -1131,8 +1139,11 @@ def attach_archive_topics(rows, *, conn, names, inputs, version, check_client=No
     track_archive = not conn.in_transaction
     try:
         with _transaction(conn, wait=False):
-            if _archive_read_version(conn) != version:
-                raise StaleArchiveTopicCut()
+            current = _archive_read_version(conn)
+            # CCC-755: a WAL checkpoint since the cut moves only the main-file
+            # signature; the topic data the projection read is unchanged.
+            if current != version and not _same_archive_cut_after_checkpoint(version, current):
+                raise StaleArchiveTopicCut(_archive_changed_fields(version, current))
             transition = _flush_topics_with_archive_transition(batch, track_archive)
     except sqlite3.OperationalError as exc:
         if getattr(exc, 'sqlite_errorcode', None) != sqlite3.SQLITE_BUSY:
