@@ -77,6 +77,13 @@ while read -r _lref lsha _rref rsha || [ -n "${lsha:-}" ]; do
   python3 -m ccc_server.local_ci --record-push "$lsha" </dev/null || true
 done
 
+# Hook drift (CCC-759): an edit made to the deployed copy in
+# ~/.claude/command-center/hooks/ never reaches this repo and is replaced at
+# the next dashboard start. Warn only: the editor may be another session.
+if ! python3 -m ccc_server.hook_sync --quiet-unless-local </dev/null; then
+  echo "pre-push: WARNING (not blocking) — port those deployed hook edits into hooks/ and commit them."
+fi
+
 if [ ! -f tests/test_perf_budget.py ]; then
   exit 0  # nothing to gate on this checkout
 fi

@@ -10,6 +10,7 @@ WatchTower server restart needed: Y/N
 
 - `server.py` or any module it imports → Dashboard **Y** and Worker **Y** (`worker_engines.py` lazily imports `server`, so the worker runs its own copy).
 - `ccc_worker.py`, `worker_engines.py`, `control_plane.py` → Worker **Y**.
+- `hooks/*.py` → Dashboard **Y**: agents run the copy in `~/.claude/command-center/hooks/`, rewritten from `hooks/` at dashboard start. Never edit that copy; `ccc doctor` reports drift (CCC-759).
 - `static/*`, `docs/`, `changelog.d/`, `tests/`, markdown → N/N/N (browser reload is enough).
 - WatchTower (`ai.watchtower.watcher`, `:8787`) is a separate repo → N unless you edited it.
 

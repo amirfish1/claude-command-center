@@ -29892,15 +29892,9 @@ def _flow_index_payload():
 SIDECAR_STATE_DIR = Path(os.environ.get("CCC_STATE_DIR") or COMMAND_CENTER_STATE_DIR) / "live-state"
 HOOK_SCRIPTS_DIR = Path.home() / ".claude" / "command-center" / "hooks"
 HOOK_MARKER = "command-center/hooks/"
-CCC_HOOK_SCRIPT_NAMES = (
-    "pre-tool-use.py", "permission-request.py", "post-tool-use.py", "notification.py", "stop.py",
-    "pre-compact.py", "post-compact.py", "session-start.py", "_notify.py", "_asks.py",
-    # Codex hooks (installed into ~/.codex/hooks.json, not settings.json —
-    # see ensure_codex_hooks_installed) share this same copy step and the
-    # same HOOK_SCRIPTS_DIR location so both engines' scripts stay in sync
-    # with the repo from one place.
-    "_reorient_shared.py", "post-compact-codex.py", "user-prompt-submit.py",
-)
+# Lives in ccc_server/hook_sync.py so `ccc doctor` can read it without
+# importing this module.
+from ccc_server.hook_sync import HOOK_SCRIPT_NAMES as CCC_HOOK_SCRIPT_NAMES
 # Legacy marker (pre-rename) — kept so ensure_hooks_installed can detect old
 # entries in ~/.claude/settings.json and rewrite them to the new path.
 HOOK_MARKER_LEGACY = "log-viewer/hooks/"
@@ -54542,25 +54536,15 @@ def _sync_hook_scripts():
 
     CCC's own directory, so no consent needed; the hook entries that point
     here are only written into agent config after approval (config_consent).
+    A deployed script edited in place is backed up and reported before it is
+    replaced (ccc_server/hook_sync.py, CCC-759).
     """
-    import shutil
-    repo_hooks = CCC_ROOT / "hooks"
+    from ccc_server import hook_sync
     target_dir = Path(HOOK_SCRIPTS_DIR)
     current_home = Path.home()
     if not str(target_dir).startswith(str(current_home)):
         target_dir = current_home / ".claude" / "command-center" / "hooks"
-    target_dir.mkdir(parents=True, exist_ok=True)
-    for name in CCC_HOOK_SCRIPT_NAMES:
-        src = repo_hooks / name
-        if not src.exists():
-            continue
-        dst = target_dir / name
-        try:
-            if not dst.exists() or dst.read_bytes() != src.read_bytes():
-                shutil.copy2(src, dst)
-                print(f"  [hooks] Synced {name} -> {dst}")
-        except OSError as e:
-            print(f"  [hooks] Could not copy {name}: {e}")
+    hook_sync.sync(CCC_ROOT / "hooks", target_dir, CCC_HOOK_SCRIPT_NAMES)
 
 
 def ensure_hooks_installed():

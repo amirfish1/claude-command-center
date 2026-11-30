@@ -1572,11 +1572,13 @@ def cmd_doctor(args):
             f"(looked for --server, $CCC_SERVER, {PORT_FILE})",
             file=sys.stderr,
         )
+        _print_hook_script_drift(_hook_script_drift())
         return 1
     try:
         payload = _get_json(base, "/api/engines/doctor", timeout=15)
     except OSError as e:  # URLError, plus raw TimeoutError from mid-read stalls
         print(f"ccc: cannot reach CCC at {base} ({e}) — is CCC running?", file=sys.stderr)
+        _print_hook_script_drift(_hook_script_drift())
         return 1
     engines = payload.get("engines") or {}
     if args.engine:
@@ -1603,6 +1605,7 @@ def cmd_doctor(args):
             "running_rev": running_rev or None,
             "local_rev": local_rev or None,
         }
+        out["hook_scripts"] = _hook_script_drift()
         print(json.dumps(out, indent=2))
         return 0
 
@@ -1641,10 +1644,41 @@ def cmd_doctor(args):
     instance_warn = _print_server_instances(payload.get("server_instances"))
     memory_warn = _print_memory_health(payload.get("memory"))
     policy_error = _print_model_policy_health(payload.get("model_policy"))
+    hooks_warn = _print_hook_script_drift(_hook_script_drift())
     return 1 if (
         freshness == "stale" or instance_warn or memory_warn or policy_error
+        or hooks_warn
         or (args.engine and any_unhealthy)
     ) else 0
+
+
+def _hook_script_drift():
+    """Deployed hook scripts vs this checkout's hooks/ (CCC-759). Local check:
+    the deployed copy is only rewritten at dashboard startup, so a stale or
+    hand-edited copy is invisible to the server until then."""
+    repo_dir = os.path.dirname(os.path.realpath(__file__))
+    if repo_dir not in sys.path:
+        sys.path.append(repo_dir)
+    try:
+        from ccc_server import hook_sync
+    except ImportError:
+        return None
+    target = hook_sync.default_target_dir()
+    if not target.is_dir():
+        return None
+    return hook_sync.drift(os.path.join(repo_dir, "hooks"), target)
+
+
+def _print_hook_script_drift(rows):
+    """Print hook-script drift. Returns True on WARN."""
+    if rows is None:
+        return False
+    from ccc_server import hook_sync
+    lines = hook_sync.describe(rows)
+    print(f"\nhook scripts: {'WARN' if lines else 'OK'} ({len(rows)} checked)")
+    for line in lines:
+        print(f"  WARN: {line}")
+    return bool(lines)
 
 
 def _print_github_quota(quota):

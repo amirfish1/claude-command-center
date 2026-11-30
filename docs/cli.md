@@ -76,6 +76,10 @@ model id; it lists the live catalog and each engine's reasoning-effort ladder.
 
 `ccc doctor` checks CLI presence, auth where a probe exists, BYOK profiles, and
 whether a CLI binary resolves. It does not launch an agent or spend tokens.
+It also compares the deployed hook scripts in `~/.claude/command-center/hooks/`
+with this checkout's `hooks/` and warns when the repo is ahead (restart the
+dashboard) or the deployed copy was edited in place. Dashboard start replaces
+an edited copy after saving it to `~/.claude/command-center/hooks-replaced/`.
 
 For provider keys and other secrets, see [BYOK and Vault](byok-and-vault.md).
 For masked dashboard prompts and one-shot delivery, see
