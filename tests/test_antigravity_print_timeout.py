@@ -55,6 +55,14 @@ class TestGoDurationParsing:
         )
 
 
+def _no_auth_relay(proc, master, *args, **kwargs):
+    """Stand-in for the sign-in relay thread. The real relay polls a Mock
+    process that never exits and calls the process-wide time.sleep for
+    seconds after the test ends, consuming later tests' sleep mocks
+    (ONCALL-21). Close the pty master the real relay would own."""
+    os.close(master)
+
+
 def _spawn_with_mocked_popen(server_mod, tmp_path, extra_env=None):
     proc = mock.Mock(pid=4321)
     proc.poll.return_value = None
@@ -68,7 +76,8 @@ def _spawn_with_mocked_popen(server_mod, tmp_path, extra_env=None):
             return_value={"available": True, "bin": "/usr/bin/agy-test"},
         ), mock.patch.object(
             server_mod.subprocess, "Popen", return_value=proc
-        ) as popen, mock.patch.object(server_mod, "_record_spawn_to_registry"):
+        ) as popen, mock.patch.object(server_mod, "_record_spawn_to_registry"), \
+                mock.patch("ccc_server.engines._antigravity_auth_relay", _no_auth_relay):
             result = server_mod.spawn_session_antigravity(
                 "long running task", name="agy timeout", repo_path=str(tmp_path),
             )
@@ -100,6 +109,21 @@ class TestSpawnCommand:
         assert value == server_mod._ANTIGRAVITY_PRINT_TIMEOUT_DEFAULT
         # --print-timeout must precede the prompt so agy parses it as a flag
         assert cmd.index("--print-timeout") < cmd.index("-p")
+
+    def test_spawn_leaves_no_relay_thread_polling(self, server_mod, tmp_path):
+        """A mocked spawn must not leave the sign-in relay polling a Mock
+        process; its time.sleep calls broke a later test (ONCALL-21)."""
+        import threading
+
+        def relays():
+            return {t for t in threading.enumerate() if t.name == "agy-auth-relay"}
+
+        before = relays()
+        result, _cmd = _spawn_with_mocked_popen(server_mod, tmp_path)
+        assert result["ok"]
+        for thread in relays() - before:
+            thread.join(timeout=1)
+        assert not {t for t in relays() - before if t.is_alive()}
 
     def test_spawn_respects_user_args_override(self, server_mod, tmp_path):
         result, cmd = _spawn_with_mocked_popen(
@@ -146,7 +170,8 @@ class TestResumeCommand:
                 engines_mod._antigravity_stream, "acp_enabled", return_value=False,
             ), mock.patch.object(
                 server_mod.subprocess, "Popen", return_value=proc,
-            ) as popen, mock.patch.object(server_mod, "_record_spawn_to_registry"):
+            ) as popen, mock.patch.object(server_mod, "_record_spawn_to_registry"), \
+                    mock.patch.object(engines_mod, "_antigravity_auth_relay", _no_auth_relay):
                 result = server_mod.resume_session_antigravity(sid, "keep going")
         finally:
             for entry in server_mod._spawned_sessions:

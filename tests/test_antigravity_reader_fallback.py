@@ -1,5 +1,7 @@
 """Reader coverage for CLI failures after a transcript is seeded."""
 import json
+import threading
+import time
 from unittest.mock import Mock
 
 import pytest
@@ -124,7 +126,19 @@ def test_stream_stops_probing_cli_logs_after_native_transcript(reader_files, mon
     monkeypatch.setattr(server, "_is_antigravity_session", lambda sid: True)
     reader_key = Mock(return_value=(1, ()))
     monkeypatch.setattr(server, "_antigravity_reader_cache_key", reader_key)
-    monkeypatch.setattr(server.time, "sleep", Mock(side_effect=[None, None, OSError()]))
+    # server.time is the process-wide time module, so background threads
+    # left by earlier tests (e.g. agy-auth-relay) would consume this test's
+    # scripted sleeps (ONCALL-21). Script only this thread's sleeps.
+    real_sleep = time.sleep
+    test_thread = threading.current_thread()
+    stream_sleep = Mock(side_effect=[None, None, OSError()])
+
+    def sleep(seconds):
+        if threading.current_thread() is test_thread:
+            return stream_sleep(seconds)
+        return real_sleep(seconds)
+
+    monkeypatch.setattr(server.time, "sleep", sleep)
 
     handler = Mock()
     server.CommandCenterHandler._stream_conversation(handler, "example", 1)
@@ -132,6 +146,7 @@ def test_stream_stops_probing_cli_logs_after_native_transcript(reader_files, mon
     reader_key.assert_called_once_with("example")
     handler.wfile.write.assert_called_once()
     assert b"Completed." in handler.wfile.write.call_args.args[0]
+    assert stream_sleep.call_count == 3
 
 
 def test_sidebar_tracks_native_transcript_and_reenables_cli_fallback(reader_files, monkeypatch):
