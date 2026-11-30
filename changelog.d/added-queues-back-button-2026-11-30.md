@@ -1,0 +1,1 @@
+- A **‹ Queues** button on a queue's header goes back to the list of all queues.

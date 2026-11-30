@@ -36788,6 +36788,13 @@
     // WORKING NOW row clicks are bound per host by _uxqRenderWorkingNow, not
     // once by id here: the strip lives in the Workers lane now, whose DOM is
     // replaced wholesale on every structural render (CCC-1061).
+    const $backToList = document.getElementById('queueBackToList');
+    if ($backToList) {
+      $backToList.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        window.cccQueuesLanding();
+      });
+    }
     const $queueCreate = document.getElementById('filesQueueCreate');
     if ($queueCreate) {
       $queueCreate.addEventListener('click', async (ev) => {

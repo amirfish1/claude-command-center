@@ -17016,6 +17016,15 @@
     letter-spacing: 0.06em; flex: 0 0 auto;
     text-transform: none; /* already uppercase in markup */
   }
+  /* "‹ Queues": back from one queue's tickets to the list of all queues. */
+  .fq-back-to-list {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 10.5px; font-weight: 500; color: var(--text-muted, #6e7681);
+    letter-spacing: 0.06em; flex: 0 0 auto; white-space: nowrap;
+    background: transparent; border: 0; padding: 2px 4px; margin-left: -4px;
+    border-radius: 4px; cursor: pointer;
+  }
+  .fq-back-to-list:hover, .fq-back-to-list:focus-visible { color: var(--text); background: var(--surface-2, rgba(255,255,255,0.06)); }
   /* Trigger pill — the main field-row element. flex 1 so it takes the row.
      overflow: hidden so a very long queue name can't push the row wider than
      the panel (which would spill past the rail edge and stack onto rows below). */
