@@ -156,6 +156,38 @@ class RoutineTests(unittest.TestCase):
         self.assertEqual((row["status"], row["summary"]), ("ok", "Prices unchanged"))
         self.assertIn("/api/apps/routines/report", ar.agent_prompt("demo", "Demo", {"id": "watch", "name": "W", "prompt": "p"}, 8090))
 
+    def test_daily_shortcut_starts_at_next_slot_and_keeps_missed_run_catch_up(self):
+        tz = "America/Los_Angeles"
+
+        def at(day, hour):
+            return datetime(2026, 11, day, hour, tzinfo=ar.ZoneInfo(tz)).timestamp()
+
+        app = make_app(self.base, [dict(SCRIPT, schedule="")], extra={"tz": tz})
+        (app / "hello.py").write_text('print("ran")')
+        payload = {"app": "demo", "id": "hello", "schedule": "daily 07:00",
+                   "start_next_daily_slot": True}
+        with patch.object(ar.time, "time", return_value=at(10, 10)):
+            self.assertEqual(ar.update_routine(payload, self.base)[1], 200)
+        row = ar.describe("demo", self.base, now=at(10, 10))["routines"][0]
+        self.assertEqual(row["next_run"], at(11, 7))
+        self.assertIsNone(row["last_run"])
+        self.assertEqual(ar.tick(0, self.base, now=at(11, 6)), [])
+        # The next slot was missed while CCC was down and is now due.
+        run_now = ar.run_now
+        with patch.object(ar, "run_now", side_effect=lambda *args: run_now(*args, wait=True)):
+            self.assertEqual(ar.tick(0, self.base, now=at(11, 8)), [("demo", "hello")])
+        self.assertEqual(ar.describe("demo", self.base)["routines"][0]["summary"], "ran")
+
+    def test_daily_shortcut_leaves_existing_schedules_and_setup_routines_alone(self):
+        make_app(self.base, [SCRIPT, dict(SCRIPT, id="setup", setup=True, schedule="")])
+        for rid in ("hello", "setup"):
+            with self.subTest(routine=rid):
+                payload = {"app": "demo", "id": rid, "schedule": "daily 07:00",
+                           "start_next_daily_slot": True}
+                self.assertEqual(ar.update_routine(payload, self.base)[1], 409)
+        rows = ar.describe("demo", self.base)["routines"]
+        self.assertEqual([row["schedule"] for row in rows], ["daily 08:00", ""])
+
     def test_update_and_delete(self):
         d = make_app(self.base, [SCRIPT, dict(SCRIPT, id="two", name="Two")])
         res, st = ar.update_routine({"app": "demo", "id": "hello", "name": "  Morning  hi ",

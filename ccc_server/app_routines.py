@@ -182,6 +182,7 @@ def load_routines(folder):
             "icon": str(r.get("icon") or "⏰")[:8],
             "does": str(r.get("does") or "")[:300],
             "schedule": str(r.get("schedule") or ""),
+            "schedule_activated_at": r.get("schedule_activated_at"),
             "kind": kind,
             "run": run if kind == "script" else None,
             "prompt": str(r.get("prompt") or "") if kind == "agent" else None,
@@ -345,6 +346,16 @@ def files_stamp(folder):
     return {"page": page, "files": hashlib.sha1("|".join(sorted(rest)).encode()).hexdigest()[:16]}
 
 
+def _routine_next_run(sched, state, now, tz_name, activated):
+    last_run = state.get("last_run")
+    if (sched and sched["type"] == "daily"
+            and type(activated) in (int, float) and 0 < activated <= now):
+        # Catch up on missed slots only after the schedule was created. Keep
+        # last_run itself untouched so the card and history still show real runs.
+        last_run = max(last_run or 0, activated)
+    return next_run(sched, last_run, now, tz_name)
+
+
 def describe(app_id, apps_dir=None, now=None):
     """What the app page shows: the builder agent and one row per routine."""
     folder = app_dir(app_id, apps_dir)
@@ -370,7 +381,8 @@ def describe(app_id, apps_dir=None, now=None):
             "summary": st.get("summary") or "",
             "alert": bool(st.get("alert")),
             "session_id": st.get("session_id") or "",
-            "next_run": next_run(sched, st.get("last_run"), now, meta.get("tz")) if enabled else None,
+            "next_run": _routine_next_run(
+                sched, st, now, meta.get("tz"), r["schedule_activated_at"]) if enabled else None,
             "history": st.get("history") or [],
         })
     agent = current_agent(folder, state)
@@ -717,10 +729,10 @@ def set_enabled(app_id, rid, enabled, apps_dir=None):
     return {"ok": True, "enabled": bool(enabled)}, 200
 
 
-def _rewrite_manifest(folder, rid, change):
+def _rewrite_manifest(folder, rid, change, *, manual_only=False):
     """Atomically rewrite only routine `rid` in app.json. `change(entry)` edits
-    the entry in place, or returns "delete" to drop it. Returns False when the
-    routine is not there."""
+    the entry in place, or returns "delete" to drop it. Returns False if the
+    routine is missing or fails the manual-only guard."""
     path = Path(folder) / "app.json"
     with _lock:
         meta = _read_json(path, {})
@@ -729,6 +741,9 @@ def _rewrite_manifest(folder, rid, change):
             return False
         for i, entry in enumerate(raw):
             if isinstance(entry, dict) and entry.get("id") == rid:
+                is_setup = entry.get("setup") is True and (entry.get("kind") or "script") == "script"
+                if manual_only and (entry.get("schedule") or is_setup):
+                    return False
                 if change(entry) == "delete":
                     del raw[i]
                 _write_json_atomic(path, meta)
@@ -755,6 +770,7 @@ def update_routine(payload, apps_dir=None):
         if not icon:
             return {"ok": False, "error": "Pick an icon"}, 400
         edits["icon"] = icon
+    start_next = payload.get("start_next_daily_slot") is True
     if "schedule" in payload:
         sched = " ".join(str(payload["schedule"] or "").lower().split())
         if sched and parse_schedule(sched) is None:
@@ -762,7 +778,21 @@ def update_routine(payload, apps_dir=None):
         edits["schedule"] = sched
     if not edits:
         return {"ok": False, "error": "nothing to change"}, 400
-    if not _rewrite_manifest(folder, rid, lambda e: e.update(edits)):
+    if start_next:
+        daily = parse_schedule(edits.get("schedule"))
+        if not daily or daily["type"] != "daily":
+            return {"ok": False, "error": "Choose a daily schedule"}, 400
+
+    def apply_edits(entry):
+        if start_next:
+            entry["schedule_activated_at"] = time.time()
+        elif "schedule" in edits and edits["schedule"] != entry.get("schedule"):
+            entry.pop("schedule_activated_at", None)
+        entry.update(edits)
+
+    if not _rewrite_manifest(folder, rid, apply_edits, manual_only=start_next):
+        if start_next:
+            return {"ok": False, "error": "Only a manual routine can use this shortcut."}, 409
         return {"ok": False, "error": "unknown routine"}, 404
     return {"ok": True, **edits}, 200
 
@@ -880,7 +910,8 @@ def tick(port, apps_dir=None, now=None):
                     _update_routine_state(d, r["id"], status="failed",
                                           summary="The agent did not report a result")
                 continue
-            due = next_run(parse_schedule(r["schedule"]), st.get("last_run"), now, meta.get("tz"))
+            due = _routine_next_run(
+                parse_schedule(r["schedule"]), st, now, meta.get("tz"), r["schedule_activated_at"])
             if r["setup"] and not st.get("last_run"):
                 due = now  # first sight of the app: install what it needs
             if due is not None and due <= now:

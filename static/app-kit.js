@@ -92,6 +92,7 @@
     '.ccck-say{margin:8px 0 4px;padding:7px 10px;border-radius:10px;background:var(--k-tile);font-size:13px}',
     '.ccck-r.alert .ccck-say{color:var(--k-bad);font-weight:600}.ccck-r.failed .ccck-say{color:var(--k-bad)}',
     '.ccck-acts{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}',
+    '.ccck-run-actions{display:flex;flex-wrap:wrap;gap:6px;max-width:100%}.ccck-run-actions .ccck-btn{padding-inline:5px}',
     '.ccck-sw{position:relative;width:38px;height:22px;border-radius:11px;border:0;background:var(--k-line);cursor:pointer;padding:0;flex:none}',
     '.ccck-sw::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .15s}',
     '.ccck-sw[aria-checked="true"]{background:var(--k-good)}.ccck-sw[aria-checked="true"]::after{left:19px}',
@@ -478,6 +479,12 @@
   }
   function card(r) {
     var open = !!openIds[r.id] && !thumb, editing = editId === r.id && open;
+    var canSchedule = !thumb && !editing && r.enabled && !r.setup && !r.schedule;
+    var run = '<button type="button" class="ccck-btn" data-k="run"' + (r.running ? ' disabled' : '') + '>Run now</button>';
+    if (canSchedule) {
+      run = '<div class="ccck-run-actions">' + run +
+        '<button type="button" class="ccck-btn" data-k="schedule-daily">Run daily at 7 AM</button></div>';
+    }
     var cls = 'ccck-r' + (r.alert ? ' alert' : '') + (r.enabled ? '' : ' off') + (r.running ? ' running' : '') + (r.status === 'failed' ? ' failed' : '') + (open ? ' open' : '');
     var say = r.running ? (r.kind === 'agent' ? 'An agent is on it…' : 'Running…')
       : r.status === 'never' ? 'Has not run yet.'
@@ -495,9 +502,10 @@
       '<div class="ccck-head" data-k="expand" role="button" tabindex="0" aria-expanded="' + open + '"><div class="ccck-name">' + esc(r.name) + '<span class="ccck-chev">' + (open ? '▴' : '▾') + '</span></div><div class="ccck-does">' + esc(r.does) + '</div></div>' +
       '<div class="ccck-say">' + esc(say) + '</div><div class="ccck-when">' + esc(when.join(' · ')) + '</div>' +
       '<div class="ccck-acts"><button type="button" class="ccck-sw" role="switch" aria-checked="' + r.enabled + '" aria-label="' + esc(r.name) + ' on or off" data-k="toggle"></button>' +
-      '<button type="button" class="ccck-btn" data-k="run"' + (r.running ? ' disabled' : '') + '>Run now</button>' +
+      run +
       (r.kind === 'agent' && r.session_id && !thumb ? '<button type="button" class="ccck-btn" data-k="open">See its work</button>' : '') +
-      '</div>' + more + '</div></div>';
+      '</div>' + (canSchedule ? '<div class="ccck-note" data-k="schedule-error" role="alert" hidden></div>' : '') +
+      more + '</div></div>';
   }
   function draw(force) {
     if (!list || !state) return;
@@ -559,6 +567,17 @@
       return refresh().then(function () { draw(true); });
     });
   }
+  function scheduleDaily(c, id, b) {
+    var err = c.querySelector('[data-k="schedule-error"]');
+    err.hidden = true;
+    b.disabled = true;
+    api('/api/apps/routines/update', { app: APP, id: id, schedule: 'daily 07:00', start_next_daily_slot: true }).then(function (r) {
+      if (r.ok) return refresh();
+      b.disabled = false;
+      err.hidden = false;
+      err.textContent = r.error || 'Could not save the schedule.';
+    });
+  }
   function buildRoutines(content) {
     var host = content.querySelector('[data-ccc-routines]');
     if (!host) { host = $('section'); host.innerHTML = '<h2>Routines</h2>'; content.appendChild(host); }
@@ -595,6 +614,7 @@
       var k = b.dataset.k;
       if (k === 'expand') { if (!thumb) toggleOpen(id); }
       else if (k === 'run') { b.disabled = true; api('/api/apps/routines/run', { app: APP, id: id }).then(function () { setTimeout(refresh, 400); setTimeout(refresh, 2500); }); }
+      else if (k === 'schedule-daily') scheduleDaily(c, id, b);
       else if (k === 'toggle') api('/api/apps/routines/toggle', { app: APP, id: id, enabled: !r.enabled }).then(refresh);
       else if (k === 'open' && shell) { showSession(r.session_id, r.name); setMode('agent'); }
       else if (k === 'edit') { editId = id; editSched = null; draw(true); var f = list.querySelector('.ccck-edit [data-f="name"]'); if (f) f.focus(); }
