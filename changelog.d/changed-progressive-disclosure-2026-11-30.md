@@ -1,0 +1,1 @@
+- Progressive disclosure: the app rail, Jobs tab, Decisions tab, Mazkir (Ask) and the rail Log tab are now off by default and re-enable via Settings > Experimental flags; a new Settings > Appearance "See CCC as a new user" debug toggle temporarily hides all five in this browser.

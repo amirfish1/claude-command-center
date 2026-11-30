@@ -896,10 +896,18 @@
     const rail = document.getElementById('statusRail');
     if (!rail) return;
     const queuePane = rail.querySelector('#statusRailQueuePane');
-    const next = (tab === 'queue' || tab === 'orchestration' || tab === 'files' || tab === 'ask' || tab === 'log') ? tab : 'metadata';
+    // Progressive disclosure: Ask (Mazkir) and Log stay off until their
+    // Experimental flags are enabled; an ask/log request or a stored tab
+    // then falls back to Metadata like any other invalid value.
+    const _mazkirOn = (0, sharedState.ff)('mazkir');
+    const _railLogOn = (0, sharedState.ff)('rail_log');
+    const next = (tab === 'queue' || tab === 'orchestration' || tab === 'files'
+      || (tab === 'ask' && _mazkirOn) || (tab === 'log' && _railLogOn)) ? tab : 'metadata';
     if (next === 'ask' && typeof sharedState.askWarmUp === 'function') (0, sharedState.askWarmUp)();
     rail.querySelectorAll('[data-rail-tab]').forEach(btn => {
-      const active = btn.getAttribute('data-rail-tab') === next;
+      const key = btn.getAttribute('data-rail-tab');
+      btn.hidden = (key === 'ask' && !_mazkirOn) || (key === 'log' && !_railLogOn);
+      const active = key === next;
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-selected', active ? 'true' : 'false');
     });
@@ -2429,6 +2437,10 @@
   }
 
   function normalizeSidebarTabKey(t) {
+    // Progressive-disclosure flags: a stored tab for a surface that is off
+    // falls back to the branch default instead of rendering an orphaned pane.
+    if (!(0, sharedState.ff)('decisions_tab') && (t === 'decisions' || t === 'decisions2')) t = '';
+    if (!(0, sharedState.ff)('jobs_tab') && t === 'jobs') t = '';
     if (t === 'decisions' || t === 'decisions2') return window.cccDecisionTabKey();
     if (ticketViewOn()) {
       return (t === 'issues' || t === 'queues' || t === 'archived' || t === 'jobs') ? t : 'workers';

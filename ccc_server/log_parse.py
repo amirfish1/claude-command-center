@@ -336,6 +336,37 @@ _PREVIEW_FLAGS = {
                 "tailnet with one click (tailscale serve), trust that address "
                 "without a restart, and show a QR code to open it on your phone.",
     },
+    # Progressive disclosure: established surfaces that stay off until the
+    # owner opts in, so a first-run dashboard shows only the essentials.
+    "app_rail": {
+        "default": False,
+        "label": "Applications rail",
+        "desc": "Show the left-edge rail of app icons (Sessions, Queues, and "
+                "your own apps) on every CCC page.",
+    },
+    "jobs_tab": {
+        "default": False,
+        "label": "Jobs tab",
+        "desc": "Show the Jobs tab in the session-list sidebar.",
+    },
+    "decisions_tab": {
+        "default": False,
+        "label": "Decisions tab",
+        "desc": "Show the Decisions tab (owner questions needing an answer) "
+                "in the session-list sidebar.",
+    },
+    "mazkir": {
+        "default": False,
+        "label": "Mazkir assistant",
+        "desc": "Show the Ask tab (Mazkir fleet memory & assistant) in the "
+                "right-hand status rail.",
+    },
+    "rail_log": {
+        "default": False,
+        "label": "Log tab",
+        "desc": "Show the Log tab (CCC activity log) in the right-hand "
+                "status rail.",
+    },
     # "flow_v2": {
     #     "default": False,
     #     "label": "Flow v2 canvas",

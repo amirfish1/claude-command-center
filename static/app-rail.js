@@ -148,7 +148,14 @@
     "  line-height: 1; display: grid; place-items: center; padding: 0;",
     "}",
     ".ccc-apps-close:hover { color: #e6e9ee; border-color: #39414d; }",
-    "body { padding-left: var(--ccc-rail-w, " + RAIL_DEFAULT + "px);",
+    /* Scoped to :has() because this style block is injected even when the
+       rail itself never mounts (app_rail flag off / new-user preview) — the
+       feature gate lives in boot(), while this <style> goes in at eval.
+       Zeroing the var on a rail-less body also pulls every
+       `var(--ccc-rail-w, 76px)` fixed-position consumer (conv-list restore
+       button, toasts, embedded app frames) back to the left edge. */
+    "body:not(:has(> .ccc-side-nav)) { --ccc-rail-w: 0px; }",
+    "body:has(> .ccc-side-nav) { padding-left: var(--ccc-rail-w, " + RAIL_DEFAULT + "px);",
     "       box-sizing: border-box; }",
     /* Drag handle straddling the rail's right edge. */
     ".ccc-rail-resizer {",
@@ -1376,9 +1383,44 @@
     document.body.appendChild(scrim);
   }
 
+  // Progressive disclosure: the rail is off by default (Settings >
+  // Experimental > "Applications rail"), and the "See CCC as a new user"
+  // debug toggle hides it even where that flag is on. Flag state lives in
+  // window.__CCC_FLAGS__, which index.html fills asynchronously from
+  // /api/features; standalone pages that include this script never fire
+  // ccc:flags, so we fetch the same endpoint ourselves as a fallback.
+  // Until the answer lands the flag reads as off — no rail flash.
+  function newUserPreview() {
+    try { return localStorage.getItem("ccc-new-user-preview") === "1"; }
+    catch (_) { return false; }
+  }
+  function railFlagOn() {
+    var flags = window.__CCC_FLAGS__ || {};
+    if (flags.app_rail) return true;
+    try {
+      var forced = new URLSearchParams(window.location.search || "").getAll("ff");
+      if (forced.indexOf("app_rail") !== -1) return true;
+    } catch (_) {}
+    return false;
+  }
+  function boot() {
+    if (newUserPreview()) return;
+    if (window.__CCC_FLAGS__) {
+      if (railFlagOn()) mount();
+      return;
+    }
+    var settled = false;
+    window.addEventListener("ccc:flags", function () {
+      if (!settled && railFlagOn()) { settled = true; mount(); }
+    }, { once: true });
+    fetch("/api/features").then(function (r) { return r.json(); }).then(function (f) {
+      if (!settled && f && f.preview && f.preview.app_rail) { settled = true; mount(); }
+    }).catch(function () {});
+  }
+
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", mount);
+    document.addEventListener("DOMContentLoaded", boot);
   } else {
-    mount();
+    boot();
   }
 })();

@@ -259,13 +259,19 @@
 
   function questionName(q) { return q.ticket ? q.tag + ' · ' + q.ticket.ref : q.tag; }
 
+  // The Decisions tab is a progressive-disclosure flag (default off); while
+  // it is off, queue navigation falls back to the question-history sheet.
+  function decisionsTabOn() {
+    try { return !!(window.cccFF && window.cccFF('decisions_tab')); } catch (_) { return false; }
+  }
+
   // The Decisions menu items go to the current queue.
   function openQueue() {
     if (sheet) sheet.hidden = true;
     var tab = document.querySelector('[data-conv-tab="decisions2"]');
     try {
       if (tab) tab.click();
-      else if (window.CCCNavigation && window.CCCNavigation.setTab) window.CCCNavigation.setTab('decisions2');
+      else if (decisionsTabOn() && window.CCCNavigation && window.CCCNavigation.setTab) window.CCCNavigation.setTab('decisions2');
       else return openHistory();
     } catch (_) { return openHistory(); }
   }
@@ -545,13 +551,14 @@
   function updateQueueControls() {
     var n = queueCount();
     var known = n !== null;
+    var on = decisionsTabOn();
     // Phone menu entries retain the current Decisions count.
     document.querySelectorAll('[data-qtag-menu]').forEach(function (el) {
-      el.hidden = !known || n === 0;
+      el.hidden = !on || !known || n === 0;
       el.textContent = 'Decisions (' + (known ? n : 0) + ')';
     });
     document.querySelectorAll('[data-qtag-badge]').forEach(function (el) {
-      el.setAttribute('data-qtag-count', known && n ? String(n) : '');
+      el.setAttribute('data-qtag-count', on && known && n ? String(n) : '');
     });
   }
 

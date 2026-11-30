@@ -591,11 +591,17 @@
     if (Date.now() - _lastFetch > POLL_MS) poll();
   }
 
+  // The Jobs tab is a progressive-disclosure flag (default off); while it
+  // is off there is no badge to populate and nothing to poll.
+  function flagOn() {
+    try { return !!(window.cccFF && window.cccFF('jobs_tab')); } catch (_) { return false; }
+  }
+
   // One early fetch so the tab badge is populated; then poll only while the
   // Jobs tab is showing and the document is visible.
-  setTimeout(poll, 4000);
+  setTimeout(function () { if (flagOn()) poll(); }, 4000);
   setInterval(function () {
-    if (document.hidden || !isActive() || !document.getElementById('sidebarJobsHost')) return;
+    if (!flagOn() || document.hidden || !isActive() || !document.getElementById('sidebarJobsHost')) return;
     const loading = _data && _data.hosts && _data.hosts.hermes && _data.hosts.hermes.status === 'loading';
     const anyRunning = visibleJobs().some(j => j.status === 'running');
     if (Date.now() - _lastFetch >= (loading ? 5000 : anyRunning ? 10000 : POLL_MS)) poll();
