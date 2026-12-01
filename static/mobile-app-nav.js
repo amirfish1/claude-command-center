@@ -5,8 +5,18 @@
   const mobile = () => matchMedia('(max-width: 1200px)').matches || new URLSearchParams(location.search).get('mobile') === '1';
   let apps = window.cccRailApps || [], active = '', frame;
   const dashboard = !!document.getElementById('mobileBottomNav');
-  // The app this browser opened last, loaded in the background once the
-  // dashboard is idle so opening it again shows it at once.
+  // A URL-scoped trial applies to one app in this dashboard window.
+  const preview = new URLSearchParams(location.search).get('workspace_preview');
+  let previewSession = '';
+  if (dashboard && /^[a-z0-9][a-z0-9_-]*$/.test(preview || '')) {
+    fetch('/api/apps/routines?app=' + encodeURIComponent(preview), {cache:'no-store'})
+      .then(r => r.json()).then(r => { previewSession = r.agent?.session_id || ''; }).catch(() => {});
+    window.cccOpenPreviewSession = id => {
+      const session = frame?.dataset.previewApp === preview ? frame.dataset.previewSession : previewSession;
+      return !!session && id === session && open(preview, true, false, 'agent');
+    };
+  }
+  // Warm the last app once the dashboard is idle.
   const LAST_KEY = 'ccc-app-last', WARM_DAYS = 3, WARM_AFTER_MS = 2500;
   const style = document.createElement('style');
   style.textContent = `
@@ -62,7 +72,7 @@
     mark();
     if (push) history.pushState({}, '', '/');
   }
-  function open(id, push, pageLoad) {
+  function open(id, push, pageLoad, entryMode) {
     const app = apps.find(a => a.id === id), url = app && appURL(app);
     if (!app || !url) return false;
     setMenu(false);
@@ -78,6 +88,10 @@
       frame = document.createElement('iframe'); frame.id = 'cccMobileAppFrame';
       document.body.appendChild(frame);
     }
+    const trial = id === preview && url.pathname.startsWith('/view/');
+    if (trial) url.searchParams.set('workspace_preview', id);
+    const mode = entryMode || 'app';
+    if (trial) frame.dataset.workspaceMode = mode;
     const target = url.pathname + url.search + url.hash;
     const kept = frame.dataset.appUrl === target;
     if (!kept) {
@@ -98,7 +112,14 @@
     document.body.classList.add('ccc-mobile-app-open');
     document.title = app.label + ' · CCC';
     mark();
-    if (push) history.pushState({cccMobileApp:id}, '', '/?ccc_app=' + encodeURIComponent(id));
+    if (kept && trial && (push || pageLoad || entryMode)) frame.contentWindow.dispatchEvent(new Event('ccc:workspace-entry'));
+    if (push) {
+      const params = new URLSearchParams({ccc_app:id});
+      if (preview) params.set('workspace_preview', preview);
+      const state = {cccMobileApp:id};
+      if (trial) state.workspaceMode = mode;
+      history.pushState(state, '', '/?' + params);
+    }
     return true;
   }
   if (dashboard) window.cccOpenApp = id => open(id, true);
@@ -118,7 +139,7 @@
     const pageLoad = !restored && !(e && e.type === 'popstate');
     const id = new URLSearchParams(location.search).get('ccc_app');
     if (!id) { restored = true; close(false, location.pathname === '/q2.html' ? 'queues' : 'sessions'); return; }
-    const opened = open(id, false, pageLoad);
+    const opened = open(id, false, pageLoad, (pageLoad || e?.type === 'popstate') ? history.state?.workspaceMode : undefined);
     if (opened || !pageLoad) restored = true;
     // The early frame came from a saved app list: drop it if the app is gone.
     if (!opened && frame && !active && frame.dataset.early) {

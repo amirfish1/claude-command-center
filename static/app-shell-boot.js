@@ -66,6 +66,10 @@
     const frame = document.createElement('iframe');
     frame.id = 'cccMobileAppFrame';
     frame.title = app.label || id;
+    if (params.get('workspace_preview') === id && url.pathname.startsWith('/view/')) {
+      url.searchParams.set('workspace_preview', id);
+      frame.dataset.workspaceMode = history.state?.workspaceMode === 'agent' ? 'agent' : 'app';
+    }
     frame.dataset.appUrl = url.pathname + url.search + url.hash;
     frame.dataset.early = '1';
     frame.dataset.waitFrom = '0';
