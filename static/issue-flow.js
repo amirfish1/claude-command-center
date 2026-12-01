@@ -1384,6 +1384,10 @@
     // The Queues board framed inside the dashboard: open over the whole
     // window, not inside the frame.
     try {
+      if (window.parent !== window && typeof window.parent.cccOpenIssueFlow === 'function') {
+        window.parent.cccOpenIssueFlow(opts);
+        return;
+      }
       if (window.parent !== window && window.parent.cccIssueFlow) { window.parent.cccIssueFlow.open(opts); return; }
     } catch (_) { /* cross-origin parent: open here */ }
     open(opts);

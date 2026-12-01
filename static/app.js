@@ -54036,17 +54036,13 @@
   }, true);
   let settingsSearchFocusTimer;
   var choiceEligibilityReturn = conversationInitializers.choiceEligibilityReturn();
-  const settingsPanelAssets = new Map();
+  const dashboardAssets = new Map();
   let settingsPanelLoad;
 
-  function loadSettingsPanels() {
-    const template = document.getElementById('settingsPanelAssets');
-    if (!template || settingsPanelLoad) return;
-    const error = document.getElementById('settingsPanelLoadError');
-    error.hidden = true;
+  function loadDashboardAssets(template) {
     const loads = Array.from(template.content.children, asset => {
-      const url = asset.getAttribute('src') || asset.getAttribute('href');
-      if (settingsPanelAssets.has(url)) return settingsPanelAssets.get(url);
+      const url = asset.dataset.src || asset.getAttribute('src') || asset.getAttribute('href');
+      if (dashboardAssets.has(url)) return dashboardAssets.get(url);
       const pending = new Promise((resolve, reject) => {
         const node = document.createElement(asset.localName);
         if (node.localName === 'script') {
@@ -54059,15 +54055,48 @@
         node.addEventListener('load', resolve, { once: true });
         node.addEventListener('error', () => {
           node.remove();
-          settingsPanelAssets.delete(url);
+          dashboardAssets.delete(url);
           reject();
         }, { once: true });
         document.head.appendChild(node);
       });
-      settingsPanelAssets.set(url, pending);
+      dashboardAssets.set(url, pending);
       return pending;
     });
-    settingsPanelLoad = Promise.allSettled(loads).then(results => {
+    return Promise.allSettled(loads);
+  }
+
+  const issueFlowAssets = document.getElementById('issueFlowAssets');
+  if (issueFlowAssets) {
+    function openIssueFlow(options, fromLocation = false) {
+      loadDashboardAssets(issueFlowAssets).then(() => {
+        if (!window.cccIssueFlow) {
+          showOpToast('Could not load the setup wizard. Try again.', 'error');
+          return;
+        }
+        // The wizard handles one-shot URL flags when its script initializes.
+        if (!fromLocation) window.cccIssueFlow.open(options);
+      });
+    }
+    window.cccOpenIssueFlow = openIssueFlow;
+    document.addEventListener('click', event => {
+      if (window.cccIssueFlow) return;
+      const trigger = event.target.closest?.('[data-issue-flow-open]');
+      if (!trigger) return;
+      event.preventDefault();
+      openIssueFlow({queue: trigger.dataset.issueFlowQueue || ''});
+    });
+    if (_bootUrlParams.get('issue-flow') === '1' || _bootUrlParams.has('iflow-spot')) {
+      openIssueFlow(undefined, true);
+    }
+  }
+
+  function loadSettingsPanels() {
+    const template = document.getElementById('settingsPanelAssets');
+    if (!template || settingsPanelLoad) return;
+    const error = document.getElementById('settingsPanelLoadError');
+    error.hidden = true;
+    settingsPanelLoad = loadDashboardAssets(template).then(results => {
       // Earlier modules can have mounted even if one download failed.
       mountSettingsPanels();
       _settingsSearchIndex = null;

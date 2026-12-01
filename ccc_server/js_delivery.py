@@ -12,7 +12,15 @@ class CompactScripts:
 
     MAX_BYTES = 16 << 20
     MAX_FILES = 160
-    FORMAT = "compact-js-v2"
+    FORMAT = "compact-js-v3"
+    # These assets are private closures with explicit window exports. Other
+    # classic scripts may share top-level bindings with their neighbors.
+    SCOPED_SCRIPTS = frozenset((
+        "app.js", "conversation-core.js", "conversation-details.js",
+        "conversation-chrome.js", "conversation-interactions.js",
+        "conversation-views.js", "conversation-services.js",
+        "conversation-content.js", "conversation-defaults.js",
+    ))
 
     def __init__(self, compiler):
         found = shutil.which(compiler) if compiler else None
@@ -70,8 +78,10 @@ class CompactScripts:
 
     def _compile(self, source):
         raw = source.read_bytes()
+        options = (("--minify", "--format=iife") if source.name in self.SCOPED_SCRIPTS
+                   else ("--minify-whitespace",))
         completed = subprocess.run(
-            [self.compiler, "--loader=js", "--minify-whitespace", "--charset=utf8",
+            [self.compiler, "--loader=js", *options, "--charset=utf8",
              "--legal-comments=inline", "--log-level=error"],
             input=raw, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             timeout=10, check=True,

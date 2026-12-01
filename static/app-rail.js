@@ -394,6 +394,10 @@
     + '<path d="M13.4 2.5 4.6 13.3a.6.6 0 0 0 .5 1h5.3l-1 6.9a.4.4 0 0 0 .7.3l8.8-10.8a.6.6 0 0 0-.5-1h-5.3l1-6.9a.4.4 0 0 0-.7-.3Z"/></svg>';
   autofix.appendChild(document.createTextNode("Auto-fix"));
   autofix.addEventListener("click", function () {
+    if (typeof window.cccOpenIssueFlow === "function") {
+      window.cccOpenIssueFlow();
+      return;
+    }
     if (window.cccIssueFlow && typeof window.cccIssueFlow.open === "function") {
       window.cccIssueFlow.open();
       return;

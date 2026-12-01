@@ -68,8 +68,26 @@ def test_compaction_preserves_a_plain_license_header(tmp_path, monkeypatch):
 
     def compile_script(args, **kwargs):
         assert "--legal-comments=inline" in args
+        assert "--minify-whitespace" in args
+        assert "--format=iife" not in args
         assert kwargs["input"] == asset.read_bytes()
         return SimpleNamespace(stdout=compiled)
 
     monkeypatch.setattr(js_delivery.subprocess, "run", compile_script)
     assert CompactScripts(sys.executable)._compile(asset) == header + b"\n" + compiled
+
+
+def test_private_dashboard_closures_are_compacted_in_isolated_scopes(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from ccc_server import js_delivery
+
+    asset = tmp_path / "app.js"
+    asset.write_text("(function () { window.dashboardReady = true; })();")
+
+    def compile_script(args, **kwargs):
+        assert "--minify" in args
+        assert "--format=iife" in args
+        return SimpleNamespace(stdout=kwargs["input"])
+
+    monkeypatch.setattr(js_delivery.subprocess, "run", compile_script)
+    assert CompactScripts(sys.executable)._compile(asset) == asset.read_bytes()

@@ -1174,6 +1174,9 @@
   <div class="sidebar-resizer" id="sidebarResizer" title="Drag to resize"></div>
   <button type="button" id="convListRestoreBtn" class="conv-list-restore" title="Show conversation list" aria-label="Show conversation list">&raquo;</button>
   <div class="main" id="cccDashboardMain">
+    <template id="issueFlowAssets">
+      <script data-src="/static/issue-flow.js"></script>
+    </template>
     <div id="localCiMobileReader" data-local-ci-host class="local-ci-progress local-ci-mobile" aria-label="CI runs and Vercel deployment progress" hidden></div>
     <!-- Star-on-GitHub nudge. Shown by app.js only once the dashboard has
          been opened on three distinct days. "Star" and "Don't ask
@@ -2858,6 +2861,9 @@
       <script src="/static/settings-profiles.js"></script>
       <script src="/static/settings-resets.js"></script>
       <script src="/static/settings-task-search.js"></script>
+      <script src="/static/settings-ci-runners.js"></script>
+      <script src="/static/settings-preferences.js"></script>
+      <script src="/static/free-settings.js"></script>
     </template>
     <div class="settings-modal-backdrop" id="settingsModalBackdrop"></div>
     <div class="settings-modal">
@@ -4446,23 +4452,19 @@
 <script src="/static/conversation-views.js"></script>
 <script src="/static/conversation-host.js"></script>
 <script src="/static/app.js"></script>
-<script src="/static/worker-activity.js" defer></script>
+<script src="/static/worker-activity.js" defer fetchpriority="low"></script>
 <script src="/static/mobile-ticket-record.js"></script>
-<script src="/static/settings-ci-runners.js"></script>
-<script src="/static/settings-preferences.js"></script>
-<script src="/static/free-settings.js" defer></script>
-<script src="/static/leftover.js" defer></script>
+<script src="/static/leftover.js" defer fetchpriority="low"></script>
 <script src="/static/restart-recovery.js" defer></script>
 <script src="/static/client-build.js" defer></script>
-<script src="/static/runaway.js" defer></script>
+<script src="/static/runaway.js" defer fetchpriority="low"></script>
 <script src="/static/codex-live-source.js"></script>
-<script src="/static/scheduled-jobs.js"></script>
-<script src="/static/jobs-tab.js"></script>
-<script src="/static/decision-tab.js"></script>
-<script src="/static/first-task.js" defer></script>
-<script src="/static/issue-flow.js" defer></script>
-<script src="/static/star-ask.js"></script>
-<script src="/static/question-tags.js" defer></script>
+<script src="/static/scheduled-jobs.js" fetchpriority="low"></script>
+<script src="/static/jobs-tab.js" fetchpriority="low"></script>
+<script src="/static/decision-tab.js" fetchpriority="low"></script>
+<script src="/static/first-task.js" defer fetchpriority="low"></script>
+<script src="/static/star-ask.js" fetchpriority="low"></script>
+<script src="/static/question-tags.js" defer fetchpriority="low"></script>
 
 <!-- ── In-UI terminal panel ──────────────────────────────────────────────
      A small one-shot terminal: type a command, hit Enter, output streams
