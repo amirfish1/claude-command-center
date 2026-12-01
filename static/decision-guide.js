@@ -213,7 +213,7 @@
     $('answer').disabled = !row || !!entry || !!reason || active !== null;
     $('send').disabled = !row || !!entry || !!reason || !!changed || !draft?.text.trim() || active !== null;
     $('skip').disabled = active !== null || !row || openRows().length === 0;
-    $('guidance').textContent = active === id ? (entry ? status(entry) : 'Closing…') : reason || (entry ? status(entry) : changed ? 'The question changed while you were drafting. Review the current question before rebinding your retained draft.' : 'Send answer records this exact text, then sends that frozen answer. No automatic retries.');
+    $('guidance').textContent = active === id ? (entry ? status(entry) : 'Closing…') : reason || (entry ? status(entry) : changed ? 'The question changed while you were drafting. Review the current question before rebinding your retained draft.' : 'Your exact answer is saved before it’s sent. There are no automatic retries.');
     if (draft && changed && !entry) {
       const previous = el('details',''); previous.append(el('summary','Question this draft was written for'),el('div',draft.body,'raw')); $('current').append(previous);
       recovery('Use draft for current question', () => {

@@ -71,6 +71,35 @@ const summary = (state, text=exact, aid=answerId) => ({answer_id:aid, state, tex
     } finally { await page.close(); }
   }
   try {
+    await fixture('Send stays inside the answer box and tracks the draft without submitting',async ({page,posts})=>{
+      const send = await page.waitForSelector('#send', {visible:true});
+      assert.equal(await send.evaluate(button=>button.textContent),'Send');
+      assert.equal(await send.evaluate(button=>button.disabled),true);
+      const textarea = await page.$('#answer');
+      const guidance = await page.waitForSelector('#guidance', {visible:true});
+      const answerBox = await textarea.boundingBox();
+      const buttonBox = await send.boundingBox();
+      assert.ok(buttonBox.x >= answerBox.x && buttonBox.y >= answerBox.y);
+      const rightInset = answerBox.x + answerBox.width - buttonBox.x - buttonBox.width;
+      const bottomInset = answerBox.y + answerBox.height - buttonBox.y - buttonBox.height;
+      assert.ok(rightInset > 0 && rightInset <= 16 && bottomInset > 0 && bottomInset <= 16);
+
+      await textarea.type('Test draft for browser verification.');
+      assert.equal(await send.evaluate(button=>button.disabled),false);
+      assert.match(await guidance.evaluate(el=>el.innerText),/exact answer is saved.*no automatic retries/i);
+      await page.screenshot({path:path.join(screenshots,'send-draft.png'),fullPage:true});
+
+      await textarea.focus();
+      await page.keyboard.down('Control');
+      await page.keyboard.press('KeyA');
+      await page.keyboard.up('Control');
+      await page.keyboard.press('Backspace');
+      assert.equal(await textarea.evaluate(el=>el.value),'');
+      assert.equal(await send.evaluate(button=>button.disabled),true);
+      assert.match(await guidance.evaluate(el=>el.innerText),/exact answer is saved.*no automatic retries/i);
+      await page.screenshot({path:path.join(screenshots,'send-cleared.png'),fullPage:true});
+      assert.equal(posts.length,0);
+    });
     await fixture('raw source, read-only queue, ticket navigation and narrow layouts',async ({page,model,refresh,posts})=>{
       assert.equal(await page.$eval('#intro',el=>el.textContent),'Hi, you have 2 open questions. Here is the first one.');
       assert.equal(await page.$eval('#current .raw',el=>el.textContent),base.body);
@@ -162,7 +191,7 @@ const summary = (state, text=exact, aid=answerId) => ({answer_id:aid, state, tex
         } else assert.equal(stored.entries[id].payload.idempotency_key,JSON.parse(req.postData()).idempotency_key);
         return reply(req,req.url().endsWith('/send')?'accepted':'pending');
       });
-      await page.type('textarea',exact); await click('Send answer'); await wait('Answer accepted by source.'); await idle();
+      await page.type('textarea',exact); await click('Send'); await wait('Answer accepted by source.'); await idle();
       assert.equal(await selected(),secondId); assert.equal(posts.length,2);
       assert.equal(await page.$eval('#current h2',el=>{const r=el.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight;}),true);
       assert.deepEqual(Object.keys(posts[0].body).sort(),['expected_revision','idempotency_key','request_id','text']);
@@ -174,7 +203,7 @@ const summary = (state, text=exact, aid=answerId) => ({answer_id:aid, state, tex
     });
     for (const result of ['rejected','unknown']) await fixture(result+' never advances',async ({page,posts,click,wait,idle,selected,reply,setHandler})=>{
       setHandler(req=>reply(req,req.url().endsWith('/send')?result:'pending'));
-      await page.type('textarea',exact); await click('Send answer'); await idle();
+      await page.type('textarea',exact); await click('Send'); await idle();
       await wait(result==='rejected'?'Answer rejected by source':'Check delivery');
       assert.equal(await selected(),id); assert.equal(posts.length,2);
       assert.equal(await page.$eval('#answer',el=>el.value),exact);
@@ -183,7 +212,7 @@ const summary = (state, text=exact, aid=answerId) => ({answer_id:aid, state, tex
       if (result==='unknown') await page.screenshot({path:path.join(screenshots,'guide-unknown.png'),fullPage:true});
     });
     await fixture('lost save survives reload and retries only the same key without sending',async ({page,posts,click,wait,idle,load,setHandler,reply})=>{
-      await page.type('textarea',exact); await click('Send answer'); await wait('Save not confirmed'); await idle();
+      await page.type('textarea',exact); await click('Send'); await wait('Save not confirmed'); await idle();
       const frozen=posts[0]; await load(); assert.equal(posts.length,1);
       setHandler(req=>reply(req)); await click('Retry saving same answer'); await idle(); await wait('Send saved answer');
       assert.equal(posts.length,2); assert.deepEqual(posts[1],frozen);
@@ -193,7 +222,7 @@ const summary = (state, text=exact, aid=answerId) => ({answer_id:aid, state, tex
     });
     await fixture('lost send reload only checks delivery; absence needs another explicit send',async ({page,posts,click,wait,idle,load,setHandler,reply,model,refresh,selected})=>{
       setHandler(req=>req.url().endsWith('/send')?req.abort('failed'):reply(req));
-      await page.type('textarea',exact); await click('Send answer'); await idle(); await wait('Check delivery');
+      await page.type('textarea',exact); await click('Send'); await idle(); await wait('Check delivery');
       model.requests[0].answer=summary('pending'); await load(); await refresh(); assert.equal(posts.length,2);
       assert.equal(await page.$$eval('#recovery button',nodes=>nodes.some(el=>el.textContent==='Send saved answer')),false);
       setHandler(req=>reply(req)); await click('Check delivery'); await idle(); await wait('Send saved answer');
@@ -203,7 +232,7 @@ const summary = (state, text=exact, aid=answerId) => ({answer_id:aid, state, tex
       assert.equal(await selected(),secondId); assert.deepEqual(posts[3].body,{answer_id:answerId});
     });
     await fixture('lost save recovered by GET never sends automatically',async ({page,model,posts,click,idle,load,wait})=>{
-      await page.type('textarea',exact); await click('Send answer'); await idle();
+      await page.type('textarea',exact); await click('Send'); await idle();
       model.requests[0].answer=summary('pending');
       await load(); await wait('Send saved answer');
       assert.equal(posts.length,1);
@@ -230,7 +259,7 @@ const summary = (state, text=exact, aid=answerId) => ({answer_id:aid, state, tex
       assert.equal(posts.length,1); assert.equal(posts[0].url,'/api/decision-inbox/answers/send');
     });
     await fixture('lost-record same-key replay survives unavailable and withdrawn source, without sending',async ({page,model,posts,click,idle,load,refresh,setHandler,reply,wait})=>{
-      await page.type('textarea',exact); await click('Send answer'); await idle();
+      await page.type('textarea',exact); await click('Send'); await idle();
       model.source_current=false; model.requests=[{...base,status:'withdrawn',revision:5,can_answer:false}];
       await refresh(); await load(); await wait('Retry saving same answer');
       assert.equal(await page.$eval('#recovery button',el=>el.disabled),false);
@@ -250,7 +279,7 @@ const summary = (state, text=exact, aid=answerId) => ({answer_id:aid, state, tex
       await load(); await wait('Use draft for current question');
       assert.equal(await page.$eval('textarea',el=>el.value),'draft for revision four plus edit');
       assert.equal(await page.$eval('#send',el=>el.disabled),true);
-      await click('Use draft for current question'); await click('Send answer'); await idle(); await wait('Save not confirmed');
+      await click('Use draft for current question'); await click('Send'); await idle(); await wait('Save not confirmed');
       assert.equal(posts[0].body.expected_revision,5); assert.equal(posts[0].body.text,'draft for revision four plus edit');
     });
     await fixture('skip preserves drafts and visits all open questions without source changes',async ({page,click,selected,posts,load})=>{
@@ -295,7 +324,7 @@ const summary = (state, text=exact, aid=answerId) => ({answer_id:aid, state, tex
     });
     await fixture('withdrawal is not success or automatic advancement',async ({page,model,posts,click,wait,idle,refresh,selected,reply,setHandler})=>{
       setHandler(req=>req.url().endsWith('/send')?req.abort('failed'):reply(req));
-      await page.type('textarea',exact); await click('Send answer'); await idle();
+      await page.type('textarea',exact); await click('Send'); await idle();
       model.requests=[second]; model.needs_answer_count=1; await refresh();
       await wait('Withdrawal is not delivery confirmation'); assert.equal(await selected(),id);
       assert.equal(posts.length,2); await wait('Check delivery');
@@ -306,13 +335,13 @@ const summary = (state, text=exact, aid=answerId) => ({answer_id:aid, state, tex
         const changes=invalid==='answer-id'?{answer_id:otherAnswerId}:invalid==='request'?{request_id:secondId}:{answer:{request_id:id,expected_revision:invalid==='revision'?5:4,text:invalid==='text'?'different':exact}};
         return reply(req,'accepted',changes);
       });
-      await page.type('textarea',exact); await click('Send answer'); await idle(); await wait('Unrecognized answer receipt');
+      await page.type('textarea',exact); await click('Send'); await idle(); await wait('Unrecognized answer receipt');
       assert.equal(await selected(),id); await wait('Check delivery'); assert.equal(posts.length,2);
     });
     await fixture('accepted receipt remains sticky after racing stale GET and replacement identity',async ({page,posts,model,refresh,load,click,idle,wait,reply,setHandler,setReadHandler})=>{
       let release;
       setHandler(req=>req.url().endsWith('/send')?req.abort('failed'):reply(req,'pending'));
-      await page.type('textarea',exact); await click('Send answer'); await idle();
+      await page.type('textarea',exact); await click('Send'); await idle();
       // Reconcile an uncertain send while a stale GET is held in flight.
       model.requests[0].answer=summary('pending');
       const started=new Promise(resolve=>setReadHandler((req,response)=>{release=()=>req.respond(response);resolve();}));
@@ -334,7 +363,7 @@ const summary = (state, text=exact, aid=answerId) => ({answer_id:aid, state, tex
     },{before:()=>{Storage.prototype.setItem=()=>{throw Error('Storage unavailable');};}});
     await fixture('HTTP UUID fallback preserves frozen idempotency',async ({page,posts,click,idle,wait})=>{
       assert.equal(await page.evaluate(()=>typeof crypto.randomUUID),'undefined');
-      await page.type('textarea',exact); await click('Send answer'); await idle(); await wait('Retry saving same answer');
+      await page.type('textarea',exact); await click('Send'); await idle(); await wait('Retry saving same answer');
       assert.match(posts[0].body.idempotency_key,/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
       await click('Retry saving same answer'); await idle(); assert.deepEqual(posts[0],posts[1]);
     },{origin:'http://decisions.test',before:()=>Object.defineProperty(crypto,'randomUUID',{value:undefined,configurable:true})});
@@ -372,7 +401,7 @@ const summary = (state, text=exact, aid=answerId) => ({answer_id:aid, state, tex
       assert.equal(await page.$eval('#answerFields',el=>el.hidden),false);
       assert.equal(await page.$eval('#current a',el=>el.getAttribute('href')),'/?session='+secondId);
       setHandler(req=>req.respond({status:200,contentType:'application/json',body:JSON.stringify({ok:true,request_id:id,answer_id:answerId,state:req.url().endsWith('/send')?'accepted':'pending',answer:{request_id:id,expected_revision:4,text:exact,actor:'owner'},receipt:{acceptance:'source_inbox',session_consumed:false},work_completed:false})}));
-      await page.type('textarea',exact); await click('Send answer'); await idle();
+      await page.type('textarea',exact); await click('Send'); await idle();
       await wait('Answer saved for the originating session; waiting for session receipt.');
       model.requests[0].answer={...summary('accepted'),session_consumed:true};
       await refresh(); await wait('Answer received by the originating session.');
@@ -381,7 +410,7 @@ const summary = (state, text=exact, aid=answerId) => ({answer_id:aid, state, tex
     });
     await fixture('hung save and send release controls without another submission',async ({page,posts,click,idle,wait,load,reply,setHandler})=>{
       await page.evaluate(()=>{const native=window.setTimeout;window.setTimeout=(fn,ms,...args)=>native(fn,ms===30000?250:ms,...args);});
-      setHandler(()=>{}); await page.type('textarea',exact); await click('Send answer');
+      setHandler(()=>{}); await page.type('textarea',exact); await click('Send');
       await wait('The response took too long.'); await idle(); await wait('Retry saving same answer');
       assert.equal(posts.length,1);
       setHandler(req=>reply(req)); await click('Retry saving same answer'); await idle(); await wait('Send saved answer');
