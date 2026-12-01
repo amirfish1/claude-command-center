@@ -1,4 +1,4 @@
-/* Applications rail — the resizable column of app icons on the left edge.
+/* App catalog and navigation controls shared by Launchpad and the account menu.
  *
  * Replaces the old Queues/Sessions chip toggle. Every CCC surface is an app:
  * built-ins (Sessions, Queues, Morning) come from the server, and the user's
@@ -36,26 +36,6 @@
   // their own — the parent window already has one.
   try { if (window.self !== window.top) return; } catch (e) { return; }
 
-  // Width is a user preference: emoji-plus-label wants more room than a bare
-  // icon strip, and how much depends on how long your app names are.
-  var RAIL_DEFAULT = 76;
-  var RAIL_MIN = 56;
-  var RAIL_MAX = 160;
-  var RAIL_KEY = "ccc-rail-width";
-
-  function storedWidth() {
-    var n = parseInt(localStorage.getItem(RAIL_KEY) || "", 10);
-    if (!n || isNaN(n)) return RAIL_DEFAULT;
-    return Math.min(RAIL_MAX, Math.max(RAIL_MIN, n));
-  }
-
-  var railW = storedWidth();
-
-  function applyWidth(px) {
-    railW = Math.min(RAIL_MAX, Math.max(RAIL_MIN, Math.round(px)));
-    document.documentElement.style.setProperty("--ccc-rail-w", railW + "px");
-  }
-
   // Rendered before /api/apps answers, and kept if it never does. The rail is
   // the only navigation once the chip toggle is gone, so it must not depend on
   // a fetch succeeding.
@@ -68,64 +48,24 @@
   style.id = STYLE_ID;
   style.textContent = [
     ".ccc-side-nav {",
-    "  position: fixed; top: 0; left: 0; bottom: 0;",
-    "  width: var(--ccc-rail-w, " + RAIL_DEFAULT + "px);",
-    "  background: #0f1115; border-right: 1px solid #20252c;",
-    "  display: flex; flex-direction: column; align-items: center;",
-    "  padding: 12px 0 76px; gap: 6px; z-index: 1000; overflow-y: auto;",
-    "  overflow-x: hidden; scrollbar-width: none;",
-    "  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;",
+    "  display:flex; flex-direction:column; gap:3px; max-height:38vh; overflow:auto;",
+    "  padding-top:6px; margin-top:8px; border-top:1px solid #333a44;",
     "}",
-    ".ccc-side-nav::-webkit-scrollbar { display: none; }",
-    ".ccc-side-nav a {",
-    "  display: flex; flex-direction: column; align-items: center;",
-    "  justify-content: center; padding: 8px 3px; border-radius: 7px;",
-    "  width: calc(var(--ccc-rail-w, " + RAIL_DEFAULT + "px) - 12px);",
-    "  color: #888; text-decoration: none; flex-shrink: 0;",
-    "  font-size: 9px; text-transform: uppercase; letter-spacing: 0.2px;",
-    "  transition: background 0.1s, color 0.1s; text-align: center;",
-    "  line-height: 1.2; white-space: nowrap; overflow: hidden;",
-"  text-overflow: ellipsis; max-width: 100%;",
+    ".ccc-side-nav :is(a,button) {",
+    "  display:flex; align-items:center; justify-content:flex-start; gap:8px; width:100%; min-height:30px;",
+    "  box-sizing:border-box; padding:4px 8px; border-radius:7px; color:#cfd4db;",
+    "  font:inherit; text-align:left; text-decoration:none; flex-shrink:0; cursor:pointer;",
     "}",
-    ".ccc-side-nav a .icon { font-size: 20px; margin-bottom: 3px; display: block; }",
+    ".ccc-side-nav .icon { font-size:14px; }",
     ".ccc-side-nav a:hover { background: #1a1d23; color: #ccc; }",
     ".ccc-side-nav a.active { background: #23272e; color: #5ac8fa; }",
-    ".ccc-side-nav .add {",
-    "  width: 34px; height: 34px; flex-shrink: 0; border-radius: 8px;",
-    "  border: 1px dashed #333a44; background: none; color: #5f6772;",
-    "  font-size: 18px; line-height: 1; cursor: pointer; display: grid;",
-    "  place-items: center; padding: 0; margin-top: 2px;",
-    "}",
-    ".ccc-side-nav .add:hover { border-color: #5ac8fa; color: #5ac8fa; }",
-    /* Focus mode: the rail is locked to one app. The lock button sits at the
-       bottom of the rail, away from the app icon, so nobody leaves by accident. */
-    ".ccc-side-nav .focus-toggle {",
-    "  display: flex; flex-direction: column; align-items: center; gap: 3px;",
-    "  width: calc(var(--ccc-rail-w, " + RAIL_DEFAULT + "px) - 12px); flex-shrink: 0;",
-    "  padding: 7px 3px; border: 0; border-radius: 7px; background: none;",
-    "  color: #5f6772; cursor: pointer; font: inherit; font-size: 9px;",
-    "  text-transform: uppercase; letter-spacing: 0.2px; line-height: 1.2;",
-    "}",
-    ".ccc-side-nav .focus-toggle .icon { font-size: 15px; }",
-    ".ccc-side-nav .focus-toggle:hover { background: #1a1d23; color: #ccc; }",
-    ".ccc-side-nav.focused { padding-bottom: 12px; }",
-    ".ccc-side-nav.focused .focus-toggle { margin-top: auto; }",
-    "html.ccc-focus :is(.ccc-account-wrap, .ccc-account-pop, .ccc-report-flag) { display: none; }",
+    ".ccc-side-nav :is(.add,.focus-toggle,.autofix) { background:none; border:1px solid #333a44; }",
     /* Drag an app up or down the rail to reorder it (see startReorder). */
     ".ccc-side-nav a { -webkit-touch-callout: none; }",
     ".ccc-side-nav a.reordering { background: #1f2a35; color: #e6e9ee;",
     "  outline: 1px dashed #5ac8fa; outline-offset: -1px; cursor: grabbing; }",
     "body.ccc-rail-reordering, body.ccc-rail-reordering * { cursor: grabbing !important; user-select: none; }",
     /* Guided setup for the GitHub issue auto-fix flow (static/issue-flow.js). */
-    ".ccc-side-nav .autofix {",
-    "  display: flex; flex-direction: column; align-items: center; gap: 3px;",
-    "  width: calc(var(--ccc-rail-w, " + RAIL_DEFAULT + "px) - 12px);",
-    "  flex-shrink: 0; margin: 2px 0; padding: 7px 2px 6px; border-radius: 8px;",
-    "  cursor: pointer; border: 1px solid transparent; background: none;",
-    "  color: #888; font: 9px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;",
-    "  text-transform: uppercase; letter-spacing: 0.2px; white-space: nowrap;",
-    "  overflow: hidden; transition: background .12s, color .12s, border-color .12s;",
-    "}",
     ".ccc-side-nav .autofix svg { width: 17px; height: 17px; display: block; }",
     ".ccc-side-nav .autofix:hover { background: #1a1d23; color: #ccc; }",
     ".ccc-side-nav .autofix:focus-visible { outline: 2px solid #5ac8fa; outline-offset: 2px; }",
@@ -151,21 +91,9 @@
     /* The stylesheet is installed before boot() checks the feature flag.
        Keep the fixed-position offsets at zero until the rail mounts. */
     "body:not(.ccc-app-rail-mounted) { --ccc-rail-w: 0px; }",
-    "body.ccc-app-rail-mounted { padding-left: var(--ccc-rail-w, " + RAIL_DEFAULT + "px);",
+    ":root { --ccc-rail-w: 0px; }",
+    "body.ccc-app-rail-mounted { padding-left: 0;",
     "       box-sizing: border-box; }",
-    /* Drag handle straddling the rail's right edge. */
-    ".ccc-rail-resizer {",
-    "  position: fixed; top: 0; bottom: 0; width: 7px; z-index: 1001;",
-    "  left: calc(var(--ccc-rail-w, " + RAIL_DEFAULT + "px) - 3px);",
-    "  cursor: col-resize;",
-    "}",
-    ".ccc-rail-resizer::before {",
-    "  content: ''; position: absolute; inset: 0 3px; background: transparent;",
-    "  transition: background .12s;",
-    "}",
-    ".ccc-rail-resizer:hover::before,",
-    ".ccc-rail-resizer.dragging::before { background: #5ac8fa; }",
-    "body.ccc-rail-dragging { cursor: col-resize; user-select: none; }",
     /* Report-a-problem flag rides in the rail flow between the app list and
      * the account avatar: the auto margins centre it in whatever free space
      * is left, so it lands mid-rail on short pages and simply scrolls with
@@ -177,7 +105,7 @@
     ".ccc-report-flag button {",
     "  position: relative; display: flex;",
     "  flex-direction: column; align-items: center; gap: 2px;",
-    "  width: calc(var(--ccc-rail-w, " + RAIL_DEFAULT + "px) - 12px);",
+    "  width: auto;",
     "  padding: 6px 3px; border-radius: 7px; cursor: pointer;",
     "  border: 1px solid rgba(240,180,60,.45); background: rgba(240,180,60,.10);",
     "  color: #f0b43c; font: 9px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;",
@@ -195,13 +123,13 @@
      * paired, enabled and online. */
     ".ccc-account-wrap {",
     "  position: fixed; left: 0; bottom: 8px; z-index: 1000;",
-    "  width: var(--ccc-rail-w, " + RAIL_DEFAULT + "px);",
+    "  width: auto;",
     "  display: flex; justify-content: center;",
     "}",
     ".ccc-account {",
     "  position: relative; flex-shrink: 0;",
     "  display: flex; flex-direction: column; align-items: center; gap: 3px;",
-    "  width: calc(var(--ccc-rail-w, " + RAIL_DEFAULT + "px) - 12px);",
+    "  width: auto;",
     "  padding: 6px 3px; border: 0; border-radius: 7px; background: none;",
     "  color: #888; cursor: pointer; text-align: center;",
     "  font: 9px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;",
@@ -228,7 +156,7 @@
     ".ccc-account-dot.warn { background: #f0b43c; }",
     /* Account popover: anchored just right of the rail's bottom corner. */
     ".ccc-account-pop {",
-    "  position: fixed; left: calc(var(--ccc-rail-w, " + RAIL_DEFAULT + "px) + 10px);",
+    "  position: fixed; left: 8px;",
     "  bottom: 10px; z-index: 4500; width: 248px; padding: 13px;",
     "  background: #14171d; border: 1px solid #2a303a; border-radius: 11px;",
     "  box-shadow: 0 14px 44px rgba(0,0,0,.5); color: #cfd4db;",
@@ -273,11 +201,17 @@
     "@media (min-width: 1201px) {",
     "  html:not(.ccc-focus) body.ccc-rail-settings #settingsBtn { display: none; }",
     "}",
+    // Keep app actions in the account menu. Launchpad owns the app grid
+    // whenever the desktop sidebar is visible.
+    "body.app-sidebar-visible .ccc-account-pop .ccc-side-nav a[data-app-id] { display:none; }",
+    ".ccc-account-wrap:not(.ccc-account-footer) { left:8px; width:auto; }",
+    ".ccc-account-wrap:not(.ccc-account-footer) button { width:auto; background:#14171d; }",
+    ".ccc-account-pop:not(.ccc-account-footer-pop) { left:8px; bottom:68px; max-height:calc(100% - 84px); overflow:auto; }",
+    "html.ccc-focus .ccc-account-pop > :not(.ccc-side-nav) { display:none; }",
     /* Morning's own wrappers hug the old nav; keep them off the rail. */
     ".mv-wrap, .mk-wrap { padding-left: 20px !important; }",
     /* The dashboard owns mobile bottom navigation in both UI modes. */
     "@media (max-width: 700px) {",
-    "  .ccc-side-nav { padding-top: calc(12px + env(safe-area-inset-top, 0px)); }",
     "  body.has-mobile-bottom-nav :is(.ccc-side-nav, .ccc-rail-resizer, .ccc-report-flag,",
     "    .ccc-account-wrap:not(.ccc-account-footer), .ccc-account-pop:not(.ccc-account-footer-pop)) { display: none; }",
     "  body.has-mobile-bottom-nav { padding-left: 0; }",
@@ -693,6 +627,7 @@
   }
 
   function hasFullAccountMenu() {
+    if (document.documentElement.classList.contains("ccc-focus")) return false;
     return accWrap.classList.contains("ccc-account-footer") ||
       (accWrap.parentElement === document.body && desktopSettings.matches &&
         !document.documentElement.classList.contains("ccc-focus"));
@@ -700,7 +635,7 @@
 
   function syncSettingsEntry(status) {
     var fullMenu = hasFullAccountMenu();
-    var label = fullMenu ? "Settings and account" : "Account";
+    var label = document.documentElement.classList.contains("ccc-focus") ? "Apps" : fullMenu ? "Settings and account" : "Account";
     document.body.classList.toggle("ccc-rail-settings", fullMenu);
     popSettings.hidden = !fullMenu;
     accLabel.textContent = fullMenu ? "Settings" : "Account";
@@ -1272,7 +1207,7 @@
     add.type = "button";
     add.title = "Add an app";
     add.setAttribute("aria-label", "Add an app");
-    add.textContent = "+";
+    add.textContent = "Add an app";
     add.onclick = openApps;
     nav.appendChild(add);
     // After an unlock, one click goes back to the single-app view.
@@ -1319,37 +1254,10 @@
       });
   }
 
-  function mountResizer() {
-    var grip = document.createElement("div");
-    grip.className = "ccc-rail-resizer";
-    grip.title = "Drag to resize \u00b7 double-click to reset";
-    grip.addEventListener("mousedown", function (e) {
-      e.preventDefault();
-      grip.classList.add("dragging");
-      document.body.classList.add("ccc-rail-dragging");
-      function move(ev) { applyWidth(ev.clientX); }
-      function up() {
-        document.removeEventListener("mousemove", move);
-        document.removeEventListener("mouseup", up);
-        grip.classList.remove("dragging");
-        document.body.classList.remove("ccc-rail-dragging");
-        try { localStorage.setItem(RAIL_KEY, String(railW)); } catch (err) {}
-      }
-      document.addEventListener("mousemove", move);
-      document.addEventListener("mouseup", up);
-    });
-    grip.addEventListener("dblclick", function () {
-      applyWidth(RAIL_DEFAULT);
-      try { localStorage.setItem(RAIL_KEY, String(railW)); } catch (err) {}
-    });
-    document.body.appendChild(grip);
-  }
-
   function placeAccount() {
-    var inFooter = !!footerSettings && (!nav.isConnected ||
-      (!desktopSettings.matches && document.body.classList.contains("has-mobile-bottom-nav") &&
-        !nav.classList.contains("focused")));
-    var host = inFooter ? footerSettings.parentElement : nav.isConnected && document.body;
+    var inFooter = !!footerSettings && !document.documentElement.classList.contains("ccc-app-starting")
+      && (!desktopSettings.matches || !document.body.classList.contains("conv-list-collapsed"));
+    var host = inFooter ? footerSettings.parentElement : document.body;
     if (!host || accWrap.parentElement === host) return;
     var hadFocus = accountBtn === document.activeElement || pop.contains(document.activeElement);
     closePop(false);
@@ -1375,8 +1283,10 @@
 
   function mount() {
     if (!document.body) return;
-    applyWidth(railW);
-    document.body.appendChild(nav);
+    pop.appendChild(nav);
+    nav.addEventListener("click", function (event) {
+      if (event.target.closest("a, button") && !event.defaultPrevented) closePop(false);
+    }, true);
     document.body.classList.add("ccc-app-rail-mounted");
     render(cachedApps() || FALLBACK);
     placeAccount();
@@ -1384,7 +1294,7 @@
       // The dashboard can toggle mobile navigation without changing viewport width.
       new MutationObserver(placeAccount).observe(document.body, { attributeFilter: ["class"] });
     }
-    mountResizer();
+    window.addEventListener("ccc:dashboard-assets-ready", placeAccount);
     var mobileNav = document.createElement("script");
     mobileNav.src = "/static/mobile-app-nav.js";
     document.head.appendChild(mobileNav);
