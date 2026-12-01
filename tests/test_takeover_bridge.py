@@ -70,6 +70,31 @@ class TakeoverBridgeTest(unittest.TestCase):
         self.assertEqual(self.handoff()["delivery_state"], "pending")
         self.assertEqual(self.injects, [])
 
+    def test_display_ref_uses_bare_id_in_watchtower_and_keeps_the_local_key(self):
+        ref = "DEMO-1:old-title"
+
+        def use_display_ref(data):
+            data["tickets"][ref] = data["tickets"].pop("DEMO-1")
+            data["sessions"]["session-a"]["ref"] = ref
+
+        tickets._mutate(use_display_ref)
+        with mock.patch.object(tickets, "_wt", return_value=(1, '{"error":"ticket not found"}')):
+            self.assertFalse(tickets.handoff("session-a")["ok"])
+        bridge.sync_once({})
+        self.assertEqual(self.calls[-1], ["takeover", "session-a", "--ticket", "DEMO-1", "--json"])
+        state = tickets.load_state()
+        self.assertEqual(state["sessions"]["session-a"]["ref"], ref)
+        self.assertEqual(state["tickets"][ref]["handoff"]["supervision_id"], "sup-a")
+
+        self.response.update(state="needs_input", question="Choose a folder")
+        bridge.sync_once({"session-a": self.response})
+        self.assertEqual(tickets.load_state()["tickets"][ref]["handoff"]["state"], "blocked")
+        self.response.update(state="cancelled")
+        self.assertTrue(tickets.takeback("session-a")["ok"])
+        self.assertEqual(tickets.load_state()["tickets"][ref]["handoff"]["state"], "taken_back")
+        self.assertNotIn("DEMO-1", tickets.load_state()["tickets"])
+        self.assertEqual(self.injects, [])
+
     def test_failed_adoption_stays_fenced_and_retries_idempotently(self):
         with mock.patch.object(tickets, "_wt", return_value=(-1, "connection lost")):
             self.assertFalse(tickets.handoff("session-a")["ok"])
@@ -285,7 +310,13 @@ class TakeoverBridgeTest(unittest.TestCase):
         self.assertEqual(self.calls, [])
 
     def test_publisher_reuses_native_identity_and_only_linked_work(self):
-        tickets._mutate(lambda d: d["tickets"]["DEMO-1"].update(title="Fix save"))
+        def use_display_ref(data):
+            ref = "DEMO-1:fix-save"
+            data["tickets"][ref] = data["tickets"].pop("DEMO-1")
+            data["tickets"][ref]["title"] = "Fix save"
+            data["sessions"]["session-a"]["ref"] = ref
+
+        tickets._mutate(use_display_ref)
         native = {"schema_version": 1, "session_id": "session-a", "engine": "codex",
                   "repo_path": "/tmp/demo"}
         self.response = native

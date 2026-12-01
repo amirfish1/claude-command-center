@@ -6,6 +6,15 @@ the sidebar collapsed, the account menu also lists your apps.
 
 Built-ins are Sessions (`/`) and Queues (`/q2.html`). Everything else is yours.
 
+## Preview the conversation-first layout
+
+Open `/?workspace_preview=<app-id>` in a dashboard window for an app that uses
+the app kit. Open that app in Launchpad, or select its attached session in the
+sidebar. Both entries use the same page and conversation. The resizable
+conversation pane sits on the left. At workspace widths of 900px or less,
+Launchpad opens the App tab and the session row opens Conversation. Open the
+ordinary dashboard URL in a new window to use the standard layout.
+
 ## Adding an app
 
 Choose **Add an app** in the account menu. It opens the

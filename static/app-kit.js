@@ -36,6 +36,7 @@
   var me = document.currentScript;
   var APP = me && me.dataset.app;
   if (!APP) return;
+  var workspacePreview = new URLSearchParams(location.search).get('workspace_preview') === APP;
   var thumb = location.hash === '#thumb';
   var $ = function (tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -54,6 +55,7 @@
     ':root{--k-bg:#0f1115;--k-panel:#161a21;--k-line:#2b323d;--k-text:#edf0f5;--k-muted:#a8b2c2;--k-accent:#80b9ff;--k-good:#8bd8ac;--k-bad:#ff8f8f;--k-tile:#1d232d}',
     '[data-theme="light"]{--k-bg:#f5f6f8;--k-panel:#fff;--k-line:#d9dee6;--k-text:#1a1f29;--k-muted:#5d6878;--k-accent:#1f6fd0;--k-good:#1c8a50;--k-bad:#c62828;--k-tile:#eef1f5}',
     '.ccck-shell{display:grid;grid-template-columns:minmax(0,1fr) 5px var(--ccck-w,36%);height:100vh;color:var(--k-text)}',
+    '@media(min-width:901px){.ccck-workspace-preview{grid-template-columns:min(var(--ccck-w,36%),75%) 5px minmax(0,1fr)}}',
     '.ccck-content{min-width:0;overflow:auto;height:100vh}',
     '.ccck-wrapped{display:flex;flex-direction:column}.ccck-wrapped>iframe{flex:1;min-height:0}',
     '.ccck-grip{cursor:col-resize;background:var(--k-line);touch-action:none}.ccck-grip:hover,body.ccck-drag .ccck-grip{background:var(--k-accent)}',
@@ -264,7 +266,14 @@
     if (e.origin !== location.origin || !d || d.type !== 'ccc:embed-ready' || !f || e.source !== f.contentWindow) return;
     if (ready.agentAt == null) { ready.agentCached = !!d.cached; ready.agentAt = performance.now(); sendReady(); }
   });
+  function publishPreviewSession(id) {
+    if (workspacePreview && window.frameElement) {
+      window.frameElement.dataset.previewApp = APP;
+      window.frameElement.dataset.previewSession = id;
+    }
+  }
   function rememberAgent(id) {
+    publishPreviewSession(id);
     try { if (id) localStorage.setItem(AGENT_KEY, id); else localStorage.removeItem(AGENT_KEY); } catch (_) {}
   }
   function dropFrame(id) {
@@ -410,7 +419,14 @@
     var grip = $('div', 'ccck-grip'); grip.setAttribute('role', 'separator'); grip.setAttribute('aria-orientation', 'vertical'); grip.title = 'Drag to resize';
     var side = $('aside', 'ccck-side', '<div class="ccck-bar"><span data-k="name">Agent</span><span class="sp"></span><button type="button" class="ccck-btn" data-k="back" hidden>Back to the app’s agent</button><button type="button" class="ccck-btn" data-k="pick" title="Use one of your sessions as this app’s agent">Use a session</button><button type="button" class="ccck-btn" data-k="fresh" title="Start a new agent for this app">New agent</button></div><div class="ccck-tips" hidden></div><div class="ccck-frames"><div class="ccck-hero"></div></div>');
     content.classList.add('ccck-content');
-    shell.appendChild(modes); shell.appendChild(content); shell.appendChild(grip); shell.appendChild(side);
+    shell.append(modes, workspacePreview ? side : content, grip, workspacePreview ? content : side);
+    if (workspacePreview) {
+      shell.classList.add('ccck-workspace-preview');
+      modes.querySelector('[data-mode="agent"]').textContent = 'Conversation';
+      var enter = function () { setMode(window.frameElement?.dataset.workspaceMode === 'agent' ? 'agent' : 'app'); };
+      enter();
+      window.addEventListener('ccc:workspace-entry', enter);
+    }
     frames = side.querySelector('.ccck-frames'); hero = side.querySelector('.ccck-hero');
     tips = side.querySelector('.ccck-tips');
     tips.addEventListener('click', function (e) {
@@ -437,7 +453,11 @@
     try { var saved = +localStorage.getItem(key); if (saved) set(saved); } catch (_) {}
     grip.addEventListener('pointerdown', function (e) {
       e.preventDefault(); grip.setPointerCapture(e.pointerId); document.body.classList.add('ccck-drag');
-      var move = function (ev) { var w = set(shell.getBoundingClientRect().right - ev.clientX); try { localStorage.setItem(key, String(Math.round(w))); } catch (_) {} };
+      var move = function (ev) {
+        var rect = shell.getBoundingClientRect();
+        var w = set(workspacePreview ? ev.clientX - rect.left : rect.right - ev.clientX);
+        try { localStorage.setItem(key, String(Math.round(w))); } catch (_) {}
+      };
       var up = function () { document.body.classList.remove('ccck-drag'); grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', up); };
       grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up); grip.addEventListener('pointercancel', up);
     });
@@ -689,6 +709,7 @@
       ready.bootstrapped = provided !== undefined;
       if (ready.bootstrapped) known = provided;
       else { try { known = localStorage.getItem(AGENT_KEY) || ''; } catch (_) {} }
+      publishPreviewSession(known);
       if (/^[A-Za-z0-9_.:-]{1,200}$/.test(known)) {
         agentId = known; ready.remembered = !ready.bootstrapped; ready.agent = 'yes';
         showSession(known, 'Agent');

@@ -19707,6 +19707,7 @@
       toggleConversationRowSelection(el);
       return true;
     }
+    if (window.cccOpenPreviewSession?.(el.dataset.sessionId || el.dataset.id)) return true;
     // A normal click on the row already shown in this pane has nothing to
     // select. In particular, do not re-run selectConversation(): it resets
     // the active reader and restarts its streams.

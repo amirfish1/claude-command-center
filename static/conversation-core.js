@@ -1293,6 +1293,11 @@
       return { label: 'Needs you', kind: 'next', handoff: 'blocked',
         text: String(h.question || 'The handed-off session is waiting on you.') };
     }
+    if (h && h.state === 'waiting' && h.sync_error && h.delivery_state !== 'uncertain') {
+      // Adoption can fail while the conversation continues independently.
+      if (currentAgentPlan) return null;
+      return { label: 'Supervision unavailable', kind: 'update', text: String(h.sync_error) };
+    }
     if (h && h.state === 'waiting'
         && (h.supervision_state === 'paused_unreachable' || h.delivery_state === 'uncertain')) {
       // Supervision stopped and nothing is being waited on: a takeover

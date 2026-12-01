@@ -1,4 +1,4 @@
-"""Background work a Claude session is still waiting on.
+"""Background work a Claude or Codex session is still waiting on.
 
 A Claude Code turn can end while it waits on background shell commands
 (`Bash run_in_background`, or a foreground command moved to the background
@@ -164,6 +164,98 @@ def _consume_line(state, line):
                                                  started_at=ts, expires_at=0.0)
 
 
+def _consume_codex_line(state, line):
+    if '"item_completed"' not in line and not any(marker in line for marker in
+            ('"function_call"', '"custom_tool_call"', '"function_call_output"', '"custom_tool_call_output"')):
+        return
+    try:
+        row = json.loads(line)
+    except ValueError:
+        return
+    if not isinstance(row, dict):
+        return
+    item = row.get("payload")
+    if row.get("type") == "event_msg" and isinstance(item, dict) and item.get("type") == "item_completed":
+        # Unified exec reports completion even when nobody polls the handle.
+        execution = item.get("item")
+        if isinstance(execution, dict) and execution.get("type") == "CommandExecution":
+            state["running"].pop(str(execution.get("process_id")), None)
+        return
+    if row.get("type") != "response_item":
+        return
+    if not isinstance(item, dict) or not item.get("call_id"):
+        return
+    call_id = item["call_id"]
+    kind = item.get("type")
+    calls = state["labels"]
+    if kind in ("function_call", "custom_tool_call"):
+        name = item.get("name", "").split(".")[-1]
+        if name not in ("exec", "exec_command", "write_stdin", "wait"):
+            return
+        args = item.get("arguments") or "{}"
+        try:
+            args = json.loads(args) if isinstance(args, str) else args
+        except ValueError:
+            return
+        if not isinstance(args, dict):
+            return
+        command = str(args.get("cmd") or "")
+        poll = args.get("session_id")
+        source = item.get("input") or ""
+        if name == "exec" and isinstance(source, str):
+            # Code-mode wrappers may return several results. Associate a
+            # completion only when a single literal poll is unambiguous.
+            ids = re.findall(r"""write_stdin\s*\(\s*\{\s*["']?session_id["']?\s*:\s*(\d+)""", source)
+            if len(ids) == 1 and "exec_command" not in source:
+                poll = ids[0]
+            match = re.search(r"""exec_command\s*\(\s*\{\s*["']?cmd["']?\s*:\s*(["'`])(.+?)\1""", source, re.S)
+            if match:
+                command = match[2]
+        if len(calls) >= 400:
+            calls.pop(next(iter(calls)))
+        calls[call_id] = (command[:_MAX_COMMAND], str(poll or ""), str(args.get("cell_id") or ""))
+        return
+    if kind not in ("function_call_output", "custom_tool_call_output"):
+        return
+    call = calls.pop(call_id, None)
+    if call is None:
+        return
+    command, poll, cell = call
+    ts = _ts(row.get("timestamp")) or time.time()
+    output = item.get("output")
+    parts = output if isinstance(output, list) else [output]
+    for part in parts:
+        text = _text_of([part])
+        tid = ""
+        finished = False
+        if text.startswith("{"):
+            try:
+                result = json.loads(text)
+            except ValueError:
+                result = None
+            if isinstance(result, dict) and isinstance(result.get("output"), str):
+                tid = str(result.get("session_id") or "")
+                finished = result.get("exit_code") is not None
+                text = result["output"]
+        else:
+            header = re.split(r"^(?:Final output|Output):", text, maxsplit=1, flags=re.M)[0]
+            running = re.search(r"^Process running with session ID (\d+)", header, re.M)
+            if running:
+                tid = running[1]
+            finished = bool(re.search(r"^Process exited with code -?\d+", header, re.M))
+            pending_cell = re.match(r"Script running with cell ID (\S+)", header)
+            if pending_cell:
+                tid = "cell-" + pending_cell[1]
+            elif cell and header.startswith("Script completed"):
+                state["running"].pop("cell-" + cell, None)
+        if tid and tid not in state["running"]:
+            state["running"][tid] = dict(id=tid, kind="command", label=_label_for("Background command", {"command": command}),
+                                         started_at=ts, expires_at=0, tool_use_id=call_id, command=command)
+        if finished and poll:
+            state["running"].pop(poll, None)
+        _consume_subscriptions(state, text, ts, call_id)
+
+
 def _consume_subscriptions(state, text, ts, tool_use_id):
     for un, target, ref in _SUB_RE.findall(text):
         # Only this session's own subscriptions (the default target is the
@@ -227,7 +319,9 @@ def _scan(path):
     state = _STATES.get(key)
     if state is None or st.st_size < state["offset"]:
         state = _new_state()
-        state["sid"] = os.path.splitext(os.path.basename(key))[0]
+        stem = os.path.splitext(os.path.basename(key))[0]
+        state["codex"] = stem.startswith("rollout-")
+        state["sid"] = stem[-36:] if state["codex"] else stem
     if st.st_size != state["size"] or st.st_mtime != state["mtime"]:
         try:
             with open(path, "rb") as fh:
@@ -237,9 +331,10 @@ def _scan(path):
             return None
         end = chunk.rfind(b"\n")
         if end >= 0:
+            consume = _consume_codex_line if state["codex"] else _consume_line
             for raw in chunk[:end].split(b"\n"):
                 if raw:
-                    _consume_line(state, raw.decode("utf-8", "replace"))
+                    consume(state, raw.decode("utf-8", "replace"))
             state["offset"] += end + 1
         state["size"], state["mtime"] = st.st_size, st.st_mtime
     if key not in _STATES and len(_STATES) >= _MAX_STATES:

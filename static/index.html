@@ -201,6 +201,10 @@
       var f = document.createElement('iframe');
       f.id = 'cccMobileAppFrame';
       f.title = app.label || id;
+      if (new URLSearchParams(location.search).get('workspace_preview') === id && u.pathname.startsWith('/view/')) {
+        u.searchParams.set('workspace_preview', id);
+        f.dataset.workspaceMode = history.state?.workspaceMode === 'agent' ? 'agent' : 'app';
+      }
       f.dataset.appUrl = u.pathname + u.search + u.hash;
       f.dataset.early = '1';
       f.dataset.waitFrom = '0';  // the wait began with this page's request
