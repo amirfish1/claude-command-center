@@ -1231,7 +1231,7 @@
     background: color-mix(in srgb, #d29922 15%, transparent);
   }
   .conv-live-lane-strip .clls-row.is-bg-wait .conv-subagent-live-dot { background: #d29922; }
-  .conv-live-lane-strip.is-stopped .clls-label { color: var(--red, #f85149); }
+  .conv-live-lane-strip.is-stopped .clls-label { color: var(--text-muted); }
   .conv-live-lane-strip .clls-row.is-bg-wait.is-stopped {
     border-color: color-mix(in srgb, #f85149 35%, transparent);
     background: color-mix(in srgb, #f85149 6%, transparent);
@@ -1257,8 +1257,8 @@
   }
   .conv-live-lane-strip .clls-row.is-pending .conv-subagent-live-dot { background: #d29922; animation: none; }
   .conv-live-lane-strip .clls-row.is-pending.is-stopped {
-    border-color: color-mix(in srgb, #f85149 35%, transparent);
-    background: color-mix(in srgb, #f85149 6%, transparent);
+    border-color: var(--border);
+    background: var(--surface);
   }
   .conv-live-lane-strip .clls-row.is-pending.is-stopped .clls-text { text-decoration: none; }
   .conv-live-lane-strip .clls-kind {
