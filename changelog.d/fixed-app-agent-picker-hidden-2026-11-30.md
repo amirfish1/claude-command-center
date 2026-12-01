@@ -1,0 +1,1 @@
+- "Use a session" in an app's agent pane now shows the session list when the app already has an agent. It used to open behind the agent's conversation, so the button seemed to do nothing.

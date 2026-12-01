@@ -66,7 +66,7 @@
     '.ccck-btn.pri{background:var(--k-accent);border-color:var(--k-accent);color:var(--k-bg);font-weight:600}',
     '.ccck-frames{flex:1;min-height:0;position:relative}',
     '.ccck-frames iframe{position:absolute;inset:0;width:100%;height:100%;border:0}.ccck-frames iframe[hidden]{display:none}',
-    '.ccck-hero{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;color:var(--k-muted);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--k-panel)}',
+    '.ccck-hero{position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;color:var(--k-muted);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--k-panel)}',
     '.ccck-hero .big{font-size:46px}.ccck-hero[hidden]{display:none}',
     '.ccck-tips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 12px;border-bottom:1px solid var(--k-line);font:13px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--k-muted)}',
     '.ccck-tip{font:inherit;color:var(--k-text);background:var(--k-tile);border:1px solid var(--k-line);border-radius:999px;padding:4px 11px;cursor:pointer}.ccck-tip:hover{border-color:var(--k-accent)}',
@@ -372,8 +372,14 @@
   }
   function usePicked(sid) {
     var err = hero.querySelector('[data-k2="err"]');
-    api('/api/apps/agent', { app: APP, session_id: sid }).then(function (r) {
-      if (!r.ok) { if (err) { err.hidden = false; err.textContent = 'Could not use it: ' + (r.error || 'unknown error'); } return; }
+    api('/api/apps/agent/attach', { app: APP, session_id: sid }).then(function (r) {
+      if (!r.ok) {
+        // A 404 with no JSON means CCC is still running code from before this
+        // route existed; it needs a restart rather than a different session.
+        var why = /HTTP 404/.test(r.error || '') ? 'CCC needs a restart before it can use an existing session.' : 'Could not use it: ' + (r.error || 'unknown error');
+        if (err) { err.hidden = false; err.textContent = why; }
+        return;
+      }
       if (agentId && agentId !== r.session_id) dropFrame(agentId);
       agentId = r.session_id; rememberAgent(agentId); ready.agent = 'yes'; showSession(agentId, 'Agent');
     });

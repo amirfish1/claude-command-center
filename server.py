@@ -43896,7 +43896,7 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
             self.send_json(result, status)
             return
         if path in ("/api/apps/routines/run", "/api/apps/routines/toggle",
-                    "/api/apps/routines/report", "/api/apps/agent",
+                    "/api/apps/routines/report", "/api/apps/agent", "/api/apps/agent/attach",
                     "/api/apps/routines/update", "/api/apps/routines/delete"):
             # App routines and the app's builder agent. Same-origin already
             # enforced at the top of do_POST. A routine's command comes only
@@ -43924,8 +43924,10 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                 result, status = _app_routines.update_routine(payload, USER_APPS_DIR)
             elif path == "/api/apps/routines/delete":
                 result, status = _app_routines.delete_routine(app_id, rid, USER_APPS_DIR)
-            elif payload.get("session_id"):
-                # Use a session the owner already has as the app's agent.
+            elif path == "/api/apps/agent/attach" or payload.get("session_id"):
+                # Use a session the owner already has as the app's agent. The page
+                # calls /attach so a server older than this route answers 404
+                # instead of treating the pick as "start an agent" and spawning one.
                 from ccc_server.session_graph import _find_session_jsonl
                 if not _find_session_jsonl(payload.get("session_id")):
                     result, status = {"ok": False, "error": "No Claude session with that id"}, 404
