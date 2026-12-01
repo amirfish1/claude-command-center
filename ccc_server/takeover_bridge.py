@@ -61,6 +61,12 @@ def _call(args):
     return {**result, "ok": result.get("ok", True)}
 
 
+def _watchtower_ref(ref):
+    # CCC has stored the CLI's human-readable "QUEUE-42:slug" output as a
+    # local key. Keep that key for CCC writes and use the bare ID at the bridge.
+    return ref.split(":", 1)[0]
+
+
 def _mirror(ref, result, *, auto=False):
     from . import idea_tickets as tickets
     states = {"pending_delivery": "running", "running": "running",
@@ -98,7 +104,7 @@ def adopt(sid, ref, *, auto=False, legacy=None):
         "state": current.get("state") or "running", "auto": bool(auto),
         "adoption_pending": True,
     })
-    args = [sid, "--ticket", ref]
+    args = [sid, "--ticket", _watchtower_ref(ref)]
     if legacy is not None:
         args += ["--legacy-json", json.dumps(legacy, separators=(",", ":"))]
     result = _call(args)
@@ -126,7 +132,7 @@ def cancel(sid, ref):
     if not snapshot.get("ok"):
         return {**snapshot, "ref": ref}
     bindings = [row for row in snapshot.get("supervisions", [])
-                if row.get("ticket") == ref]
+                if row.get("ticket") == _watchtower_ref(ref)]
     if len(bindings) != 1:
         return {"ok": False, "ref": ref,
                 "error": "WatchTower has no unique takeover binding for this ticket"}
@@ -162,9 +168,9 @@ def sync_once(statuses=None):
     # Automatic enrollment originates in WT, so it may have no local handoff
     # record yet. Only mirror sessions already associated with that ticket.
     for sid, result in (statuses or {}).items():
-        ref = result.get("ticket")
         linked = tickets.load_state()["sessions"].get(sid) or {}
-        if result.get("ok") and ref and linked.get("ref") == ref:
+        ref = linked.get("ref")
+        if result.get("ok") and ref and result.get("ticket") == _watchtower_ref(ref):
             with tickets.handoff_effect_lock(ref):
                 local = tickets.load_state()["tickets"].get(ref) or {}
                 if not local.get("handoff"):
@@ -187,7 +193,7 @@ def sync_once(statuses=None):
             # local session while retaining the original supervision ID. WT
             # refuses that rebind; restore its identity before any retry,
             # including cancelled bindings that must never be re-enrolled.
-            canonical = canonical_bindings.get((ref, current.get("supervision_id")))
+            canonical = canonical_bindings.get((_watchtower_ref(ref), current.get("supervision_id")))
             if canonical and (canonical.get("session") or {}).get("session_id") != sid:
                 changed |= _mirror(ref, canonical, auto=current.get("auto", False))
                 continue
@@ -222,7 +228,7 @@ def sync_once(statuses=None):
                 adopt(sid, ref, auto=current.get("auto", False))
                 continue
             result = (statuses.get(sid) or {}) if statuses is not None else _call(["status", sid])
-            if result.get("ok") and result.get("ticket") == ref:
+            if result.get("ok") and result.get("ticket") == _watchtower_ref(ref):
                 changed |= _mirror(ref, result, auto=current.get("auto", False))
     if changed:
         tickets._restamp_rows()
@@ -263,7 +269,7 @@ def publish_candidates(*, enabled=True):
         key = (repo, ticket["queue"])
         scope = scopes.setdefault(key, {"repo_path": repo, "queue": ticket["queue"], "candidates": []})
         scope["candidates"].append({"session_id": sid, "engine": meta["engine"],
-                                    "ticket": ref, "task_brief": brief,
+                                    "ticket": _watchtower_ref(ref), "task_brief": brief,
                                     "authorized": True,
                                     "related_session_ids": [s for s in members if s != sid]})
     payload = {"schema_version": 1, "enabled": bool(enabled), "delegation_fenced": True,

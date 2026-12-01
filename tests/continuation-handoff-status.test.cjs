@@ -84,3 +84,19 @@ test('a paused takeover with unconfirmed delivery reads Stalled, not passive Wai
     state: 'waiting', session: 'continuation', waiting_on: 'IDEAS-5' } } });
   assert.equal(real.label, 'Waiting');
 });
+
+test('failed takeover adoption leaves working sessions and agent plans in their normal states', () => {
+  const failed = { ...row, idea_ticket: { handoff: {
+    state: 'waiting', session: 'continuation', owner: 'watchtower', auto: true,
+    supervision_state: 'paused_unreachable', sync_error: 'ticket has unresolved dependency gates',
+  } } };
+  assert.equal(outcome({ ...failed, state: 'working' }).label, 'Working');
+  const pending = outcome(failed);
+  assert.equal(pending.label, 'Waiting for agent');
+  assert.equal(pending.kind, 'plan');
+  assert.equal(pending.attn, null);
+  const noPlan = outcome({ ...failed, session_state: null });
+  assert.equal(noPlan.label, 'Supervision unavailable');
+  assert.equal(noPlan.kind, 'update');
+  assert.equal(noPlan.text, failed.idea_ticket.handoff.sync_error);
+});
