@@ -143,6 +143,36 @@ class BackgroundWaitsTest(unittest.TestCase):
         )
         self.assertEqual([s["ref"] for s in bw.ticket_subscriptions(self.path)], ["BYM-UX-97"])
 
+    def test_codex_rollout_waits(self):
+        sid = "00000000-0000-0000-0000-000000000001"
+        def record(kind, **fields):
+            return {"type": "response_item", "payload": dict(type=kind, **fields)}
+
+        with tempfile.TemporaryDirectory() as directory:
+            rollout = os.path.join(directory, "rollout-2026-01-01T12-00-00-" + sid + ".jsonl")
+            def append(*rows):
+                with open(rollout, "a") as fh:
+                    for row in rows:
+                        fh.write(json.dumps(row) + "\n")
+
+            append(record("custom_tool_call", name="exec", call_id="start",
+                          input='text(await tools.exec_command({cmd:"make check"}))'),
+                   record("custom_tool_call_output", call_id="start", output=[{"type": "input_text",
+                          "text": json.dumps({"session_id": 42, "output": "FILED: TEST-1 detail\n  you'll be notified"})}]))
+            self.assertEqual([(w["id"], w["label"]) for w in bw.background_waits(rollout)], [("42", "make check")])
+            append({"type": "event_msg", "payload": {"type": "item_completed", "item": {
+                "type": "CommandExecution", "process_id": "42"}}},
+                   record("function_call", name="exec_command", call_id="subscribe", arguments="{}"),
+                   record("function_call_output", call_id="subscribe",
+                          output=f"Output:\nUNSUBSCRIBED: {sid} -> TEST-1\nSUBSCRIBED: other -> TEST-2\nSUBSCRIBED: {sid} -> TEST-3"))
+            self.assertEqual(bw.background_waits(rollout), [])
+            append(record("function_call", name="exec_command", call_id="launch", arguments='{"cmd":"make"}'),
+                   record("function_call_output", call_id="launch", output="Process running with session ID 9\nOutput:\n"),
+                   record("function_call", name="write_stdin", call_id="poll", arguments='{"session_id":9}'),
+                   record("function_call_output", call_id="poll", output="Process exited with code 1\nOutput:\n"))
+            self.assertEqual(bw.background_waits(rollout), [])
+            self.assertEqual([s["ref"] for s in bw.ticket_subscriptions(rollout)], ["TEST-3"])
+
     def test_open_ticket_waits_drop_closed_and_unknown(self):
         import server
         items = [{"ref": "OPS-1", "status": "closed", "title": "done"},

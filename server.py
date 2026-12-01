@@ -38972,7 +38972,7 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
             is_antigravity_status = _is_antigravity_session(sid) if sid else False
             is_hermes_status = _is_hermes_session(sid) if sid else False
             notif = None if (is_codex_status or is_acp_status or is_gemini_status or is_antigravity_status or is_hermes_status) else (_read_notification_state(sid) if sid else None)
-            # Background commands / Monitor watches the open Claude session
+            # Background commands / Monitor watches the open session
             # still waits on (incremental tail parse of this one transcript).
             status["background_waits"] = []
             # With no live process: watches that died with it (e.g. a machine
@@ -38982,11 +38982,12 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
             # Open WatchTower tickets the session subscribed to: WatchTower
             # messages the session when they move, so it is waiting on them.
             status["ticket_waits"] = []
-            if sid and not (is_codex_status or is_acp_status or is_gemini_status or is_antigravity_status or is_hermes_status):
+            codex_wait_path = _resolve_codex_rollout_path(sid) if is_codex_status else None
+            if sid and not (is_acp_status or is_gemini_status or is_antigravity_status or is_hermes_status):
                 try:
                     from ccc_server import background_waits as _bg_waits
                     from ccc_server.session_graph import _find_session_jsonl as _bgw_find
-                    _bgw_path = _bgw_find(sid)
+                    _bgw_path = codex_wait_path if is_codex_status else _bgw_find(sid)
                     if status.get("live"):
                         status["background_waits"] = _bg_waits.background_waits(_bgw_path, status.get("pid"))
                     else:
@@ -38998,7 +38999,7 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
             if is_codex_status:
                 _schedule_codex_managed_app_server_warmup()
                 _schedule_codex_app_server_thread_status_refresh(sid)
-                path = _resolve_codex_rollout_path(sid)
+                path = codex_wait_path
                 tail = _extract_codex_tail_meta(path) if path else {}
                 status["pending_tool"] = tail.get("pending_tool") if tail else None
                 status["pending_file"] = tail.get("pending_file") if tail else None
