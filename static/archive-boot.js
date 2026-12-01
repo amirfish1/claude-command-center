@@ -735,19 +735,29 @@
     }
     return payload;
   };
+  let startFull;
+  const fullDemand = new Promise(resolve => { startFull = resolve; });
   snapshot = {read, save, url:fullUrl, recentStart, startRecent,
+    get fetch() {
+      startFull();
+      return fullFetch;
+    },
     cancelRecent() {
       snapshot.recentCancelled = true;
       recentController?.abort();
       if (!started) { skipped = true; clearTimeout(recentTimer); finishRecent(null); }
     }};
   const earlyValidator = validHeader(validatorHint) ? validatorHint : null;
-  snapshot.fetch = (async () => {
+  const fullFetch = (async () => {
     const value = earlyValidator || await header || await read;
-    // Without a persisted base, start a fresh complete read during boot too.
-    // The recent-row request remains independent; either validated response
-    // can win without waiting for the large application to start its fetch.
-    if (!value) startRecent();
+    // A conditional read can be small enough to finish during startup. An
+    // unconditional history body competes with the startup scripts and the
+    // recent-row preview. Start the preview now and the full read when the
+    // active archive loader can use it.
+    if (!value) {
+      startRecent();
+      await fullDemand;
+    }
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 45000);
     const start = performance.now();

@@ -495,6 +495,7 @@ test('All reload keeps a compact snapshot when a delta overtakes the first save'
     await page.evaluateOnNewDocument(() => localStorage.setItem('ccc-archive-window', 'all'));
     const cold = page.waitForRequest(req => req.url().includes('row_layouts=1') && !req.url().includes('since='));
     await page.goto(origin, {waitUntil:'load'});
+    await page.evaluate(async () => { await window.__cccArchiveSnapshot.fetch; });
     assert.equal((await cold).headers()['x-ccc-abort-on-disconnect'], '1');
     const count = 9000;
     const expandedBytes = await page.evaluate(({url, count}) => {
@@ -729,10 +730,17 @@ test('an intentionally unsent preview never starts a replacement request', async
   assert.equal(f.reads.length,1,'a different scope still uses its own preview');
 });
 
-test('a fresh profile prefetches a parsed full response while retaining its recent read', async () => {
+test('a fresh profile starts the recent read first and sends the full read on demand', async () => {
   const context=await browser.createBrowserContext(),page=await context.newPage();
+  const requests = [];
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (url.pathname === '/api/conversations/list') requests.push(url.searchParams.get('initial'));
+  });
   try {
     await page.goto(origin,{waitUntil:'load'});
+    assert.equal(await page.evaluate(async()=> (await window.__cccArchiveBootstrap.promise).status), 200);
+    assert.deepEqual(requests, ['1']);
     const state=await page.evaluate(async()=>{
       const helper=window.__cccArchiveSnapshot;
       const base=await helper.read;
@@ -741,6 +749,7 @@ test('a fresh profile prefetches a parsed full response while retaining its rece
         recent:(await (await window.__cccArchiveBootstrap.promise).json()).conversations,
         ready:!!window.__cccArchiveProgress?.complete};
     });
+    assert.deepEqual(requests, ['1', null]);
     assert.equal(state.base,null);
     assert.deepEqual(state.body.conversations,rows);
     assert.deepEqual(state.recent,rows);
@@ -904,7 +913,7 @@ test('a stale All validator cannot adopt a 304 for a different IndexedDB base', 
       };
     });
     await page.goto(origin, {waitUntil:'load'});
-    await page.waitForFunction(() => window.archiveBootRequests.some(({url}) => url.includes('history_layer=1')));
+    await page.evaluate(async () => { await window.__cccArchiveSnapshot.fetch; });
     assert.equal(await page.evaluate(() => {
       const request = window.archiveBootRequests.find(({url}) => url.includes('history_layer=1'));
       return new URL(request.url, location.origin).searchParams.get('wide_order_spans');
@@ -1039,6 +1048,7 @@ test('the bounded complete boot request opts into disconnect detection', async (
         && !url.searchParams.has('initial');
     });
     await page.goto(origin, {waitUntil:'domcontentloaded'});
+    await page.evaluate(async () => { await window.__cccArchiveSnapshot.fetch; });
     assert.equal((await request).headers()['x-ccc-abort-on-disconnect'], '1');
   } finally {
     await context.close();
