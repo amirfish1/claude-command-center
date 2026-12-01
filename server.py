@@ -18765,12 +18765,12 @@ def _archive_list_delta_state(key, rows, window, from_cache, *, capture_tickets=
             ideas = _idea_tickets.idea_ticket_rows_map()
     except Exception:
         ideas = None
-    # Inputs of the row projection that are not part of the row itself: any
-    # change invalidates every older token (the client gets a full body).
+    # Inputs of the row projection that are not part of the row itself.
     # Overlay rows stay out: every delta resends them whole.
     row_overlays = _archive_list_row_overlays()
     from ccc_server import continuation_topics
     topic_revision = continuation_topics.revision()
+    topic_tag, topic_candidates = continuation_topics.sidebar_delta_candidates(topic_revision)
     graph_revision = _session_graph.projection_revision()
     # Ticket updates run on every projection replay. They still invalidate
     # HTTP bodies/delta tokens, without reprojecting unchanged archive rows.
@@ -18786,9 +18786,15 @@ def _archive_list_delta_state(key, rows, window, from_cache, *, capture_tickets=
     response_hash.update(("," + ideas_json).encode())
     response_hash.update(end)
     projection_hash.update(end)
+    # Changes to indexed origins can affect rows without a source-row edit.
+    topic_tag_json = encode(topic_tag).encode()
+    response_hash.update(topic_tag_json)
+    projection_hash.update(topic_tag_json)
     ctx = response_hash.hexdigest()[:12]
     projection_ctx = projection_hash.hexdigest()[:12]
-    _archive_delta_ctx_remember(ctx, key, window, resumes_json, ideas_json, overlays_json, topic_revision)
+    _archive_delta_ctx_remember(
+        ctx, key, window, resumes_json, ideas_json, overlays_json,
+        topic_revision, topic_candidates, topic_tag)
     ovl = hashlib.sha1(encode(extra).encode()).hexdigest()[:8] if extra else "0"
     return {
         "token": f"{_ARCHIVE_DELTA_NONCE}.{ver}.{ctx}.{ovl}",
@@ -18824,29 +18830,31 @@ _ARCHIVE_DELTA_CTX_DECODER = json.JSONDecoder(
 # usage-limit resume or idea-ticket change mints a new ctx per window), so a
 # page reloaded an hour later sent a forgotten ctx and paid a full body: 633 KB
 # and 7.9 s on a phone. An evicted entry now leaves a link to the next newer
-# entry of its scope plus the sids whose context inputs differ between the two.
+# entry for its serve key and window plus the sids whose inputs differ.
 # A token resolves by following links to a remembered entry; the union of the
 # link sids is a superset of the real difference, so the delta only resends
 # extra rows, never misses one. Links are tiny and persist with the lineage.
-_ARCHIVE_DELTA_CTX_LINKS = collections.OrderedDict()  # ctx -> (scope, next ctx, frozenset(sids))
+_ARCHIVE_DELTA_CTX_LINKS = collections.OrderedDict()  # ctx -> (scope, next ctx, sids, topics changed)
 _ARCHIVE_DELTA_CTX_LINKS_MAX = 4096
 # A link this wide would resend about as much as a full body anyway.
 _ARCHIVE_DELTA_CTX_LINK_MAX_SIDS = 4096
 
 
-def _archive_delta_ctx_remember(ctx, key, window, resumes_json, ideas_json, titles_json, topic_revision):
+def _archive_delta_ctx_remember(ctx, key, window, resumes_json, ideas_json, titles_json,
+                                topic_revision, topic_candidates=None, topic_tag=None):
     with _archive_delta_ctx_lock:
         if ctx in _ARCHIVE_DELTA_CTX_HIST:
             _ARCHIVE_DELTA_CTX_HIST.move_to_end(ctx)
             return
     entry = {
-        "scope": (key, window, topic_revision),
+        "scope": (key, window, topic_revision, topic_tag),
         "parents": _session_graph.parent_snapshot(),
         # Reuse the immutable digest inputs. Only a client holding a
         # different context needs to compare the per-session values.
         "resumes": resumes_json,
         "ideas": ideas_json,
         "titles": titles_json,
+        "topic_candidates": topic_candidates,
     }
     evicted = []
     with _archive_delta_ctx_lock:
@@ -18884,12 +18892,11 @@ def _archive_delta_ctx_link_all(evicted):
 
 
 def _archive_delta_ctx_evict_locked():
-    """Pop the oldest entry that a newer same-scope entry can stand in for
-    (else the oldest), so the newest entry of every scope stays in full."""
+    """Pop the oldest entry that a newer compatible entry can stand in for."""
     items = list(_ARCHIVE_DELTA_CTX_HIST.items())
     for i, (name, entry) in enumerate(items):
         for later_name, later in items[i + 1:]:
-            if later["scope"] == entry["scope"]:
+            if _archive_delta_ctx_compatible(entry, later):
                 del _ARCHIVE_DELTA_CTX_HIST[name]
                 return name, entry, (later_name, later)
     name, entry = _ARCHIVE_DELTA_CTX_HIST.popitem(last=False)
@@ -18900,38 +18907,47 @@ def _archive_delta_ctx_link(name, old, successor):
     if successor is None:
         return
     next_name, new = successor
-    changed = _archive_delta_ctx_entry_diff(old, new)
-    if changed is None or len(changed) > _ARCHIVE_DELTA_CTX_LINK_MAX_SIDS:
+    diff = _archive_delta_ctx_entry_diff(old, new)
+    if diff is None or len(diff[0]) > _ARCHIVE_DELTA_CTX_LINK_MAX_SIDS:
         return
+    changed, topics_changed = diff
     with _archive_delta_ctx_lock:
         if name in _ARCHIVE_DELTA_CTX_HIST:
             return  # re-remembered meanwhile
-        _ARCHIVE_DELTA_CTX_LINKS[name] = (old["scope"], next_name, frozenset(changed))
+        _ARCHIVE_DELTA_CTX_LINKS[name] = (old["scope"], next_name, frozenset(changed), topics_changed)
         _ARCHIVE_DELTA_CTX_LINKS.move_to_end(name)
         while len(_ARCHIVE_DELTA_CTX_LINKS) > _ARCHIVE_DELTA_CTX_LINKS_MAX:
             _ARCHIVE_DELTA_CTX_LINKS.popitem(last=False)
 
 
 def _archive_delta_ctx_resolve(ctx, entries, links):
-    """(entry, sids changed since `ctx`) for a remembered ctx, or for one whose
-    links lead to a remembered entry of the same scope; else None."""
+    """Resolve a context through links within its serve key and window."""
     sids, seen, scope = set(), set(), None
+    topics_changed = False
     while True:
         entry = entries.get(ctx)
         if entry is not None:
-            if scope is not None and entry["scope"] != scope:
+            if scope is not None and entry["scope"][:2] != scope:
                 return None
-            return entry, sids
+            return entry, sids, topics_changed
         link = links.get(ctx)
         if link is None or ctx in seen:
             return None
         seen.add(ctx)
-        link_scope, ctx, changed = link
+        link_scope, ctx, changed, link_topics_changed = link
+        link_scope = link_scope[:2]
         if scope is None:
             scope = link_scope
         elif link_scope != scope:
             return None
         sids |= changed
+        topics_changed |= link_topics_changed
+
+
+def _archive_delta_ctx_compatible(old, new):
+    return old["scope"] == new["scope"] or (
+        old["scope"][:2] == new["scope"][:2]
+        and old.get("topic_candidates") is not None and new.get("topic_candidates") is not None)
 
 
 def _archive_delta_ctx_pair(old_ctx, new_ctx, saved=None):
@@ -18943,13 +18959,15 @@ def _archive_delta_ctx_pair(old_ctx, new_ctx, saved=None):
             _ARCHIVE_DELTA_CTX_HIST, _ARCHIVE_DELTA_CTX_LINKS)
         old = _archive_delta_ctx_resolve(old_ctx, entries, links)
         new = _ARCHIVE_DELTA_CTX_HIST.get(new_ctx)
-    if old is None or new is None or old[0]["scope"] != new["scope"]:
+    if old is None or new is None or not _archive_delta_ctx_compatible(old[0], new):
         return None
-    return old[0], new, old[1]
+    return old[0], new, old[1], old[2]
 
 
 def _archive_delta_ctx_entry_diff(old, new):
-    """Raw ids whose context inputs differ between two entries, or None."""
+    """Raw IDs whose inputs differ, and whether to reproject explicit origins."""
+    if not _archive_delta_ctx_compatible(old, new):
+        return None
     changed = set()
     for field in ("parents", "resumes", "ideas", "titles"):
         a, b = old[field], new[field]
@@ -18967,23 +18985,30 @@ def _archive_delta_ctx_entry_diff(old, new):
         for sid in a.keys() | b.keys():
             if a.get(sid) != b.get(sid):
                 changed.add(sid)
-    return changed
+    topics_changed = old["scope"] != new["scope"]
+    if topics_changed:
+        # Old origins can disappear. Include both sides, and also project
+        # explicitly linked source rows even if they have no indexed record.
+        changed.update(old["topic_candidates"])
+        changed.update(new["topic_candidates"])
+    return changed, topics_changed
 
 
 def _archive_delta_ctx_changed_sids(old_ctx, new_ctx, saved=None):
-    """Session ids whose context inputs changed, or None for incompatible scopes."""
+    """Session IDs and topic-change flag, or None for incompatible contexts."""
     pair = _archive_delta_ctx_pair(old_ctx, new_ctx, saved)
     if pair is None:
         return None
-    old, new, linked = pair
-    changed = _archive_delta_ctx_entry_diff(old, new)
-    if changed is None:
+    old, new, linked, linked_topics_changed = pair
+    diff = _archive_delta_ctx_entry_diff(old, new)
+    if diff is None:
         return None
+    changed, topics_changed = diff
     changed |= linked
     out = set(changed)
     for sid in changed:
         out.add(sid[len("session_"):] if sid.startswith("session_") else "session_" + sid)
-    return out
+    return out, topics_changed or linked_topics_changed
 
 
 def _archive_list_delta_reject(state, since):
@@ -19054,6 +19079,7 @@ def _archive_list_delta_payload(state, since, rows, *, window, cached=None, now=
     since_nonce, since_ver, since_ctx = str(since).split(".")[:3]
     since_ver = int(since_ver)
     ctx_sids = set()
+    topics_changed = False
     adopted = None
     if since_nonce != state["nonce"]:
         # CCC-702: the client holds the previous process's rows. A row is
@@ -19062,15 +19088,14 @@ def _archive_list_delta_payload(state, since, rows, *, window, cached=None, now=
         adopted = _archive_delta_adopted(state, since_nonce)
         if adopted is None:
             return None
-        ctx_sids = _archive_delta_ctx_changed_sids(since_ctx, state["ctx"], adopted[1])
-        if ctx_sids is None:
-            return None
         adopted_rev, adopted_since = adopted[0]["row_rev"], adopted[0]["track_since"]
         adopted_digests = adopted[0]["digests"]
-    elif since_ctx != state["ctx"]:
-        ctx_sids = _archive_delta_ctx_changed_sids(since_ctx, state["ctx"])
-        if ctx_sids is None:
+    if adopted is not None or since_ctx != state["ctx"]:
+        ctx_changes = _archive_delta_ctx_changed_sids(
+            since_ctx, state["ctx"], adopted[1] if adopted is not None else None)
+        if ctx_changes is None:
             return None
+        ctx_sids, topics_changed = ctx_changes
     window = _archive_list_window(window)
     cutoff = _archive_list_window_cutoff(window, now=now)
     ideas = state.get("ideas")
@@ -19105,6 +19130,7 @@ def _archive_list_delta_payload(state, since, rows, *, window, cached=None, now=
         else:
             stale = row_rev.get(sid, track_since) > since_ver
         if (stale or sid in ctx_sids
+                or (topics_changed and (r.get("continued_from_session_id") or r.get("continuation_origin")))
                 or sid in extra_sids
                 or id(r) in ancestor_ids):
             changed.append(r)

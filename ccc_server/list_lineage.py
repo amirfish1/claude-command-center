@@ -14,9 +14,9 @@ when it hands off to the next child:
 * per serve-cache key: ``ver``, ``track_since``, ``row_rev`` and a digest of
   every row at ``ver`` (the exact source row, as sorted-key JSON);
 * the remembered ctx-history entries (parents, resumes, idea tickets, title
-  overlays) that per-session context comparison needs, as references to
-  content-addressed ``blobs/<sha1>`` files written once (they rarely change,
-  and inline they made every periodic save rewrite ~2.5 MB);
+  overlays and topic candidates) as references to content-addressed
+  ``blobs/<sha1>`` files written once (inline entries made every periodic
+  save rewrite ~2.5 MB);
 * a fingerprint of the code that turns a source row into a sidebar row.
 
 A later process that receives a token from that nonce, with
@@ -258,8 +258,8 @@ def export(srv):
     live = set(ctx)
     for name in [n for n in _ctx_refs if n not in live]:
         _ctx_refs.pop(name, None)
-    ctx_links = {name: [list(scope), nxt, sorted(sids)]
-                 for name, (scope, nxt, sids) in links if scope[0] in keys}
+    ctx_links = {name: [list(scope), nxt, sorted(sids), topics_changed]
+                 for name, (scope, nxt, sids, topics_changed) in links if scope[0] in keys}
     return {"schema": SCHEMA, "nonce": srv._ARCHIVE_DELTA_NONCE,
             "fingerprint": fingerprint(srv), "pid": os.getpid(),
             "written_at": time.time(), "keys": keys, "ctx": ctx, "ctx_links": ctx_links,
@@ -278,6 +278,11 @@ def _ctx_blobs(name, entry):
                 if field == "parents" else str(value))
         digest = hashlib.sha1(text.encode("utf-8")).hexdigest()
         refs[field] = digest
+        texts[digest] = text
+    if (candidates := entry.get("topic_candidates")) is not None:
+        text = json.dumps(sorted(candidates), separators=(",", ":"))
+        digest = hashlib.sha1(text.encode("utf-8")).hexdigest()
+        refs["topic_candidates"] = digest
         texts[digest] = text
     _ctx_refs[name] = (refs, texts)
     return refs, texts
@@ -395,19 +400,27 @@ def _parse(srv, raw):
             texts = {f: _read_blob(srv, entry["blobs"][f]) for f in _CTX_FIELDS}
             if any(t is None for t in texts.values()):
                 continue  # pruned or never written: that ctx can't vouch
+            candidates = None
+            if (topic_blob := entry["blobs"].get("topic_candidates")) is not None:
+                candidates = json.loads(_read_blob(srv, topic_blob))
+                if not isinstance(candidates, list) or any(not isinstance(sid, str) for sid in candidates):
+                    continue
+                candidates = frozenset(candidates)
             ctx[str(name)] = {"scope": scope, "parents": dict(json.loads(texts["parents"])),
                               "resumes": texts["resumes"], "ideas": texts["ideas"],
-                              "titles": texts["titles"]}
+                              "titles": texts["titles"], "topic_candidates": candidates}
         except (KeyError, TypeError, ValueError, AttributeError):
             continue
     links = {}
     raw_links = raw.get("ctx_links")
     for name, link in (raw_links.items() if isinstance(raw_links, dict) else ()):
         try:
-            scope, nxt, sids = link
-            if not isinstance(scope, list) or not isinstance(sids, list):
+            scope, nxt, sids = link[:3]
+            topics_changed = link[3] if len(link) == 4 else False
+            if (len(link) not in (3, 4) or not isinstance(scope, list)
+                    or not isinstance(sids, list) or not isinstance(topics_changed, bool)):
                 continue
-            links[str(name)] = (tuple(scope), str(nxt), frozenset(str(s) for s in sids))
+            links[str(name)] = (tuple(scope), str(nxt), frozenset(str(s) for s in sids), topics_changed)
         except (TypeError, ValueError):
             continue
     return {"nonce": raw.get("nonce"), "keys": keys, "ctx": ctx, "links": links}

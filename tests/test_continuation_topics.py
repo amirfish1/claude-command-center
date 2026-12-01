@@ -497,7 +497,7 @@ def test_fresh_sidebar_projection_resolves_topic_after_live_names(store, monkeyp
     assert rows[0]['task_title'] == 'Current task'
 
 
-def test_topic_revision_rejects_delta_even_when_renamed_root_is_unloaded(monkeypatch):
+def test_topic_revision_rejects_delta_without_origin_snapshots(monkeypatch):
     monkeypatch.setattr(server, '_ARCHIVE_DELTA_CTX_HIST', OrderedDict())
     monkeypatch.setattr(server._session_graph, 'parent_snapshot', lambda: {})
     server._archive_delta_ctx_remember('before', 'scope', 'all', '{}', '{}', '{}', 1)

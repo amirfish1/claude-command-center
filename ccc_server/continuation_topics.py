@@ -8,6 +8,7 @@ from __future__ import annotations
 from collections import OrderedDict
 from contextlib import contextmanager, nullcontext
 import functools
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -31,6 +32,8 @@ _CONN_CHANGES: dict[int, int] = {}
 _CACHE_GEN = 0
 _TOPIC_CACHE: dict[str, object] = {'token': None, 'entries': {}}
 _REVISION_CACHE: dict[str, object] = {'token': None, 'value': 0}
+_DELTA_CANDIDATES = (None, None)
+_DELTA_CANDIDATE_LIMIT = 4096
 _PRECISE_TOKENS = OrderedDict()
 _ARCHIVE_TOPIC_SNAPSHOT = (None, None, None)
 _ARCHIVE_TOPIC_CONNECTION = (None, None)
@@ -329,6 +332,41 @@ def revision():
             _REVISION_CACHE['token'] = token
             _REVISION_CACHE['value'] = val
     return val
+
+
+def sidebar_delta_candidates(revision):
+    """Capture IDs that can project a topic through a stored origin."""
+    global _DELTA_CANDIDATES
+    token = _db_state_token()
+    cached_token, cached = _DELTA_CANDIDATES
+    if token is not None and (token[:-1], revision) == cached_token:
+        return cached
+    try:
+        conn = _connection()
+        cut = conn.execute(
+            """SELECT NULL, NULL, coalesce((SELECT revision FROM continuation_topic_meta WHERE id=1), 0)
+               UNION ALL
+               SELECT * FROM (
+                   SELECT sid, origin, 0 FROM continuation_topics WHERE origin!='' AND sid IS NOT NULL
+                   UNION ALL
+                   SELECT sid, continuation_origin, 1 FROM session_meta
+                   WHERE (continuation_origin>'' OR continuation_origin<'') AND sid IS NOT NULL
+                   LIMIT ?
+               )""", (_DELTA_CANDIDATE_LIMIT + 1,),
+        ).fetchall()
+    except sqlite3.Error:
+        return None, None
+    if not cut or cut[0][2] != revision:
+        return None, None
+    candidates = (None, None)
+    if len(cut) <= _DELTA_CANDIDATE_LIMIT + 1:
+        edges = cut[1:]
+        if all(isinstance(sid, str) and isinstance(origin, str) for sid, origin, _ in edges):
+            tag = hashlib.sha1(json.dumps(sorted(edges), separators=(',', ':')).encode()).hexdigest()
+            candidates = tag, frozenset(sid for sid, _, _ in edges)
+    if token is not None and token == _db_state_token(conn) and not conn.in_transaction:
+        _DELTA_CANDIDATES = (token[:-1], revision), candidates
+    return candidates
 
 
 @contextmanager

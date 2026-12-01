@@ -5,6 +5,7 @@ import concurrent.futures
 import importlib
 import json
 import os
+import sqlite3
 import threading
 import time
 
@@ -371,15 +372,56 @@ def test_ctx_links_never_cross_scopes_or_loop(srv):
     entry = lambda scope: {'scope': scope, 'parents': {}, 'resumes': '{}',
                            'ideas': '{}', 'titles': '{}'}
     entries = {'cur': entry(('k', '7d', 1))}
-    links = {'old': (('k', '7d', 1), 'mid', frozenset({'x'})),
-             'mid': (('k', '7d', 1), 'cur', frozenset({'y'}))}
+    links = {'old': (('k', '7d', 1), 'mid', frozenset({'x'}), True),
+             'mid': (('k', '7d', 2), 'cur', frozenset({'y'}), False)}
     resolve = srv._archive_delta_ctx_resolve
-    assert resolve('old', entries, links) == (entries['cur'], {'x', 'y'})
-    links['mid'] = (('k', '1d', 1), 'cur', frozenset())
+    assert resolve('old', entries, links) == (entries['cur'], {'x', 'y'}, True)
+    links['mid'] = (('k', '1d', 1), 'cur', frozenset(), False)
     assert resolve('old', entries, links) is None
-    links['mid'] = (('k', '7d', 1), 'old', frozenset())
+    links['mid'] = (('k', '7d', 1), 'old', frozenset(), False)
     assert resolve('old', entries, links) is None
     assert resolve('unknown', entries, links) is None
+
+
+def test_old_topic_context_replays_renames_and_removed_edges(srv, monkeypatch, tmp_path):
+    from ccc_server import continuation_topics as topics
+
+    db = sqlite3.connect(tmp_path / "topics.sqlite")
+    try:
+        db.execute("CREATE TABLE session_meta (sid TEXT PRIMARY KEY, continuation_origin TEXT)")
+        monkeypatch.setattr(topics._sg, "_get_connection", lambda: db)
+        monkeypatch.setattr(topics, "_DELTA_CANDIDATES", (None, None))
+        topics.record_continuation("hidden-root", "child", title="Original")
+        topics.record_continuation("hidden-root", "removed")
+        now = time.time()
+        rows = [_row(sid, sid, now) for sid in ("child", "removed", "unrelated")]
+        rows.append(dict(_row("explicit", "explicit", now), continued_from_session_id="hidden-root"))
+        _, first = _publish(srv, [dict(r) for r in rows])
+        assert srv._ARCHIVE_DELTA_CTX_HIST[first["ctx"]]["topic_candidates"] == {"child", "removed"}
+        topic_projection = srv._archive_list_project_rows(rows, window="7d")
+        assert all(r["continuation_topic_title"] == "Original"
+                   for r in topic_projection if r["session_id"] != "unrelated")
+        # Leave an explicit raw origin with no indexed or materialized origin.
+        with db:
+            db.execute("DELETE FROM continuation_topics WHERE sid IN ('removed', 'explicit')")
+        topics.rename_topic("hidden-root", "Renamed")
+        base, state = _churn_context(srv, rows, ["unrelated"] * 12)
+        assert first["ctx"] in srv._ARCHIVE_DELTA_CTX_LINKS
+
+        def verify_patch():
+            delta = srv._archive_list_delta_payload(state, first["token"], base, window="7d")
+            assert delta["delta"] is True
+            updated = {r["session_id"]: r for r in delta["conversations"]}
+            assert updated["child"]["continuation_topic_title"] == "Renamed"
+            assert updated["explicit"]["continuation_topic_title"] == "Renamed"
+            assert "continuation_topic_title" not in updated["removed"]
+
+        verify_patch()
+        assert list_lineage.save(srv, force=True)
+        base, state = _restart(srv, monkeypatch, [dict(r) for r in rows])
+        verify_patch()
+    finally:
+        db.close()
 
 
 def test_dashboard_saves_its_lineage_for_the_reader_child(monkeypatch):

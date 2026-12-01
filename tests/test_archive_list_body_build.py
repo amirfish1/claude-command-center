@@ -995,7 +995,9 @@ def test_delta_context_compares_serialized_numeric_types(monkeypatch):
         'before', 'scope', '7d', '{"a":{"value":1},"b":[true],"c":[0.0],"d":[1]}', '{}', '{}', 1)
     server._archive_delta_ctx_remember(
         'after', 'scope', '7d', '{"a":{"value":1.0},"b":[1],"c":[-0.0],"d":["1"]}', '{}', '{}', 1)
-    assert server._archive_delta_ctx_changed_sids('before', 'after') == {
+    changed, topics_changed = server._archive_delta_ctx_changed_sids('before', 'after')
+    assert not topics_changed
+    assert changed == {
         'a', 'b', 'c', 'd', 'session_a', 'session_b', 'session_c', 'session_d',
     }
 

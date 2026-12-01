@@ -101,7 +101,7 @@ class CodexTitleRehydrateTests(unittest.TestCase):
         # When earlier tests filled the history, remembering "after-title"
         # evicts "before-title" and links it on a background thread.
         server._archive_delta_ctx_links_settle()
-        changed =server._archive_delta_ctx_changed_sids("before-title", "after-title")
+        changed, _ = server._archive_delta_ctx_changed_sids("before-title", "after-title")
         self.assertIn("saved-task", changed)
 
     def test_a_copied_prompt_is_not_reported_as_an_ai_title(self):
