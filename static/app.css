@@ -595,6 +595,7 @@
      leaking into desktop. Hide unless the viewport is mobile-narrow. */
   .mobile-back-btn,
   #mobileBackBtn { display: none !important; }
+  .mobile-sidebar-chevron { display: none; }
   /* Threshold matches the JS _mobileMQ (950px) — covers every phone
      in portrait AND landscape so the back button is reachable from
      the conv pane on any phone orientation. */
@@ -10602,7 +10603,6 @@
       min-width: 34px;
       justify-content: center;
     }
-    #convToolbar .mobile-back-btn .mb-label { display: none; }
     #cccBreadcrumb.ccc-breadcrumb {
       order: -2; flex: 1 1 auto; min-width: 0; flex-wrap: nowrap;
     }
@@ -33900,7 +33900,7 @@ body.has-img-lightbox-open .ffv-overlay { visibility: hidden; }
 .tapback-bar button:hover, .tapback-bar button.on { filter: none; opacity: 1; border-color: var(--border, #444); }
 
 /* ── Phone conversation chrome (Advanced mode) ─────────────────────────────
-   #convToolbar is one row: Back, the session's name (#mobileConvTitle, the
+   #convToolbar is one row: Show conversation list, the session's name (#mobileConvTitle, the
    same title as its sidebar row) and the ⋮ menu, which also holds the
    Compact/Normal toggle. The original-ask disclosure, the breadcrumb chips
    (session id, process pill) and the status text are gone. Everything
@@ -33932,6 +33932,8 @@ body.has-img-lightbox-open .ffv-overlay { visibility: hidden; }
     color: var(--text);
     border-radius: 10px;
   }
+  body:not(.ccc-simple-mode) #mobileBackBtn .mobile-back-arrow { display: none; }
+  body:not(.ccc-simple-mode) #mobileBackBtn .mobile-sidebar-chevron { display: block; }
   /* Usually-empty wrappers: park them after ⋮ and cancel their gaps. */
   body:not(.ccc-simple-mode) #convToolbar > #cccTopbar,
   body:not(.ccc-simple-mode) #convToolbar > .mobile-more-wrap { order: 101; margin-left: -8px !important; }

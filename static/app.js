@@ -10452,12 +10452,17 @@
   // the Advanced chrome on mobile.
   function isMobileChromeActive() { return isMobileRedesign() && isSimpleMode(); }
   function _syncUiModeBodyClass() {
-    document.body.classList.toggle('ccc-simple-mode', isSimpleMode());
+    const simple = isSimpleMode();
+    document.body.classList.toggle('ccc-simple-mode', simple);
+    if ($mobileBackBtn) {
+      const label = simple ? 'Back' : 'Show conversation list';
+      $mobileBackBtn.title = label;
+      $mobileBackBtn.setAttribute('aria-label', label);
+    }
     const toggle = document.getElementById('settingsUiModeToggle');
     if (toggle) {
-      const on = isSimpleMode();
-      toggle.classList.toggle('is-on', on);
-      toggle.setAttribute('aria-checked', String(on));
+      toggle.classList.toggle('is-on', simple);
+      toggle.setAttribute('aria-checked', String(simple));
     }
     if (typeof _syncMobileRedesignBodyClass === 'function') _syncMobileRedesignBodyClass();
     if (typeof _syncMobileBottomNav === 'function') _syncMobileBottomNav();

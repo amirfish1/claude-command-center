@@ -1200,7 +1200,14 @@
            sidebar" in Advanced, "back to Home" in Simple mode. One element,
            one listener (wired once in app.js) that branches on isSimpleMode()
            to pick the destination — no duplicate per-mode button. -->
-      <button class="mobile-back-btn" id="mobileBackBtn" title="Back">&#8592;<span class="mb-label"> Back</span></button>
+      <button class="mobile-back-btn" id="mobileBackBtn" type="button" title="Back" aria-label="Back">
+        <span class="mobile-back-arrow" aria-hidden="true">&#8592;</span>
+        <svg class="mobile-sidebar-chevron" width="24" height="24" viewBox="0 0 24 24"
+             fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+             stroke-linejoin="round" aria-hidden="true">
+          <path d="m7 6 6 6-6 6m6-12 6 6-6 6"/>
+        </svg>
+      </button>
       <!-- Simple mode only (body.ccc-simple-conv-open): plain-language title
            for the open conversation, set by _simpleUpdateConvTitle() in
            app.js. In the Simple depth-2 view the rest of this toolbar is
