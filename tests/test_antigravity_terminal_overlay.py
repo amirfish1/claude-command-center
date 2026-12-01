@@ -103,6 +103,8 @@ def test_source_includes_terminal_overlay_in_body_version(terminal, monkeypatch)
     ('7d', False, {'include_prs': True}, False),
     ('1d', False, {}, True),
     ('1d', True, {}, False),
+    ('8h', False, {}, True),
+    ('8h', True, {}, False),
     ('all', False, {}, False),
 ])
 def test_process_probe_overlaps_only_default_recent_cuts(

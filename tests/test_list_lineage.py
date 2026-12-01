@@ -92,6 +92,30 @@ def test_old_token_gets_content_verified_delta_after_restart(srv, monkeypatch):
     assert sorted(r['session_id'] for r in delta['conversations']) == ['b', 'new']
 
 
+def test_export_of_previous_cut_keeps_new_reader_digests(srv, monkeypatch):
+    now = time.time()
+    old, _ = _publish(srv, [_row('a', 'A', now), _row('b', 'B', now)])
+    key = srv._archive_response_cache_key()
+    actual_digest = srv._archive_delta_row_digest
+    published = []
+
+    def publish_during_export(row):
+        digest = actual_digest(row)
+        if row is old[0] and not published:
+            rows = [_row('a', 'A2', now), _row('b', 'B', now)]
+            published.extend(rows)
+            srv._archive_serve_cache_store(
+                key, rows, srv._archive_serve_generation, prime_delta_digests=True)
+        return digest
+
+    monkeypatch.setattr(srv, '_archive_delta_row_digest', publish_during_export)
+    export = list_lineage.export(srv)
+    current = srv._archive_serve_cache[key]['rows']
+    assert current[0] is published[0] and current[1] is old[1]
+    assert export['keys'][key]['digests']['a'] != srv._ARCHIVE_DELTA_DIGESTS[id(current[0])][1]
+    assert all(srv._ARCHIVE_DELTA_DIGESTS[id(row)][0] is row for row in current)
+
+
 def test_rows_changed_after_the_token_in_the_old_process_are_resent(srv, monkeypatch):
     now = time.time()
     _, first = _publish(srv, [_row('a', 'A', now), _row('b', 'B', now)])

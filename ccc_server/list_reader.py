@@ -309,7 +309,8 @@ def _reload(hydrate=True):
             tokens = None  # proofs only fit the exact persisted row objects
         partial = str(entry.get("signature") or "").startswith("partial:")
         srv._archive_serve_cache_store(key, rows, generation, ts=entry["cached_at"],
-                                       partial=partial, persisted_tokens=tokens)
+                                       partial=partial, persisted_tokens=tokens,
+                                       prime_delta_digests=hydrate)
     with _lock:
         _state["stamps"] = {key: entry["cached_at"] for key, entry in keep.items()}
         _state["sidecars"] = sidecars

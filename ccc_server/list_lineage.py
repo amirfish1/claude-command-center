@@ -230,7 +230,12 @@ def export(srv):
         if digests is not None and isinstance(key, str):
             keys[key] = {"ver": ver, "track_since": track_since,
                          "row_rev": dict(row_rev), "digests": digests}
-    srv._archive_delta_digest_prune(live)
+    with srv._archive_serve_lock:
+        # A reader publication can land during export. Keep its primed
+        # digests even when this lineage file describes the previous cut.
+        for entry in srv._archive_serve_cache.values():
+            live.update(map(id, entry.get("rows") or ()))
+        srv._archive_delta_digest_prune(live)
     if not keys:
         return None
     with srv._archive_delta_ctx_lock:

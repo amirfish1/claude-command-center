@@ -18521,7 +18521,8 @@ _ARCHIVE_HOT_TRANSFER_PREFIX = "hot."
 
 
 def _archive_serve_cache_store(key, rows, generation, ts=None, *, transfer_rows=None, partial=False,
-                               hot_selected=False, hot_reuse=None, persisted_tokens=None):
+                               hot_selected=False, hot_reuse=None, persisted_tokens=None,
+                               prime_delta_digests=False):
     """Store rows only if no lifecycle mutation invalidated their build.
 
     `ts` defaults to now (a genuine fresh build). The cold-restart path
@@ -18547,6 +18548,12 @@ def _archive_serve_cache_store(key, rows, generation, ts=None, *, transfer_rows=
     # version, so the prebuilt /list body still replays (~356 rebuilds/day,
     # most of them no-ops, used to force a full 11MB body rebuild each).
     diff = _archive_serve_diff(prev, rows) if prev is not None else None
+    digests = None
+    if prime_delta_digests:
+        # The reader's first adopted-token read must not hash the entire
+        # newly published cut. Equal rows retain their existing digest.
+        published = diff["rows"] if diff is not None else rows
+        digests = {id(row): (row, _archive_delta_row_digest(row)) for row in published}
     row_tokens = persisted_tokens if persisted_tokens is not None else {
         id(row): token[len(_ARCHIVE_HOT_TRANSFER_PREFIX):]
         for token, row in (transfer_rows or {}).items()
@@ -18557,6 +18564,10 @@ def _archive_serve_cache_store(key, rows, generation, ts=None, *, transfer_rows=
             return False
         if _archive_serve_cache.get(key) is not prev:
             prev, diff = _archive_serve_cache.get(key), None
+            digests = None  # the prepared digests may refer to reused rows
+        if digests is not None:
+            # The lineage writer may have pruned while preparing this cut.
+            _ARCHIVE_DELTA_DIGESTS.update(digests)
         stamp = ts if ts is not None else time.time()
         if diff is not None and isinstance(rows, list):
             # Keep the caller's list object (identity-keyed version lookups
@@ -18801,15 +18812,11 @@ _ARCHIVE_DELTA_CTX_HIST_MAX = 8
 _archive_delta_ctx_lock = threading.Lock()
 
 
-def _archive_delta_ctx_number(text):
-    # Compare JSON number spellings. Python equality treats 1, 1.0, and True
-    # as equal, although they have different encodings in a sidebar row.
-    return (text,)
-
-
+# Keep JSON number spellings distinct from booleans and strings. Bytes
+# cannot come from any other JSON value, and str.encode avoids calling a
+# Python function for each number in a saved ticket context.
 _ARCHIVE_DELTA_CTX_DECODER = json.JSONDecoder(
-    parse_int=_archive_delta_ctx_number, parse_float=_archive_delta_ctx_number,
-    parse_constant=_archive_delta_ctx_number,
+    parse_int=str.encode, parse_float=str.encode, parse_constant=str.encode,
 )
 
 
@@ -21575,11 +21582,11 @@ def _archive_list_source_rows_read(cache_options, *, force_refresh=False, phases
     for attempt in range(2):
         with contextlib.ExitStack() as stack:
             overlay_options = {}
-            if window in ("1d", "7d") and default_stale_read:
+            if window in _ARCHIVE_LIST_WINDOW_SECONDS and default_stale_read:
                 # The process table is independent of the archive cut. Open logs
                 # and overlay exclusions are still read in their usual order.
-                # 1d is the sidebar's poll window: its `ps` wait (60-160 ms) was
-                # serial on nearly every read (CCC-686).
+                # Overlap the process scan with source work on bounded reads,
+                # including the 8h window used for sidebar boot.
                 overlay_options["antigravity_processes"] = _archive_prefetch_antigravity_processes(stack)
                 if phases is not None:
                     phases["antigravity_probe_started"] = True
