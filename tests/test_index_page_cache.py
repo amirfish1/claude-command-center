@@ -99,6 +99,7 @@ def test_unchanged_dashboard_page_revalidates_without_a_body(tmp_path, monkeypat
     monkeypatch.setattr(server, '_SERVER_START_TS', time.time() - server._ARCHIVE_LIST_DISK_BOOT_S - 1)
     status, headers, body = _get(server, '/', {'Accept-Encoding': 'gzip'})
     assert status == 200 and body and headers['cache-control'] == 'private, no-cache'
+    assert body[4:8] == b'\x00' * 4  # No wall-clock timestamp in the gzip header.
     etag = headers['etag']
     # Same page, same encoding: 304, no body, still revalidating next time.
     status, again, body = _get(server, '/', {'Accept-Encoding': 'gzip', 'If-None-Match': 'W/' + etag})
@@ -106,6 +107,10 @@ def test_unchanged_dashboard_page_revalidates_without_a_body(tmp_path, monkeypat
     assert again['etag'] == etag and again['cache-control'] == 'private, no-cache'
     assert 'html-304' in again['server-timing'] and 'content-length' not in again
     assert 'ccc-event-cursor' in again['server-timing']
+    # A fresh server-side compression cache must reproduce the original tag.
+    monkeypatch.setattr(server, '_HTML_GZIP_CACHE', server.ByteBudgetCache(max_bytes=1 << 20, max_entries=1))
+    status, _, body = _get(server, '/', {'Accept-Encoding': 'gzip', 'If-None-Match': etag})
+    assert status == 304 and body == b''
     # A different encoding is a different representation.
     status, plain, body = _get(server, '/', {'If-None-Match': etag})
     assert status == 200 and plain['etag'] != etag and body.startswith(b'<head>')

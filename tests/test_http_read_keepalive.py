@@ -73,7 +73,7 @@ def request(conn, path, *, method='GET', headers=None, body=None):
 
 def test_reuses_connection_and_handler_but_checks_each_request(service):
     with closing(http.client.HTTPConnection(*service.server_address, timeout=2)) as conn:
-        for path in ['/static/one.js', '/?ccc_app=demo', '/view/demo',
+        for path in ['/', '/?conv=example', '/static/one.js', '/?ccc_app=demo', '/view/demo',
                      '/?ccc_popout=conversation&embed=app&conv=example', '/app-static/demo/items.json',
                      '/api/apps/data?app=demo&key=items', '/api/apps/routines?app=demo',
                      '/api/conversations/example?tail=120']:

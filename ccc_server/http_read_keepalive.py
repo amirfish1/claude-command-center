@@ -1,13 +1,16 @@
-"""Reuse framed app reads without changing other routes' connection behavior."""
+"""Reuse framed dashboard and app reads on bounded connections."""
 
 import re
 import socket
 import time
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import urlsplit
 
 
 def _app_read(path):
     parsed = urlsplit(path)
+    # Browsers need HTTP/1.1 or later to retain the dashboard's ETag.
+    if parsed.path == "/":
+        return True
     # The app's fresh data and transcript use the same upstream connection
     # pool as its documents. Closing these reads throws away a warm socket
     # and makes the next asset or reload wait for connection admission again.
@@ -19,12 +22,7 @@ def _app_read(path):
         return True
     if re.fullmatch(r"/(?:view|app-static)/[a-z0-9_-]+(?:/[A-Za-z0-9_.-]+)*", parsed.path):
         return True
-    if parsed.path != "/":
-        return False
-    query = parse_qs(parsed.query)
-    return bool(query.get("ccc_app") or (query.get("embed") == ["app"] and
-                (query.get("ccc_popout") == ["conversation"] or
-                 query.get("popout") == ["conversation"])))
+    return False
 
 
 class ReadKeepAliveMixin:

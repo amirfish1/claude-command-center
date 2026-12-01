@@ -36007,7 +36007,8 @@ def _prepare_html_response(content, accept):
         if hit:
             return {"body": compressed, "encoding": encoding, "cache": "html-hit"}
         try:
-            compressed = brotli(body) if encoding == "br" else gzip.compress(body, compresslevel=5)
+            # Re-encoding unchanged HTML after eviction must keep its ETag.
+            compressed = brotli(body) if encoding == "br" else gzip.compress(body, compresslevel=5, mtime=0)
         except Exception:
             continue
         if compressed is not None:
