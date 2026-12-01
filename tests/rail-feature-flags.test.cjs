@@ -33,14 +33,12 @@ test('rail layout and tabs follow their opt-in flags', async () => {
       const layout = await page.evaluate(() => {
         const style = getComputedStyle(document.body);
         return {
-          hasRail: document.querySelector('.ccc-side-nav') !== null,
+          hasRail: !!document.querySelector('body > .ccc-side-nav, .ccc-rail-resizer'),
           offset: style.getPropertyValue('--ccc-rail-w').trim(),
           padding: style.paddingLeft,
         };
       });
-      assert.deepEqual(layout, enabled
-        ? { hasRail: true, offset: '104px', padding: '104px' }
-        : { hasRail: false, offset: '0px', padding: '0px' });
+      assert.deepEqual(layout, { hasRail: false, offset: '0px', padding: '0px' });
     }
     await page.setViewport({ width: 600, height: 800 });
     const mobilePadding = await page.evaluate(() => {
@@ -151,18 +149,18 @@ test('the full account menu follows the gear slot when the rail is hidden', asyn
     assert.equal(await page.$('.ccc-side-nav'), null);
 
     await openDashboard(true);
-    await page.waitForSelector('body > .ccc-account-wrap .ccc-account', { visible: true });
+    await page.waitForSelector('.sidebar-footer .ccc-account', { visible: true });
     await page.setViewport({ width: 620, height: 800 });
     await page.evaluate(() => document.body.classList.add('has-mobile-bottom-nav'));
     await checkFooterMenu();
     await page.setViewport({ width: 1360, height: 800 });
-    await page.waitForSelector('body > .ccc-account-wrap .ccc-account', { visible: true });
+    await page.waitForSelector('.sidebar-footer .ccc-account', { visible: true });
     assert.equal(await page.$$eval('.ccc-account', avatars => avatars.length), 1);
 
     await openDashboard(true, false, true);
     await page.waitForSelector('.ccc-side-nav.focused');
-    await page.waitForSelector('#settingsBtn', { visible: true });
-    await page.waitForSelector('.ccc-account', { hidden: true });
+    await page.click('.ccc-account[aria-label="Apps"]');
+    await page.waitForSelector('.focus-toggle', {visible:true});
     await page.waitForSelector('.sidebar-footer-tools #cccSystemPill');
   } finally {
     await browser.close();

@@ -10731,6 +10731,12 @@
   window.addEventListener('ccc:apps', () => {
     if ($convList.querySelector('.conv-tab-bar')) renderArchiveList(_archiveQuery(), { force: true });
   });
+  document.querySelector('.sidebar')?.addEventListener('click', ev => {
+    if (!document.body.matches('.ccc-mobile-app-open, .ccc-core-app-open')) return;
+    if (ev.target.closest('[data-conv-tab]:not([data-conv-tab="launchpad"]), .conv-item, #sidebarNewBtn')) {
+      window.cccOpenApp?.('sessions');
+    }
+  }, true);
   window.cccSwitchCoreApp = cccSwitchCoreApp;
   window.addEventListener('popstate', function (ev) {
     const st = ev && ev.state && ev.state.cccCoreApp;

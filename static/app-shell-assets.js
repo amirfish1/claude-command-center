@@ -100,7 +100,9 @@
     // Mobile retains its existing canonical bottom-nav initialization. A
     // desktop window resized to mobile also adopts that same controller.
     const mobile = matchMedia('(max-width: 1200px)');
-    if (!document.getElementById('cccMobileAppFrame') || mobile.matches
+    let sidebarExpanded = false;
+    try { sidebarExpanded = localStorage.getItem('ccc-conv-list-collapsed') === '0'; } catch (_) {}
+    if (!document.getElementById('cccMobileAppFrame') || sidebarExpanded || mobile.matches
         || new URLSearchParams(location.search).get('mobile') === '1') ensureDashboard().catch(console.warn);
     mobile.addEventListener('change', event => { if (event.matches) ensureDashboard().catch(console.warn); });
   }

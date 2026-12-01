@@ -21670,9 +21670,9 @@ def test_apps_open_inside_the_ccc_window():
     # Sessions ↔ Queues keep the dashboard mounted; other apps still navigate.
     assert 'id !== "sessions" && id !== "queues"' in rail
     assert "cccSwitchCoreApp" in rail
-    # Rail width is a user preference, persisted across reloads.
-    assert "ccc-rail-resizer" in rail
-    assert "ccc-rail-width" in rail
+    # App actions live in the account menu without reserving a viewport column.
+    assert "pop.appendChild(nav)" in rail
+    assert "mountResizer" not in rail
 
     # The Mac app cancels navigation off the dashboard port and hands the URL
     # to the browser. Without the sub-frame exemption an /app/<id> wrapper

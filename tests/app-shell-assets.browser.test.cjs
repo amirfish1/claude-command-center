@@ -35,7 +35,7 @@ test('desktop app keeps its document and draft through on-demand Settings and na
       response.end(fs.readFileSync(file));
     } else {
       response.setHeader('Content-Type','application/json');
-      const result = url.pathname === '/api/apps' ? {apps} : url.pathname === '/api/features' ? {} : [];
+      const result = url.pathname === '/api/apps' ? {apps} : url.pathname === '/api/features' ? {preview:{app_rail:true}} : [];
       response.end(JSON.stringify(result));
     }
   });
@@ -58,7 +58,8 @@ test('desktop app keeps its document and draft through on-demand Settings and na
       localStorage.setItem('ccc-ui-mode','advanced');
     });
     await page.goto(base+'/?ccc_app=shell-test',{waitUntil:'load'});
-    await page.waitForSelector('.ccc-side-nav [data-app-id="shell-test"]',{visible:true});
+    await page.waitForSelector('.ccc-side-nav [data-app-id="shell-test"]');
+    assert.equal(await page.$('body > .ccc-side-nav, .ccc-rail-resizer'), null);
     assert.equal(requests.includes('/static/app.js'),false,'no hidden dashboard download after app readiness');
     assert.equal(await page.evaluate(() => !!document.getElementById('settingsModal')),false,
       'unused settings markup is absent from the initial app shell');
@@ -109,8 +110,10 @@ test('desktop app keeps its document and draft through on-demand Settings and na
     }),true);
     if (process.env.CCC_APP_SHELL_SCREENSHOTS) await page.screenshot({path:process.env.CCC_APP_SHELL_SCREENSHOTS+'/shell-settings.png'});
     await page.click('#settingsModalClose');
+    await page.click('.ccc-account');
     await page.click('.ccc-side-nav [data-app-id="sessions"]');
     await page.waitForFunction(() => document.getElementById('cccMobileAppFrame').hidden);
+    await page.click('.ccc-account');
     await page.click('.ccc-side-nav [data-app-id="shell-test"]');
     await page.waitForFunction(() => !document.getElementById('cccMobileAppFrame').hidden);
     assert.equal(await page.evaluate(() => document.getElementById('cccMobileAppFrame').contentDocument===window.keptDocument),true);
