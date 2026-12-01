@@ -152,6 +152,7 @@ from ccc_server import swr_cache as _swr
 from ccc_server import memory_release as _memory_release
 from ccc_server import cgroup_pressure as _cgroup_pressure
 from ccc_server.index_page_cache import IndexPageCache
+from ccc_server.js_delivery import CompactScripts
 from ccc_server.bounded_cache import ByteBudgetCache
 from ccc_server.static_encoding_cache import StaticEncodingCache
 from ccc_server.response_timing import ResponseTimingMixin
@@ -35875,11 +35876,23 @@ _adopt_ccc_module("pipeline_canvas")
 # ---------------------------------------------------------------------------
 
 _INDEX_HTML_PATH = STATIC_DIR / "index.html"
+_COMPACT_SCRIPTS = CompactScripts(os.environ.get(
+    "CCC_STATIC_JS_COMPILER", str(COMMAND_CENTER_STATE_DIR / "tools" / "esbuild"),
+))
+
+
 def _static_asset_url(name):
     from ccc_server.conversation_assets import BUNDLES, ConversationScript
     try:
-        stamp = (ConversationScript(STATIC_DIR, name).metadata()[0] if name in BUNDLES
-                 else str(int((STATIC_DIR / name).stat().st_mtime)))
+        if name in BUNDLES:
+            stamp = ConversationScript(STATIC_DIR, name).metadata()[0]
+        else:
+            asset = STATIC_DIR / name
+            info = asset.stat()
+            compact = None
+            if _COMPACT_SCRIPTS.assets and name.endswith(".js"):
+                compact = _COMPACT_SCRIPTS.get(asset.resolve(), info)
+            stamp = compact[0] if compact else str(int(info.st_mtime))
     except OSError:
         stamp = __version__
     return f"/static/{name}?v={stamp}"
@@ -35921,10 +35934,21 @@ def _load_index_html(app_embed=False, app_shell=False, selected_app=None):
         # Reuse the pane's token-preserving stylesheet representation on
         # the main dashboard. Both pages can share the prepared encoding.
         from ccc_server.conversation_assets import STYLE_NAME
-        return html.replace('href="/static/app.css"', f'href="/static/{STYLE_NAME}"', 1)
+        html = html.replace('href="/static/app.css"', f'href="/static/{STYLE_NAME}"', 1)
+        preloads = []
+        for name in ("app.js", "conversation-core.js"):
+            src = f'src="/static/{name}"'
+            tag = f'<script {src}></script>'
+            if tag in html:
+                preloads.append(f'<link rel="preload" as="script" fetchpriority="high" href="/static/{name}">')
+                html = html.replace(tag, f'<script {src} fetchpriority="high"></script>', 1)
+        if preloads:
+            meta = '<meta charset="utf-8">'
+            html = html.replace(meta, meta + "\n" + "\n".join(preloads), 1)
+        return html
 
     try:
-        variant = (app_embed, app_shell, __version__,
+        variant = (app_embed, app_shell, __version__, _COMPACT_SCRIPTS.revision,
                    json.dumps(selected_app, sort_keys=True) if app_shell else "")
         return _INDEX_PAGE_CACHE.load(_INDEX_HTML_PATH, STATIC_DIR, variant,
                                       transform, _stamp_static_urls)
@@ -36618,6 +36642,10 @@ def _static_br_schedule_page_assets():
             (STATIC_DIR / "index.html").read_text(encoding="utf-8", errors="replace")))
     except OSError:
         return
+    def precompress(key, body):
+        _static_br_schedule((key, "br"), lambda: body, lambda: key)
+
+    _COMPACT_SCRIPTS.prepare(STATIC_DIR, names, _STATIC_ENCODING_DISK_CACHE, precompress)
     for name in [*names, *(n for n in BUNDLES if n not in names)]:
         try:
             if name in BUNDLES:
@@ -51864,6 +51892,8 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
         gzip and through a full parse on every boot, and it also disables
         the browser's compiled-code cache for the script.
         """
+        compact_body = None
+        versions = urllib.parse.parse_qs(query or "").get("v", [])
         try:
             if bundle is not None:
                 stamp, key, size = bundle.metadata()
@@ -51871,11 +51901,16 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                 st = resolved.stat()
                 stamp, size = str(int(st.st_mtime)), st.st_size
                 key = _static_file_encoding_key(resolved, st)
+                if resolved.suffix == ".js" and any(v.startswith("js-") for v in versions):
+                    compact = _COMPACT_SCRIPTS.get(resolved, st)
+                    if compact and compact[0] in versions:
+                        stamp, key, compact_body = compact
+                        size = len(compact_body)
         except OSError as e:
             self.send_json({"error": str(e)}, 500)
             return
         etag = f'"{stamp}-{size}"'
-        stamped = stamp in urllib.parse.parse_qs(query or "").get("v", [])
+        stamped = stamp in versions
         cache_control = "private, max-age=31536000, immutable" if stamped else "private, no-cache"
         inm = self.headers.get("If-None-Match", "") or ""
         if etag in [tag.strip() for tag in inm.split(",")]:
@@ -51910,7 +51945,7 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                 break
             if body is None:
                 try:
-                    body = (bundle if bundle is not None else resolved).read_bytes()
+                    body = compact_body if compact_body is not None else (bundle or resolved).read_bytes()
                 except OSError as e:
                     self.send_json({"error": str(e)}, 500)
                     return
@@ -51921,14 +51956,16 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                 _STATIC_ENCODING_DISK_CACHE.put(encoding_key, body)
                 break
         if enc == "br" and stamped and (key, "br") not in _STATIC_BR_FINAL:
-            if bundle is not None:
+            if compact_body is not None:
+                _static_br_schedule((key, "br"), lambda: compact_body, lambda: key)
+            elif bundle is not None:
                 _static_br_schedule((key, "br"), bundle.read_bytes, lambda: bundle.metadata()[1])
             else:
                 _static_br_schedule((key, "br"), resolved.read_bytes,
                                     lambda: _static_file_encoding_key(resolved, resolved.stat()))
         if body is None:
             try:
-                body = (bundle if bundle is not None else resolved).read_bytes()
+                body = compact_body if compact_body is not None else (bundle or resolved).read_bytes()
             except OSError as e:
                 self.send_json({"error": str(e)}, 500)
                 return
