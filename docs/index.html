@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CCC: Your agents are on call. You are not.</title>
-<meta name="description" content="CCC puts coding agents on call for your product. Bugs and tickets go into a queue that worker agents fix. It messages you for a real decision and takes your reply.">
+<title>CCC: one IDE on top of any model</title>
+<meta name="description" content="CCC is a local IDE for the coding agents you already run: Claude, Codex, Cursor, Grok, and the rest. It also puts them on call, and messages you only for a real decision.">
 <link rel="canonical" href="https://ccc.amirfish.ai">
 <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
 
-<meta property="og:title" content="CCC: Your agents are on call. You are not.">
-<meta property="og:description" content="Bugs and the tickets you hand off go into a queue that worker agents pick up and fix. CCC messages you when it needs a real decision and takes your answer from the same thread.">
+<meta property="og:title" content="CCC: one IDE on top of any model">
+<meta property="og:description" content="A local IDE for Claude, Codex, Cursor, Grok, and the rest. On call when you want the agents working without you.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://ccc.amirfish.ai">
 <meta property="og:image" content="https://ccc.amirfish.ai/images/social-preview.png?v=6">
@@ -118,6 +118,30 @@
     -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
   }
   h1.hero-title .dim { color: var(--fg-dim); }
+  h1.hero-title, .lede.hero-story { transition: opacity 280ms ease; }
+  h1.hero-title.is-out, .lede.hero-story.is-out { opacity: 0; }
+  h1.hero-title { min-height: 3.2em; }
+  .slogan-pause {
+    margin: 0 0 8px; padding: 0; border: 0; background: none;
+    font-family: var(--mono); font-size: 12px; color: var(--fg-mute);
+    cursor: pointer; letter-spacing: 0.04em;
+  }
+  .slogan-pause:hover { color: var(--orange); }
+  .chips-label {
+    margin: 14px 0 8px; font-family: var(--mono); font-size: 11px;
+    letter-spacing: 0.08em; text-transform: uppercase; color: var(--fg-mute);
+  }
+  .feat-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 32px; }
+  .feat-list .group { grid-column: 1 / -1; margin: 22px 0 4px; font-size: 15px; letter-spacing: -0.01em; }
+  .feat-list .group:first-child { margin-top: 0; }
+  .feat-list li { font-size: 14.5px; color: var(--fg-dim); }
+  .feat-list li b { font-family: var(--mono); font-weight: 600; color: var(--fg-mute); margin-right: 8px; }
+  .feat-note { margin: 22px 0 0; font-size: 13px; color: var(--fg-mute); max-width: 70ch; }
+  @media (max-width: 720px) { .feat-list { grid-template-columns: 1fr; } }
+  @media (prefers-reduced-motion: reduce) {
+    h1.hero-title, .lede.hero-story { transition: none; }
+    .slogan-pause { display: none; }
+  }
   .lede { font-size: 19px; color: var(--fg-dim); max-width: 56ch; margin: 0 0 12px; }
   .lede .tag { color: var(--fg); }
   .cta-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; justify-content: center; }
@@ -701,6 +725,7 @@
       <span class="version">v7.1</span>
     </div>
     <nav class="nav-links">
+      <a href="#features">Features</a>
       <a href="#how">On-call</a>
       <a class="captain-link nav-extra" href="/captain/">Captain</a>
       <a class="nav-extra" href="/watchtower/">WatchTower</a>
@@ -719,14 +744,14 @@
         <div class="hero-copy fade-target">
           <div class="eyebrow">
             <span class="badge">v7.1</span>
-            <span>On-call preview</span><span class="sep">&middot;</span><span>Local</span><span class="sep">&middot;</span><span>Source-available</span><span class="sep">&middot;</span><span>FSL-1.1-MIT</span>
+            <span>IDE for any model</span><span class="sep">&middot;</span><span>On-call</span><span class="sep">&middot;</span><span>Local</span><span class="sep">&middot;</span><span>Source-available</span>
           </div>
-          <h1 class="hero-title">
-            Your agents are<br><span class="orange">on call</span>.<br><span class="dim">You are not.</span>
+          <h1 class="hero-title" id="hero-slogan">
+            One of the best IDEs<br><span class="orange">on any model.</span>
           </h1>
-          <p class="lede">
-            Bugs from customers and monitoring, and the tickets you hand off, go into a queue that worker agents pick up and fix. CCC decides the small reversible things, messages you when it needs a real decision, and <span class="tag">takes your answer from the same thread.</span>
-          </p>
+          <button type="button" class="slogan-pause" id="hero-pause" aria-controls="hero-slogan" aria-pressed="false">Pause</button>
+          <p class="lede hero-story" id="hero-story">Claude, Codex, Cursor, Grok, and the rest, in one session list on your machine.</p>
+          <p class="chips-label">When it needs you</p>
           <div class="chips" aria-label="Channels for alerts and replies">
             <span class="chip"><svg class="ico" aria-hidden="true"><use href="#i-mail"/></svg>Email</span>
             <span class="chip"><svg class="ico" aria-hidden="true"><use href="#i-send"/></svg>Telegram</span>
@@ -847,8 +872,124 @@ Reply yes to tell Dana it is fixed, or no to skip.</div>
         </div>
       </div>
       <div class="demo-link fade-target">
-        The session view is where you look when you want detail. On-call works with no browser open.
+        The session view is the IDE. On-call is those same agents, messaging you only for a decision.
       </div>
+    </div>
+  </section>
+
+  <section id="features">
+    <div class="wrap">
+      <div class="section-eyebrow fade-target">What CCC already does</div>
+      <h2 class="fade-target">One hundred features. <span class="orange">Shipped.</span></h2>
+      <p class="section-lede fade-target">The IDE on top of the agents you already run, and the on-call desk for when you step away. Drawn from the product's own feature lists.</p>
+      <ul class="feat-list fade-target">
+        <li class="group"><h3>The IDE</h3></li>
+        <li><b>01</b> One session list for nine engines</li>
+        <li><b>02</b> Claude Code, Codex, Cursor, Antigravity, Kilo, Kimi, OpenCode, Grok, and Devin</li>
+        <li><b>03</b> Sessions started in a terminal show up on their own</li>
+        <li><b>04</b> Start an agent from CCC and keep the conversation in the browser</li>
+        <li><b>05</b> Resume a dormant session by sending the next message</li>
+        <li><b>06</b> Close the tab. The agents keep running</li>
+        <li><b>07</b> No per-session setup, and nothing to migrate</li>
+        <li><b>08</b> Split conversations, each with its own input</li>
+        <li><b>09</b> Optional board of session states</li>
+        <li><b>10</b> Flow canvas for the work sessions belong to</li>
+        <li><b>11</b> Project tree, with the live sessions kept above it</li>
+        <li><b>12</b> Full-text search across Claude Code and Codex history</li>
+        <li><b>13</b> Optional semantic search when the words are gone</li>
+        <li><b>14</b> Opt-in history longer than Claude's 30-day cleanup</li>
+        <li><b>15</b> ccc recall for you, and the same command for agents</li>
+        <li><b>16</b> ccc brief, a compact handoff of a session</li>
+        <li><b>17</b> Relate a file to the sessions and commits around it</li>
+        <li><b>18</b> Search paired machines and merge the ranked hits</li>
+        <li><b>19</b> The row says what the agent did and what it is asking</li>
+        <li><b>20</b> One tap picks an option and the agent continues</li>
+        <li><b>21</b> Question tags open the full explanation again</li>
+        <li><b>22</b> Highlight a passage and send that excerpt back</li>
+        <li><b>23</b> Read text files, images, and PDFs inside the conversation</li>
+        <li><b>24</b> Approve Claude Code permission prompts inline</li>
+        <li><b>25</b> Steer a turn that is already running</li>
+        <li><b>26</b> Queue a follow-up while the agent works</li>
+        <li><b>27</b> See the skills an agent loaded and the tools it called</li>
+        <li><b>28</b> Compaction shown as stages and tokens freed</li>
+        <li><b>29</b> Context left, visible before you open the transcript</li>
+        <li><b>30</b> Regenerate a session title</li>
+        <li><b>31</b> Jump to the session's terminal on macOS</li>
+        <li><b>32</b> Open the same session in Claude Desktop</li>
+        <li><b>33</b> Spawn the next session in a fresh git worktree</li>
+        <li><b>34</b> Worktree init can copy local env files and install dependencies</li>
+        <li><b>35</b> Pin a strategy session and nest workers under it</li>
+        <li><b>36</b> Lane map of parent and child sessions</li>
+        <li><b>37</b> A continuation stays in the same session family</li>
+        <li><b>38</b> Group chat: one message reaches every participant</li>
+        <li><b>39</b> Cost tier on the row, before you spend the resume</li>
+        <li><b>40</b> Model policy honored by pickers, spawns, and queue workers</li>
+        <li class="group"><h3>Money and limits</h3></li>
+        <li><b>41</b> Usage bars for Claude, Codex, and Kimi, colored by risk</li>
+        <li><b>42</b> Time until each plan resets</li>
+        <li><b>43</b> Throughput: the API-priced value of work a plan did</li>
+        <li><b>44</b> A monthly share card</li>
+        <li><b>45</b> A $0 run shows what it would have cost</li>
+        <li><b>46</b> The first task can run on a free model</li>
+        <li><b>47</b> A local free-model router, with consent before a provider that logs prompts</li>
+        <li><b>48</b> When a paid session hits its limit, continue on a free model</li>
+        <li><b>49</b> Auto mode uses your routine and deep rankings</li>
+        <li><b>50</b> Continue a stale session on a cheaper engine, model, or effort</li>
+        <li><b>51</b> Decision inbox for stalled sessions and wasted tokens</li>
+        <li><b>52</b> Hold a session that keeps waking itself, and release it when you type</li>
+        <li class="group"><h3>On call and queues</h3></li>
+        <li><b>53</b> On-call turns incoming bugs into tickets agents pick up</li>
+        <li><b>54</b> Off until you run ccc oncall setup</li>
+        <li><b>55</b> Customer email, SMS, and WhatsApp can open work</li>
+        <li><b>56</b> GitHub issues, Sentry, and PostHog exceptions</li>
+        <li><b>57</b> A URL check, or any command you already run</li>
+        <li><b>58</b> CCC messages you for a real decision, not for every step</li>
+        <li><b>59</b> Your reply in that thread is the agent's answer</li>
+        <li><b>60</b> One switch lets agents decide small reversible things</li>
+        <li><b>61</b> Email, Telegram, iMessage, SMS, WhatsApp, and ntfy</li>
+        <li><b>62</b> You choose whether the customer is told the fix shipped</li>
+        <li><b>63</b> WatchTower queues outlive the session that started them</li>
+        <li><b>64</b> A worker claims, fixes, verifies, commits, and takes the next ticket</li>
+        <li><b>65</b> Queue health trusts the tickets, not the agent's own status</li>
+        <li><b>66</b> A stuck queue can wake its worker</li>
+        <li><b>67</b> Workers read the queue's shared learnings, then write back</li>
+        <li><b>68</b> Plan to fleet: preview tickets, approve them, start a worker</li>
+        <li><b>69</b> Auto-fix wizard from a GitHub repo through a live test issue</li>
+        <li><b>70</b> Future queue workers can move to another engine when a plan is exhausted</li>
+        <li><b>71</b> File a ticket by pointing at a UI element</li>
+        <li><b>72</b> Start from a GitHub issue. Verify closes it with the commit SHA</li>
+        <li><b>73</b> Issue bodies and comments render in CCC</li>
+        <li><b>74</b> Warn before spawning work that already shipped</li>
+        <li><b>75</b> Optional Vercel polling starts a fix for a new production error</li>
+        <li><b>76</b> System status, restart, and delivery receipts</li>
+        <li class="group"><h3>Phone, voice, and other machines</h3></li>
+        <li><b>77</b> Phone access over your tailnet, set up with a QR code</li>
+        <li><b>78</b> Optional PIN before a remote session opens</li>
+        <li><b>79</b> Send a photo or a file from the phone</li>
+        <li><b>80</b> Open installed CCC applications from the phone</li>
+        <li><b>81</b> Needs-you alerts on the Mac app, the browser, or an in-app toast</li>
+        <li><b>82</b> Dictate into the composer</li>
+        <li><b>83</b> Read a reply aloud</li>
+        <li><b>84</b> Experimental realtime voice</li>
+        <li><b>85</b> Inspect launchd and systemd routines, schedules, and logs</li>
+        <li><b>86</b> Ask an agent to add a routine. The operating system runs it</li>
+        <li><b>87</b> Paired machines can spawn, inject, and ask each other</li>
+        <li><b>88</b> One task can be split across sessions on more than one machine</li>
+        <li><b>89</b> After a restart, resume a session that was cut off mid-turn</li>
+        <li><b>90</b> Opt-in reruns follow guarded retry rules</li>
+        <li><b>91</b> Antigravity can use a work account and a personal account</li>
+        <li><b>92</b> Settings search, themes, and a replayable first-flight tour</li>
+        <li class="group"><h3>Trust, and the box it runs in</h3></li>
+        <li><b>93</b> Vault: a masked prompt, and the secret stays out of the transcript</li>
+        <li><b>94</b> Anonymous telemetry, a public contract, and no transcripts</li>
+        <li><b>95</b> Source-available under FSL-1.1-MIT, free to use at work</li>
+        <li><b>96</b> Binds to your machine. Nothing is hosted for you</li>
+        <li><b>97</b> macOS app, Homebrew, Linux, and Windows</li>
+        <li><b>98</b> Sparkle updates for the signed Mac app</li>
+        <li><b>99</b> A stdlib Python server and a no-build browser UI</li>
+        <li><b>100</b> A ccc CLI to spawn, send, and ask from a terminal</li>
+      </ul>
+      <p class="feat-note">Follow-up and model controls vary by engine. GitHub Copilot and Devin cloud sessions are read-only. On-call stays off until you enable it. Realtime voice is experimental.</p>
     </div>
   </section>
 
@@ -1556,6 +1697,61 @@ ccc ask queue-drain "what's your status?"   <span class="comment"># blocks for t
       root.querySelector('#try-reset').focus({preventScroll:true});
     });
   }
+})();
+</script>
+<script>
+(() => {
+  const title = document.getElementById('hero-slogan');
+  const story = document.getElementById('hero-story');
+  const pause = document.getElementById('hero-pause');
+  if (!title || !story || !pause) return;
+  const slides = [
+    ['One of the best IDEs<br><span class="orange">on any model.</span>', 'Claude, Codex, Cursor, Grok, and the rest, in one session list on your machine.'],
+    ['Your agents are<br><span class="orange">on call</span>.<br><span class="dim">You are not.</span>', 'Bugs and tickets go to a queue. CCC messages you only for a real decision, and your reply is the agent\'s answer.'],
+    ['A smart model plans.<br><span class="orange">A cheap model builds.</span>', 'Hand the slices to another engine, then review the diff.'],
+    ['The limit hits.<br><span class="orange">The fleet keeps going.</span>', 'A paid session can continue on a free model through a router on your machine.'],
+    ['See the session<br><span class="orange">that needs you.</span>', 'The row says what the agent did and what it is asking. One tap sends the answer.'],
+    ['Sessions you started<br><span class="orange">are already here.</span>', 'CCC reads each agent\'s own files. Close the tab and the agents keep running.'],
+    ['Answer from your phone.<br><span class="orange">Same thread.</span>', 'The message on your phone is the decision. Your reply is the agent\'s next instruction.'],
+    ['Search the work,<br><span class="dim">not the last</span> <span class="orange">30 days.</span>', 'Full-text history across sessions, and your agents can recall it too.'],
+    ['Hold the session<br><span class="orange">that will not stop.</span>', 'A runaway that keeps waking itself can be held. The next thing you type releases it.'],
+    ['What your plan did,<br><span class="orange">in dollars.</span>', 'See the API-priced work against the subscription you already pay for.'],
+    ['Secrets stay<br><span class="orange">out of the chat.</span>', 'Agents use credentials through the vault. The transcript never sees them.'],
+    ['One task.<br><span class="orange">More than one machine.</span>', 'Paired CCCs can spawn, steer, and ask across machines you already run.']
+  ];
+  let index = 0;
+  let timer = 0;
+  let held = false;
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function paint(next) {
+    title.innerHTML = slides[next][0];
+    story.textContent = slides[next][1];
+    title.classList.remove('is-out');
+    story.classList.remove('is-out');
+  }
+  function advance() {
+    title.classList.add('is-out');
+    story.classList.add('is-out');
+    window.setTimeout(() => {
+      index = (index + 1) % slides.length;
+      paint(index);
+    }, reduce ? 0 : 280);
+  }
+  function start() {
+    window.clearInterval(timer);
+    if (reduce || held) return;
+    timer = window.setInterval(advance, 5000);
+  }
+  pause.addEventListener('click', () => {
+    held = !held;
+    pause.setAttribute('aria-pressed', String(held));
+    pause.textContent = held ? 'Play' : 'Pause';
+    start();
+  });
+  title.addEventListener('mouseenter', () => { window.clearInterval(timer); });
+  title.addEventListener('mouseleave', start);
+  title.addEventListener('focusin', () => { window.clearInterval(timer); });
+  start();
 })();
 </script>
 </body>
