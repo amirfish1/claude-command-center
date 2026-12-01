@@ -33,6 +33,7 @@
 #loAccount[hidden] { display: none; }
 .lo-plan, #loTaskStatus, .lo-sources { font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
 .lo-plan, .lo-sources { color: var(--text-muted, #8b949e); }
+#loHeadroomStatus:empty { margin: 0; }
 .lo-task {
   display: flex;
   align-items: flex-start;

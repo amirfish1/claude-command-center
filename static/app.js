@@ -52612,7 +52612,7 @@
       queues:'Queue overrides', routing:'Worker fallback & model profiles', appearance:'Appearance',
       layout:'Layout & visibility', preferences:'Review & transfer preferences', notifications:'Notifications', voice:'Voice & sound',
       vault:'Saved secrets', 'api-keys':'Model provider keys', network:'Devices & remote access',
-      sessions:'Subscription costs', limits:'Usage limits', leftover:'Use spare quota',
+      sessions:'Subscription costs', limits:'Usage limits', leftover:'Unused plan quota',
       free:'Free model setup', capabilities:'Optional capabilities', maintenance:'Diagnostics & config access',
       tools:'Workspace tools', help:'Help & setup', experimental:'Preview features'};
     // One reset for the whole browser-side look, on Advanced. The per-page

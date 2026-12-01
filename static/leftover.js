@@ -8,7 +8,7 @@
  *
  * Gates: the floating offer card is pop-up id 'leftover-offer' and the daily
  * reminder is 'leftover-notification' (static/popups.js). Until they are
- * approved, only the Settings > Leftover Mode panel works (the user opens it
+ * approved, only the Settings > Unused plan quota panel works (the user opens it
  * on purpose) and this file does not poll /api/headroom in the background.
  */
 (function () {
@@ -68,10 +68,10 @@
     if (now - last < 86400000) return;
     if (notify.show({ id: 'leftover-' + Math.floor(now / 86400000), kind: 'leftover', title: 'Put your plan to work', body: summary(row), url: '/?ccc_settings=leftover' }) === true) put('ccc-leftover-notified-at', now);
   }
-  function request(url) {
+  function request(url, priority) {
     var controller = new AbortController();
     var timeout = setTimeout(function () { controller.abort(); }, 10000);
-    return fetch(url, { signal: controller.signal, cache: 'no-store' }).then(function (res) {
+    return fetch(url, { signal: controller.signal, cache: 'no-store', cccPriority: priority }).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (data) { return { status: res.status, data: data || {} }; });
     }).finally(function () { clearTimeout(timeout); });
   }
@@ -136,17 +136,20 @@
     var headline = el('loHeadline');
     if (!headline) return;
     var row = selected(), list = candidates(), picker = el('loAccount');
-    headline.textContent = row ? summary(row) : headroomState === 'missing' ? 'Usage estimates are not available in this build yet.'
+    el('loHeadroomStatus').textContent = headroomState === 'missing' ? 'Usage estimates are unavailable.'
       : headroomState === 'error' ? 'Could not read your usage. CCC will try again shortly.'
-      : headroomState === 'loading' ? 'Checking what is left on your plan…' : 'Nothing is about to expire. Check back closer to your plan reset.';
-    el('loEstimate').textContent = row && hasDollars(row) ? 'Estimated work at API prices, not cash or a refund.' : '';
+      : headroomState === 'loading' ? 'Checking plan usage…' : '';
+    el('loTaskPicker').hidden = !row;
+    syncToggle();
+    if (!row) return;
+    headline.textContent = summary(row);
+    el('loEstimate').textContent = hasDollars(row) ? 'Estimated work at API prices, not cash or a refund.' : '';
     var options = list.map(function (item) { return '<option value="' + esc(item.id) + '">' + esc(item.label || labels[item.engine]) + '</option>'; }).join('');
     if (picker.innerHTML !== options) picker.innerHTML = options;
     picker.hidden = list.length < 2;
-    if (row) { selectedId = row.id; picker.value = row.id; }
-    el('loPlan').textContent = (row ? 'Uses your ' + engineName(row) + ' plan in a separate worktree. No task starts by itself.' : 'Tasks become available when a fresh estimate says your plan may go unused.') + queueNote(panel.tasks);
+    selectedId = row.id; picker.value = row.id;
+    el('loPlan').textContent = 'Uses your ' + engineName(row) + ' plan in a separate worktree. No task starts by itself.' + queueNote(panel.tasks);
     renderTasks();
-    syncToggle();
   }
 
   // ── floating offer card (pop-up id 'leftover-offer') ──────────────────
@@ -268,7 +271,7 @@
   function poll() {
     if (document.hidden || pollBusy || (!panelVisible() && !autoAllowed())) return Promise.resolve();
     pollBusy = true;
-    return request('/api/headroom').then(function (res) {
+    return request('/api/headroom', panelVisible() ? 'user' : undefined).then(function (res) {
       var valid = res.status === 200 && res.data.ok === true && Array.isArray(res.data.rows);
       accounts = valid ? res.data.rows : [];
       headroomState = res.status === 404 ? 'missing' : valid ? 'ready' : 'error';
@@ -281,9 +284,9 @@
     }).finally(function () { pollBusy = false; });
   }
   function loadTasks(folder, version, deadline) {
-    if (!panelVisible() || !folder || version !== panel.generation) return;
+    if (!panelVisible() || !selected() || !folder || version !== panel.generation) return;
     el('loTaskStatus').textContent = panel.tasks.length ? 'Suggestions update automatically.' : 'Looking for tasks in this folder…';
-    request('/api/leftover/proposals?repo_path=' + encodeURIComponent(folder)).then(function (res) {
+    request('/api/leftover/proposals?repo_path=' + encodeURIComponent(folder), 'user').then(function (res) {
       if (version !== panel.generation || folder !== panel.repo) return;
       if (res.status !== 200 || res.data.ok !== true) {
         panel.tasks = []; renderTasks();
@@ -314,7 +317,7 @@
       opened = true;
       var current = activeRepo() || get('ccc-leftover-repo') || '';
       if (current) { el('loRepoInput').value = current; changeRepo(current); }
-      request('/api/repo/list').then(function (res) {
+      request('/api/repo/list', 'user').then(function (res) {
         var options = (res.data.repos || []).concat(res.data.suggested || []);
         el('loRepos').innerHTML = options.map(function (item) { return '<option value="' + esc(item.path) + '">' + esc(item.label || item.path) + '</option>'; }).join('');
       }).catch(function () {});
@@ -377,14 +380,15 @@
     var tab = document.createElement('button');
     tab.type = 'button'; tab.className = 'settings-rail-item'; tab.id = 'settingsRailTab-leftover';
     tab.setAttribute('data-section-target', 'leftover'); tab.setAttribute('role', 'tab'); tab.setAttribute('aria-selected', 'false'); tab.setAttribute('aria-controls', 'settingsSection-leftover');
-    tab.innerHTML = '<span>Leftover Mode</span>'; rail.appendChild(tab);
+    tab.textContent = 'Unused plan quota'; rail.appendChild(tab);
     var section = document.createElement('section');
     section.id = 'settingsSection-leftover'; section.className = 'settings-section'; section.setAttribute('data-section-id', 'leftover'); section.setAttribute('role', 'tabpanel'); section.setAttribute('aria-labelledby', tab.id); section.setAttribute('aria-hidden', 'true');
-    section.innerHTML = '<div class="settings-section-eyebrow">Leftover Mode</div><p class="settings-section-note">Use your plan before it resets. Pick a task and CCC starts it for you. Nothing starts until you click.</p>'
-      + '<div class="settings-row" data-keywords="leftover unused allowance reset reminders"><div class="settings-row-main"><div class="settings-row-label">Leftover offers</div><div class="settings-row-desc">Let me know when at least 20% of my plan may go unused within a day. At most one reminder a day.</div></div><div class="settings-row-control"><button type="button" class="settings-toggle" id="loEnabled" role="switch" aria-checked="true" aria-label="Leftover offers"><span class="settings-toggle-track"><span class="settings-toggle-thumb"></span></span></button></div></div>'
-      + '<div class="lo-hero"><h2 id="loHeadline" aria-live="polite">Checking what is left on your plan…</h2><p id="loEstimate"></p><select id="loAccount" aria-label="Plan to use" hidden></select></div>'
+    section.innerHTML = '<div class="settings-section-eyebrow">Unused plan quota</div>'
+      + '<div class="settings-row" data-keywords="leftover spare quota unused allowance reset reminders"><div class="settings-row-main"><div class="settings-row-label" id="loEnabledLabel">Task suggestions and reminders</div><div class="settings-row-desc" id="loEnabledDesc">When a plan resets within 24 hours and at least 20% may go unused, CCC can suggest tasks and send up to one reminder a day.</div></div><div class="settings-row-control"><button type="button" class="settings-toggle" id="loEnabled" role="switch" aria-checked="true" aria-labelledby="loEnabledLabel" aria-describedby="loEnabledDesc"><span class="settings-toggle-track"><span class="settings-toggle-thumb"></span></span></button></div></div>'
+      + '<p id="loHeadroomStatus" class="lo-plan" role="status">Checking plan usage…</p>'
+      + '<div id="loTaskPicker" hidden><div class="lo-hero"><h2 id="loHeadline" aria-live="polite"></h2><p id="loEstimate"></p><select id="loAccount" aria-label="Plan to use" hidden></select></div>'
       + '<label class="lo-folder" for="loRepoInput">Project folder<input id="loRepoInput" type="text" list="loRepos" autocomplete="off" placeholder="Choose or paste a repository folder"><datalist id="loRepos"></datalist></label>'
-      + '<p id="loPlan" class="lo-plan"></p><p id="loTaskStatus" role="status">Choose a folder to find tasks.</p><div id="loTasks"></div><p id="loSources" class="lo-sources"></p>';
+      + '<p id="loPlan" class="lo-plan"></p><p id="loTaskStatus" role="status">Choose a folder to find tasks.</p><div id="loTasks"></div><p id="loSources" class="lo-sources"></p></div>';
     pane.appendChild(section);
     el('loEnabled').addEventListener('click', function () { setEnabled(!enabled()); poll(); });
     el('loAccount').addEventListener('change', function () { selectedId = this.value; renderPanel(); renderOffer(); });
