@@ -1069,6 +1069,7 @@
         const workerInstructions = workerQueue
           && /\bYour worker id is [A-Za-z0-9_-]+\b/i.test(cleanedText);
         let textHtml;
+        let trailingImagesHtml = _isPinned ? '' : imagesHtml;
         if (notification) {
           textHtml = renderTaskNotificationBlock(notification, cleanedText, true);
         } else if (ev.skill) {
@@ -1100,8 +1101,10 @@
               + _imagesHtml
               + '</div>';
           } else {
-            const _peerHtml = ev.peer ? formatPeerMessageHtml(cleanedText) : '';
-            textHtml = '<div class="user-msg" dir="auto" data-raw-text="' + escapeAttr(cleanedText) + '">' + bridgeSenderHtml + (_peerHtml || (_codexPane ? renderCodexUserText(cleanedText) : linkifyPastedImages(escapeHtml(cleanedText)))) + '</div>';
+            const peerReportHtml = ev.peer ? formatPeerMessageHtml(cleanedText, bridgeSenderHtml, imagesHtml) : '';
+            if (peerReportHtml) trailingImagesHtml = '';
+            textHtml = '<div class="user-msg" dir="auto" data-raw-text="' + escapeAttr(cleanedText) + '">'
+              + (peerReportHtml || bridgeSenderHtml + (_codexPane ? renderCodexUserText(cleanedText) : linkifyPastedImages(escapeHtml(cleanedText)))) + '</div>';
           }
         } else {
           textHtml = bridgeSenderHtml ? '<div class="user-msg" dir="auto" data-raw-text="">' + bridgeSenderHtml + '</div>' : '';
@@ -1130,7 +1133,7 @@
           + ambientContextHtml(ev.ambient_context)
           + textHtml
           + eventModelMetaHtml(ev, 'user')
-          + (_isPinned ? '' : imagesHtml)
+          + trailingImagesHtml
           + userSteerHtml;
         }
 

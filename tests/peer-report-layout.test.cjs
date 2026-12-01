@@ -8,7 +8,7 @@ const app = require('./legacy-dashboard-source.cjs');
 const css = fs.readFileSync(process.env.PEER_REPORT_CSS || require.resolve('../static/app.css'), 'utf8');
 const helpers = app.slice(app.indexOf('  const PEER_LABEL_RE ='), app.indexOf('  function renderImageDescriptors('));
 
-test('peer reports keep their preview, disclosure and expanded evidence readable', async () => {
+test('peer reports show a single status row and disclose attribution and evidence', async () => {
   const browser = await puppeteer.launch({ executablePath: findChromePath(), args: ['--no-sandbox'] });
   try {
     // Normal and compact readers; the latter must not clamp a native disclosure.
@@ -24,7 +24,7 @@ test('peer reports keep their preview, disclosure and expanded evidence readable
         await page.setViewport({ width, height: 950 });
         await page.setContent(`<html data-theme="${theme === 'stitch' ? 'dark' : theme}"><body class="${compact ? 'conv-compact' : ''}">
           <div class="conv-pane ${engine} ${theme === 'light' ? 'has-conv-bg conv-bg-light' : theme === 'stitch' ? 'has-conv-bg' : ''}" ${theme === 'stitch' ? 'data-conv-bg="stitch"' : ''} style="${theme === 'light' ? '--conv-bg:#f8f3e9;--conv-text:#20252d;--conv-text-muted:#64696f;--conv-accent:#245a9a;--conv-user-text:#245a9a' : '--conv-bg:#0d1117;--conv-text:#c9d1d9;--conv-accent:#6e8caf'}">
-            <div class="conversations-view"><div class="event user_text peer-message has-user-steer"><div class="user-msg"><span class="peer-sender"><span class="peer-sender-name">Review worker</span><span class="peer-sender-mode">claimed via relay · reply route available</span></span><div id="report"></div></div><button class="user-message-steer">Steer</button></div>
+            <div class="conversations-view"><div class="event user_text peer-message"><div class="user-msg"><div id="report"></div></div></div>
             <div class="event assistant"><div class="assistant-text">I’ll check the changes and validation before marking that part complete.</div></div></div>
           </div></body></html>`);
         await page.addStyleTag({ content: css + '\nbody{display:block;margin:0;padding:12px;height:auto;overflow:auto}.conv-pane{height:auto;display:block}.conversations-view{display:block!important;overflow:visible;height:auto;zoom:' + zoom + '}' + (theme === 'light' ? '.conversations-view{background:var(--conv-bg)}' : '.conv-pane{--conv-text:var(--text);--conv-accent:var(--accent)}') });
@@ -35,40 +35,48 @@ test('peer reports keep their preview, disclosure and expanded evidence readable
           const currentConversation = ''; const currentSession = null; const sessionIdByConv = {};
           function activeConvRepoPath() { return ''; }
           ${helpers}
-          document.querySelector('#report').outerHTML = formatPeerMessageHtml('STATUS: SUCCEEDED\\nSUMMARY: Merged two queue review skills and their older alias into one unified review workflow, preserving the operational checks, content review, safe repairs and escalation instructions for every queue.\\nFILES: src/review.js; tests/review.test.js\\nVALIDATION: All checks passed.');
+          document.querySelector('#report').outerHTML = formatPeerMessageHtml(
+            'STATUS:\\n**SUCCEEDED**\\nSUMMARY: Merged two queue review skills and their older alias into one unified review workflow, preserving the operational checks, content review, safe repairs and escalation instructions for every queue.\\nFILES: src/review.js; tests/review.test.js\\nVALIDATION: All checks passed.',
+            '<span class="peer-sender"><a class="peer-sender-name" href="?session=worker">Review worker</a><span class="peer-sender-mode">claimed via relay · reply route available</span></span>',
+            '<img alt="Verification screenshot" width="48" height="32">'
+          );
         ` });
         const measure = () => page.evaluate(() => {
           const row = document.querySelector('.peer-message'), msg = row.querySelector('.user-msg');
-          const preview = row.querySelector('summary'), detail = row.querySelector('.peer-report-expand');
+          const toggle = row.querySelector('summary'), body = row.querySelector('.peer-report-body');
           const rect = el => { const r = el.getBoundingClientRect(); return { top:r.top,bottom:r.bottom,left:r.left,right:r.right,height:r.height }; };
-          const range = document.createRange(); range.selectNodeContents(row.querySelector('.peer-report-summary'));
-          const lastTextBottom = Math.max(...Array.from(range.getClientRects(), r => r.bottom));
-          return { row:rect(row), msg:rect(msg), preview:rect(preview), detail:rect(detail), lastTextBottom,
-            next:rect(row.nextElementSibling), clip:getComputedStyle(msg).overflowY,
+          return { row:rect(row), msg:rect(msg), toggle:rect(toggle), text:row.innerText.trim(),
+            next:rect(row.nextElementSibling),
             innerFill:getComputedStyle(msg).backgroundImage, innerColor:getComputedStyle(msg).backgroundColor,
-            outerFill:getComputedStyle(row).backgroundImage, scrollWidth:document.documentElement.scrollWidth,
-            sender:rect(row.querySelector('.peer-sender')), steer:rect(row.querySelector('button')),
-            body:rect(row.querySelector('.peer-report-body')) };
+            outerColor:getComputedStyle(row).backgroundColor, scrollWidth:document.documentElement.scrollWidth,
+            sender:body.querySelector('.peer-sender-name').getAttribute('href'),
+            attachment:body.querySelector('img').checkVisibility({ contentVisibilityAuto:true }),
+            body:rect(body) };
         });
         let m = await measure();
         const label = `${width}/${engine}/${theme}/compact=${compact}`;
         if (process.env.PEER_REPORT_SCREENSHOTS) await page.screenshot({ path: `${process.env.PEER_REPORT_SCREENSHOTS}/${theme}-${width}-${compact ? 'compact' : 'normal'}.png`, fullPage:true });
-        assert.ok(m.detail.top >= m.lastTextBottom - 1, `${label}: Details overlaps preview text`);
-        assert.ok(m.msg.bottom >= m.preview.bottom - 1, `${label}: preview is clipped`);
+        assert.equal(m.text, 'SUCCEEDED', `${label}: only the status is visible`);
+        assert.equal(m.attachment, false, `${label}: attachment is collapsed`);
+        assert.ok(m.row.height - m.toggle.height <= 4, `${label}: disclosure fills the green row`);
         assert.ok(m.next.top >= m.row.bottom - 1, `${label}: report covers following reply`);
         assert.ok(m.scrollWidth <= width, `${label}: horizontal overflow`);
-        assert.ok(m.sender.right <= m.steer.left + 1 || m.sender.top >= m.steer.bottom, `${label}: attribution overlaps Steer`);
+        assert.notEqual(m.outerColor, 'rgba(0, 0, 0, 0)', `${label}: report surface is visible`);
         assert.equal(m.innerFill, 'none', `${label}: no second tinted bubble`);
         assert.equal(m.innerColor, 'rgba(0, 0, 0, 0)', `${label}: one report surface`);
-        await page.focus('.peer-report-preview');
+        await page.focus('.peer-report-toggle');
         await page.keyboard.press('Enter');
         assert.equal(await page.$eval('.peer-report', el => el.open), true);
         m = await measure();
+        assert.equal(m.sender, '?session=worker');
+        assert.ok(m.attachment, `${label}: attachment visible when expanded`);
+        assert.match(m.text, /Review worker[\s\S]*Merged two queue review skills[\s\S]*All checks passed/);
         assert.ok(m.msg.bottom >= m.body.bottom - 1, `${label}: expanded evidence clipped`);
         assert.ok(m.next.top >= m.body.bottom - 1, `${label}: expanded evidence overlaps reply`);
         await page.keyboard.press('Space');
         assert.equal(await page.$eval('.peer-report', el => el.open), false);
-        await page.click('.peer-report-preview');
+        m = await measure();
+        await page.mouse.click(m.toggle.right - 8, m.toggle.top + m.toggle.height / 2);
         assert.equal(await page.$eval('.peer-report', el => el.open), true);
       } finally { await page.close(); }
     }
