@@ -88,6 +88,11 @@
   .hero-copy { grid-column: 1; grid-row: 1; align-self: end; }
   .hero-actions { grid-column: 1; grid-row: 2; align-self: start; }
   .hero-thread { grid-column: 2; grid-row: 1 / span 2; }
+  .hero-shot { margin: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: #0a0d11; box-shadow: 0 30px 60px -30px rgba(0, 0, 0, 0.7); }
+  .hero-shot img { display: block; width: 100%; height: 440px; object-fit: cover; object-position: left top; background: #0a0d11; transition: opacity 280ms ease; }
+  .hero-shot img.is-out { opacity: 0; }
+  .hero-shot figcaption { margin: 0; padding: 10px 14px 12px; font-family: var(--mono); font-size: 12px; line-height: 1.45; color: var(--fg-mute); }
+  @media (max-width: 900px) { .hero-shot img { height: 240px; } }
   @media (max-width: 900px) {
     .hero { padding: 44px 0 32px; }
     .hero-grid { grid-template-columns: minmax(0, 1fr); }
@@ -763,39 +768,10 @@
         </div>
 
         <div class="hero-thread fade-target">
-          <div class="phone-wrap">
-            <div class="phone" role="img" aria-label="A chat thread on a phone. CCC asks for one decision about ticket SHOP-12, you reply keep it, and later CCC reports the fix and you reply yes to tell the customer.">
-              <div class="phone-screen">
-                <div class="phone-top">
-                  <span class="phone-avatar">CCC</span>
-                  <div>
-                    <div class="phone-name">CCC On-call</div>
-                    <div class="phone-sub">agents working</div>
-                  </div>
-                </div>
-                <div class="chat play">
-                  <div class="b in" style="--i:0"><b>SHOP-12 needs a decision (#4)</b>
-Checkout button does nothing on Safari
-
-Keep the old redirect as a fallback for one release, or remove it now?
-Agent recommends: keep it for one release.
-
-Reply with your answer.</div>
-                  <div class="b out" style="--i:2">keep it</div>
-                  <div class="b in" style="--i:3">Sent to the agent on SHOP-12.</div>
-                  <div class="chat-gap" style="--i:4">later</div>
-                  <div class="b in" style="--i:5"><b>Fixed: SHOP-12 (#7)</b>
-Checkout button does nothing on Safari
-The click handler was bound before the button rendered. Bound it after render and added a test.
-
-Reply yes to tell Dana it is fixed, or no to skip.</div>
-                  <div class="b out" style="--i:7">yes</div>
-                  <div class="b in" style="--i:8">Sent to Dana.</div>
-                </div>
-              </div>
-            </div>
-            <p class="phone-cap">An illustration of the thread on your phone. The message text is what CCC sends. Example data.</p>
-          </div>
+          <figure class="hero-shot" id="hero-shot">
+            <img id="hero-image" src="./images/ccc-v5-43-hero.png" alt="CCC session list beside an open conversation. Demo data.">
+            <figcaption id="hero-caption">The session view. Demo data.</figcaption>
+          </figure>
         </div>
 
         <div class="hero-actions fade-target">
@@ -1704,34 +1680,43 @@ ccc ask queue-drain "what's your status?"   <span class="comment"># blocks for t
   const title = document.getElementById('hero-slogan');
   const story = document.getElementById('hero-story');
   const pause = document.getElementById('hero-pause');
-  if (!title || !story || !pause) return;
+  const shot = document.getElementById('hero-image');
+  const caption = document.getElementById('hero-caption');
+  if (!title || !story || !pause || !shot || !caption) return;
   const slides = [
-    ['One of the best IDEs<br><span class="orange">on any model.</span>', 'Claude, Codex, Cursor, Grok, and the rest, in one session list on your machine.'],
-    ['Your agents are<br><span class="orange">on call</span>.<br><span class="dim">You are not.</span>', 'Bugs and tickets go to a queue. CCC messages you only for a real decision, and your reply is the agent\'s answer.'],
-    ['A smart model plans.<br><span class="orange">A cheap model builds.</span>', 'Hand the slices to another engine, then review the diff.'],
-    ['The limit hits.<br><span class="orange">The fleet keeps going.</span>', 'A paid session can continue on a free model through a router on your machine.'],
-    ['See the session<br><span class="orange">that needs you.</span>', 'The row says what the agent did and what it is asking. One tap sends the answer.'],
-    ['Sessions you started<br><span class="orange">are already here.</span>', 'CCC reads each agent\'s own files. Close the tab and the agents keep running.'],
-    ['Answer from your phone.<br><span class="orange">Same thread.</span>', 'The message on your phone is the decision. Your reply is the agent\'s next instruction.'],
-    ['Search the work,<br><span class="dim">not the last</span> <span class="orange">30 days.</span>', 'Full-text history across sessions, and your agents can recall it too.'],
-    ['Hold the session<br><span class="orange">that will not stop.</span>', 'A runaway that keeps waking itself can be held. The next thing you type releases it.'],
-    ['What your plan did,<br><span class="orange">in dollars.</span>', 'See the API-priced work against the subscription you already pay for.'],
-    ['Secrets stay<br><span class="orange">out of the chat.</span>', 'Agents use credentials through the vault. The transcript never sees them.'],
-    ['One task.<br><span class="orange">More than one machine.</span>', 'Paired CCCs can spawn, steer, and ask across machines you already run.']
+    ['One of the best IDEs<br><span class="orange">on any model.</span>', 'Claude, Codex, Cursor, Grok, and the rest, in one session list on your machine.', './images/ccc-v5-43-hero.png', 'CCC session list beside an open conversation. Demo data.', 'The session view. Demo data.'],
+    ['Your agents are<br><span class="orange">on call</span>.<br><span class="dim">You are not.</span>', 'Bugs and tickets go to a queue. CCC messages you only for a real decision, and your reply is the agent\'s answer.', './images/feature-wall/queues.gif', 'CCC queue inbox with a ticket waiting on a decision. Demo data.', 'A ticket waiting on a decision. Demo data.'],
+    ['A smart model plans.<br><span class="orange">A cheap model builds.</span>', 'Hand the slices to another engine, then review the diff.', './images/ccc-v5-29-orchestration-final.png', 'An orchestrator planning the work and delegating steps to cheaper models. Demo data.', 'Plan on a strong model. Build on a cheaper one. Demo data.'],
+    ['The limit hits.<br><span class="orange">The fleet keeps going.</span>', 'A paid session can continue on a free model through a router on your machine.', './images/feature-wall/limit-hit.gif', 'Claude usage almost gone, with sessions still running through the free router. Demo data.', 'Almost no plan left. The sessions are still running. Demo data.'],
+    ['See the session<br><span class="orange">that needs you.</span>', 'The row says what the agent did and what it is asking. One tap sends the answer.', './images/ccc-v5-41-question.png', 'A session asking how refunds should work, with two options on the card. Demo data.', 'The question, and the one-tap answers. Demo data.'],
+    ['Sessions you started<br><span class="orange">are already here.</span>', 'CCC reads each agent\'s own files. Close the tab and the agents keep running.', './images/feature-wall/fleet-scan.gif', 'CCC gathering existing coding sessions into one list. Demo data.', 'Sessions gathered from where you already started them. Demo data.'],
+    ['Answer from your phone.<br><span class="orange">Same thread.</span>', 'The message on your phone is the decision. Your reply is the agent\'s next instruction.', './images/feature-wall/mobile.gif', 'The CCC session list on a phone. Demo data.', 'The same list, on your phone. Demo data.'],
+    ['Search the work,<br><span class="dim">not the last</span> <span class="orange">30 days.</span>', 'Full-text history across sessions, and your agents can recall it too.', './images/feature-wall/search.gif', 'Searching across CCC session history. Demo data.', 'Search across the history. Demo data.'],
+    ['Hold the session<br><span class="orange">that will not stop.</span>', 'A runaway that keeps waking itself can be held. The next thing you type releases it.', './images/decision-inbox.png', 'CCC decision inbox showing a stalled queue and the choices it leaves you.', 'Stalled work, and the choice it leaves you.'],
+    ['What your plan did,<br><span class="orange">in dollars.</span>', 'See the API-priced work against the subscription you already pay for.', './images/share-card-example.png', 'A CCC share card with tokens, agent hours, and a daily activity heatmap.', 'A real share card. Totals only. No prompts or project names.'],
+    ['Secrets stay<br><span class="orange">out of the chat.</span>', 'Agents use credentials through the vault. The transcript never sees them.', './images/hero/vault.png', 'CCC Vault settings. Saved secret values are not shown.', 'Vault. A saved value is never shown again.'],
+    ['One task.<br><span class="orange">More than one machine.</span>', 'Paired CCCs can spawn, steer, and ask across machines you already run.', './images/hero/peers.png', 'CCC Fleet and Network settings, including Nodes and peers.', 'Pair another machine and route work across it.']
   ];
+  slides.forEach((slide) => { const img = new Image(); img.src = slide[2]; });
   let index = 0;
   let timer = 0;
   let held = false;
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   function paint(next) {
-    title.innerHTML = slides[next][0];
-    story.textContent = slides[next][1];
+    const slide = slides[next];
+    title.innerHTML = slide[0];
+    story.textContent = slide[1];
+    shot.src = slide[2];
+    shot.alt = slide[3];
+    caption.textContent = slide[4];
     title.classList.remove('is-out');
     story.classList.remove('is-out');
+    shot.classList.remove('is-out');
   }
   function advance() {
     title.classList.add('is-out');
     story.classList.add('is-out');
+    shot.classList.add('is-out');
     window.setTimeout(() => {
       index = (index + 1) % slides.length;
       paint(index);
@@ -1748,9 +1733,12 @@ ccc ask queue-drain "what's your status?"   <span class="comment"># blocks for t
     pause.textContent = held ? 'Play' : 'Pause';
     start();
   });
-  title.addEventListener('mouseenter', () => { window.clearInterval(timer); });
+  const hold = () => { window.clearInterval(timer); };
+  title.addEventListener('mouseenter', hold);
+  shot.addEventListener('mouseenter', hold);
   title.addEventListener('mouseleave', start);
-  title.addEventListener('focusin', () => { window.clearInterval(timer); });
+  shot.addEventListener('mouseleave', start);
+  title.addEventListener('focusin', hold);
   start();
 })();
 </script>
