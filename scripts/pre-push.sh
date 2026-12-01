@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Performance-regression gate. Runs the perf-budget tests before any push so a
+# Push gate. Runs the perf-budget tests before any push so a
 # sibling session can't ship an ungated O(all-conversations) hot path (the
 # recurring "CCC is slow" bug class). Fast (~6s); committed so every clone gets
 # the same gate. A thin .git/hooks/pre-push shim calls this; hooks are not
@@ -124,8 +124,14 @@ if command -v node >/dev/null 2>&1; then
     exit 1
   fi
   echo "pre-push: All order passed ✓"
+
+  # Fast conversation checks used by the full release gate. Catch a broken
+  # dashboard test on the push that changed it, before the scheduled release.
+  echo "pre-push: running conversation gate…"
+  "$PY" -m pytest -q --tb=short tests/test_conv_view_toggle.py \
+    tests/test_row_actions_menu.py tests/test_session_strip_initial.py
 else
-  echo "pre-push: All-order gate skipped (node not installed)"
+  echo "pre-push: All-order and conversation gates skipped (node not installed)"
 fi
 
 # Vertical budget: Workers rows must fit their line budget (ask the owner for

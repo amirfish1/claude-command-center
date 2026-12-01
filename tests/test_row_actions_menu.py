@@ -36,6 +36,13 @@ class RowActionsMenuTest(unittest.TestCase):
                         js.index("setProperty('--ca-top'"))
         self.assertRegex(js, r"(?s)addEventListener\('scroll'.{0,200}is-actions-open")
 
+    def test_row_actions_include_pin(self):
+        js = (STATIC / "app.js").read_text(encoding="utf-8")
+        # Other actions can be added or reordered without affecting Pin.
+        actions = re.search(r'<span class="conv-row-actions">(.*?)</span>', js, re.S)
+        self.assertIsNotNone(actions)
+        self.assertRegex(actions[1], r'\+\s*pinBtn\s*\+')
+
 
 if __name__ == "__main__":
     unittest.main()

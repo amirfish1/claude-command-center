@@ -20,14 +20,15 @@ def _read(rel):
 
 
 class ConvViewToggleTest(unittest.TestCase):
-    def test_three_segments_visible(self):
+    def test_transcript_modes_available_in_each_menu(self):
         html = _read("static/index.html")
-        # Pane template + main composer carry all three; the mobile top-bar
-        # toggle (mobile-view-seg) is deliberately Compact | Normal only.
-        for seg, expected in (("compact", 3), ("normal", 3), ("verbose", 2)):
-            self.assertEqual(html.count('data-conv-view="%s"' % seg), expected, seg)
-        mobile = re.search(r'mobile-view-seg[^>]*>(.*?)</span>', html, re.S).group(1)
-        self.assertNotIn('data-conv-view="verbose"', mobile)
+        for selector, modes in (
+            ('data-role="pane-view-seg"', ["compact", "normal", "verbose"]),
+            ("mobile-view-seg", ["compact", "normal"]),
+        ):
+            group = re.search(r'<span\b[^>]*' + re.escape(selector) + r'[^>]*>(.*?)</span>', html, re.S)
+            self.assertIsNotNone(group, selector)
+            self.assertEqual(re.findall(r'data-conv-view="([^"]+)"', group[1]), modes)
 
     def test_modes_persist(self):
         js = _read("static/app.js") + _read("static/conversation-content.js")

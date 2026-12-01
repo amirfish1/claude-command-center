@@ -86,3 +86,48 @@ test('bulk row controls stop reading once all mounted sessions are found',()=>{
   _rowInvestigationChecksInFlight:4,_ultraFresh:{entries:new Map()}});
  h.core.syncRowQuickActions();
 });
+
+test('workspace enrichment preserves the visible strip until a current response succeeds', async () => {
+  const workspace = { innerHTML: '/example/a' };
+  const strip = {
+    querySelector: selector => selector === '[data-workspace]' ? workspace : null,
+    classList: { contains: () => false, toggle() {}, remove() {} },
+  };
+  const requests = [];
+  const { core, state } = fixture({
+    document: { querySelector: () => strip },
+    fetch: url => new Promise(resolve => requests.push({ url, resolve })),
+    requestAnimationFrame: () => 1,
+  });
+  const seed = { cwd: '/example/a', _initial: true };
+  Object.assign(state, {
+    _workspaceSessionIdByPane: { p1: 'a' },
+    _workspaceDataByPane: { p1: seed },
+    convPaneElById: () => null,
+    escapeAttr: value => value,
+    escapeHtml: value => value,
+  });
+
+  const failed = core.fetchSessionWorkspace('a', 'p1');
+  assert.equal(requests[0].url, '/api/session/a/workspace');
+  assert.equal(workspace.innerHTML, '/example/a');
+  requests.shift().resolve(Response.json({ error: 'unavailable' }, { status: 503 }));
+  await failed;
+  assert.equal(state._workspaceDataByPane.p1, seed);
+  assert.equal(workspace.innerHTML, '/example/a');
+
+  const current = core.fetchSessionWorkspace('a', 'p1');
+  requests.shift().resolve(Response.json({ cwd: '/example/a', branch: 'main', is_repo: true }));
+  await current;
+  assert.equal(state._workspaceDataByPane.p1.branch, 'main');
+  assert.match(workspace.innerHTML, /wp-branch">main</);
+
+  const stale = core.fetchSessionWorkspace('a', 'p1');
+  state._workspaceSessionIdByPane.p1 = 'b';
+  state._workspaceDataByPane.p1 = { cwd: '/example/b' };
+  workspace.innerHTML = '/example/b';
+  requests.shift().resolve(Response.json({ cwd: '/example/a', branch: 'stale', is_repo: true }));
+  await stale;
+  assert.equal(state._workspaceDataByPane.p1.cwd, '/example/b');
+  assert.equal(workspace.innerHTML, '/example/b');
+});

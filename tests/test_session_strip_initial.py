@@ -53,35 +53,8 @@ assert.equal(_usageDataByPane.p2.model, 'model-c');
 
 
 def test_workspace_enrichment_keeps_seed_visible_and_ignores_other_session():
-    source = dashboard_source(ROOT / 'static/app.js')
-    helper = source[source.index('  async function fetchSessionWorkspace'):source.index('  function renderSessionWorkspaceIntoSticky')]
-    program = '''
-const assert = require('node:assert/strict');
-const _workspaceSessionIdByPane = {p1: 'a'};
-const seed = {cwd:'/example/a', _initial:true};
-const _workspaceDataByPane = {p1:seed};
-let complete;
-const fetch = () => new Promise(resolve => {complete = resolve;});
-const paneIdForSessionId = () => 'p1';
-const getInputContextSlot = () => { throw new Error('same-session refresh must not clear DOM'); };
-let rendered = 0;
-const renderSessionWorkspaceIntoSticky = () => {rendered++;};
-const convPaneElById = () => null;
-''' + helper + '''
-(async () => {
-  const pending = fetchSessionWorkspace('a', 'p1');
-  assert.equal(_workspaceDataByPane.p1, seed);
-  complete({json:async () => ({cwd:'/example/a', branch:'main'})});
-  await pending;
-  assert.equal(_workspaceDataByPane.p1.branch, 'main');
-  assert.equal(rendered, 1);
-  const stale = fetchSessionWorkspace('a', 'p1');
-  _workspaceSessionIdByPane.p1 = 'b';
-  _workspaceDataByPane.p1 = {cwd:'/example/b'};
-  complete({json:async () => ({cwd:'/example/a', branch:'stale'})});
-  await stale;
-  assert.equal(_workspaceDataByPane.p1.cwd, '/example/b');
-  assert.equal(rendered, 1);
-})().catch(err => {console.error(err); process.exitCode = 1;});
-'''
-    subprocess.run(['node', '-e', program], cwd=ROOT, check=True, capture_output=True, text=True)
+    result = subprocess.run(
+        ['node', '--test', 'tests/conversation-core.test.cjs'],
+        cwd=ROOT, capture_output=True, text=True, timeout=15,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
