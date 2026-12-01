@@ -37101,3 +37101,28 @@ body .conv-pane[data-conv-bg] .conversations-view .event.assistant .assistant-te
 }
 .translate-lang-menu button:hover { background: rgba(127,127,127,0.15); }
 .translate-lang-menu button.is-current { color: var(--accent); font-weight: 600; }
+
+.sidebar-launchpad {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(82px, 30%)), 1fr));
+  gap: 4px;
+  padding: 6px;
+}
+.sidebar-launchpad a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px;
+  min-height: 44px;
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  text-align: center;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.sidebar-launchpad a span { font-size: 17px; }
+.sidebar-launchpad a:hover, .sidebar-launchpad a:focus-visible { background: var(--surface-2); }

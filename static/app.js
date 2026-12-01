@@ -10728,6 +10728,9 @@
     }
     return true;
   }
+  window.addEventListener('ccc:apps', () => {
+    if ($convList.querySelector('.conv-tab-bar')) renderArchiveList(_archiveQuery(), { force: true });
+  });
   window.cccSwitchCoreApp = cccSwitchCoreApp;
   window.addEventListener('popstate', function (ev) {
     const st = ev && ev.state && ev.state.cccCoreApp;
@@ -23395,7 +23398,7 @@
     // but avoid building the entire Active object tree behind other tabs.
     const _renderActiveTab = !_ipSearchActive && ![
       'issues', 'queues', 'jobs', 'decisions', 'decisions2', 'archived',
-      'coding', 'workers', 'ideas', 'smallbugs', 'alltickets', 'log', 'ask',
+      'coding', 'workers', 'ideas', 'smallbugs', 'alltickets', 'log', 'ask', 'launchpad',
     ].includes(_sidebarTab);
     const _sidebarScope = JSON.stringify([_sidebarTab, _ipSearchValue.toLowerCase(),
       _archiveWindow(), _archiveEngineFilter()]);
@@ -28353,6 +28356,8 @@
       const _jobsIdx = _tabDefs.findIndex(tab => tab[0] === 'jobs');
       _tabDefs.splice(_jobsIdx >= 0 ? _jobsIdx + 1 : _tabDefs.length, 0, [window.cccDecisionTabKey(), 'Decisions', 0]);
     }
+    const apps = window.cccRailApps || [];
+    if (apps.length) _tabDefs.unshift(['launchpad', 'Launchpad', 0]);
     const _tabBarHtml = '<div class="conv-tab-bar" data-role="conv-tab-bar">'
       + _tabDefs.map(([k, label, n]) =>
         '<button type="button" class="conv-tab' + (k === _sidebarTab ? ' is-active' : '') + '" data-conv-tab="' + k + '"'
@@ -28378,6 +28383,16 @@
     const _tabBody = _sidebarTab === 'issues' ? (_forceOpen(_ghIssuesHtml, 'conv-ghissues-section') || _tabEmpty('open issues'))
       : _sidebarTab === 'queues' ? '<div class="shared-queue-host shared-queue-host-sidebar" id="sidebarQueueHost"></div>'
       : (_sidebarTab === 'log' || _sidebarTab === 'ask') ? '<div class="rail-pane-host-sidebar" id="sidebarRailPaneHost" data-rail-pane-key="' + _sidebarTab + '"></div>'
+      : _sidebarTab === 'launchpad' ? '<nav class="sidebar-launchpad" aria-label="Apps">' + apps.map(app => {
+        let destination;
+        try { destination = new URL(app.nav || app.url, location.origin); }
+        catch (_) { return ''; }
+        if (destination.origin !== location.origin) return '';
+        return '<a href="' + escapeAttr(destination.href) + '" data-launch-app="' + escapeAttr(app.id) + '"'
+          + (app.id === 'pipeline-canvas' ? ' target="_blank" rel="noopener"' : '') + '>'
+          + '<span aria-hidden="true">' + escapeHtml(app.icon || '•') + '</span>'
+          + escapeHtml(app.label) + '</a>';
+      }).join('') + '</nav>'
       : _sidebarTab === 'jobs' ? '<div class="jobs-host" id="sidebarJobsHost"></div>'
       : _sidebarTab === 'decisions2' ? '<div class="decisions-host" id="sidebarDecisionGuideHost"></div>'
       : _sidebarTab === 'decisions' ? '<div class="decisions-host" id="sidebarDecisionHost"></div>'
@@ -29647,6 +29662,16 @@
       }
     }
     // Sidebar tab bar (CCC-85): switch the visible section.
+    $convList.querySelector('.sidebar-launchpad')?.addEventListener('click', ev => {
+      const link = ev.target.closest('[data-launch-app]');
+      if (!link || link.target || ev.button !== 0 || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey) return;
+      const id = link.dataset.launchApp;
+      if (id === 'sessions') {
+        window.CCCNavigation.setTab('alltickets');
+        renderArchiveList(_archiveQuery(), { force: true });
+      }
+      if (window.cccOpenApp?.(id)) ev.preventDefault();
+    });
     const $convTabBar = $convList.querySelector('[data-role="conv-tab-bar"]');
     if ($convTabBar) {
       $convTabBar.addEventListener('click', (ev) => {
