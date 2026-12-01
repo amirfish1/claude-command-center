@@ -27941,6 +27941,7 @@
     // belong to a queue, not the user, so there's nothing to restore there.
     let _trashHtml = '';
     let _ideaArchivedHtml = '';
+    let _finishedSessionsHtml = '';
     const _sessionsByState = (() => {
       try { return localStorage.getItem('ccc-session-state-grouping') !== 'list'; }
       catch (_) { return true; }
@@ -28045,8 +28046,8 @@
         if (!_ipSearchActive) {
           _arcRows = sectionHtml('active', 'Active', 'Most recently active sessions first');
         }
-        _ideaArchivedHtml = sectionHtml('finished', 'Finished', 'Completed work; a new message returns it to Active')
-          + sectionHtml('archived', 'Archived', 'Sessions explicitly put away; restore one to resume work');
+        _finishedSessionsHtml = sectionHtml('finished', 'Finished', 'Completed work; a new message returns it to Active');
+        _ideaArchivedHtml = sectionHtml('archived', 'Archived', 'Sessions explicitly put away; restore one to resume work');
       }
     } else if (_allTabView !== 'workers') {
       const _trashItems = [];
@@ -28287,6 +28288,7 @@
         + _arcTools
         + _workersUniformHtml
         + _allHermesTabBarHtml
+        + _finishedSessionsHtml
         + '<div class="conv-archived-list">' + _arcRows + '</div>'
         + _ideaArchivedHtml
         + _trashHtmlForAllTabView
