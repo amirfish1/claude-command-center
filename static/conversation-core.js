@@ -599,7 +599,7 @@
 
   function _dashboardCoveredByApp() {
     const body = document.body;
-    if (!body) return false;
+    if (!body || body.classList.contains('app-sidebar-visible')) return false;
     if (body.classList.contains('ccc-mobile-app-open')) return true;
     const early = document.getElementById('cccMobileAppFrame');
     return !!(early && early.dataset && early.dataset.early && !early.hidden);

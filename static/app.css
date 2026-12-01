@@ -30156,15 +30156,18 @@ body.ccc-mobile-redesign .conv-item .mobile-details-panel .conv-goal-icon-only {
 /* Core-app frame: q2 overlays the dashboard without unloading #convList.
    Sits under the Applications rail (z-index 1000) and, on phones, above
    the bottom Sessions/Queues bar. */
+@media (min-width: 1201px) {
+  :root { --ccc-app-left: calc(var(--ccc-rail-w, 76px) + var(--ccc-app-sidebar-w, 0px)); }
+}
 .ccc-core-app-frame {
   display: none;
   position: fixed;
   top: 0;
-  left: var(--ccc-rail-w, 76px);
+  left: var(--ccc-app-left, var(--ccc-rail-w, 76px));
   z-index: 900;
   border: 0;
   /* iframes ignore inset stretch (intrinsic 300x150); size them explicitly. */
-  width: calc(100% - var(--ccc-rail-w, 76px));
+  width: calc(100% - var(--ccc-app-left, var(--ccc-rail-w, 76px)));
   height: 100%;
   background: var(--bg, #0d1117);
 }

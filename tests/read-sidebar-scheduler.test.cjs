@@ -152,7 +152,7 @@ test('first list paint, saved-conversation restore and stuck recovery wait for t
   // The cover helpers themselves: the early app frame counts before the app
   // is marked open, and waiters resolve (without a second repaint) on close.
   let repaints = 0, frame = {dataset: {early: '1'}, hidden: false};
-  const body = {classList: {has: false, contains() { return this.has; }}};
+  const body = {classList: {has: false, contains(name) { return name === 'app-sidebar-visible' ? this.sidebarVisible : this.has; }}};
   const ctx = vm.createContext({
     document: {body, getElementById: () => frame},
     renderArchiveList: () => { repaints++; }, _archiveQuery: () => '',
@@ -168,6 +168,9 @@ test('first list paint, saved-conversation restore and stuck recovery wait for t
   frame = {dataset: {}, hidden: false};
   assert.equal(ctx.covered(), false, 'a prewarmed frame is not an open app');
   body.classList.has = true;
+  body.classList.sidebarVisible = true;
+  assert.equal(ctx.covered(), false, 'an app beside the sidebar keeps the list live');
+  body.classList.sidebarVisible = false;
   assert.equal(ctx.covered(), true);
   let resolved = false;
   ctx.wait().then(() => { resolved = true; });

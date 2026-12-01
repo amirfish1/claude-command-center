@@ -16,10 +16,16 @@
     var sidebar = doc && doc.querySelector('.sidebar');
     if (!sidebar || typeof root.ResizeObserver !== 'function') return;
     var mq = root.matchMedia ? root.matchMedia(DESKTOP_QUERY) : null;
+    var divider = doc.getElementById('sidebarResizer');
     var last = null;
     var width = 0;
     function apply() {
       var next = isNarrow(width, mq ? mq.matches : true);
+      // Both app frames sit outside the flex layout. Reserve the visible
+      // sidebar and drag handle in addition to the rail's own CSS width.
+      var inset = mq?.matches && width ? width + (divider?.offsetWidth || 0) : 0;
+      doc.documentElement.style.setProperty('--ccc-app-sidebar-w', inset + 'px');
+      doc.body.classList.toggle('app-sidebar-visible', inset > 0);
       if (next === last) return;
       last = next;
       sidebar.classList.toggle('is-narrow', next);
