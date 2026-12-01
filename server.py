@@ -35918,7 +35918,10 @@ def _load_index_html(app_embed=False, app_shell=False, selected_app=None):
             from ccc_server.app_embed import application_shell_page
             from ccc_server.app_bootstrap import mark
             return mark(application_shell_page(html, selected_app=selected_app), 'app-shell-boot.js')
-        return html
+        # Reuse the pane's token-preserving stylesheet representation on
+        # the main dashboard. Both pages can share the prepared encoding.
+        from ccc_server.conversation_assets import STYLE_NAME
+        return html.replace('href="/static/app.css"', f'href="/static/{STYLE_NAME}"', 1)
 
     try:
         variant = (app_embed, app_shell, __version__,

@@ -50,6 +50,26 @@ def test_asset_version_and_selected_app_changes_are_visible(tmp_path, monkeypatc
     assert f'/static/demo.js?v={server.__version__}' in server._load_index_html(app_shell=True, selected_app=app)
 
 
+def test_dashboard_uses_the_shared_compact_stylesheet(tmp_path, monkeypatch):
+    server = _server()
+    source = tmp_path / 'index.html'
+    source.write_text('<head><link rel="stylesheet" href="/static/app.css"></head>')
+    stylesheet = tmp_path / 'app.css'
+    stylesheet.write_text('.sample/**/.active { color: /* explanation */ red; }')
+    monkeypatch.setattr(server, '_INDEX_HTML_PATH', source)
+    monkeypatch.setattr(server, 'STATIC_DIR', tmp_path)
+
+    url = server._static_asset_url('conversation-base.css')
+    assert f'href="{url}"' in server._load_index_html()
+    status, headers, body = _get(server, url)
+    assert status == 200
+    assert 'immutable' in headers['cache-control']
+    assert body == b'.sample/**/.active { color: /**/ red; }'
+
+    stylesheet.write_text('.sample { color: green; }')
+    assert f'href="{url}"' not in server._load_index_html()
+
+
 def test_repeated_html_encoding_is_reused_without_browser_caching(tmp_path, monkeypatch):
     server = _server()
     source = tmp_path / 'index.html'
