@@ -16,15 +16,24 @@ class Assets(HTMLParser):
     def __init__(self, html):
         super().__init__()
         self.scripts = []
+        self.template_depth = 0
+        self.template_scripts = []
         self.ids = set()
         self.feed(html)
 
     def handle_starttag(self, tag, attributes):
         attrs = dict(attributes)
+        if tag == "template":
+            self.template_depth += 1
         if tag == "script" and attrs.get("src"):
-            self.scripts.append(attrs["src"])
+            scripts = self.template_scripts if self.template_depth else self.scripts
+            scripts.append(attrs["src"])
         if attrs.get("id"):
             self.ids.add(attrs["id"])
+
+    def handle_endtag(self, tag):
+        if tag == "template":
+            self.template_depth -= 1
 
 
 def test_embed_preserves_all_shared_controls_and_conversation_extensions():
@@ -69,7 +78,11 @@ def test_app_shell_keeps_navigation_and_holds_surrounding_assets():
     assert '<template data-ccc-dashboard-panel="settingsModal"></template>' in html
     assert '<template data-ccc-dashboard-panel="kanbanLayout"></template>' in html
     assert len(html) < len(SOURCE) - 60000
-    assert [url for url in Assets(html).scripts if 'app-shell-assets.js' not in url] == Assets(SOURCE).scripts
+    source = Assets(SOURCE)
+    shell = Assets(html)
+    assert [url for url in shell.scripts if 'app-shell-assets.js' not in url] == source.scripts
+    assert '/static/settings-health.js' in source.template_scripts
+    assert not shell.template_scripts
     assert html.index('/static/app-shell-boot.js') < html.index('rel="stylesheet"')
     assert 'class="ccc-app-starting"' in html
     assert ':not(#cccMobileAppFrame):not(.ccc-side-nav)' in html

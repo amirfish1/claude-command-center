@@ -8,7 +8,7 @@ function between(a,b){const i=app.indexOf(a),j=app.indexOf(b,i+a.length);assert(
 const nativeSystem=between('  function _sysFocusables() {','  // ── Restart controls');
 const nativeResource=between('  let _sysHealthPollPromise = null;','  // ── System Processes');
 const nativeFormat=between('  function _shFmtMB(', '  function _ensureSysHealthModal(');
-const integration=between('  window.cccSettingsHealth?.mount({','  // Trigger check on load');
+const integration=between('    window.cccSettingsHealth?.mount({','\n    });')+'\n    });';
 const encoded=JSON.stringify(html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'')).replace(/</g,'\\u003c');
 const fixture=`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/static/app.css"><link rel="stylesheet" href="/static/settings-health.css"><link rel="stylesheet" href="/static/engine-connection.css"><link rel="stylesheet" href="/static/service-connections.css"><style>body{display:block}#sysModal.open{display:flex!important}#settingsModal .settings-modal{width:min(1100px,96vw)}#settingsPane>.settings-section{display:none!important}#settingsPane>.settings-section.is-active-section{display:block!important}#sysDialog [hidden]{display:none!important}#sysDialog{padding:20px}</style><button id="opener" style="min-height:44px">System</button><button id="sidebarMoreBtn">More</button><script src="/static/settings-health.js"></script><script src="/static/engine-connection.js"></script><script src="/static/service-connections.js"></script><script>
 const parsed=new DOMParser().parseFromString(${encoded},'text/html');for(const id of ['sysModal','settingsModal'])document.body.append(parsed.getElementById(id));

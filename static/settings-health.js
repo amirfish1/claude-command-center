@@ -45,6 +45,7 @@
     const onOpen=()=>{if(maintenance.classList.contains('is-active-section')&&!modal.hidden&&(!snapshot||Date.now()>expires))refresh();};
     new MutationObserver(onOpen).observe(maintenance,{attributes:true,attributeFilter:['class']});
     new MutationObserver(onOpen).observe(modal,{attributes:true,attributeFilter:['hidden']});
+    onOpen();
     document.addEventListener('visibilitychange',()=>{if(!document.hidden&&snapshot&&Date.now()>expires)render();});
   }
   window.cccSettingsHealth=Object.freeze({mount,refresh});

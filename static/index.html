@@ -177,13 +177,7 @@
 <link rel="stylesheet" href="/static/engine-connection.css">
 <link rel="stylesheet" href="/static/service-connections.css">
 <link rel="stylesheet" href="/static/settings-capabilities.css">
-<link rel="stylesheet" href="/static/settings-health.css">
-<link rel="stylesheet" href="/static/settings-changes.css">
-<link rel="stylesheet" href="/static/settings-history.css">
-<link rel="stylesheet" href="/static/settings-profiles.css">
-<link rel="stylesheet" href="/static/settings-resets.css">
 <link rel="stylesheet" href="/static/settings-scope.css">
-<link rel="stylesheet" href="/static/settings-task-search.css">
 </head>
 <body class="voice-call-btn-off">
 <script>
@@ -2851,6 +2845,20 @@
        kept as the Appearance section's container id for the same reason
        (existing `$appearancePopover.querySelectorAll(...)` lookups). -->
   <div id="settingsModal" class="settings-modal-overlay" hidden role="dialog" aria-modal="true" aria-label="Settings">
+    <template id="settingsPanelAssets">
+      <link rel="stylesheet" href="/static/settings-health.css">
+      <link rel="stylesheet" href="/static/settings-changes.css">
+      <link rel="stylesheet" href="/static/settings-history.css">
+      <link rel="stylesheet" href="/static/settings-profiles.css">
+      <link rel="stylesheet" href="/static/settings-resets.css">
+      <link rel="stylesheet" href="/static/settings-task-search.css">
+      <script src="/static/settings-health.js"></script>
+      <script src="/static/settings-changes.js"></script>
+      <script src="/static/settings-history.js"></script>
+      <script src="/static/settings-profiles.js"></script>
+      <script src="/static/settings-resets.js"></script>
+      <script src="/static/settings-task-search.js"></script>
+    </template>
     <div class="settings-modal-backdrop" id="settingsModalBackdrop"></div>
     <div class="settings-modal">
       <div class="settings-modal-header"><strong class="settings-title">Settings</strong>
@@ -2920,6 +2928,7 @@
           </button>
         </div>
         <div class="settings-pane" id="settingsPane">
+          <div class="settings-row-note" id="settingsPanelLoadError" role="status" hidden>Some Settings panels could not load. Close and reopen Settings to retry.</div>
           <div class="settings-row-note" id="spawnDefaultsError" role="status" aria-live="polite" hidden></div>
 
           <section class="settings-section" id="appearancePopover" data-section-id="appearance" role="tabpanel" aria-labelledby="settingsRailTab-appearance">
@@ -4409,13 +4418,7 @@
 <script src="/static/engine-connection.js"></script>
 <script src="/static/service-connections.js"></script>
 <script src="/static/settings-capabilities.js"></script>
-<script src="/static/settings-health.js"></script>
-<script src="/static/settings-changes.js"></script>
-<script src="/static/settings-history.js"></script>
-<script src="/static/settings-profiles.js"></script>
-<script src="/static/settings-resets.js"></script>
 <script src="/static/settings-scope.js"></script>
-<script src="/static/settings-task-search.js"></script>
 <link rel="stylesheet" href="/static/session-recaps.css">
 <script src="/static/session-recaps.js"></script>
 <script src="/static/queue-ticket-submit.js"></script>

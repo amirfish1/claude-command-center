@@ -54030,10 +54030,152 @@
   }, true);
   let settingsSearchFocusTimer;
   var choiceEligibilityReturn = conversationInitializers.choiceEligibilityReturn();
+  const settingsPanelAssets = new Map();
+  let settingsPanelLoad;
+
+  function loadSettingsPanels() {
+    const template = document.getElementById('settingsPanelAssets');
+    if (!template || settingsPanelLoad) return;
+    const error = document.getElementById('settingsPanelLoadError');
+    error.hidden = true;
+    const loads = Array.from(template.content.children, asset => {
+      const url = asset.getAttribute('src') || asset.getAttribute('href');
+      if (settingsPanelAssets.has(url)) return settingsPanelAssets.get(url);
+      const pending = new Promise((resolve, reject) => {
+        const node = document.createElement(asset.localName);
+        if (node.localName === 'script') {
+          node.async = false;
+          node.src = url;
+        } else {
+          node.rel = 'stylesheet';
+          node.href = url;
+        }
+        node.addEventListener('load', resolve, { once: true });
+        node.addEventListener('error', () => {
+          node.remove();
+          settingsPanelAssets.delete(url);
+          reject();
+        }, { once: true });
+        document.head.appendChild(node);
+      });
+      settingsPanelAssets.set(url, pending);
+      return pending;
+    });
+    settingsPanelLoad = Promise.allSettled(loads).then(results => {
+      // Earlier modules can have mounted even if one download failed.
+      mountSettingsPanels();
+      _settingsSearchIndex = null;
+      if (!$settingsModal.hidden && $settingsSearchInput?.value) {
+        applySettingsSearch($settingsSearchInput.value);
+        window.cccSettingsTaskSearch?.search($settingsSearchInput.value);
+      }
+      if (results.some(result => result.status === 'rejected')) {
+        error.hidden = false;
+        settingsPanelLoad = null;
+      }
+    });
+  }
+
+  function mountSettingsPanels() {
+    window.cccSettingsHealth?.mount({
+      navigate: section => {
+        clearTimeout(settingsSearchFocusTimer);
+        if ($settingsModal.hidden) openSettingsModal({focusSearch:false}); else clearSettingsSearch();
+        setActiveSettingsRailSection(section);
+        document.querySelector('#settingsSection-' + section + ' button, #settingsSection-' + section + ' input')?.focus();
+      },
+    });
+
+    window.cccConfigurationHistory?.mount({
+      applied: async result => {
+        try {
+          if (result.scope === 'machine') {
+            // Reuse the canonical merge without a migrating legacy GET.
+            const response = await fetch('/api/spawn-defaults?policy=1', {cache:'no-store'});
+            const data = await response.json();
+            if (!response.ok || !data.ok) return false;
+            mergeSpawnDefaults(data);
+            syncSpawnEngineDependentUi();
+            renderSpawnDefaultsInline();
+            if (typeof updateInputBar === 'function') updateInputBar();
+          } else {
+            _uxqHealthCache.ts = 0; _uxqItemsCache.ts = 0; _renderQueuePanel();
+          }
+          window.cccLaunchPreview?.refresh();
+          return true;
+        } catch (_) { return false; }
+      },
+    });
+
+    window.cccSettingsTaskSearch?.mount({
+      queue: (name, trigger) => openQueueManager(name, trigger),
+      open: async task => {
+        clearTimeout(settingsSearchFocusTimer);
+        if (task.section === 'reader' && (!currentConversation || currentConversation === '__new__')) return null;
+        clearSettingsSearch();
+        if (task.section === 'health') {
+          closeSettingsModal(); sysOpenModal(null, 'health');
+        } else if (task.section === 'routing') {
+          setActiveSettingsRailSection('routing');
+          await window.cccRoutingPolicy?.open(task.id === 'fallback' ? 'worker_fallback' : task.id === 'profiles' ? 'fast' : 'defaults');
+        } else if (task.id === 'voice' || task.id === 'calls') {
+          window.cccVoiceSetup?.open(task.id === 'voice' ? 'reading' : 'conversation');
+        } else setActiveSettingsRailSection(task.section);
+        let target = document.getElementById(task.target);
+        if (task.id === 'reset') target = document.querySelector('#settingsSection-preferences [data-pref-action="reset"]')?.parentElement;
+        if (target?.matches('button,input,select')) target = target.closest('.settings-row') || target.parentElement;
+        if (target?.tagName === 'DETAILS') target.open = true;
+        for (let node=target?.parentElement;node;node=node.parentElement) if(node.tagName==='DETAILS')node.open=true;
+        return target;
+      },
+      returnToSearch: query => {
+        clearTimeout(settingsSearchFocusTimer);
+        document.querySelectorAll('.conv-pane-more[open]').forEach(node => {node.open=false;});
+        const phoneMenu=document.getElementById('convSimpleActionsMenu');if(phoneMenu)phoneMenu.hidden=true;
+        const more=document.getElementById('sidebarMoreMenu');if(more)more.hidden=true;
+        document.getElementById('queueMoreMenu')?.classList.remove('open');
+        sysCloseModal();
+        if($settingsModal.hidden)openSettingsModal({focusSearch:false});
+        $settingsSearchInput.value=query;applySettingsSearch(query);window.cccSettingsTaskSearch.search(query);
+      },
+    });
+
+    window.cccSettingsChanges?.mount({
+      review: () => {
+        clearTimeout(settingsSearchFocusTimer);
+        document.querySelectorAll('.conv-pane-more[open]').forEach(node => { node.open = false; });
+        const phoneMenu = document.getElementById('convSimpleActionsMenu'); if (phoneMenu) phoneMenu.hidden = true;
+        document.getElementById('queueMoreMenu')?.classList.remove('open');
+        const more = document.getElementById('sidebarMoreMenu'); if (more) more.hidden = true;
+        if ($settingsModal.hidden) openSettingsModal({focusSearch:false}); else clearSettingsSearch();
+        setActiveSettingsRailSection('preferences');
+      },
+      queue: (name, trigger) => openQueueManager(name, trigger),
+      edit: async edit => {
+        clearTimeout(settingsSearchFocusTimer);
+        if (edit.kind === 'policy') {
+          clearSettingsSearch(); setActiveSettingsRailSection('routing');
+          await window.cccRoutingPolicy?.open(edit.context);
+          return document.getElementById('routingPolicyEditor');
+        }
+        if (edit.context === 'reader' && (!currentConversation || currentConversation === '__new__')) return null;
+        if (['reader','list-presentation','queue-view'].includes(edit.context)) {
+          window.cccSettingsContext?.redirect(edit.context);
+          return document.getElementById(edit.context === 'reader' ? 'settingsModalFontSlot' : edit.context === 'queue-view' ? 'contextQueuePreferences' : 'contextListPreferences');
+        }
+        clearSettingsSearch(); setActiveSettingsRailSection(edit.context);
+        const section = $settingsPane.querySelector('[data-section-id="' + edit.context + '"]');
+        section?.querySelector('button,input,select')?.focus();
+        return section;
+      },
+    });
+  }
+
   function openSettingsModal({ focusSearch = true, cachedOnly = false } = {}) {
     if (!$settingsModal) return;
     _settingsModalPrevFocus = document.activeElement;
     $settingsModal.hidden = false;
+    loadSettingsPanels();
     $settingsModal.classList.add('open');
     if ($settingsBtn) $settingsBtn.setAttribute('aria-expanded', 'true');
     clearSettingsSearch();
@@ -55485,98 +55627,6 @@
     openRepoPicker: () => document.getElementById('sidebarNewBtn')?.click(),
   });
 
-  window.cccSettingsHealth?.mount({
-    navigate: section => {
-      clearTimeout(settingsSearchFocusTimer);
-      if ($settingsModal.hidden) openSettingsModal({focusSearch:false}); else clearSettingsSearch();
-      setActiveSettingsRailSection(section);
-      document.querySelector('#settingsSection-' + section + ' button, #settingsSection-' + section + ' input')?.focus();
-    },
-  });
-
-  window.cccConfigurationHistory?.mount({
-    applied: async result => {
-      try {
-        if (result.scope === 'machine') {
-          // Reuse the canonical merge without a migrating legacy GET.
-          const response = await fetch('/api/spawn-defaults?policy=1', {cache:'no-store'});
-          const data = await response.json();
-          if (!response.ok || !data.ok) return false;
-          mergeSpawnDefaults(data);
-          syncSpawnEngineDependentUi();
-          renderSpawnDefaultsInline();
-          if (typeof updateInputBar === 'function') updateInputBar();
-        } else {
-          _uxqHealthCache.ts = 0; _uxqItemsCache.ts = 0; _renderQueuePanel();
-        }
-        window.cccLaunchPreview?.refresh();
-        return true;
-      } catch (_) { return false; }
-    },
-  });
-
-  window.cccSettingsTaskSearch?.mount({
-    queue: (name, trigger) => openQueueManager(name, trigger),
-    open: async task => {
-      clearTimeout(settingsSearchFocusTimer);
-      if (task.section === 'reader' && (!currentConversation || currentConversation === '__new__')) return null;
-      clearSettingsSearch();
-      if (task.section === 'health') {
-        closeSettingsModal(); sysOpenModal(null, 'health');
-      } else if (task.section === 'routing') {
-        setActiveSettingsRailSection('routing');
-        await window.cccRoutingPolicy?.open(task.id === 'fallback' ? 'worker_fallback' : task.id === 'profiles' ? 'fast' : 'defaults');
-      } else if (task.id === 'voice' || task.id === 'calls') {
-        window.cccVoiceSetup?.open(task.id === 'voice' ? 'reading' : 'conversation');
-      } else setActiveSettingsRailSection(task.section);
-      let target = document.getElementById(task.target);
-      if (task.id === 'reset') target = document.querySelector('#settingsSection-preferences [data-pref-action="reset"]')?.parentElement;
-      if (target?.matches('button,input,select')) target = target.closest('.settings-row') || target.parentElement;
-      if (target?.tagName === 'DETAILS') target.open = true;
-      for (let node=target?.parentElement;node;node=node.parentElement) if(node.tagName==='DETAILS')node.open=true;
-      return target;
-    },
-    returnToSearch: query => {
-      clearTimeout(settingsSearchFocusTimer);
-      document.querySelectorAll('.conv-pane-more[open]').forEach(node => {node.open=false;});
-      const phoneMenu=document.getElementById('convSimpleActionsMenu');if(phoneMenu)phoneMenu.hidden=true;
-      const more=document.getElementById('sidebarMoreMenu');if(more)more.hidden=true;
-      document.getElementById('queueMoreMenu')?.classList.remove('open');
-      sysCloseModal();
-      if($settingsModal.hidden)openSettingsModal({focusSearch:false});
-      $settingsSearchInput.value=query;applySettingsSearch(query);window.cccSettingsTaskSearch.search(query);
-    },
-  });
-
-  window.cccSettingsChanges?.mount({
-    review: () => {
-      clearTimeout(settingsSearchFocusTimer);
-      document.querySelectorAll('.conv-pane-more[open]').forEach(node => { node.open = false; });
-      const phoneMenu = document.getElementById('convSimpleActionsMenu'); if (phoneMenu) phoneMenu.hidden = true;
-      document.getElementById('queueMoreMenu')?.classList.remove('open');
-      const more = document.getElementById('sidebarMoreMenu'); if (more) more.hidden = true;
-      if ($settingsModal.hidden) openSettingsModal({focusSearch:false}); else clearSettingsSearch();
-      setActiveSettingsRailSection('preferences');
-    },
-    queue: (name, trigger) => openQueueManager(name, trigger),
-    edit: async edit => {
-      clearTimeout(settingsSearchFocusTimer);
-      if (edit.kind === 'policy') {
-        clearSettingsSearch(); setActiveSettingsRailSection('routing');
-        await window.cccRoutingPolicy?.open(edit.context);
-        return document.getElementById('routingPolicyEditor');
-      }
-      if (edit.context === 'reader' && (!currentConversation || currentConversation === '__new__')) return null;
-      if (['reader','list-presentation','queue-view'].includes(edit.context)) {
-        window.cccSettingsContext?.redirect(edit.context);
-        return document.getElementById(edit.context === 'reader' ? 'settingsModalFontSlot' : edit.context === 'queue-view' ? 'contextQueuePreferences' : 'contextListPreferences');
-      }
-      clearSettingsSearch(); setActiveSettingsRailSection(edit.context);
-      const section = $settingsPane.querySelector('[data-section-id="' + edit.context + '"]');
-      section?.querySelector('button,input,select')?.focus();
-      return section;
-    },
-  });
 
   // Trigger check on load
   if (!CONV_POPOUT_MODE) {

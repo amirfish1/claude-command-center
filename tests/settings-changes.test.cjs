@@ -7,7 +7,7 @@ const app=require('./legacy-dashboard-source.cjs'),html=fs.readFileSync(path.joi
 function between(a,b){const i=app.indexOf(a),j=app.indexOf(b,i+a.length);assert(i>=0&&j>i,a);return app.slice(i,j);}
 const manager=between('  async function openQueueManager(', '  // Routes a ticket');
 const efforts=between('  const CODEX_REASONING_LEVELS =','  function _normalizeModelId(');
-const integration=between('  window.cccSettingsChanges?.mount({','  // Trigger check on load');
+const integration=between('    window.cccSettingsChanges?.mount({','\n    });')+'\n    });';
 const encoded=JSON.stringify(html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'')).replace(/</g,'\\u003c');
 const fixture=`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/static/app.css"><link rel="stylesheet" href="/static/settings-changes.css"><style>body{display:block}#settingsModal .settings-modal{width:min(1100px,96vw)}#settingsPane>.settings-section:not(.is-active-section){display:none!important}#settingsPane>.settings-section.is-active-section{display:block!important}.context-fixture{position:fixed;top:40px;left:20px;width:calc(100vw - 40px);max-width:600px;background:var(--surface);padding:12px;box-sizing:border-box}</style><body><script src="/static/sidebar-navigation.js"></script><script>window.CCCNavigation.setTab('coding');</script><script src="/static/settings-changes.js"></script><script src="/static/settings-routing-policy.js"></script><script>
 const parsed=new DOMParser().parseFromString(${encoded},'text/html');document.body.append(parsed.getElementById('settingsModal'));
