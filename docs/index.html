@@ -71,7 +71,7 @@
   @media (max-width: 420px) { .brand { font-size: 13px; gap: 8px; } }
 
   /* Hero */
-  .hero { padding: 70px 0 40px; position: relative; }
+  .hero { padding: 36px 0 28px; position: relative; }
   .hero::before {
     content: "";
     position: absolute; inset: 0;
@@ -82,26 +82,30 @@
   }
   .hero-inner { position: relative; }
   .hero-grid {
-    display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
-    column-gap: 52px; row-gap: 0; align-items: center; text-align: left;
+    display: grid; grid-template-columns: minmax(0, 0.92fr) minmax(280px, 1.08fr);
+    column-gap: 36px; row-gap: 0; align-items: start; text-align: left;
   }
-  .hero-copy { grid-column: 1; grid-row: 1; align-self: end; }
+  .hero-copy { grid-column: 1; grid-row: 1; }
   .hero-actions { grid-column: 1; grid-row: 2; align-self: start; }
   .hero-thread { grid-column: 2; grid-row: 1 / span 2; }
   .hero-shot { margin: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: #0a0d11; box-shadow: 0 30px 60px -30px rgba(0, 0, 0, 0.7); }
-  .hero-shot img { display: block; width: 100%; height: 440px; object-fit: cover; object-position: left top; background: #0a0d11; transition: opacity 280ms ease; }
+  .hero-shot img { display: block; width: 100%; height: min(46vh, 420px); min-height: 220px; object-fit: cover; object-position: left top; background: #0a0d11; transition: opacity 280ms ease; }
   .hero-shot img.is-out { opacity: 0; }
-  .hero-shot figcaption { margin: 0; padding: 10px 14px 12px; font-family: var(--mono); font-size: 12px; line-height: 1.45; color: var(--fg-mute); }
-  @media (max-width: 900px) { .hero-shot img { height: 240px; } }
+  .hero-shot figcaption { margin: 0; padding: 8px 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-family: var(--mono); font-size: 12px; line-height: 1.4; color: var(--fg-mute); }
+  .hero-shot figcaption span { min-width: 0; }
   @media (max-width: 900px) {
-    .hero { padding: 44px 0 32px; }
+    .hero { padding: 18px 0 20px; }
     .hero-grid { grid-template-columns: minmax(0, 1fr); }
     .hero-copy, .hero-actions, .hero-thread { grid-column: 1; grid-row: auto; }
-    .hero-thread { margin: 30px 0 6px; order: 3; }
+    .hero-thread { margin: 12px 0 0; }
+    .hero-shot img { height: 210px; min-height: 0; }
+    .eyebrow-extra { display: none; }
+    h1.hero-title { font-size: clamp(30px, 8vw, 40px); min-height: 2.15em; margin-bottom: 8px; }
+    .lede.hero-story { font-size: 16px; line-height: 1.35; margin-bottom: 0; }
   }
   .eyebrow {
     font-family: var(--mono); font-size: 12px; color: var(--green-bright);
-    letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 22px;
+    letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 12px;
     display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap;
   }
   .eyebrow span { white-space: nowrap; }
@@ -115,7 +119,7 @@
   h1.hero-title {
     font-size: clamp(38px, 5.4vw, 66px);
     line-height: 1.04; letter-spacing: -0.025em;
-    margin: 0 0 22px; font-weight: 700;
+    margin: 0 0 10px; font-weight: 700;
   }
   h1.hero-title .orange {
     color: var(--orange);
@@ -125,17 +129,18 @@
   h1.hero-title .dim { color: var(--fg-dim); }
   h1.hero-title, .lede.hero-story { transition: opacity 280ms ease; }
   h1.hero-title.is-out, .lede.hero-story.is-out { opacity: 0; }
-  h1.hero-title { min-height: 3.2em; }
+  h1.hero-title { min-height: 2.15em; }
   .slogan-pause {
-    margin: 0 0 8px; padding: 0; border: 0; background: none;
+    margin: 0; padding: 0; border: 0; background: none; flex: none;
     font-family: var(--mono); font-size: 12px; color: var(--fg-mute);
     cursor: pointer; letter-spacing: 0.04em;
   }
   .slogan-pause:hover { color: var(--orange); }
   .chips-label {
-    margin: 14px 0 8px; font-family: var(--mono); font-size: 11px;
+    margin: 14px 0 0; font-family: var(--mono); font-size: 11px;
     letter-spacing: 0.08em; text-transform: uppercase; color: var(--fg-mute);
   }
+  .hero-thread .chips { margin-top: 8px; }
   .feat-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 32px; }
   .feat-list .group { grid-column: 1 / -1; margin: 22px 0 4px; font-size: 15px; letter-spacing: -0.01em; }
   .feat-list .group:first-child { margin-top: 0; }
@@ -150,7 +155,7 @@
   .lede { font-size: 19px; color: var(--fg-dim); max-width: 56ch; margin: 0 0 12px; }
   .lede .tag { color: var(--fg); }
   .cta-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; justify-content: center; }
-  .hero .cta-row { margin-top: 22px; justify-content: flex-start; }
+  .hero .cta-row { margin-top: 14px; justify-content: flex-start; }
   .btn {
     display: inline-flex; align-items: center; gap: 8px;
     padding: 13px 22px; border-radius: 8px;
@@ -749,13 +754,22 @@
         <div class="hero-copy fade-target">
           <div class="eyebrow">
             <span class="badge">v7.1</span>
-            <span>IDE for any model</span><span class="sep">&middot;</span><span>On-call</span><span class="sep">&middot;</span><span>Local</span><span class="sep">&middot;</span><span>Source-available</span>
+            <span>IDE for any model</span><span class="sep">&middot;</span><span>On-call</span><span class="eyebrow-extra"><span class="sep">&middot;</span>Local</span><span class="eyebrow-extra"><span class="sep">&middot;</span>Source-available</span>
           </div>
           <h1 class="hero-title" id="hero-slogan">
             One of the best IDEs<br><span class="orange">on any model.</span>
           </h1>
-          <button type="button" class="slogan-pause" id="hero-pause" aria-controls="hero-slogan" aria-pressed="false">Pause</button>
           <p class="lede hero-story" id="hero-story">Claude, Codex, Cursor, Grok, and the rest, in one session list on your machine.</p>
+        </div>
+
+        <div class="hero-thread fade-target">
+          <figure class="hero-shot" id="hero-shot">
+            <img id="hero-image" src="./images/ccc-v5-43-hero.png" alt="CCC session list beside an open conversation. Demo data.">
+            <figcaption>
+              <span id="hero-caption">The session view. Demo data.</span>
+              <button type="button" class="slogan-pause" id="hero-pause" aria-controls="hero-slogan hero-image" aria-pressed="false">Pause</button>
+            </figcaption>
+          </figure>
           <p class="chips-label">When it needs you</p>
           <div class="chips" aria-label="Channels for alerts and replies">
             <span class="chip"><svg class="ico" aria-hidden="true"><use href="#i-mail"/></svg>Email</span>
@@ -765,13 +779,6 @@
             <span class="chip"><svg class="ico" aria-hidden="true"><use href="#i-round"/></svg>WhatsApp</span>
             <span class="chip"><svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg>ntfy</span>
           </div>
-        </div>
-
-        <div class="hero-thread fade-target">
-          <figure class="hero-shot" id="hero-shot">
-            <img id="hero-image" src="./images/ccc-v5-43-hero.png" alt="CCC session list beside an open conversation. Demo data.">
-            <figcaption id="hero-caption">The session view. Demo data.</figcaption>
-          </figure>
         </div>
 
         <div class="hero-actions fade-target">
@@ -1685,7 +1692,7 @@ ccc ask queue-drain "what's your status?"   <span class="comment"># blocks for t
   if (!title || !story || !pause || !shot || !caption) return;
   const slides = [
     ['One of the best IDEs<br><span class="orange">on any model.</span>', 'Claude, Codex, Cursor, Grok, and the rest, in one session list on your machine.', './images/ccc-v5-43-hero.png', 'CCC session list beside an open conversation. Demo data.', 'The session view. Demo data.'],
-    ['Your agents are<br><span class="orange">on call</span>.<br><span class="dim">You are not.</span>', 'Bugs and tickets go to a queue. CCC messages you only for a real decision, and your reply is the agent\'s answer.', './images/feature-wall/queues.gif', 'CCC queue inbox with a ticket waiting on a decision. Demo data.', 'A ticket waiting on a decision. Demo data.'],
+    ['Your agents are on call.<br><span class="orange">You are not.</span>', 'Bugs and tickets go to a queue. CCC messages you only for a real decision, and your reply is the agent\'s answer.', './images/feature-wall/queues.gif', 'CCC queue inbox with a ticket waiting on a decision. Demo data.', 'A ticket waiting on a decision. Demo data.'],
     ['A smart model plans.<br><span class="orange">A cheap model builds.</span>', 'Hand the slices to another engine, then review the diff.', './images/ccc-v5-29-orchestration-final.png', 'An orchestrator planning the work and delegating steps to cheaper models. Demo data.', 'Plan on a strong model. Build on a cheaper one. Demo data.'],
     ['The limit hits.<br><span class="orange">The fleet keeps going.</span>', 'A paid session can continue on a free model through a router on your machine.', './images/feature-wall/limit-hit.gif', 'Claude usage almost gone, with sessions still running through the free router. Demo data.', 'Almost no plan left. The sessions are still running. Demo data.'],
     ['See the session<br><span class="orange">that needs you.</span>', 'The row says what the agent did and what it is asking. One tap sends the answer.', './images/ccc-v5-41-question.png', 'A session asking how refunds should work, with two options on the card. Demo data.', 'The question, and the one-tap answers. Demo data.'],
