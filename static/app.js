@@ -10548,6 +10548,10 @@
     }
   }
   window.cccOpenLaunchpad = function () {
+    if (isSimpleMode()) {
+      _simpleScreen = null;
+      _simpleHideHome();
+    }
     setConvListCollapsed(false);
     _activateSidebarTabFromMobileNav('launchpad');
     if (isMobile()) { mobileShowMain(false); mobileShowConv(false); }
@@ -10566,7 +10570,7 @@
     if (!show) return;
     let tab = 'inprogress';
     try { tab = window.CCCNavigation.getTab() || 'inprogress'; } catch (_) {}
-    let activeNavKey = tab === 'archived' ? 'tasks' : tab === 'queues' ? 'automations' : 'home';
+    let activeNavKey = tab === 'launchpad' ? 'launchpad' : tab === 'archived' ? 'tasks' : tab === 'queues' ? 'automations' : 'home';
     // Simple Home open → the Home nav item is the current surface regardless
     // of which sidebar tab is selected underneath. A depth-3 simple screen
     // (history/automations/settings) marks its own nav item instead.
@@ -10582,7 +10586,7 @@
       // reachable — no remapping of stored tabs the bottom nav doesn't
       // cover (All / Other / Active).
       activeNavKey = _coreApp === 'queues' ? 'q2'
-        : ({ workers: 'workers', queues: 'queues', jobs: 'jobs', decisions: 'decisions', decisions2: 'decisions', smallbugs: 'smallbugs',
+        : ({ launchpad: 'launchpad', workers: 'workers', queues: 'queues', jobs: 'jobs', decisions: 'decisions', decisions2: 'decisions', smallbugs: 'smallbugs',
             alltickets: 'alltickets', archived: 'archived', ideas: 'coding', coding: 'coding' })[tab] || '';
     }
     if (!isSimpleMode() && document.body.classList.contains('mobile-ask-open')) activeNavKey = 'ask';
@@ -10657,6 +10661,13 @@
       }
       if (dest === 'more') {
         if (typeof openSettingsModal === 'function') openSettingsModal();
+        return;
+      }
+      if (dest === 'launchpad') {
+        _setMobileAskOpen(false);
+        cccSwitchCoreApp('sessions');
+        window.cccOpenLaunchpad();
+        _syncMobileBottomNav();
         return;
       }
       if (dest === 'ask') {

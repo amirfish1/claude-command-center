@@ -90,7 +90,7 @@
     #mobileBottomNav .ccc-mobile-app-heading { padding:8px 12px; color:var(--text-muted); font-size:12px; }
     #mobileBottomNav[data-ccc-apps-open] .mobile-nav-menu:not([hidden]) { display:flex; }
     body.ccc-mobile-app-open #mobileBottomNav > [data-mobile-nav] { color:var(--text-muted); }
-    body.ccc-mobile-app-open #mobileBottomNav > [data-mobile-nav-menu], body.ccc-mobile-app-open #mobileBottomNav > [data-mobile-nav="more"] { color:var(--green); }
+    body.ccc-mobile-app-open #mobileBottomNav > [data-mobile-nav="launchpad"] { color:var(--green); }
   `;
   document.head.appendChild(style);
   // index.html starts the frame itself when the page loads on an open app.
