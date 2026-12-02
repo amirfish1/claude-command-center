@@ -1,1 +1,0 @@
-- Codex follow-ups show the current turn's progress without replaying an earlier turn's red no-response warning.

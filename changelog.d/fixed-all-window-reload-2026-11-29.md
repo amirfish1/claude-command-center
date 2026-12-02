@@ -1,1 +1,0 @@
-- Reloading the dashboard after switching the sidebar to the All window no longer rebuilds the whole history list: the saved list now follows the window you are viewing, and the server waits a little longer for the background list reader to confirm nothing changed.

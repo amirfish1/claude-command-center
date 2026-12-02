@@ -1,1 +1,0 @@
-- The All sidebar window no longer rebuilds every conversation on each background refresh. The list reader process now loads the stored session titles, so it answers unchanged All polls from the saved history snapshot (about 0.1 s of server CPU instead of 2-8 s).

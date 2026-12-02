@@ -1,1 +1,0 @@
-- The All sidebar no longer stalls 10-20 s after you start, archive or refresh a session: that refresh now gets only the changed rows instead of rebuilding the full list.

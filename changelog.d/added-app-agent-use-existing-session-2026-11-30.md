@@ -1,1 +1,0 @@
-- An app's agent pane can use a session you already have: press "Use a session" and pick one from the last 7 days or paste its id.

@@ -1,1 +1,0 @@
-- Saying no to WatchTower skills on a new install is honoured: CCC no longer records skills that appeared before you were asked as an approved earlier install (needs WatchTower with `WT_SKIP_SKILL_SYNC` support, amirfish1/watchtower#13).

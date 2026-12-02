@@ -1,1 +1,0 @@
-- On phones, tapping the session name at the top of a conversation now opens its full name and original ask.

@@ -1,1 +1,0 @@
-- Hand edits to the deployed hook scripts in `~/.claude/command-center/hooks/` are no longer silently overwritten at dashboard start: CCC saves them to `hooks-replaced/` and warns, and `ccc doctor` reports when the deployed hooks drift from the repo.

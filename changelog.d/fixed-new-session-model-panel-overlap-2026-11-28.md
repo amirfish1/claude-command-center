@@ -1,1 +1,0 @@
-- New session: the model panel opened by Change no longer has the folder chips painting through it or vanishes at mid widths; the ranked list scrolls while the engine, model, effort and account dropdowns stay visible at the bottom, including on phones.

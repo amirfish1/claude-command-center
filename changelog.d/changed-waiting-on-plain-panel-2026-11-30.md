@@ -1,1 +1,0 @@
-- Opening a background command in "Waiting on" now starts with a plain sentence (running since when, what wakes the session); the raw command sits behind "Show the command".

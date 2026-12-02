@@ -1,1 +1,0 @@
-- New-session model preferences editor is much simpler: shorter labels, one-line add buttons, and billing collapsed to only the fields that match each engine's funding type.

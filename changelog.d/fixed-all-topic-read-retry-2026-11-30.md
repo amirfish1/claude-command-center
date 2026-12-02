@@ -1,1 +1,0 @@
-- The All sidebar no longer stalls for 8-20 seconds when a session is spawned or archived while the topic index is being written or checkpointed; the read retries the topic snapshot instead of rebuilding every row.
