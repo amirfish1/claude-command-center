@@ -83,7 +83,7 @@ def test_full_queue_representation_negotiates_and_reuses_fallback(monkeypatch):
     raw = json.dumps(data).encode()
     calls = []
 
-    def unavailable(body):
+    def unavailable(body, **_options):
         calls.append(body)
         return None
 
@@ -96,7 +96,7 @@ def test_full_queue_representation_negotiates_and_reuses_fallback(monkeypatch):
     assert calls == [raw]
     assert list_encoding.snapshot_representation(data, "zstd;q=0, gzip;q=0", encoded) == (raw, None)
 
-    monkeypatch.setattr(list_encoding, "_zstd", lambda body: b"zstd:" + body)
+    monkeypatch.setattr(list_encoding, "_zstd", lambda body, **_options: b"zstd:" + body)
     encoded = {}
     gzip_response = list_encoding.snapshot_representation(data, "zstd;q=0.5, gzip", encoded)
     assert gzip_response[1] == "gzip"

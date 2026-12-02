@@ -6303,7 +6303,7 @@ class TestServerImports(unittest.TestCase):
         self.assertIn("for (const b of assistantBlocks)", app_js)
         self.assertIn("function whatsappBridgeSenderHtml(ev)", app_js)
         self.assertIn("ev.sender_name || ev.pushName || ev.sender_id", app_js)
-        self.assertIn("bridgeSenderHtml + (_peerHtml || (_codexPane ? renderCodexUserText(cleanedText) : linkifyPastedImages(escapeHtml(cleanedText))))", app_js)
+        self.assertIn("(peerReportHtml || bridgeSenderHtml + (_codexPane ? renderCodexUserText(cleanedText) : linkifyPastedImages(escapeHtml(cleanedText))))", app_js)
         self.assertIn(".assistant-message-actions", app_css)
         self.assertIn(".assistant-message-action", app_css)
         self.assertIn(".conversations-view .whatsapp-bridge-sender", app_css)
@@ -11049,7 +11049,7 @@ class TestRepoContextHelpers(unittest.TestCase):
                 url = base + "/api/conversations?all=1&engine=codex&compact=1"
                 req = urllib.request.Request(url, headers={"Accept-Encoding": "zstd, gzip"})
                 expected = json.dumps(compact_conversations).encode()
-                with mock.patch.object(list_encoding, "_zstd", side_effect=lambda raw: b"zstd:" + raw):
+                with mock.patch.object(list_encoding, "_zstd", side_effect=lambda raw, **_options: b"zstd:" + raw):
                     with urllib.request.urlopen(req, timeout=5) as res:
                         self.assertEqual(res.headers.get("Content-Encoding"), "zstd")
                         self.assertEqual(res.headers.get("Vary"), "Accept-Encoding")
