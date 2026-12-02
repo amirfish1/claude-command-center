@@ -42,7 +42,17 @@ if _HOOKS_DIR not in sys.path:
 from _reorient_shared import INJECTED_PREFIXES, truncate as _truncate  # noqa: E402
 
 LAST_REPLY_CHARS = 1500
-ASK_CHARS = 150
+ASK_CHARS = 400
+# The newest ask is usually what a continuation must act on. Cutting it to a
+# one-line stub dropped explicit requirements in real handoffs ("Okay yeah, I
+# really like" lost the API check the owner asked for).
+LAST_ASK_CHARS = 1500
+OPEN_ITEMS_CAP = 8
+# A CCC session-state footer: the machine JSON sits in an HTML comment that
+# otherwise eats the reply's character budget.
+_FOOTER_COMMENT_RE = re.compile(r"<!--\s*NEXT_ACTION:.*?-->", re.S)
+_NEXT_STEP_RE = re.compile(r"^NEXT_STEP_USER:\s*(.+)$", re.M)
+_COMPLETION_RE = re.compile(r"^COMPLETION:\s*(\{.*\})\s*$", re.M)
 # `brief()` is reachable from a paired peer (fleet.py's memory_brief route
 # action) with data sourced from a transcript-derived session_meta row --
 # tickets/commits/files counts aren't bounded upstream (a ref regex scan or
@@ -179,7 +189,7 @@ def _last_user_asks(prompts_text: str, limit: int = 3) -> list[str]:
         one_line = re.sub(r"\s+", " ", p).strip()
         if not one_line or one_line.startswith(INJECTED_PREFIXES):
             continue
-        out.append(_truncate(one_line, ASK_CHARS))
+        out.append(_truncate(one_line, LAST_ASK_CHARS if not out else ASK_CHARS))
         if len(out) >= limit:
             break
     out.reverse()
@@ -194,10 +204,37 @@ def _last_reply(report_text: str) -> str:
     parts = [p.strip() for p in (report_text or "").split("\n---\n") if p.strip()]
     if not parts:
         return ""
-    last = parts[-1]
+    last = _FOOTER_COMMENT_RE.sub("", parts[-1]).strip()
     if len(last) <= LAST_REPLY_CHARS:
         return last
     return "…" + last[-(LAST_REPLY_CHARS - 1):]
+
+
+def _open_items(report_text: str) -> list[str]:
+    """Unfinished work the session's last reply declared in its CCC footer
+    (NEXT_STEP_USER plus COMPLETION.remaining_actions). Continuations missed
+    these when they sat only inside the footer's hidden JSON (an unsent
+    draft, a deferred send), so the brief lists them on their own."""
+    parts = [p.strip() for p in (report_text or "").split("\n---\n") if p.strip()]
+    if not parts:
+        return []
+    last = parts[-1]
+    items: list[str] = []
+    m = _NEXT_STEP_RE.search(last)
+    if m and m.group(1).strip().rstrip(".").lower() not in ("none", "null", ""):
+        items.append("user: " + _truncate(m.group(1).strip(), ASK_CHARS))
+    m = _COMPLETION_RE.search(last)
+    if m:
+        try:
+            comp = json.loads(m.group(1))
+        except (TypeError, ValueError):
+            comp = {}
+        actions = comp.get("remaining_actions") if isinstance(comp, dict) else None
+        for a in actions if isinstance(actions, list) else []:
+            text = a.get("text") if isinstance(a, dict) else a
+            if isinstance(text, str) and text.strip():
+                items.append(_truncate(text.strip(), ASK_CHARS))
+    return items[:OPEN_ITEMS_CAP]
 
 
 def _ticket_info(conn, refs: list[str]) -> list[dict]:
@@ -426,6 +463,7 @@ def brief(query: str) -> dict:
         "tickets": _ticket_info(conn, (meta.get("tickets") or [])[:_BRIEF_LIST_CAP]),
         "last_user_asks": _last_user_asks(sdoc.get("prompts", "")),
         "last_assistant_reply": _last_reply(sdoc.get("report", "")),
+        "open_items": _open_items(sdoc.get("report", "")),
         "files_touched": (meta.get("files") or [])[:_BRIEF_LIST_CAP],
         "commits": _commits_with_origin(repo_root, meta.get("commits") or {}),
         "artifacts_outside_repos": _artifacts_outside_repos(

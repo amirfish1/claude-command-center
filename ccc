@@ -1087,6 +1087,11 @@ def cmd_brief(args):
         print("  last asks:")
         for a in asks:
             print(f"    - {a}")
+    open_items = payload.get("open_items") or []
+    if open_items:
+        print("  open items (from the last reply's footer):")
+        for item in open_items:
+            print(f"    - {item}")
     reply = payload.get("last_assistant_reply")
     if reply:
         print("  last reply:")
