@@ -7,13 +7,38 @@
   const dashboard = !!document.getElementById('mobileBottomNav');
   // A URL-scoped trial applies to one app in this dashboard window.
   const preview = new URLSearchParams(location.search).get('workspace_preview');
-  let previewSession = '';
-  if (dashboard && /^[a-z0-9][a-z0-9_-]*$/.test(preview || '')) {
-    fetch('/api/apps/routines?app=' + encodeURIComponent(preview), {cache:'no-store'})
-      .then(r => r.json()).then(r => { previewSession = r.agent?.session_id || ''; }).catch(() => {});
-    window.cccOpenPreviewSession = id => {
-      const session = frame?.dataset.previewApp === preview ? frame.dataset.previewSession : previewSession;
-      return !!session && id === session && open(preview, true, false, 'agent');
+  const attached = new Map();
+  const closedKey = id => 'ccc-closed-app-session:' + id;
+  function isClosed(id, session) {
+    try { return sessionStorage.getItem(closedKey(id)) === session; } catch (_) { return false; }
+  }
+  if (dashboard) {
+    // The overview resolves saved attachments and session handoffs on the server.
+    fetch('/api/apps/routines', {cache:'no-store'}).then(r => r.json()).then(r => {
+      for (const [id, info] of Object.entries(r.apps || {})) {
+        if (!attached.has(id)) attached.set(id, info.agent);
+      }
+    }).catch(() => {});
+    window.cccOpenPreviewSession = session => {
+      const match = apps.find(app => {
+        const bound = frame?.dataset.previewApp === app.id ? frame.dataset.previewSession : attached.get(app.id);
+        return bound === session && !isClosed(app.id, session);
+      });
+      return !!session && !!match && open(match.id, true, false, 'agent');
+    };
+    window.addEventListener('ccc:app-attachment', event => {
+      if (frame && event.detail.frame === frame) attached.set(event.detail.app, event.detail.session);
+    });
+    window.cccCloseAppView = async (source, id, session) => {
+      if (source !== frame || frame.hidden) return;
+      await window.__cccEnsureDashboard?.();
+      if (source !== frame || frame.hidden || frame.dataset.previewApp !== id) return;
+      if (session) {
+        try { sessionStorage.setItem(closedKey(id), session); } catch (_) {}
+      }
+      if (!active) active = id; // A deep link can paint before dashboard navigation boots.
+      close(true);
+      if (session) window.cccOpenSession(session);
     };
   }
   // Warm the last app once the dashboard is idle.
@@ -88,13 +113,18 @@
       frame = document.createElement('iframe'); frame.id = 'cccMobileAppFrame';
       document.body.appendChild(frame);
     }
+    if (push && entryMode !== 'agent') {
+      try { sessionStorage.removeItem(closedKey(id)); } catch (_) {}
+    }
     const trial = id === preview && url.pathname.startsWith('/view/');
     if (trial) url.searchParams.set('workspace_preview', id);
     const mode = entryMode || 'app';
-    if (trial) frame.dataset.workspaceMode = mode;
+    frame.dataset.workspaceMode = mode;
     const target = url.pathname + url.search + url.hash;
     const kept = frame.dataset.appUrl === target;
     if (!kept) {
+      delete frame.dataset.previewApp;
+      delete frame.dataset.previewSession;
       // When the wait for this app began, for its load time: the page request
       // on a link to the app, this moment on a tap.
       frame.dataset.waitFrom = pageLoad ? '0' : String(Math.round(performance.now()));
@@ -112,12 +142,12 @@
     document.body.classList.add('ccc-mobile-app-open');
     document.title = app.label + ' · CCC';
     mark();
-    if (kept && trial && (push || pageLoad || entryMode)) frame.contentWindow.dispatchEvent(new Event('ccc:workspace-entry'));
+    if (kept && url.pathname.startsWith('/view/') && (push || pageLoad || entryMode)) frame.contentWindow.dispatchEvent(new Event('ccc:workspace-entry'));
     if (push) {
       const params = new URLSearchParams({ccc_app:id});
       if (preview) params.set('workspace_preview', preview);
       const state = {cccMobileApp:id};
-      if (trial) state.workspaceMode = mode;
+      if (url.pathname.startsWith('/view/')) state.workspaceMode = mode;
       history.pushState(state, '', '/?' + params);
     }
     return true;

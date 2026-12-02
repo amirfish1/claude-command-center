@@ -10733,7 +10733,7 @@
   });
   document.querySelector('.sidebar')?.addEventListener('click', ev => {
     if (!document.body.matches('.ccc-mobile-app-open, .ccc-core-app-open')) return;
-    if (ev.target.closest('[data-conv-tab]:not([data-conv-tab="launchpad"]), .conv-item, #sidebarNewBtn')) {
+    if (ev.target.closest('#sidebarNewBtn')) {
       window.cccOpenApp?.('sessions');
     }
   }, true);
@@ -19708,6 +19708,7 @@
       return true;
     }
     if (window.cccOpenPreviewSession?.(el.dataset.sessionId || el.dataset.id)) return true;
+    if (document.body.matches('.ccc-mobile-app-open, .ccc-core-app-open')) window.cccOpenApp?.('sessions');
     // A normal click on the row already shown in this pane has nothing to
     // select. In particular, do not re-run selectConversation(): it resets
     // the active reader and restarts its streams.

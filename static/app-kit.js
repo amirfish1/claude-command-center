@@ -81,6 +81,9 @@
     '.ccck-pick:hover,.ccck-pick[aria-current]{background:var(--k-tile);border-color:var(--k-line)}',
     '.ccck-pick .t{display:flex;gap:6px;align-items:center;font-size:13px}.ccck-pick .m{font-size:12px;color:var(--k-muted)}',
     '@media(max-width:900px){.ccck-shell{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}.ccck-modes{display:flex;gap:6px;padding:8px 12px;border-bottom:1px solid var(--k-line);background:var(--k-panel)}.ccck-grip,.ccck-swap{display:none}.ccck-content,.ccck-side{height:auto;min-height:0}.ccck-shell[data-mode="app"] .ccck-side,.ccck-shell[data-mode="agent"] .ccck-content{display:none}}',
+    '.ccck-app-tools{display:flex;justify-content:flex-end;align-items:center;gap:6px;padding:4px 8px;background:var(--k-panel);border-bottom:1px solid var(--k-line);grid-column:1/-1;order:-3}',
+    '.ccck-shell{grid-template-rows:auto minmax(0,1fr)}.ccck-shell>.ccck-content,.ccck-shell>.ccck-side{height:100%;min-height:0}',
+    '@media(max-width:900px){.ccck-shell{grid-template-rows:auto auto minmax(0,1fr)}}',
     '.ccck-modes .ccck-btn[aria-pressed="true"]{border-color:var(--k-accent)}',
     '.ccck-routines{font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--k-text)}',
     '.ccck-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}',
@@ -267,9 +270,12 @@
     if (ready.agentAt == null) { ready.agentCached = !!d.cached; ready.agentAt = performance.now(); sendReady(); }
   });
   function publishPreviewSession(id) {
-    if (workspacePreview && window.frameElement) {
+    if (window.frameElement?.id === 'cccMobileAppFrame') {
       window.frameElement.dataset.previewApp = APP;
       window.frameElement.dataset.previewSession = id;
+      window.parent.dispatchEvent(new CustomEvent('ccc:app-attachment', {
+        detail: {frame: window.frameElement, app: APP, session: id}
+      }));
     }
   }
   function rememberAgent(id) {
@@ -441,10 +447,26 @@
     if (workspacePreview) {
       shell.classList.add('ccck-workspace-preview');
       modes.querySelector('[data-mode="agent"]').textContent = 'Conversation';
-      var enter = function () { setMode(window.frameElement?.dataset.workspaceMode === 'agent' ? 'agent' : 'app'); };
-      enter();
-      window.addEventListener('ccc:workspace-entry', enter);
     }
+    var enter = function () { setMode(window.frameElement?.dataset.workspaceMode === 'agent' ? 'agent' : 'app'); };
+    enter();
+    window.addEventListener('ccc:workspace-entry', enter);
+    var tools = $('div', 'ccck-app-tools');
+    var reload = $('button', 'ccck-btn', 'Refresh app');
+    reload.type = 'button';
+    reload.onclick = function () {
+      var embedded = content.classList.contains('ccck-wrapped') && content.querySelector(':scope > iframe:only-child');
+      if (embedded) embedded.src = embedded.src;
+      else location.reload();
+    };
+    tools.append(reload);
+    if (window.frameElement?.id === 'cccMobileAppFrame') {
+      var close = $('button', 'ccck-btn', 'Close app');
+      close.type = 'button';
+      close.onclick = function () { window.parent.cccCloseAppView?.(window.frameElement, APP, agentId); };
+      tools.append(close);
+    }
+    shell.prepend(tools);
     frames = side.querySelector('.ccck-frames'); hero = side.querySelector('.ccck-hero');
     tips = side.querySelector('.ccck-tips');
     tips.addEventListener('click', function (e) {
