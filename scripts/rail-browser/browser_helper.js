@@ -2,8 +2,15 @@
 //
 // Spawned on demand by server.py (ccc_server/rail_browser.py). Speaks plain
 // HTTP on 127.0.0.1 so the stdlib-only dashboard server can proxy it without
-// a websocket dependency. Owns ONE headless Chromium page; the dashboard
-// polls /frame for the latest JPEG and POSTs input events to /input.
+// a websocket dependency. Owns ONE headless Chromium page and POSTs input
+// events to /input.
+//
+// Frames come from CDP Page.startScreencast, so Chromium pushes a JPEG when
+// the compositor repaints (no screenshot polling). We ack every frame to
+// Chromium immediately and keep only the newest one; a client long-polls
+// /frame?after=<seq> and gets the newest frame as soon as one is newer than
+// the one it has. A slow client therefore skips stale frames instead of
+// queueing them. After ~250ms with no repaint we publish one sharper still.
 //
 // Lifecycle: writes a state file (port + pid) to
 // ~/.claude/command-center/rail-browser.json on listen, removes it on exit,
@@ -21,17 +28,26 @@ const { findChromePath } = require('../../puppeteer-browser-config.js');
 const STATE_DIR = path.join(os.homedir(), '.claude', 'command-center');
 const STATE_FILE = path.join(STATE_DIR, 'rail-browser.json');
 const IDLE_MS = 10 * 60 * 1000;
-const FRAME_INTERVAL_MS = 400;
-const JPEG_QUALITY = 62;
+const LIVE_JPEG_QUALITY = 70;   // screencast frames during interaction
+const IDLE_JPEG_QUALITY = 88;   // one sharper frame once the page settles
+const IDLE_SHARPEN_MS = 250;
+const FRAME_WAIT_MAX_MS = 20000; // long-poll cap; client simply re-asks
 const MAX_BODY = 64 * 1024;
 
 let browser = null;
 let page = null;
-let lastFrame = null; // Buffer
+let cdp = null;           // CDPSession driving the screencast
+let screencastSize = '';  // "WxH" the active screencast was started with
+let lastFrame = null;     // Buffer
 let frameSeq = 0;
+let frameWaiters = [];    // pending long-poll resolvers
+let sharpenTimer = null;
+let sharpening = false;   // Page.captureScreenshot in flight
+let echoUntil = 0;        // ignore repaint echoes of the sharp capture until
 let lastRequestAt = Date.now();
 let shuttingDown = false;
 let captureWarned = false;
+let inputChain = Promise.resolve(); // keeps forwarded input in order
 
 function touch() {
   lastRequestAt = Date.now();
@@ -53,38 +69,124 @@ async function ensurePage(width, height) {
     });
     browser.on('disconnected', () => { browser = null; page = null; });
   }
+  // deviceScaleFactor 1: a Retina-sized frame is 4x the pixels to encode,
+  // ship and decode for no visible gain in a side pane.
   if (!page || page.isClosed()) {
     page = await browser.newPage();
-    await page.setViewport({ width: w, height: h });
+    await page.setViewport({ width: w, height: h, deviceScaleFactor: 1 });
+    cdp = null;
+    screencastSize = '';
   } else {
     const vp = page.viewport();
     if (!vp || vp.width !== w || vp.height !== h) {
-      await page.setViewport({ width: w, height: h });
+      await page.setViewport({ width: w, height: h, deviceScaleFactor: 1 });
     }
   }
+  await startScreencast(w, h);
   return page;
 }
 
-async function captureLoop() {
-  while (!shuttingDown) {
+function logCaptureError(e) {
+  if (captureWarned) return;
+  captureWarned = true;
+  process.stderr.write('[rail-browser] capture error: ' + String(e && e.message || e) + '\n');
+}
+
+function publishFrame(buf) {
+  if (!buf || !buf.length) return;
+  lastFrame = buf;
+  frameSeq += 1;
+  const waiters = frameWaiters;
+  frameWaiters = [];
+  for (const w of waiters) w();
+}
+
+function scheduleSharpen() {
+  if (sharpenTimer) clearTimeout(sharpenTimer);
+  sharpenTimer = setTimeout(async () => {
+    sharpenTimer = null;
+    if (!cdp || !page || page.isClosed()) return;
+    sharpening = true;
     try {
-      if (page && !page.isClosed()) {
-        const shot = await page.screenshot({ type: 'jpeg', quality: JPEG_QUALITY });
-        if (shot && shot.length) {
-          lastFrame = shot;
-          frameSeq += 1;
-        }
-      }
+      const r = await cdp.send('Page.captureScreenshot', {
+        format: 'jpeg', quality: IDLE_JPEG_QUALITY, optimizeForSpeed: true,
+      });
+      if (r && r.data) publishFrame(Buffer.from(r.data, 'base64'));
     } catch (e) {
-      // Navigation races and target crashes are transient; keep looping.
-      if (!captureWarned) {
-        captureWarned = true;
-        process.stderr.write('[rail-browser] capture error: ' + String(e && e.message || e) + '\n');
-      }
+      logCaptureError(e);
+    } finally {
+      sharpening = false;
+      echoUntil = Date.now() + 150;
     }
-    await new Promise((r) => setTimeout(r, FRAME_INTERVAL_MS));
+  }, IDLE_SHARPEN_MS);
+}
+
+async function startScreencast(w, h) {
+  if (!page || page.isClosed()) return;
+  const size = w + 'x' + h;
+  if (cdp && screencastSize === size) return;
+  try {
+    if (!cdp) {
+      cdp = await page.target().createCDPSession();
+      cdp.on('Page.screencastFrame', (ev) => {
+        // Ack first so Chromium keeps producing; we only ever keep the newest.
+        cdp.send('Page.screencastFrameAck', { sessionId: ev.sessionId }).catch(() => {});
+        // Capturing the sharp still makes Chromium repaint the same pixels,
+        // and that echo can arrive before or just after the capture returns.
+        // Publishing it would replace the sharp frame and, by rescheduling
+        // the sharpen, loop at ~4 fps on an idle page. The capture itself is
+        // at least as new as anything in that window.
+        if (sharpening || Date.now() < echoUntil) return;
+        publishFrame(Buffer.from(ev.data, 'base64'));
+        scheduleSharpen();
+      });
+    } else {
+      await cdp.send('Page.stopScreencast').catch(() => {});
+    }
+    await cdp.send('Page.startScreencast', {
+      format: 'jpeg', quality: LIVE_JPEG_QUALITY, maxWidth: w, maxHeight: h, everyNthFrame: 1,
+    });
+    screencastSize = size;
+  } catch (e) {
+    logCaptureError(e);
   }
 }
+
+function waitForFrame(after, timeoutMs) {
+  if (lastFrame && frameSeq > after) return Promise.resolve();
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => { if (!done) { done = true; clearTimeout(t); resolve(); } };
+    const t = setTimeout(() => {
+      frameWaiters = frameWaiters.filter((w) => w !== finish);
+      finish();
+    }, timeoutMs);
+    frameWaiters.push(finish);
+  });
+}
+
+async function dispatchInput(body) {
+  const kind = String(body.kind || '');
+  const x = Number(body.x) || 0;
+  const y = Number(body.y) || 0;
+  if (kind === 'click') {
+    await page.mouse.click(x, y, { button: body.button === 'right' ? 'right' : 'left' });
+  } else if (kind === 'move') {
+    await page.mouse.move(x, y);
+  } else if (kind === 'wheel') {
+    await page.mouse.move(x, y);
+    await page.mouse.wheel({ deltaX: Number(body.dx) || 0, deltaY: Number(body.dy) || 0 });
+  } else if (kind === 'key') {
+    const key = String(body.key || '');
+    if (key) await page.keyboard.press(key);
+  } else if (kind === 'type') {
+    await page.keyboard.type(String(body.text || ''));
+  } else if (kind === 'keydown' || kind === 'keyup') {
+    const key = String(body.key || '');
+    if (key) await page.keyboard[kind === 'keydown' ? 'down' : 'up'](key);
+  }
+}
+const INPUT_KINDS = new Set(['click', 'move', 'wheel', 'key', 'type', 'keydown', 'keyup']);
 
 function readBody(req) {
   return new Promise((resolve, reject) => {
@@ -128,6 +230,17 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     if (req.method === 'GET' && p === '/frame') {
+      // ?after=<seq>: hold the request until a newer frame exists (long-poll).
+      // Without it, answer at once with whatever we have (legacy behaviour).
+      const after = Number(u.searchParams.get('after'));
+      if (Number.isFinite(after) && u.searchParams.has('after')) {
+        const wait = Math.max(0, Math.min(FRAME_WAIT_MAX_MS, Number(u.searchParams.get('wait')) || FRAME_WAIT_MAX_MS));
+        let gone = false;
+        req.on('close', () => { gone = true; });
+        await waitForFrame(after, wait);
+        if (gone) return;
+        if (frameSeq <= after) { touch(); res.writeHead(204, { 'X-Frame-Seq': String(frameSeq) }).end(); return; }
+      }
       if (!lastFrame) { res.writeHead(204).end(); return; }
       res.writeHead(200, {
         'Content-Type': 'image/jpeg',
@@ -166,28 +279,13 @@ const server = http.createServer(async (req, res) => {
     }
     if (p === '/input') {
       if (!page || page.isClosed()) { sendJson(res, 409, { ok: false, error: 'no page' }); return; }
-      const kind = String(body.kind || '');
-      const x = Number(body.x) || 0;
-      const y = Number(body.y) || 0;
-      if (kind === 'click') {
-        await page.mouse.click(x, y, { button: body.button === 'right' ? 'right' : 'left' });
-      } else if (kind === 'move') {
-        await page.mouse.move(x, y);
-      } else if (kind === 'wheel') {
-        await page.mouse.move(x, y);
-        await page.mouse.wheel({ deltaX: Number(body.dx) || 0, deltaY: Number(body.dy) || 0 });
-      } else if (kind === 'key') {
-        const key = String(body.key || '');
-        if (key) await page.keyboard.press(key);
-      } else if (kind === 'type') {
-        await page.keyboard.type(String(body.text || ''));
-      } else if (kind === 'keydown' || kind === 'keyup') {
-        const key = String(body.key || '');
-        if (key) await page.keyboard[kind === 'keydown' ? 'down' : 'up'](key);
-      } else {
+      if (!INPUT_KINDS.has(String(body.kind || ''))) {
         sendJson(res, 400, { ok: false, error: 'unknown input kind' });
         return;
       }
+      // Queue in order and acknowledge immediately: the visual result arrives
+      // through the screencast, so the client never waits on a round-trip.
+      inputChain = inputChain.then(() => dispatchInput(body)).catch((e) => logCaptureError(e));
       sendJson(res, 200, { ok: true, seq: frameSeq });
       return;
     }
@@ -205,6 +303,8 @@ const server = http.createServer(async (req, res) => {
 async function shutdown() {
   if (shuttingDown) return;
   shuttingDown = true;
+  for (const w of frameWaiters) w();
+  frameWaiters = [];
   try { if (browser) await browser.close(); } catch (_) {}
   stateRemove();
   setTimeout(() => process.exit(0), 100).unref();
@@ -224,6 +324,5 @@ server.listen(0, '127.0.0.1', () => {
     fs.mkdirSync(STATE_DIR, { recursive: true });
     fs.writeFileSync(STATE_FILE, JSON.stringify({ port, pid: process.pid, at: Date.now() }));
   } catch (_) {}
-  captureLoop();
   process.stdout.write('rail-browser ready port=' + port + '\n');
 });

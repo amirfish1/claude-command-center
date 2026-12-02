@@ -16,6 +16,11 @@ def _app_read(path):
     # and makes the next asset or reload wait for connection admission again.
     if parsed.path in ('/api/apps/data', '/api/apps/routines'):
         return True
+    # The remote browser pane's frame long-poll asks again right after every
+    # frame. A fresh connection per frame adds a handshake round trip to each
+    # repaint over a remote link (tailnet).
+    if parsed.path == '/api/browser/frame':
+        return True
     if re.fullmatch(r'/api/conversations/(?!all$|list$|order$)[A-Za-z0-9_.:-]+', parsed.path):
         return True
     if re.fullmatch(r"/static/[A-Za-z0-9_./-]+", parsed.path):

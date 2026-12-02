@@ -2,9 +2,9 @@
 
 Spawns scripts/rail-browser/browser_helper.js (Node + puppeteer) on demand
 and proxies its loopback HTTP API so the stdlib-only dashboard can drive a
-real headless Chromium without a websocket dependency. The dashboard polls
-/api/browser/frame for the latest JPEG and forwards input to
-/api/browser/input.
+real headless Chromium without a websocket dependency. The dashboard
+long-polls /api/browser/frame?after=<seq> (the helper answers as soon as a
+newer screencast frame exists) and forwards input to /api/browser/input.
 
 Navigation policy: http/https only, and hostnames resolving to link-local
 or cloud-metadata addresses are refused. Everything else — localhost,
@@ -139,19 +139,35 @@ def _send_upstream_error(handler, err):
 
 def handle(handler, method, path):
     """Route /api/browser/* requests. Returns True when handled."""
+    # Frames and input acks are small, latency-bound writes sent as separate
+    # header/body writes; Nagle + delayed ACK would hold each for ~40 ms.
+    try:
+        handler.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    except (AttributeError, OSError):
+        pass
     sub = "/" + path[len("/api/browser/"):].lstrip("/")
     if method == "GET" and sub == "/frame":
         port = _helper_port()
         if not port:
             handler.send_json({"ok": False, "error": "browser helper unavailable"}, 503)
             return True
+        upstream = "/frame"
+        query = urllib.parse.parse_qs(urllib.parse.urlparse(handler.path).query)
+        after = (query.get("after") or [""])[0]
+        if after.lstrip("-").isdigit():
+            wait = (query.get("wait") or [""])[0]
+            wait_ms = min(int(wait), 20000) if wait.isdigit() else 15000
+            upstream = f"/frame?after={int(after)}&wait={wait_ms}"
         try:
-            status, headers, data = _forward(port, "GET", "/frame")
+            status, headers, data = _forward(port, "GET", upstream)
         except Exception as e:
             _send_upstream_error(handler, e)
             return True
         if status != 200:
             handler.send_response(status)
+            if headers.get("X-Frame-Seq"):
+                handler.send_header("X-Frame-Seq", headers["X-Frame-Seq"])
+            handler.send_header("Cache-Control", "no-store")
             handler.send_header("Content-Length", "0")
             handler.end_headers()
             return True

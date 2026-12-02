@@ -688,8 +688,8 @@
     const urlEl = bodyEl.querySelector('.file-viewer-browser-url');
     if (urlEl) { urlEl.textContent = payload.url || url; urlEl.title = payload.url || url; }
 
-    let pollTimer = null;
     let navBusy = false;
+    let streamAlive = true;
     const post = (sub, body) =>
       fetch('/api/browser/' + sub, {
         method: 'POST',
@@ -699,14 +699,58 @@
     const refreshStatus = () => {
       fetch('/api/browser/status', { cache: 'no-store' }).then((r) => r.json()).then((s) => {
         if (s && s.url && urlEl) { urlEl.textContent = s.url; urlEl.title = s.url; }
+        // Open-in-new-tab follows in-pane navigation, not just the first URL.
+        if (s && s.url && /^https?:/i.test(s.url) && viewer.getAttribute('data-viewer-kind') === 'browser') {
+          viewer.setAttribute('data-external-url', s.url);
+        }
       }).catch(() => {});
     };
-    const poll = () => {
-      if (!img.isConnected) return;
-      img.src = '/api/browser/frame?t=' + Date.now();
+    // Frames: long-poll /frame?after=<seq>. The helper answers the moment
+    // Chromium's screencast pushes a newer repaint, so latency is one round
+    // trip, and asking only after the previous frame arrived means a slow
+    // link skips stale frames instead of queueing them.
+    let frameSeq = -1;
+    let frameObjUrl = '';
+    let frameAbort = null;
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const frameLoop = async () => {
+      while (streamAlive && img.isConnected) {
+        let r = null;
+        try {
+          frameAbort = typeof AbortController === 'function' ? new AbortController() : null;
+          r = await fetch('/api/browser/frame?after=' + frameSeq + '&wait=15000', {
+            cache: 'no-store', signal: frameAbort ? frameAbort.signal : undefined,
+          });
+        } catch (_) {
+          if (!streamAlive) return;
+          await sleep(500);
+          continue;
+        }
+        const seq = Number(r.headers.get('X-Frame-Seq'));
+        if (r.status === 200 && Number.isFinite(seq) && seq === frameSeq) {
+          // A server that predates the long-poll answers at once with the
+          // frame we already have; back off instead of spinning.
+          await sleep(150);
+        } else if (r.status === 200) {
+          let blob = null;
+          try { blob = await r.blob(); } catch (_) { blob = null; }
+          if (!streamAlive || !img.isConnected) return;
+          if (Number.isFinite(seq)) frameSeq = seq;
+          if (blob && blob.size) {
+            const prev = frameObjUrl;
+            frameObjUrl = URL.createObjectURL(blob);
+            img.src = frameObjUrl;
+            if (prev) URL.revokeObjectURL(prev);
+          }
+        } else if (r.status === 204) {
+          // Helper restarted (its counter went backwards): start over.
+          if (Number.isFinite(seq) && seq < frameSeq) frameSeq = -1;
+        } else {
+          await sleep(500);
+        }
+      }
     };
-    pollTimer = setInterval(poll, 600);
-    poll();
+    frameLoop();
 
     const toPageCoords = (e) => {
       // object-fit: contain + top-left position: the frame is scaled by the
@@ -720,33 +764,79 @@
         y: Math.max(0, Math.round((e.clientY - rect.top) / scale)),
       };
     };
-    let lastMove = 0;
+    // Input: one ordered queue, one request in flight. mousemove and wheel
+    // are coalesced per animation frame (latest position, summed deltas) and
+    // stay coalesced while a request is in flight, so a burst of trackpad
+    // events becomes a handful of requests instead of a flood. The helper
+    // acknowledges input without waiting for a repaint; the result arrives
+    // through the frame stream.
+    const inputQ = [];
+    let inputBusy = false;
+    let moveSlot = null;
+    let wheelSlot = null;
+    let rafPending = false;
+    const flushSlots = () => {
+      if (wheelSlot) { inputQ.push(wheelSlot); wheelSlot = null; moveSlot = null; }
+      if (moveSlot) { inputQ.push(moveSlot); moveSlot = null; }
+    };
+    const pumpInput = () => {
+      if (inputBusy) return;
+      const ev = inputQ.shift();
+      if (!ev) return;
+      inputBusy = true;
+      const after = ev._after;
+      delete ev._after;
+      post('input', ev).then(() => {
+        inputBusy = false;
+        if (after) after();
+        if (moveSlot || wheelSlot) scheduleInputFlush();
+        pumpInput();
+      });
+    };
+    const scheduleInputFlush = () => {
+      if (rafPending) return;
+      rafPending = true;
+      requestAnimationFrame(() => {
+        rafPending = false;
+        if (inputBusy) return; // stays coalesced; pumpInput reschedules
+        flushSlots();
+        pumpInput();
+      });
+    };
+    const sendInput = (ev) => {
+      flushSlots(); // keep pending motion ahead of the discrete event
+      inputQ.push(ev);
+      pumpInput();
+    };
     img.addEventListener('click', (e) => {
       root.focus();
       const p = toPageCoords(e);
-      post('input', { kind: 'click', x: p.x, y: p.y }).then(() => setTimeout(refreshStatus, 400));
+      sendInput({ kind: 'click', x: p.x, y: p.y, _after: () => setTimeout(refreshStatus, 400) });
     });
     img.addEventListener('mousemove', (e) => {
-      const now = Date.now();
-      if (now - lastMove < 100) return;
-      lastMove = now;
       const p = toPageCoords(e);
-      post('input', { kind: 'move', x: p.x, y: p.y });
+      moveSlot = { kind: 'move', x: p.x, y: p.y };
+      scheduleInputFlush();
     });
     img.addEventListener('wheel', (e) => {
       e.preventDefault();
       const p = toPageCoords(e);
-      post('input', { kind: 'wheel', x: p.x, y: p.y, dx: e.deltaX, dy: e.deltaY });
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? (img.clientHeight || 600) : 1;
+      const dx = e.deltaX * unit;
+      const dy = e.deltaY * unit;
+      if (wheelSlot) { wheelSlot.x = p.x; wheelSlot.y = p.y; wheelSlot.dx += dx; wheelSlot.dy += dy; }
+      else wheelSlot = { kind: 'wheel', x: p.x, y: p.y, dx, dy };
+      scheduleInputFlush();
     }, { passive: false });
     img.addEventListener('contextmenu', (e) => e.preventDefault());
     root.addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key && e.key.length === 1) {
         e.preventDefault();
-        post('input', { kind: 'type', text: e.key });
+        sendInput({ kind: 'type', text: e.key });
       } else if (FVB_KEYMAP[e.key]) {
         e.preventDefault();
-        post('input', { kind: 'key', key: FVB_KEYMAP[e.key] }).then(() => setTimeout(refreshStatus, 400));
+        sendInput({ kind: 'key', key: FVB_KEYMAP[e.key], _after: () => setTimeout(refreshStatus, 400) });
       }
     });
     bodyEl.querySelectorAll('[data-fvb]').forEach((btn) => {
@@ -772,7 +862,9 @@
       ro.observe(img);
     }
     bodyEl._fvbCleanup = () => {
-      if (pollTimer) clearInterval(pollTimer);
+      streamAlive = false;
+      if (frameAbort) try { frameAbort.abort(); } catch (_) {}
+      if (frameObjUrl) { URL.revokeObjectURL(frameObjUrl); frameObjUrl = ''; }
       if (ro) try { ro.disconnect(); } catch (_) {}
       fetch('/api/browser/close', { method: 'POST', keepalive: true }).catch(() => {});
     };

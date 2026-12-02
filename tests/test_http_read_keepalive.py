@@ -76,7 +76,7 @@ def test_reuses_connection_and_handler_but_checks_each_request(service):
         for path in ['/', '/?conv=example', '/static/one.js', '/?ccc_app=demo', '/view/demo',
                      '/?ccc_popout=conversation&embed=app&conv=example', '/app-static/demo/items.json',
                      '/api/apps/data?app=demo&key=items', '/api/apps/routines?app=demo',
-                     '/api/conversations/example?tail=120']:
+                     '/api/conversations/example?tail=120', '/api/browser/frame?after=3&wait=15000']:
             response, body = request(conn, path, headers={'X-Test-Authorized':'test-access'})
             assert response.status == 200
             assert response.version == 11

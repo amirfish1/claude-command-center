@@ -1928,6 +1928,20 @@ onDashboardDocumentReady(() => {
         if (typeof sharedState.closeStatusRailFileViewer === 'function') (0, sharedState.closeStatusRailFileViewer)({ forget: true });
       });
     }
+    // A loopback URL (127.0.0.1:<port>, localhost:<port>) names the CCC host,
+    // not the device viewing the dashboard. Point it at the hostname the
+    // dashboard was reached on (e.g. its tailnet name) so a new tab on the
+    // viewer's own machine reaches the same service.
+    const _isLoopbackName = (h) => h === 'localhost' || h.endsWith('.localhost') || h === '::1' || h === '[::1]' || /^127\./.test(h);
+    const _reachableFromThisDevice = (raw) => {
+      try {
+        const u = new URL(raw, window.location.href);
+        const here = (window.location.hostname || '').toLowerCase();
+        if (!_isLoopbackName((u.hostname || '').toLowerCase()) || !here || _isLoopbackName(here)) return raw;
+        u.hostname = window.location.hostname;
+        return u.toString();
+      } catch (_) { return raw; }
+    };
     const $fileViewerOpenExt = document.getElementById('fileViewerOpenExternalBtn');
     if ($fileViewerOpenExt) {
       $fileViewerOpenExt.addEventListener('click', async () => {
@@ -1935,7 +1949,7 @@ onDashboardDocumentReady(() => {
         const path = viewer && viewer.getAttribute('data-current-path');
         const externalUrl = viewer && viewer.getAttribute('data-external-url');
         if (!path && externalUrl) {
-          window.open(externalUrl, '_blank', 'noopener,noreferrer');
+          window.open(_reachableFromThisDevice(externalUrl), '_blank', 'noopener,noreferrer');
           return;
         }
         if (!path) return;
