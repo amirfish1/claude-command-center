@@ -30,15 +30,15 @@
 .sidebar.is-narrow .new-session-primary-row .sh-more-wrap { grid-column: 3; grid-row: 2; }
 
 /* Tabs: tighter, and a soft right edge so a clipped tab reads as "scroll". */
-.sidebar.is-narrow #convList.session-workspace { padding-inline: 8px; }
-.sidebar.is-narrow #convList.session-workspace .conv-tab-bar {
+.sidebar.is-narrow #convList { padding-inline: 8px; }
+.sidebar.is-narrow #convList .conv-tab-bar {
   padding-right: 22px;
   -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent);
   mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent);
   scrollbar-width: none;
 }
-.sidebar.is-narrow #convList.session-workspace .conv-tab-bar::-webkit-scrollbar { display: none; }
-.sidebar.is-narrow #convList.session-workspace .conv-tab { padding: 8px 6px; }
+.sidebar.is-narrow #convList .conv-tab-bar::-webkit-scrollbar { display: none; }
+.sidebar.is-narrow #convList .conv-tab { padding: 8px 6px; }
 
 /* Sections: less air between the filters, headings and empty states. */
 .sidebar.is-narrow #convList.session-workspace .session-lifecycle-section { margin-bottom: 8px; }

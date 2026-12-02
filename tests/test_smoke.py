@@ -2038,8 +2038,8 @@ class TestServerImports(unittest.TestCase):
         self.assertIn("const _allTabGroupChatCount = _allTabGroupChatItems.length + _archivedGroupChatsForRender.length;", app_js)
         self.assertIn("const _otherTabCount = _allTabGroupChatCount + _sidebarLanes.otherCount;", app_js)
         self.assertIn("const _otherTabDef = ['archived', 'Other', _otherTabCount];", app_js)
-        self.assertIn("['coding', 'Coding', _allTabCodingConvs.length]", app_js)
-        self.assertIn("['workers', 'Workers', _allTabWorkerConvs.length]", app_js)
+        self.assertIn("['coding', 'Coding', _sidebarLanes.counts.coding]", app_js)
+        self.assertIn("['workers', 'Workers', _sidebarLanes.counts.workers]", app_js)
         self.assertIn("/api/conversations/all-lane", app_js)
 
     def test_all_view_nests_subagents_and_inherits_parent_lane(self):

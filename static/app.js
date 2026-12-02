@@ -10558,6 +10558,12 @@
       renderArchiveList(document.getElementById('convSearch')?.value || '', { force: true });
     }
   }
+  window.cccOpenLaunchpad = function () {
+    setConvListCollapsed(false);
+    _activateSidebarTabFromMobileNav('launchpad');
+    if (isMobile()) { mobileShowMain(false); mobileShowConv(false); }
+    return true;
+  };
   function _syncMobileBottomNav() {
     const nav = document.getElementById('mobileBottomNav');
     if (!nav) return;
@@ -23172,7 +23178,25 @@
       const raw = rawSpawnParent(c);
       return [_allTabParentId(c), raw, fold.headOf(raw), continuationParentId(c)].filter(Boolean);
     };
-    return { sessionId: _allTabSessionId, parentId: _allTabParentId,
+    // Badges describe the whole filtered archive, before the selected tab
+    // chooses which rows to mount. Ticket tabs count distinct open tickets.
+    const tickets = {alltickets: new Set(), ideas: new Set(), smallbugs: new Set()};
+    let workers = 0;
+    for (const row of rows) {
+      if (!sessionAllowed(row) || row.trashed || !_archiveEngineAllowsRow(row, engineFilter)
+          || !_archiveWindowAllowsRow(row, windowCutoff)) continue;
+      const lane = laneFor(row);
+      const inTickets = _ideaTicketsOn && ticketViewLane(row, lane);
+      if (lane === 'workers' || (ticketView && inTickets)) workers++;
+      if (!inTickets || row.archived) continue;
+      const ticket = _ideaTicketFor(row);
+      if (ticket?.closed) continue;
+      const key = ticket?.ref || (ticket?.pending ? 'pending:' : 'session:') + _allTabSessionId(row);
+      tickets.alltickets.add(key);
+      if (tickets[lane] && (ticket?.ref || ticket?.pending)) tickets[lane].add(key);
+    }
+    return { counts: {alltickets: tickets.alltickets.size, ideas: tickets.ideas.size,
+      smallbugs: tickets.smallbugs.size, workers, coding: codingCount}, sessionId: _allTabSessionId, parentId: _allTabParentId,
       byId: _allTabById, laneFor, ticketFor: _ideaTicketFor, parentIds, workerSessionIds: _wtWorkerSessionIds,
       ideaTicketsOn: _ideaTicketsOn, ticketlessInAll, ticketView, ticketViewLane, otherLane, explicitlyOther, matches,
       // Ticket view: the owner's own tickets share the page with the worker
@@ -28314,16 +28338,16 @@
     const _otherTabDef = ['archived', 'Other', _otherTabCount];
     const _tabDefs = _ticketView
       ? [
-        ['workers', 'Workers', _allTabWorkerConvs.length],
+        ['workers', 'Workers', _sidebarLanes.counts.workers],
         ['jobs', 'Jobs', _jobsTabCount()],
         ...(_otherTabCount > 0 ? [_otherTabDef] : []),
       ]
       : _ideaTicketsOn
       ? [
-        ['alltickets', 'All', _allTabAllTicketConvs.length],
-        ['ideas', 'Features', _allTabIdeaConvs.length],
-        ['smallbugs', 'Small bugs', _allTabSmallBugConvs.length],
-        ['workers', 'Workers', _allTabWorkerConvs.length],
+        ['alltickets', 'All', _sidebarLanes.counts.alltickets],
+        ['ideas', 'Features', _sidebarLanes.counts.ideas],
+        ['smallbugs', 'Small bugs', _sidebarLanes.counts.smallbugs],
+        ['workers', 'Workers', _sidebarLanes.counts.workers],
         ['jobs', 'Jobs', _jobsTabCount()],
         ...(_otherTabCount > 0 ? [_otherTabDef] : []),
       ]
@@ -28337,8 +28361,8 @@
       ]
       : [
         ['inprogress', 'Active', ((_openAskConvs && _openAskConvs.length) || 0) + ((_visibleSessionConvs && _visibleSessionConvs.length) || 0) + ((_gcItems && _gcItems.length) || 0)],
-        ['coding', 'Coding', _allTabCodingConvs.length],
-        ['workers', 'Workers', _allTabWorkerConvs.length],
+        ['coding', 'Coding', _sidebarLanes.counts.coding],
+        ['workers', 'Workers', _sidebarLanes.counts.workers],
         ['jobs', 'Jobs', _jobsTabCount()],
         ...(_otherTabCount > 0 ? [_otherTabDef] : []),
       ];
@@ -28387,7 +28411,7 @@
     const _tabBody = _sidebarTab === 'issues' ? (_forceOpen(_ghIssuesHtml, 'conv-ghissues-section') || _tabEmpty('open issues'))
       : _sidebarTab === 'queues' ? '<div class="shared-queue-host shared-queue-host-sidebar" id="sidebarQueueHost"></div>'
       : (_sidebarTab === 'log' || _sidebarTab === 'ask') ? '<div class="rail-pane-host-sidebar" id="sidebarRailPaneHost" data-rail-pane-key="' + _sidebarTab + '"></div>'
-      : _sidebarTab === 'launchpad' ? '<nav class="sidebar-launchpad" aria-label="Apps">' + apps.map(app => {
+      : _sidebarTab === 'launchpad' ? '<nav class="sidebar-launchpad" aria-label="Apps">' + apps.filter(app => app.id !== 'apps').map(app => {
         let destination;
         try { destination = new URL(app.nav || app.url, location.origin); }
         catch (_) { return ''; }

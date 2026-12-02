@@ -35463,10 +35463,10 @@ body.ccc-spawn-cwd-collapsed .conv-input-context.visible.is-new-session { grid-t
 [data-session-section="finished"] .session-lifecycle-dot { background: var(--text-muted); }
 .session-lifecycle-count { padding: 0 6px; border-radius: 5px; background: var(--surface-2); letter-spacing: 0; font-variant-numeric: tabular-nums; }
 .session-lifecycle-empty { padding: 8px 8px 12px; color: var(--text-muted); font-size: 12px; }
-#convList.session-workspace { padding-inline: 12px; }
-#convList.session-workspace .conv-tab-bar { gap: 2px; padding-top: 2px; margin-bottom: 2px; }
-#convList.session-workspace .conv-tab { padding: 6px 7px; font-size: 12px; }
-#convList.session-workspace .conv-tab-count { font-size: 10px; }
+#convList { padding-inline: 12px; }
+#convList .conv-tab-bar { gap: 2px; padding-top: 2px; margin-bottom: 2px; }
+#convList .conv-tab { padding: 6px 7px; font-size: 12px; }
+#convList .conv-tab-count { font-size: 10px; }
 #convList.session-workspace .conv-archived-section { border-top: 0; margin-top: 0; padding-top: 0; }
 #convList.session-workspace .conv-archived-tools { border: 0; padding: 4px; margin: 0; }
 #convList#convList.session-workspace .conv-item:not(.is-current-child-row) {
@@ -35606,16 +35606,16 @@ body.ccc-spawn-cwd-collapsed .conv-input-context.visible.is-new-session { grid-t
 .session-usage-drawer .hb-heading { display: none; }
 .session-usage-drawer:has(.hb-low) > summary { color: var(--red); }
 .session-usage-drawer:has(.hb-low) > summary::after { content: ' · Low capacity'; }
-.sidebar:has(.session-workspace) .sidebar-header { padding: 14px 18px 10px; }
-.sidebar:has(.session-workspace) .sh-title-main { font-size: 17px; font-weight: 650; background: none; color: var(--text); -webkit-text-fill-color: currentColor; }
-.sidebar:has(.session-workspace) .sh-app-icon { width: 25px; height: 25px; }
-.sidebar:has(.session-workspace) .new-session-panel { padding: 10px 16px; }
-.sidebar:has(.session-workspace) .new-session-primary-row { flex-wrap: wrap; gap: 8px; }
-.sidebar:has(.session-workspace) #sidebarNewBtn { background: var(--accent); color: var(--bg, #101318); border-color: var(--accent); border-radius: 7px; font-size: 13px; }
-.sidebar:has(.session-workspace) #sidebarNewTicketBtn { border-radius: 7px; font-size: 13px; background: transparent; }
+.sidebar:has(.conv-tab-bar) .sidebar-header { padding: 14px 18px 10px; }
+.sidebar:has(.conv-tab-bar) .sh-title-main { font-size: 17px; font-weight: 650; background: none; color: var(--text); -webkit-text-fill-color: currentColor; }
+.sidebar:has(.conv-tab-bar) .sh-app-icon { width: 25px; height: 25px; }
+.sidebar:has(.conv-tab-bar) .new-session-panel { padding: 10px 16px; }
+.sidebar:has(.conv-tab-bar) .new-session-primary-row { flex-wrap: wrap; gap: 8px; }
+.sidebar:has(.conv-tab-bar) #sidebarNewBtn { background: var(--accent); color: var(--bg, #101318); border-color: var(--accent); border-radius: 7px; font-size: 13px; }
+.sidebar:has(.conv-tab-bar) #sidebarNewTicketBtn { border-radius: 7px; font-size: 13px; background: transparent; }
 /* Share the action row when a usable search field fits; otherwise wrap it. */
-.sidebar:has(.session-workspace) .search-wrap { order: 10; flex: 1 1 120px; }
-.sidebar:has(.session-workspace) .conv-search-input { border-radius: 7px; min-height: 36px; font-size: 13px; }
+.sidebar:has(.conv-tab-bar) .search-wrap { order: 10; flex: 1 1 120px; }
+.sidebar:has(.conv-tab-bar) .conv-search-input { border-radius: 7px; min-height: 36px; font-size: 13px; }
 @media (max-width: 1200px) {
   #convList#convList.session-workspace .conv-item .wa-body { min-height: 0; padding-block: 4px; }
   #convList#convList.session-workspace .conv-item:not(.is-current-child-row) { padding-block: 6px !important; }
@@ -35646,9 +35646,9 @@ body.ccc-spawn-cwd-collapsed .conv-input-context.visible.is-new-session { grid-t
   #convList.session-workspace * { animation: none !important; transition: none !important; }
 }
 @media (max-width: 600px) {
-  .sidebar:has(.session-workspace) .sh-title-link { display: inline-flex; min-width: 0; }
-  .sidebar:has(.session-workspace) .sh-title-main { font-size: 15px; }
-  .sidebar:has(.session-workspace) .new-session-caret { background: var(--accent); border-color: var(--accent); color: var(--bg, #101318); }
+  .sidebar:has(.conv-tab-bar) .sh-title-link { display: inline-flex; min-width: 0; }
+  .sidebar:has(.conv-tab-bar) .sh-title-main { font-size: 15px; }
+  .sidebar:has(.conv-tab-bar) .new-session-caret { background: var(--accent); border-color: var(--accent); color: var(--bg, #101318); }
 }
 body.has-mobile-bottom-nav .pwa-install-banner {
   bottom: calc(76px + env(safe-area-inset-bottom, 0px));

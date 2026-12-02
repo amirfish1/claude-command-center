@@ -101,6 +101,16 @@
     const app = apps.find(a => a.id === id), url = app && appURL(app);
     if (!app || !url) return false;
     setMenu(false);
+    if (id === 'apps' && dashboard && window.cccOpenLaunchpad) {
+      if (mobile() || !push) close(false);
+      if (!push && frame?.dataset.early && !active) {
+        frame.hidden = true;
+        document.documentElement.classList.remove('ccc-mobile-app-open');
+        document.body.classList.remove('ccc-mobile-app-open');
+      }
+      if (!push || (mobile() && new URLSearchParams(location.search).has('ccc_app'))) history.replaceState({}, '', '/');
+      return window.cccOpenLaunchpad();
+    }
     if (id === 'sessions' || id === 'queues') {
       close(false, id);
       return typeof window.cccSwitchCoreApp === 'function' && window.cccSwitchCoreApp(id, {push, force:true});
@@ -159,7 +169,7 @@
     // Keep it mounted until the core navigation functions are installed.
     if (window.__cccDeferDashboardBoot) {
       const id = new URLSearchParams(location.search).get('ccc_app');
-      if (id && !apps.some(app => app.id === id) && window.__cccEnsureDashboard) {
+      if (id && (id === 'apps' || !apps.some(app => app.id === id)) && window.__cccEnsureDashboard) {
         window.__cccEnsureDashboard();
       }
       return;
