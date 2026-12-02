@@ -6,6 +6,7 @@ import sqlite3
 import subprocess
 import threading
 import time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, TimeoutError
 from pathlib import Path
 
@@ -1331,3 +1332,73 @@ def test_watchtower_sync_replaces_only_resolution_edges(mock_graph_env):
         ship_graph._sync_watchtower(conn)
 
         assert set(conn.execute("SELECT * FROM edges")) == set(rows[1:])
+
+
+def test_git_refresh_reuses_shared_commit_mentions(mock_graph_env, tmp_path):
+    def git(repo, *args):
+        return subprocess.check_output(["git", "-C", str(repo), *args], text=True).strip()
+
+    repo = mock_graph_env["repo_dir"]
+    git(repo, "config", "core.abbrev", "7")
+    git(repo, "commit", "--allow-empty", "-m", "TEST-123: shared work")
+    full_hash = git(repo, "rev-parse", "HEAD")
+    clone = tmp_path / "shared-clone"
+    git(repo, "clone", "--quiet", str(repo), str(clone))
+    git(clone, "config", "core.abbrev", "10")
+
+    roots = {"original": str(repo), "clone": str(clone)}
+    conn = ship_graph._get_connection()
+    ship_graph._init_db(conn)
+    expected = Counter(
+        ("ticket:TEST-123", f"commit:{dest}", "mentioned", 1.0)
+        for dest in (full_hash, git(repo, "rev-parse", "--short", "HEAD"),
+                     git(clone, "rev-parse", "--short", "HEAD"))
+    )
+    for _ in range(3):
+        ship_graph._sync_git_repos(conn, roots, days=45)
+        assert Counter(conn.execute("SELECT * FROM edges")) == expected
+        git(repo, "commit", "--allow-empty", "-m", "Move the local tip")
+        git(clone, "fetch", "--quiet", "origin", "main")
+
+    ship_graph._sync_git_repos(conn, {"clone": str(clone)}, days=45)
+    assert Counter(conn.execute("SELECT * FROM edges")) == expected
+    assert conn.execute("SELECT name FROM repos WHERE path = ?", (str(repo),)).fetchone() is None
+
+
+def test_commit_mention_cleanup_resumes_and_keeps_distinct_edges(tmp_path, monkeypatch):
+    monkeypatch.setattr(ship_graph, "_MENTION_CLEANUP_BATCH", 3)
+    db = tmp_path / "legacy.sqlite"
+    mention = ("ticket:TEST-123", "commit:1234567", "mentioned", 1.0)
+    other_ticket = ("ticket:TEST-124", *mention[1:])
+    other_weight = (*mention[:3], 0.5)
+    resolution = (*mention[:2], "resolves", 1.0)
+    session = ("session-001", mention[1], "made", 1.0)
+    rows = [mention, resolution, mention, other_ticket, session, other_weight,
+            other_ticket, mention, resolution, session]
+
+    def counts(conn):
+        return Counter(conn.execute("SELECT * FROM edges"))
+
+    conn = ship_graph._connect(db)
+    try:
+        ship_graph._init_db(conn)
+        with conn:
+            conn.executemany("INSERT INTO edges VALUES (?,?,?,?)", rows)
+        ship_graph._cleanup_duplicate_commit_mentions(conn)
+        assert counts(conn) == Counter(rows[:2] + rows[3:])
+    finally:
+        conn.close()
+
+    conn = ship_graph._connect(db)
+    try:
+        for _ in range(3):
+            ship_graph._cleanup_duplicate_commit_mentions(conn)
+        assert counts(conn) == Counter([mention, other_ticket, other_weight,
+                                        resolution, resolution, session, session])
+        assert conn.execute("SELECT val FROM meta WHERE key = ?",
+                            (ship_graph._MENTION_CLEANUP_KEY,)).fetchone() == ("done",)
+        before = conn.total_changes
+        ship_graph._cleanup_duplicate_commit_mentions(conn)
+        assert conn.total_changes == before
+    finally:
+        conn.close()

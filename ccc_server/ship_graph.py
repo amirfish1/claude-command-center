@@ -764,6 +764,55 @@ def _get_connection() -> sqlite3.Connection:
     return _tls.conn
 
 
+_MENTION_CLEANUP_KEY = "commit_mention_cleanup"
+_MENTION_CLEANUP_BATCH = 4096
+
+
+def _cleanup_duplicate_commit_mentions(conn: sqlite3.Connection) -> None:
+    """Retire one bounded batch of legacy duplicates in the background."""
+    state_sql = "SELECT val FROM meta WHERE key = ?"
+    state = conn.execute(state_sql, (_MENTION_CLEANUP_KEY,)).fetchone()
+    if state == ("done",):
+        return
+
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        # Another process may have advanced the cursor while we waited.
+        state = conn.execute(state_sql, (_MENTION_CLEANUP_KEY,)).fetchone()
+        if state == ("done",):
+            return
+        if state:
+            cursor, end = map(int, state[0].split(":"))
+        else:
+            cursor = 0
+            end = conn.execute("SELECT COALESCE(MAX(rowid), 0) FROM edges").fetchone()[0]
+        last = conn.execute(
+            "SELECT MAX(rowid) FROM (SELECT rowid FROM edges "
+            "WHERE rowid > ? AND rowid <= ? ORDER BY rowid LIMIT ?)",
+            (cursor, end, _MENTION_CLEANUP_BATCH),
+        ).fetchone()[0]
+        if last is not None:
+            # Shared commits and colliding short prefixes use the same
+            # destination. Preserve the oldest copy of each exact edge.
+            conn.execute(
+                """
+                DELETE FROM edges
+                WHERE rowid > ? AND rowid <= ? AND kind = 'mentioned'
+                  AND EXISTS (
+                    SELECT 1 FROM edges AS earlier INDEXED BY idx_edge_dst
+                    WHERE earlier.dst IS edges.dst AND earlier.src IS edges.src
+                      AND earlier.kind = 'mentioned' AND earlier.w IS edges.w
+                      AND earlier.rowid < edges.rowid
+                  )
+                """,
+                (cursor, last),
+            )
+        conn.execute(
+            "INSERT OR REPLACE INTO meta VALUES (?, ?)",
+            (_MENTION_CLEANUP_KEY, "done" if last is None or last == end else f"{last}:{end}"),
+        )
+
+
 def _sync_git_repos(conn: sqlite3.Connection, roots: dict[str, str], days: float) -> None:
     cur = conn.execute("SELECT path, head_sha, origin_head_sha FROM repos")
     have = {r[0]: (r[1], r[2]) for r in cur.fetchall()}
@@ -852,8 +901,8 @@ def _sync_git_repos(conn: sqlite3.Connection, roots: dict[str, str], days: float
             # Extract tickets mentioned in commit
             mentioned_tickets = {t for t in TICKET_RE.findall(f"{subj}\n{body}") if not TICKET_STOP.match(t)}
             for t in mentioned_tickets:
-                ticket_edges.append((f"ticket:{t}", f"commit:{h}", "mentioned", 1.0))
-                ticket_edges.append((f"ticket:{t}", f"commit:{sh}", "mentioned", 1.0))
+                ticket_edges.append((f"ticket:{t}", f"commit:{h}"))
+                ticket_edges.append((f"ticket:{t}", f"commit:{sh}"))
 
         with conn:
             # Delete old commits for this repo
@@ -868,7 +917,16 @@ def _sync_git_repos(conn: sqlite3.Connection, roots: dict[str, str], days: float
                 fts_to_insert,
             )
             conn.executemany(
-                "INSERT INTO edges VALUES (?,?,?,?)",
+                """
+                INSERT INTO edges (src, dst, kind, w)
+                SELECT mention.src, mention.dst, 'mentioned', 1.0
+                FROM (SELECT ? AS src, ? AS dst) AS mention
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM edges INDEXED BY idx_edge_dst
+                    WHERE dst = mention.dst AND src = mention.src
+                      AND kind = 'mentioned' AND w = 1.0
+                )
+                """,
                 ticket_edges,
             )
             conn.execute(
@@ -1604,6 +1662,12 @@ def _run_origin_freshness_loop() -> None:
             try:
                 _init_db(conn)
                 while True:
+                    try:
+                        _cleanup_duplicate_commit_mentions(conn)
+                    except sqlite3.OperationalError:
+                        # A concurrent writer can delay a batch. Leave it for
+                        # the next tick and continue with origin freshness.
+                        pass
                     try:
                         _origin_freshness_tick(conn)
                     except Exception:
