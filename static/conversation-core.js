@@ -12308,10 +12308,39 @@
     // session when they move, so these count as watched.
     const tickets = (lsFor && Array.isArray(ls.ticketWaits)) ? ls.ticketWaits.filter(t => t && t.ref) : [];
     const watched = waits.some(w => !w.stopped) || tickets.length > 0;
-    const sig = rows.map(c => String(c.id)).concat(waits.map(w => (w.stopped ? 'stop:' : 'bg:') + w.id
-      + (_bgWaitOpen.has(sid + ':' + w.id) ? ':open' : ''))).concat(tickets.map(t => 'tk:' + t.ref + ':' + t.status)).concat(pending.map(p => 'pend:' + (watched ? 'w:' : 'u:') + p.text)).join(',');
+    const metadata = (status, started, percent) => {
+      const measured = Number.isFinite(percent) && percent >= 0 && percent <= 100;
+      const value = measured ? Math.round(percent) + '%' : status;
+      const stamp = _ultraFreshTime(started);
+      if (!stamp) return value + ' · start unknown';
+      const date = new Date(stamp);
+      const options = { hour: 'numeric', minute: '2-digit' };
+      if (date.toDateString() !== new Date().toDateString()) Object.assign(options, { month: 'short', day: 'numeric' });
+      return value + ' · since ' + date.toLocaleString([], options);
+    };
+    const agentMeta = rows.map(c => {
+      const live = _applyLiveOverlayToRow(c);
+      const score = live.session_state?.completion?.resolution?.score;
+      return metadata('working', live.working_since || c.spawned_at || c.timestamp, Number.isFinite(score) ? score * 100 : null);
+    });
+    const waitMeta = waits.map(w => metadata(w.stopped ? 'stopped' : w.kind === 'monitor' ? 'watching' : 'running',
+      w.started_at, w.stopped ? null : w.progress_percent));
+    const ticketMeta = tickets.map(t => metadata(t.needs_input || t.status === 'awaiting_answer' ? 'needs answer'
+      : String(t.status || 'waiting').replace(/_/g, ' '), t.started_at, t.progress_percent));
+    const footers = pending.length ? Array.from(view.querySelectorAll('.session-state-block')) : [];
+    const pendingMeta = pending.map(p => {
+      let reported = 0;
+      for (let i = footers.length - 1; i >= 0; i--) {
+        if (!footers[i].textContent.includes(p.text.replace(/…$/, ''))) break;
+        reported = Number(footers[i].closest('[data-ts-epoch]')?.dataset.tsEpoch) || reported;
+      }
+      return metadata(watched || rows.length ? 'waiting' : 'not watched', reported);
+    });
+    const sig = JSON.stringify([rows.map(c => c.id), agentMeta,
+      waits.map(w => [w.id, !!w.stopped, _bgWaitOpen.has(sid + ':' + w.id)]), waitMeta,
+      tickets.map(t => [t.ref, t.title]), ticketMeta, pending, pendingMeta]);
     if (existing) {
-      if (existing.dataset.laneSig === sig && sig) {
+      if (existing.dataset.laneSig === sig && existing.dataset.sid === sid) {
         // Events appended after it would strand it mid-transcript.
         if (existing.nextElementSibling && existing.nextElementSibling.matches('.event, .user-msg')) view.appendChild(existing);
         _refreshBgWaitOutputs(view, false);
@@ -12326,24 +12355,20 @@
     strip.dataset.sid = sid;
     const esc = (v) => (0, sharedState.escapeHtml)(String(v || ''));
     const escA = (v) => (0, sharedState.escapeAttr)(String(v || ''));
-    const since = (t) => {
-      const n = Number(t) || 0;
-      if (!n) return '';
-      try { return 'since ' + new Date(n * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); } catch (_) { return ''; }
-    };
     // One row per wait. Sub-agent rows open the lane transcript; background
     // rows expand in place to show the command and its live output tail.
     const onlyStopped = !rows.length && !watched && (waits.length || pending.length);
     strip.classList.toggle('is-stopped', !!onlyStopped);
-    strip.innerHTML = '<div class="clls-label">' + (onlyStopped ? 'Waiting on, but nothing is watching' : 'Waiting on') + '</div>' + rows.map(c => {
+    strip.innerHTML = '<div class="clls-label">' + (onlyStopped ? 'Waiting on, but nothing is watching' : 'Waiting on') + '</div>' + rows.map((c, i) => {
       const label = sidebarRowDisplayTitle(c.display_name || c.ai_title || (c.first_message || '') || c.id);
       return '<button type="button" class="clls-row" data-conv-open="' + escA(c.id) + '"'
         + ' title="' + escA('Open sub-agent transcript: ' + label) + '">'
         + '<span class="conv-subagent-live-dot" aria-hidden="true"></span>'
         + '<span class="clls-kind">agent</span>'
         + '<span class="clls-text">' + esc(label) + '</span>'
+        + '<span class="clls-since">' + esc(agentMeta[i]) + '</span>'
         + '<span class="clls-go" aria-hidden="true">›</span></button>';
-    }).join('') + waits.map(w => {
+    }).join('') + waits.map((w, i) => {
       const open = _bgWaitOpen.has(sid + ':' + w.id);
       return '<div class="clls-bg' + (open ? ' is-open' : '') + '" data-bg-wait="' + escA(w.id) + '" data-has-output="' + (w.has_output ? '1' : '0') + '">'
         + '<button type="button" class="clls-row is-bg-wait' + (w.stopped ? ' is-stopped' : '') + '" data-bg-toggle="' + escA(w.id) + '" aria-expanded="' + (open ? 'true' : 'false') + '"'
@@ -12353,21 +12378,19 @@
         + '<span class="conv-subagent-live-dot" aria-hidden="true"></span>'
         + '<span class="clls-kind">' + (w.kind === 'monitor' ? 'watch' : 'cmd') + '</span>'
         + '<span class="clls-text">' + esc(w.label || w.id) + '</span>'
-        + '<span class="clls-since">' + esc(w.stopped ? (w.ended_at ? 'stopped ' + since(w.ended_at).replace(/^since /, '') : 'stopped') : since(w.started_at)) + '</span>'
+        + '<span class="clls-since">' + esc(waitMeta[i]) + '</span>'
         + '<span class="clls-go" aria-hidden="true">' + (open ? '▾' : '▸') + '</span></button>'
         + (open ? _bgWaitPanelHtml(view, sid, w) : '')
         + '</div>';
-    }).join('') + tickets.map(t => {
-      const state = t.needs_input || t.status === 'awaiting_answer' ? 'needs answer'
-        : String(t.status || '').replace(/_/g, ' ');
+    }).join('') + tickets.map((t, i) => {
       return '<a href="#" class="clls-row is-ticket watchtower-ticket-link" data-watchtower-ticket="' + escA(t.ref) + '"'
         + ' title="' + escA('Subscribed: WatchTower messages this session when ' + t.ref + ' moves. Click to open the ticket.') + '">'
         + '<span class="conv-subagent-live-dot" aria-hidden="true"></span>'
         + '<span class="clls-kind">ticket</span>'
         + '<span class="clls-text">' + esc(t.ref + (t.title ? ' · ' + t.title : '')) + '</span>'
-        + '<span class="clls-since">' + esc(state) + '</span>'
+        + '<span class="clls-since">' + esc(ticketMeta[i]) + '</span>'
         + '<span class="clls-go" aria-hidden="true">›</span></a>';
-    }).join('') + pending.map(p => {
+    }).join('') + pending.map((p, i) => {
       const unwatched = !watched && !rows.length;
       return '<div class="clls-row is-pending' + (unwatched ? ' is-stopped' : '') + '"'
         + ' title="' + escA(unwatched
@@ -12376,7 +12399,7 @@
         + '<span class="conv-subagent-live-dot" aria-hidden="true"></span>'
         + '<span class="clls-kind">' + esc(p.kind) + '</span>'
         + '<span class="clls-text">' + esc(p.text) + '</span>'
-        + '<span class="clls-since">' + (unwatched ? 'not watched' : '') + '</span></div>';
+        + '<span class="clls-since">' + esc(pendingMeta[i]) + '</span></div>';
     }).join('');
     strip.addEventListener('click', (ev) => {
       const t = ev.target;

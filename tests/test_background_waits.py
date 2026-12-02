@@ -98,6 +98,9 @@ class BackgroundWaitsTest(unittest.TestCase):
         got = bw.background_waits(self.path, now=1796040000)
         self.assertEqual((got[0]["tool_use_id"], got[0]["command"], got[0]["has_output"]), ("t9", "tail -f x", True))
         self.assertEqual(bw.output_tail(self.path, "b9")["text"], "line1\nline2\n")
+        with open(out, "a") as fh:
+            fh.write("Progress: 0%\rProgress: 42%\ncoverage: 99%\n")
+        self.assertEqual(bw.background_waits(self.path)[0]["progress_percent"], 42)
         self.assertIsNone(bw.output_tail(self.path, "nope"))
         self._append(_notif("b9", "2026-11-30T10:05:00Z"))
         self.assertIsNone(bw.output_tail(self.path, "b9"))
