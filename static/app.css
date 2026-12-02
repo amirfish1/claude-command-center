@@ -7048,9 +7048,8 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    opacity: 0;
+    visibility: hidden;
     pointer-events: none;
-    transition: opacity 0.06s ease;
     /* Solid hover bg + soft fade-out on the left edge so the actions
        fully mask the branch badge / context chips when the overlay
        extends past .conv-row-end's 36px min-width — without this the
@@ -7087,8 +7086,11 @@
     pointer-events: auto;
   }
   .conv-item.is-actions-open .conv-row-hover-slot {
-    opacity: 0;
-    pointer-events: none;
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .conv-item.is-actions-open .conv-row-hover-slot .conv-trash-btn {
+    visibility: hidden;
   }
   .conv-item .conv-row-hover-slot .conv-trash-btn {
     display: inline-flex;
@@ -7118,10 +7120,7 @@
     color: var(--accent);
     background: rgba(88,166,255,0.12);
   }
-  /* Three-state row-end swap (CCC-783): at rest, the time shows. On hover
-     (or focus-within for keyboard users), the time fades out and the hover slot
-     (trash can + 2-dot kebab) fades in. Clicking the kebab (`.is-actions-open`) swaps again to
-     the actions bar itself — only one of the three is ever visible. */
+  /* Hover or keyboard focus swaps the timestamp for the row controls. */
   .conv-item .conv-kebab-btn {
     display: inline-flex;
     flex-direction: column;
@@ -7161,11 +7160,8 @@
     opacity: 1;
     pointer-events: auto;
   }
-  /* Kebab menu: a normal dropdown, not an overlay on the row. JS sets
-     --ca-top / --ca-right from the kebab's rect (flips above near the
-     viewport bottom); each icon button gets its title as a text label. */
   .conv-item.is-actions-open .conv-row-actions:not(:empty) {
-    opacity: 1;
+    visibility: visible;
     pointer-events: auto;
     position: fixed;
     top: var(--ca-top, 0);
@@ -7174,8 +7170,11 @@
     flex-direction: column;
     align-items: stretch;
     gap: 1px;
-    min-width: 190px;
-    max-width: 280px;
+    box-sizing: border-box;
+    width: min(248px, calc(100vw - 16px));
+    max-height: calc(100dvh - 16px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
     padding: 4px;
     background: var(--surface-2);
     border: 1px solid var(--border);
@@ -7183,42 +7182,101 @@
     box-shadow: 0 8px 24px rgba(0,0,0,0.28);
     z-index: 60;
   }
-  .conv-item.is-actions-open .conv-row-actions > button {
+  .conv-row-more-actions {
+    display: none;
+  }
+  .conv-item.is-actions-open .conv-row-more-actions {
+    display: block;
+    border-top: 1px solid var(--border);
+    margin-top: 3px;
+    padding-top: 3px;
+  }
+  .conv-item.is-actions-open .conv-row-actions > button,
+  .conv-item.is-actions-open .conv-row-more-actions > :is(button, summary, .conv-pct-badge) {
     display: flex;
     align-items: center;
     justify-content: flex-start;
-    gap: 8px;
+    box-sizing: border-box;
+    flex: 0 0 auto;
+    gap: 0;
     width: 100%;
-    height: 28px;
-    padding: 0 8px;
+    min-height: 32px;
+    margin: 0;
+    padding: 4px 8px;
+    border: 0;
     border-radius: 5px;
-    font-size: 13px;
-    opacity: 1;
-    pointer-events: auto;
-    text-align: left;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .conv-item.is-actions-open .conv-row-actions > button::after {
-    content: attr(title);
-    font-size: 12px;
+    background: transparent;
     color: var(--text);
-    overflow: hidden;
-    text-overflow: ellipsis;
+    opacity: 1;
+    text-align: left;
+    cursor: pointer;
   }
-  .conv-item.is-actions-open .conv-row-actions > button:hover,
-  .conv-item.is-actions-open .conv-row-actions > button:focus-visible {
+  .conv-item.is-actions-open :is(.conv-row-actions, .conv-row-more-actions) > :is(button, .conv-pct-badge) {
+    font-size: 0;
+  }
+  .conv-item.is-actions-open :is(.conv-row-actions, .conv-row-more-actions) > button > * {
+    display: none;
+  }
+  .conv-item.is-actions-open .conv-row-actions .conv-row-more-actions > summary {
+    justify-content: space-between;
+    font-size: 13px;
+    list-style: none;
+  }
+  .conv-row-more-actions > summary::-webkit-details-marker { display: none; }
+  .conv-row-more-actions > summary::after {
+    content: '';
+    width: 6px;
+    height: 6px;
+    margin-right: 2px;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: rotate(45deg);
+  }
+  .conv-row-more-actions[open] > summary::after { transform: rotate(225deg); }
+  .conv-item.is-actions-open .conv-row-more-actions > :is(button, .conv-pct-badge) {
+    padding-inline-start: 16px;
+  }
+  .conv-item.is-actions-open :is(.conv-row-actions, .conv-row-more-actions) > button:not(.is-pending)::after {
+    content: attr(title);
+    font-size: 13px;
+  }
+  .conv-item.is-actions-open :is(.conv-row-actions, .conv-row-more-actions) > button[aria-label]:not(.is-pending)::after {
+    content: attr(aria-label);
+  }
+  .conv-item.is-actions-open .conv-row-actions > .conv-sidebar-session-id-chip[aria-label]:not(.copied)::after {
+    content: 'Copy session ID';
+  }
+  #convList .conv-item.is-actions-open .conv-row-more-actions > .conv-pct-badge {
+    font: 400 0 var(--font-family, system-ui, sans-serif);
+    opacity: 1;
+  }
+  .conv-item.is-actions-open .conv-row-more-actions > .conv-pct-badge::after {
+    content: 'Compact context (' attr(data-pct) '%)';
+    font-size: 13px;
+  }
+  .conv-item.is-actions-open :is(.conv-row-actions, .conv-row-more-actions) > :is(button, summary, .conv-pct-badge):is(:hover, :focus-visible) {
     background: var(--surface);
   }
+  .conv-item.is-actions-open :is(.conv-row-actions, .conv-row-more-actions) > :is(button, summary, .conv-pct-badge):focus-visible {
+    outline: 1px solid var(--accent);
+    outline-offset: -1px;
+  }
+  .conv-item.is-actions-open :is(.conv-row-actions, .conv-row-more-actions) > button:disabled {
+    opacity: 0.55;
+    cursor: progress;
+  }
+  @media (pointer: coarse) {
+    .conv-item.is-actions-open .conv-row-actions > button,
+    .conv-item.is-actions-open .conv-row-more-actions > :is(button, summary, .conv-pct-badge) {
+      min-height: 44px;
+    }
+  }
   .conv-item.is-pinned:not(:hover):not(:focus-within):not(.is-actions-open) .conv-row-actions:not(:empty) {
-    opacity: 1;
     pointer-events: auto;
     background: transparent;
   }
-  .conv-item.is-pinned:not(:hover):not(:focus-within):not(.is-actions-open) .conv-row-actions > :not(.conv-pin-btn) {
-    opacity: 0;
-    pointer-events: none;
+  .conv-item.is-pinned:not(:hover):not(:focus-within):not(.is-actions-open) .conv-row-actions > .conv-pin-btn {
+    visibility: visible;
   }
   .conv-item .conv-row-end > .conv-rel {
     position: absolute;
@@ -7237,22 +7295,7 @@
   .conv-item.is-pinned:not(:hover):not(:focus-within):not(.is-actions-open) .conv-row-end > .conv-rel {
     opacity: 0;
   }
-  /* CCC-449: with several buttons the hover action bar extends left past the
-     36px row-end slot and lands on the context-% badge, which punches through
-     the bar (z-index 6, CCC-295) — archive icon and % chip rendered on top of
-     each other. The main-row badge now fades out like the time chip whenever
-     the action bar is actually visible; a duplicate % badge rendered as the
-     first item inside the action bar keeps click-to-/compact reachable while
-     it's showing (that copy is nested inside .conv-row-actions, so the
-     direct-child selectors below don't touch it).
-     CCC-961: the bar is only visible via `.is-actions-open` (kebab click) or,
-     for pinned rows, on hover/focus (CCC-...pinned rule above) — NOT on plain
-     `:hover` for a regular row. The old `:hover` selector faded the main
-     badge before anything replaced it, so on a bare hover the absolutely-
-     positioned .conv-hover-meta-row (UID chip, right-aligned) showed through
-     in the gap where the % used to be. Scope the fade to when the bar is
-     actually shown, so the badge (z-index 6) keeps winning over the meta-row
-     overlay (z-index 2) during plain hover. */
+  /* Use the Compact action in the open menu instead of the row badge. */
   .conv-item.is-actions-open .conv-main-row:has(.conv-row-actions:not(:empty)) > .conv-pct-badge,
   .conv-item.is-actions-open .conv-main-row:has(.conv-row-actions:not(:empty)) > .conv-qc-badge,
   .conv-item.is-actions-open .conv-main-row:has(.conv-row-actions:not(:empty)) > .conv-evergreen-inline-badges .conv-pct-badge,
@@ -8795,9 +8838,6 @@
     .conv-item:focus-within .conv-row-hover-slot {
       position: static;
       transform: none;
-    }
-    .conv-item.is-actions-open .conv-row-hover-slot {
-      display: none;
     }
   }
   .conv-item .conv-title.untitled {
@@ -35095,7 +35135,7 @@ html.ccc-mobile-list-view .sh-more-filters > * { max-width: 100%; }
   #convList#convList .conv-item .conv-main-row.has-inline-step > .conv-row-end > .conv-rel { position: static; transform: none; }
   #convList#convList .conv-item .conv-main-row.has-inline-step > .conv-row-end .conv-row-hover-slot { z-index: 7; background: var(--surface-2); }
   #convList#convList .conv-item .conv-main-row.has-inline-step > .conv-row-end .conv-row-hover-slot > .conv-trash-btn { display: none; }
-  #convList#convList .conv-item .conv-main-row.has-inline-step > .conv-row-end .conv-row-actions { z-index: 8; }
+  #convList#convList .conv-item:not(.is-actions-open) .conv-main-row.has-inline-step > .conv-row-end .conv-row-actions { z-index: 8; }
   #convList#convList .conv-item .conv-main-row.has-inline-step > .conv-idea-avatar {
     top: 8px;
     width: 46px;
@@ -35881,6 +35921,23 @@ body.has-settings-modal-open #cccNotifyStack { z-index: 9998; }
   }
   .conv-row-end > .conv-decision-report-btn {
     position: absolute; left: 0; top: 50%; transform: translateY(-50%); z-index: 9;
+  }
+
+  /* A row with a pop-out also needs room for the kebab beside the report. */
+  @media (min-width: 1201px) {
+    #convList#convList .conv-item .conv-main-row > .conv-row-end:has(> .conv-decision-report-btn):has(> .conv-row-popout) {
+      --row-end-width: 110px;
+      flex-basis: var(--row-end-width);
+      width: var(--row-end-width);
+      min-width: var(--row-end-width);
+      max-width: var(--row-end-width);
+    }
+    #convList#convList .conv-item .conv-main-row.has-inline-step > .conv-row-end:has(> .conv-decision-report-btn):has(> .conv-row-popout) {
+      --row-end-width: 88px;
+    }
+    .conv-row-end:has(> .conv-decision-report-btn):has(> .conv-row-popout) .conv-row-hover-slot {
+      right: 36px;
+    }
   }
 
   .conv-item.is-actions-open .conv-row-end > .conv-decision-report-btn { visibility: hidden; }
