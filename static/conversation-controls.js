@@ -12,11 +12,15 @@
   function f2RetrievalPrompt(ctx, gate) {
     const sid = ctx.sid;
     const task = String(ctx.text || '').trim();
-    const worthSelectiveRetrieval = gate.tokens >= sharedState.F2_TOKEN_THRESHOLD;
+    // A row without a context-size figure reports 0 tokens. That means
+    // "unknown", not "small": telling the agent to read a ~150k transcript
+    // directly defeats the point of continuing in a new session.
+    const sizeKnown = Number(gate.tokens) > 0;
+    const worthSelectiveRetrieval = !sizeKnown || gate.tokens >= sharedState.F2_TOKEN_THRESHOLD;
     const locate = sharedState.F2_ENGINE_LOCATE[gate.engine] || sharedState.F2_ENGINE_LOCATE.claude;
     const lines = [
       'You are continuing a task from an earlier ' + locate.label + ' session'
-        + (worthSelectiveRetrieval ? ', which ran long' : '') + '.',
+        + (sizeKnown && worthSelectiveRetrieval ? ', which ran long' : '') + '.',
       '',
       'Origin session id: ' + sid,
       locate.note,
@@ -28,7 +32,9 @@
     if (worthSelectiveRetrieval) {
       lines.push(
         'Retrieve context SELECTIVELY. Never open or Read the whole transcript',
-        '(it is ~' + (0, sharedState.f2FmtTokens)(gate.tokens) + ' tokens). Pull only the slice you need:',
+        (sizeKnown
+          ? '(it is ~' + (0, sharedState.f2FmtTokens)(gate.tokens) + ' tokens). Pull only the slice you need:'
+          : '(its size is unknown; assume it is large). Pull only the slice you need:'),
         '  - run `ccc brief ' + sid + '` first - it already has the last asks, last',
         '    reply, commits, and files touched without reading the transcript',
         '  - tail -n 80 the transcript for the most recent turns (cut by',
