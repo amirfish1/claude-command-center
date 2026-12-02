@@ -85,7 +85,10 @@
     '.ccck-app-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 10px;background:var(--k-panel);border-bottom:1px solid var(--k-line);grid-column:1/-1;order:-3}',
     '.ccck-app-tools .ccck-identity{margin:0 auto 0 0;font:650 17px/1.3 system-ui;color:var(--k-text)}',
     '.ccck-shell{grid-template-rows:auto minmax(0,1fr)}.ccck-shell>.ccck-content,.ccck-shell>.ccck-side{height:100%;min-height:0}',
-    '@media(max-width:900px){.ccck-shell{grid-template-rows:auto auto minmax(0,1fr)}}',
+    '.ccck-tips[hidden],.ccck-actions-toggle{display:none}',
+    '.ccck-action-menu{position:absolute;inset:50px 6px auto auto;margin:0;padding:4px;background:var(--k-panel);border:1px solid var(--k-line);border-radius:10px;color:var(--k-text)}',
+    '.ccck-action-menu:popover-open{display:grid}.ccck-action-menu .ccck-btn{min-height:44px;text-align:left;border:0}',
+    '@media(max-width:900px){.ccck-shell{height:100dvh;grid-template-columns:minmax(0,1fr)}.ccck-app-tools{flex-wrap:nowrap;gap:2px;padding:2px 4px}.ccck-app-tools .ccck-identity{min-width:0;flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:15px}.ccck-app-tools .ccck-btn{min-width:44px;min-height:44px;padding:4px}.ccck-modes{position:static;display:flex;gap:0;padding:0;border:0}.ccck-modes [aria-pressed="true"]{background:var(--k-tile)}.ccck-actions-toggle{display:inline-block}.ccck-refresh,.ccck-actions-toggle{font-size:20px}.ccck-refresh span{display:none}.ccck-refresh:before{content:"↻"}.ccck-app-tools>[data-k="name"]{display:none}}',
     '.ccck-modes .ccck-btn[aria-pressed="true"]{border-color:var(--k-accent)}',
     '.ccck-routines{font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--k-text)}',
     '.ccck-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}',
@@ -530,6 +533,9 @@
       if (embedded) embedded.src = embedded.src;
       else location.reload();
     };
+    reload.classList.add('ccck-refresh');
+    reload.innerHTML = '<span>Refresh app</span>';
+    reload.setAttribute('aria-label', 'Refresh app');
     tools.append(reload);
     if (window.frameElement?.id === 'cccMobileAppFrame') {
       var close = $('button', 'ccck-btn', 'Close app');
@@ -537,6 +543,30 @@
       close.onclick = function () { window.parent.cccCloseAppView?.(window.frameElement, APP, agentId); };
       tools.append(close);
     }
+    var more = $('button', 'ccck-btn ccck-actions-toggle', '⋯');
+    more.type = 'button';
+    more.setAttribute('aria-label', 'More app actions');
+    var menu = $('div', 'ccck-action-menu');
+    menu.id = 'ccck-action-menu';
+    menu.setAttribute('popover', 'auto');
+    more.setAttribute('popovertarget', menu.id);
+    tools.append(more, menu);
+    identity.after(modes);
+    var secondary = Array.from(tools.querySelectorAll('button[data-k]'));
+    if (close) secondary.push(close);
+    var compact = matchMedia('(max-width:900px)');
+    function layoutActions() {
+      if (menu.matches(':popover-open')) menu.hidePopover();
+      secondary.forEach(function (button) {
+        if (compact.matches) menu.append(button);
+        else tools.insertBefore(button, button === close ? more : swap);
+      });
+    }
+    layoutActions();
+    compact.addEventListener('change', layoutActions);
+    menu.addEventListener('click', function (event) {
+      if (event.target.closest('button')) menu.hidePopover();
+    });
     shell.prepend(tools);
     frames = side.querySelector('.ccck-frames'); hero = side.querySelector('.ccck-hero');
     tips = side.querySelector('.ccck-tips');
@@ -555,8 +585,8 @@
       if (k === 'start') startAgent(false);
       else if (k === 'pick') { setMode('agent'); pickSession(); }
       else if (k === 'unpick') { if (agentId) showSession(agentId, 'Agent'); else noAgent(); }
-      else if (k === 'back') showSession(agentId, 'Agent');
-      else if (k === 'fresh' && confirm('Start a new agent for this app? The current one stays in your sessions.')) startAgent(true);
+      else if (k === 'back') { setMode('agent'); showSession(agentId, 'Agent'); }
+      else if (k === 'fresh' && confirm('Start a new agent for this app? The current one stays in your sessions.')) { setMode('agent'); startAgent(true); }
     }
     side.addEventListener('click', handleAgentAction);
     tools.addEventListener('click', handleAgentAction);

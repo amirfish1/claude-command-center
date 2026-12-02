@@ -30271,7 +30271,8 @@ body.ccc-mobile-redesign .conv-item .mobile-details-panel .conv-goal-icon-only {
 }
 .ccc-core-app-frame:not([hidden]) { display: block; }
 body.has-mobile-bottom-nav .ccc-core-app-frame {
-  height: calc(100% - 64px - env(safe-area-inset-bottom, 0px));
+  top: calc(var(--app-vv-top, 0px) + env(safe-area-inset-top, 0px));
+  height: calc(var(--app-vh, 100vh) - env(safe-area-inset-top, 0px) - 64px - env(safe-area-inset-bottom, 0px));
 }
 body.ccc-core-app-open.has-mobile-bottom-nav .mobile-bottom-nav { z-index: 950; }
 
@@ -36633,6 +36634,10 @@ a.local-ci-job:hover { color: var(--accent); }
 /* An app's agent pane (embed=app) is narrow, so the phone layout's rules
    apply to it. Those re-show the CI row and the session title bar with more
    specific selectors; this keeps the pane to one conversation and a composer. */
+body.ccc-app-embed.conversation-popout:not(.kanban-split) .main {
+  pointer-events: auto;
+  height: 100%;
+}
 body.ccc-app-embed.conversation-popout .main > #localCiMobileReader,
 body.ccc-app-embed.conversation-popout .main > #convToolbar,
 body.ccc-app-embed.conversation-popout .main > .toolbar {

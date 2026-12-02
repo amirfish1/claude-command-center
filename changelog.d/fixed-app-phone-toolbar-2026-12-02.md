@@ -1,0 +1,1 @@
+Phone app workspaces keep the app switcher and refresh button in one compact row, with session actions and Close app under More. The embedded conversation accepts taps and the workspace follows the visible viewport.
