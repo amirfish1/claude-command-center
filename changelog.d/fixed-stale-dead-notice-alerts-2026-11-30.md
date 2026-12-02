@@ -1,1 +1,0 @@
-- Resolved WatchTower questions no longer reappear as "Needs your input" errors when the dashboard briefly fails to read its ticket snapshot.

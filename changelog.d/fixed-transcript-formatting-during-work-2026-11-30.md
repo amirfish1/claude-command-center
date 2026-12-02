@@ -1,1 +1,0 @@
-- Keep formatted assistant replies visible with their headings, lists, and paragraph breaks when more tools run in the same turn.

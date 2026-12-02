@@ -1,1 +1,0 @@
-- Switching the sidebar to All, or loading the dashboard on All, paints its first rows faster: that preview is now kept and prebuilt instead of being rebuilt for every read, and the background list refresh no longer rebuilds two All lists nobody reads, which had been slowing every sidebar read for a day after All was opened.

@@ -1,1 +1,0 @@
-- Sessions started by automation no longer appear in the main All list. Scheduled CCC app routines and the hand-off sessions of WatchTower workers now sit in Workers, and a worker's continuation no longer files its own Features ticket. Sessions you started yourself, with or without a ticket, stay in All.

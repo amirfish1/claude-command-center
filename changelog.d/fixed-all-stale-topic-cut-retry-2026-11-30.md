@@ -1,1 +1,0 @@
-- The All sidebar no longer stalls for 10+ seconds when a topic title is saved mid-refresh: the reader re-reads the list once (about a second) instead of rebuilding all rows, and a routine database checkpoint no longer counts as a change.

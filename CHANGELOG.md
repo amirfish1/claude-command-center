@@ -7,6 +7,141 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [7.2.0] - 2026-12-02
+
+### Added
+- Every app now gets the agent pane on the right, including apps that are just a frame onto a local server (like a portfolio dashboard). CCC adds the app kit to any app page that lacks it. Put `"agent": false` in an app's `app.json` to turn the pane off.
+- An app's agent pane can use a session you already have: press "Use a session" and pick one from the last 7 days or paste its id.
+- Preview an app with its attached conversation on the left and its page on the right by opening the dashboard with `?workspace_preview=<app-id>`.
+- Codex conversations now show background commands and subscribed open tickets in the transcript’s Waiting on strip.
+- The end of an open conversation now shows a "Working:" strip of clickable chips — one per subagent lane still mid-turn, each with a green pulsing dot — so a finished parent turn tells you which lanes are still running; clicking a chip opens that lane's transcript.
+- Apps opens Launchpad from the first tab in the mobile bottom bar, including from inside an open app.
+- Move sessions to Other from the sidebar row menu, restore automatic tab placement, or assign a tab at launch with `ccc spawn --lane`.
+- A **‹ Queues** button on a queue's header goes back to the list of all queues.
+- The right rail's Queue tab is now **Queues** and opens on the list of all queues; pick one to see its tickets. Queues is also a left sidebar tab in every layout, and Log and Ask (when enabled) can be opened from the left sidebar too.
+- Drag an app up or down the left rail to reorder it; the order is saved and shared with the Applications page. Alt+Up/Down moves the focused app, and Escape cancels a drag.
+- Manual app routines have a **Run daily at 7 AM** button beside **Run now**. The first run starts at the next 7 AM in the app’s time zone.
+- Open enabled apps from the Launchpad grid in the dashboard sidebar.
+- When a session has no running process, the end of its conversation now lists the watchers that died with it (for example after a machine restart) under "Stopped: nothing is watching these", so a reply that says "when X happens I will ..." is not mistaken for something still watching.
+- The "Waiting on" strip lists open WatchTower tickets the session subscribed to, with their state; click one to open the ticket.
+- ### Added
+- Translate (🌐): double-click to translate the turn with Claude Haiku 5.5 instead of the on-device engine (needs an Anthropic API key in Settings → Keys or the Vault; about a tenth of a cent per turn). Single click stays on-device.
+- Haiku translations show a ✨ badge on the 🌐 button so you can tell them from on-device ones.
+- Assistant messages get a Translate button next to read-aloud and copy. It uses Chrome's on-device Translator, so text never leaves your machine; the translation shows under the message with a language picker (Shift-click to change language). Hidden in browsers without the API.
+- Translate now works in Safari and the Mac app too: where the browser has no built-in Translator, it uses Mozilla's on-device Bergamot engine (Hebrew included), keeping bold, links and code intact. Message text never leaves your machine; the language model (~20 MB) downloads once from Mozilla.
+- The "Waiting on" strip at the end of a conversation now also lists what the last reply says it is waiting on (an outside reply, a deploy), marked "not watched" when no background command or watch will wake the session for it.
+- The end-of-conversation strip is now "Waiting on:" and also lists background commands and Monitor watches the session is still running (amber `cmd`/`watch` chips; hover for what it is and when it started), so you can see everything a finished turn is still waiting for.
+- Settings > What's installed, `ccc installed` and a complete `ccc uninstall`: one list of everything CCC puts on the computer (required vs optional, size, location) and what it sends over the network. `ccc uninstall` / `scripts/uninstall.sh` now also removes the WatchTower watcher login item, the agent skills and hooks CCC added, `pt` and `q-next`, the voice pack, the `watchtower-cli` package and `~/.ccc/watchtower`; `--remove-app` deletes the app and `--purge-data` its settings. Optional pieces can be removed one by one from Settings.
+- Swap the conversation and artifact panes in desktop app and file previews. Your browser remembers the order.
+
+### Changed
+- Browse sidebar tabs without leaving an app, refresh the app in place, or close it to use its attached session and artifact viewer.
+- Reduce cold app conversation loading time by serving a smaller shared renderer when script compaction is available.
+- The Sessions dashboard prioritizes its main controllers and can deliver smaller JavaScript when the operator provides a local esbuild executable.
+- Optional pieces now wait for a choice: the WatchTower background watcher (a login item), the `ccc`/`pt`/`q-next` commands in `~/.local/bin` and the anonymous daily ping follow `~/.claude/command-center/install-choices.json`, written by the first-run screen or a fresh terminal install. Installs from before keep their current setup.
+- Browser voice is off until you switch it on in Settings, so the ~65 MB voice pack no longer downloads on first open. Browsers that already have it keep it.
+- A fresh install downloads about 60 MB instead of several hundred: the checkout no longer carries old file history, website media, the iOS app or the test suite.
+- The guided Decisions composer labels its answer button “Send.”
+- The dashboard starts faster on slow links: its scripts are sent about 11% smaller, and an open tab or installed app pre-caches the next version's changed scripts, so the next launch after an update loads them from cache.
+- The sidebar's first paint on a page load is faster: the newest-conversations preview is now prebuilt and replayed instead of being rebuilt and recompressed on every load.
+- Show Finished above Active in conversation lists grouped by session state.
+- Launchpad has larger app icons and omits Sessions. Apps without an agent suggest up to three existing sessions using local recall, title matches, and recent activity.
+- Progressive disclosure: in the sidebar "View options" menu's List presentation card, the GitHub-issues and separate-tabs toggles and the Reset list presentation button now sit behind a collapsed "Advanced" disclosure, leaving the chip-color picker as the default surface.
+- The Mac app asks before it sets anything up: a first-run screen lists what CCC needs and has a box for each optional piece: background server, queue watcher and command-line tools start unticked, and the anonymous daily ping starts ticked and can be unticked. Opened from the disk image, it offers to move itself to Applications first. New "Uninstall CCC…" in the app menu removes CCC and everything it installed.
+- On phones, tapping the session name at the top of a conversation now opens its full name and original ask.
+- The composer’s + menu can draft a task for another session or request a second opinion. Metadata now shows a collapsible lane map for sessions with child lanes.
+- Mobile settings show queue overrides on demand, a native worker preset picker, and labeled fallback routes with readable engine status.
+- Progressive disclosure: the app rail, Jobs tab, Decisions tab, Mazkir (Ask) and the rail Log tab are now off by default and re-enable via Settings > Experimental flags; a new Settings > Appearance "See CCC as a new user" debug toggle temporarily hides all five in this browser.
+- Search and open recent sessions while the dashboard loads the full workspace.
+- Launchpad replaces the permanent app rail. The account menu keeps app management and standalone navigation available.
+- Simplified session Metadata to show Launcher and Parent directly and keep the opening message in the conversation. Enable Advanced Session Data in Experimental settings to show terminal launch, session activity, unavailable dev-server status and Codex diagnostics.
+- Keep the session row menu short by placing specialized commands under More actions.
+- The Sessions dashboard defers configuration history, health, and other Settings panel downloads until Settings opens.
+- New-session model preferences editor is much simpler: shorter labels, one-line add buttons, and billing collapsed to only the fields that match each engine's funding type.
+- ### Changed
+- Translate (🌐) now swaps the whole turn into the chosen language in place, in a proper Hebrew font (Heebo); click again for the original, Shift-click to pick another language.
+- Clarified the unused plan quota setting and show the project picker and suggested tasks only when a plan has quota likely to go unused before it resets.
+- Waiting on chips show the latest reported progress or source status alongside the wait start time.
+- Opening a background command in "Waiting on" now starts with a plain sentence (running since when, what wakes the session); the raw command sits behind "Show the command".
+- The "Waiting on" block at the end of a conversation now lists one item per row. Sub-agent rows open their transcript; background command rows expand to show the command and its live output, with a link to the call in the transcript.
+
+### Removed
+- Removed the floating Close button above the conversation composer. Finished sessions can still be archived from the conversation list or completion card.
+- Removed the transcript view switch from the right sidebar. Compact, Normal, and Verbose are available in the desktop conversation header’s Reading options menu.
+
+### Fixed
+- A forced All sidebar refresh right after the dashboard restarts no longer takes ~20 seconds: it waits for the first list build to finish instead of rebuilding every row itself.
+- The All sidebar no longer stalls 10-20 s after you start, archive or refresh a session: that refresh now gets only the changed rows instead of rebuilding the full list.
+- Rebuild the All conversation sidebar's saved history basis in the background after an archive schema change, so refreshes can resume using the faster history layer.
+- The All sidebar window no longer takes 6-28 s to load right after a restart: the dashboard now gives the list reader its full wait for All-window tokens instead of rebuilding the list itself.
+- The All sidebar keeps small updates after a dashboard restart: a page that reloads no longer downloads the whole list (about 4 MB) again, because the server saves each list view compactly and the next process can still answer it.
+- The All sidebar no longer stalls for 10+ seconds when a topic title is saved mid-refresh: the reader re-reads the list once (about a second) instead of rebuilding all rows, and a routine database checkpoint no longer counts as a change.
+- The All sidebar no longer stalls for 8-20 seconds when a session is spawned or archived while the topic index is being written or checkpointed; the read retries the topic snapshot instead of rebuilding every row.
+- The All sidebar window no longer rebuilds every conversation on each background refresh. The list reader process now loads the stored session titles, so it answers unchanged All polls from the saved history snapshot (about 0.1 s of server CPU instead of 2-8 s).
+- Switching the sidebar to All, or loading the dashboard on All, paints its first rows faster: that preview is now kept and prebuilt instead of being rebuilt for every read, and the background list refresh no longer rebuilds two All lists nobody reads, which had been slowing every sidebar read for a day after All was opened.
+- Reloading the dashboard after switching the sidebar to the All window no longer rebuilds the whole history list: the saved list now follows the window you are viewing, and the server waits a little longer for the background list reader to confirm nothing changed.
+- Highlight-to-annotate now works on phones and touch screens: long-press a sentence in a conversation and a larger "+" appears below the selection (clear of the phone's Copy menu), and the note box has a Save button.
+- Picking an existing session as an app's agent no longer starts a new session when CCC hasn't been restarted since the update. The pane now says a restart is needed.
+- "Use a session" in an app's agent pane now shows the session list when the app already has an agent. It used to open behind the agent's conversation, so the button seemed to do nothing.
+- Phone app workspaces keep the app switcher and refresh button in one compact row, with session actions and Close app under More. The embedded conversation accepts taps and the workspace follows the visible viewport.
+- Private apps can ship images and other files next to `index.html`: relative links such as `<img src="logo.png">` now load, subfolders work, and `.gif`, `.webp`, `.avif` and `.woff` are served.
+- Keep the expanded desktop sidebar accessible when opening apps and Queues.
+- App workspaces share one named toolbar, use a distinct default conversation color, and can be reopened from the attached session. Clicking a sidebar session title returns to its conversation.
+- Sessions started by automation no longer appear in the main All list. Scheduled CCC app routines and the hand-off sessions of WatchTower workers now sit in Workers, and a worker's continuation no longer files its own Features ticket. Sessions you started yourself, with or without a ticket, stay in All.
+- The session sidebar shows the avatar and its full settings and account menu when the Applications rail is hidden.
+- Headless `ccc run` sessions (such as automated posting jobs) stay in the Other tab after a page reload instead of briefly showing up in the main tabs as empty rows.
+- On Linux, a Codex restart check no longer misses a running Codex app-server child whose command line is longer than 80 characters, so a restart is not reported as safe while that child can still run a turn.
+- Codex follow-ups show the current turn's progress without replaying an earlier turn's red no-response warning.
+- Keep completed Codex turns from reappearing at the bottom of the session viewer when their saved messages are outside the loaded history window.
+- The dashboard starts the recent sessions preview before a cold full-archive download, leaving bandwidth free for the startup scripts. Saved archives still validate early.
+- Peer reports now collapse to a single green status row. Expand it to see the sender, report, and attachments.
+- Repeat dashboard loads over local HTTP can now reuse unchanged page HTML, and gzip revalidation survives server compression-cache resets.
+- Refresh the compact dashboard startup bundle after live script updates so cold loads stay fast between restarts.
+- Reduce cold dashboard downloads by loading the issue setup wizard and additional Settings tools when opened.
+- Reduce cold dashboard startup downloads so recent sessions and the full workspace load sooner.
+- The main dashboard downloads the same compact stylesheet as embedded conversation panes, reducing the bytes needed on a cold page load.
+- Acknowledged "notice never delivered" alerts no longer come back after 30 days.
+- Open the allowances documentation from the hosted demo instead of a dashboard page that is unavailable there.
+- Keep a late delivery confirmation from adding a second copy of a message already shown in the conversation.
+- Phone app conversations use the space between the app header and bottom navigation. The empty message field stays one line tall, and regular multiline drafts grow up to four lines before scrolling.
+- Apply the repository filter to decisions returned by paired machines.
+- Dashboard startup metrics exclude embedded pages, including frames that load
+the session list during startup.
+- Grok sessions accept typed follow-ups after an approval expires, and queued manual `continue` messages retain their dashboard attribution.
+- Hermes sessions now show last-prompt context usage and the model's known window. Lifetime token totals remain available for cost reporting.
+- Show when a Hermes session has no recorded workspace in the conversation bottom bar.
+- Hand edits to the deployed hook scripts in `~/.claude/command-center/hooks/` are no longer silently overwritten at dashboard start: CCC saves them to `hooks-replaced/` and warns, and `ccc doctor` reports when the deployed hooks drift from the repo.
+- Apps opens the sidebar Launchpad. Browsing tabs keeps the header, search controls, and ticket totals consistent.
+- Keep scheduled Claude sessions in their selected tab as soon as they appear in the sidebar.
+- Restore the CCC Dock and Finder icon in macOS disk images built from a clean checkout.
+- The mobile conversation header’s back chevrons now point left toward the conversation list.
+- On a phone, the Original-ask reader, ticket notes, ticket details and the Activity log can always be closed: the header and a larger × stay below the status bar, the phone back gesture closes the modal instead of leaving the app, and a subagent transcript opens the reader full-screen rather than inside its frame.
+- Keep the text selection annotation button and editor visible and clickable in narrow conversation views.
+- A double-chevron in the narrow conversation header brings the conversation list back into view.
+- New Session has a labeled New folder button on desktop and mobile. Creating from the suggested name now uses a fresh destination even when another folder is selected.
+- New session: the model panel opened by Change no longer has the folder chips painting through it or vanishes at mid widths; the ranked list scrolls while the engine, model, effort and account dropdowns stay visible at the bottom, including on phones.
+- When a session transcript lives on a paired machine, the conversation pane offers a link to open it on that machine.
+- Keep the phone session list in place when sessions refresh or a header status band appears or disappears.
+- Add a clear button to the Queue panel’s ticket search so you can restore the selected queue’s results in one step.
+- Dashboard settings preserve the builder, planner, and fallback routing for WatchTower queues configured with `worker_routing_locked: true`.
+- Prevent duplicate ticket mentions during Git refresh and gradually clean up existing copies in the ship graph.
+- Speed up sidebar startup when the browser already holds a saved list.
+- Keep sidebar reads with saved tokens responsive while the archive reader reloads its snapshot.
+- Sidebar cards no longer slide over other cards when a session moves between Active and Finished.
+- Saved sidebar lists now receive a delta after a continuation topic changes, avoiding a full download on reload.
+- The session-start timing card no longer lands in the middle of a transcript after earlier history loads.
+- Resolved WatchTower questions no longer reappear as "Needs your input" errors when the dashboard briefly fails to read its ticket snapshot.
+- Dashboard tabs left open for days now pick up new client code on their own: when a new build is out, an unused tab (in the background, or idle for 30 minutes, with nothing typed and no dialog or audio open) reloads itself once.
+- Keep the current session list visible and retry when both background sidebar refresh routes stall before sending headers.
+- Task-subagent lane rows now show the green working dot and "Working…" status while their transcript is still mid-turn, instead of looking idle until they finish.
+- Keep conversation progress visible when WatchTower cannot adopt its ticket, and use the stable ticket ID for supervision.
+- Keep formatted assistant replies visible with their headings, lists, and paragraph breaks when more tools run in the same turn.
+- The transcript labels active lanes “Sub-agents working” and blinks their status dots when reduced motion is off.
+- Unwatched waits in the conversation now use muted heading and row colors while keeping their status visible.
+- Links to other Markdown files inside the file viewer now open: relative links like `./other.md` or `../README.md` resolve against the open file's folder.
+- The welcome screen no longer pulls keyboard focus back to "Set up an agent" after you tab to another button, so pressing Enter on "Connect an engine instead" or "I will explore on my own" does what it says.
+- Saying no to WatchTower skills on a new install is honoured: CCC no longer records skills that appeared before you were asked as an approved earlier install (needs WatchTower with `WT_SKIP_SKILL_SYNC` support, amirfish1/watchtower#13).
+
 ## [7.1.0] - 2026-11-28
 
 ### Added
@@ -5995,7 +6130,8 @@ Initial public release.
 - `/api/repo/switch` validates targets against the picker allow-list.
 - See [`SECURITY.md`](SECURITY.md) for the full threat model.
 
-[Unreleased]: https://github.com/amirfish1/claude-command-center/compare/v7.1.0...HEAD
+[Unreleased]: https://github.com/amirfish1/claude-command-center/compare/v7.2.0...HEAD
+[7.2.0]: https://github.com/amirfish1/claude-command-center/releases/tag/v7.2.0
 [7.1.0]: https://github.com/amirfish1/claude-command-center/releases/tag/v7.1.0
 [7.0.0]: https://github.com/amirfish1/claude-command-center/releases/tag/v7.0.0
 [5.46.0]: https://github.com/amirfish1/claude-command-center/releases/tag/v5.46.0

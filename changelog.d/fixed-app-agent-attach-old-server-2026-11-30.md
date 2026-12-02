@@ -1,1 +1,0 @@
-- Picking an existing session as an app's agent no longer starts a new session when CCC hasn't been restarted since the update. The pane now says a restart is needed.

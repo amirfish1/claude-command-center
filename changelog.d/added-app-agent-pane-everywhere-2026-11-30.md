@@ -1,1 +1,0 @@
-- Every app now gets the agent pane on the right, including apps that are just a frame onto a local server (like a portfolio dashboard). CCC adds the app kit to any app page that lacks it. Put `"agent": false` in an app's `app.json` to turn the pane off.

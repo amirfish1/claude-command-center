@@ -1,1 +1,0 @@
-- On Linux, a Codex restart check no longer misses a running Codex app-server child whose command line is longer than 80 characters, so a restart is not reported as safe while that child can still run a turn.

@@ -1,3 +1,0 @@
-- Optional pieces now wait for a choice: the WatchTower background watcher (a login item), the `ccc`/`pt`/`q-next` commands in `~/.local/bin` and the anonymous daily ping follow `~/.claude/command-center/install-choices.json`, written by the first-run screen or a fresh terminal install. Installs from before keep their current setup.
-- Browser voice is off until you switch it on in Settings, so the ~65 MB voice pack no longer downloads on first open. Browsers that already have it keep it.
-- A fresh install downloads about 60 MB instead of several hundred: the checkout no longer carries old file history, website media, the iOS app or the test suite.

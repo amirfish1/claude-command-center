@@ -1,1 +1,0 @@
-- Drag an app up or down the left rail to reorder it; the order is saved and shared with the Applications page. Alt+Up/Down moves the focused app, and Escape cancels a drag.
