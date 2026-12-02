@@ -1,0 +1,1 @@
+- `ccc brief` now shows the session's first request (its overall goal), and for sessions started with Continue in a new session it shows the user's request instead of the continuation boilerplate.

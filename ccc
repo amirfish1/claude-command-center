@@ -1082,6 +1082,9 @@ def cmd_brief(args):
     for t in payload.get("tickets") or []:
         title = f" — {t['title']}" if t.get("title") else ""
         print(f"  ticket: {t['ref']} [{t.get('status') or '?'}]{title}")
+    first_ask = payload.get("first_user_ask")
+    if first_ask:
+        print(f"  first ask: {first_ask}")
     asks = payload.get("last_user_asks") or []
     if asks:
         print("  last asks:")

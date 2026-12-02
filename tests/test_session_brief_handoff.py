@@ -48,3 +48,21 @@ def test_last_reply_drops_footer_json_but_keeps_visible_lines():
     assert "NEXT_ACTION" not in reply
     assert "The fix is live." in reply
     assert "NEXT_STEP_USER: None." in reply
+
+
+BOILER = ("You are continuing a task from an earlier Claude session, which ran long.\n\n"
+          "Origin session id: 1ecf209c-75d4-4e01-b61d-60d208be6756\nnote\n  ls x\n\n"
+          "Task: {task}\n\nRetrieve context SELECTIVELY. Never open or Read the whole transcript")
+
+
+def test_continuation_boilerplate_is_reduced_to_the_users_request():
+    prompts = SEP.join([BOILER.format(task="show used and week-elapsed as two separate bars"),
+                        "looks good", "ship it"])
+    assert session_brief._first_user_ask(prompts) == "show used and week-elapsed as two separate bars"
+    asks = session_brief._last_user_asks(SEP.join([BOILER.format(task="check the robinhood mcp"), "ok"]))
+    assert asks == ["check the robinhood mcp", "ok"]
+
+
+def test_first_ask_skips_injected_messages():
+    prompts = SEP.join(["[watchtower] BECKY-1:run queued", "build the analytics page"])
+    assert session_brief._first_user_ask(prompts) == "build the analytics page"

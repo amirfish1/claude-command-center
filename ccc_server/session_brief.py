@@ -179,6 +179,28 @@ def _sdoc_row(sid: str) -> dict:
     return {"title": title or "", "prompts": prompts or "", "report": report or ""}
 
 
+_CONTINUATION_TASK_RE = re.compile(
+    r"^You are continuing a task from an earlier.*?\nTask: (.*?)"
+    r"(?:\n\nRetrieve context SELECTIVELY|\n\nThe transcript is small|\Z)", re.S)
+
+
+def _real_ask(text: str) -> str:
+    """A continuation's first prompt is CCC boilerplate wrapped around the
+    user's actual request; keep only the request (empty if there was none)."""
+    m = _CONTINUATION_TASK_RE.match((text or "").strip())
+    return m.group(1).strip() if m else text
+
+
+def _first_user_ask(prompts_text: str) -> str:
+    """The session's opening request -- its overall goal. Continuations lost
+    early asks (e.g. "two separate bars") that never reach the last three."""
+    for p in (prompts_text or "").split("\n---\n"):
+        one_line = re.sub(r"\s+", " ", _real_ask(p.strip())).strip()
+        if one_line and not one_line.startswith(INJECTED_PREFIXES):
+            return _truncate(one_line, LAST_ASK_CHARS)
+    return ""
+
+
 def _last_user_asks(prompts_text: str, limit: int = 3) -> list[str]:
     """Last `limit` real user asks, newest last -- same "is this an injected
     message, not something the user typed" filter PostCompact's
@@ -186,7 +208,7 @@ def _last_user_asks(prompts_text: str, limit: int = 3) -> list[str]:
     parts = [p.strip() for p in (prompts_text or "").split("\n---\n") if p.strip()]
     out = []
     for p in reversed(parts):
-        one_line = re.sub(r"\s+", " ", p).strip()
+        one_line = re.sub(r"\s+", " ", _real_ask(p)).strip()
         if not one_line or one_line.startswith(INJECTED_PREFIXES):
             continue
         out.append(_truncate(one_line, LAST_ASK_CHARS if not out else ASK_CHARS))
@@ -463,6 +485,7 @@ def brief(query: str) -> dict:
         "tickets": _ticket_info(conn, (meta.get("tickets") or [])[:_BRIEF_LIST_CAP]),
         "last_user_asks": _last_user_asks(sdoc.get("prompts", "")),
         "last_assistant_reply": _last_reply(sdoc.get("report", "")),
+        "first_user_ask": _first_user_ask(sdoc.get("prompts", "")),
         "open_items": _open_items(sdoc.get("report", "")),
         "files_touched": (meta.get("files") or [])[:_BRIEF_LIST_CAP],
         "commits": _commits_with_origin(repo_root, meta.get("commits") or {}),
