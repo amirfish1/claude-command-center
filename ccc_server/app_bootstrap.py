@@ -10,7 +10,7 @@ _EMBED_STYLES = (
     'restart-transport.css', 'session-origin.css', 'credential-broker.css',
     'choice-eligibility.css', 'session-recaps.css',
 )
-_NAMES = frozenset(('app-shell-boot.js', 'app-read-boot.js', *_EMBED_SCRIPTS))
+_NAMES = frozenset(('app-shell-boot.js', 'app-read-boot.js', 'archive-boot.js', *_EMBED_SCRIPTS))
 _SCRIPT = re.compile(r'<script data-ccc-inline-bootstrap src="(/static/('
                      + '|'.join(re.escape(name) for name in sorted(_NAMES))
                      + r')(?:\?[^"<>]*)?)"></script>')

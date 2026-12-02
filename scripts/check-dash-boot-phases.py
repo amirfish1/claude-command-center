@@ -110,7 +110,7 @@ def _net_evidence(row, first_list):
     return out
 
 
-def check(events, repo, commit, dashboard_urls):
+def check(events, repo, commit, dashboard_urls, *, recent_only=False):
     now = datetime.now(timezone.utc)
     since = now - timedelta(hours=24)
     all_rows = perf_gate._read_rows_for_kinds(events, since, ('dash_boot', 'list_read'))
@@ -149,6 +149,9 @@ def check(events, repo, commit, dashboard_urls):
     warm_p95 = _pct(warm_ms, 95)
     all_ms = warm_ms + cold_ms
     all_p95 = _pct(all_ms, 95)
+    recent_ms = [r['detail']['recent_sessions_ms'] for r in rows_ccc
+                 if isinstance(r['detail'].get('recent_sessions_ms'), (int, float))]
+    recent_p95 = _pct(recent_ms, 95)
     reasons = []
     if len(all_ms) >= MIN_N and all_p95 > P95_MS:
         reasons.append(f'CCC-attributable boot p95 {all_p95:.0f} ms > {P95_MS}')
@@ -168,6 +171,13 @@ def check(events, repo, commit, dashboard_urls):
     pending = len(all_ms) < MIN_N or any(
         probe['status'] == 'pending' for probe in (*doc_probes.values(), *worker_probes.values())
     )
+    if recent_only:
+        # The workspace's existing watch still owns the full startup gate.
+        # The recent search watch needs its own qualifying sample count.
+        reasons = []
+        pending = len(recent_ms) < MIN_N
+        if not pending and recent_p95 > P95_MS:
+            reasons.append(f'recent sessions p95 {recent_p95:.0f} ms > {P95_MS}')
     status = 'fail' if reasons else ('pending' if pending else 'pass')
 
     def brief(r):
@@ -175,17 +185,22 @@ def check(events, repo, commit, dashboard_urls):
         return {'ts': r.get('ts'), 'ms': r.get('ms'), 'boot_id': r.get('boot_id'),
                 **{k: d.get(k) for k in ('client', 'standalone', 'html_ms', 'ttfb_ms', 'html_kb',
                                          'html_status', 'hidden_ms', 'wall_ms', 'sw_ms', 'conn_ms', 'scripts', 'scripts_fetched',
-                                         'script_transfer_kb', 'scripts_end_ms', 'dcl_ms')},
+                                         'script_transfer_kb', 'scripts_end_ms', 'dcl_ms', 'recent_sessions_ms')},
                 'net': r.get('_net')}
 
     def slowest(rs):
         return [brief(r) for r in sorted(rs, key=lambda r: -float(r.get('ms') or 0))[:5]]
 
-    return {'status': status, 'real_data': bool(rows), 'evidence': {
+    return {'status': status, 'real_data': bool(recent_ms if recent_only else rows), 'evidence': {
         'commit': commit, 'window_hours': 24,
         'reasons': reasons,
         'all': {'n': len(all_ms), 'minimum': MIN_N, 'p50_ms': _pct(all_ms, 50), 'p95_ms': all_p95,
                 'p95_budget_ms': P95_MS, 'scope': 'CCC-attributable (network-bound boots excluded)'},
+        'recent_sessions': {
+            'n': len(recent_ms), 'of': len(rows_ccc), 'minimum': MIN_N,
+            'p95_ms': recent_p95, 'p95_budget_ms': P95_MS,
+            'scope': 'foreground recent title search offered before the workspace',
+        },
         'warm': {'n': len(warm_ms), 'minimum': MIN_N, 'p50_ms': _pct(warm_ms, 50),
                  'p95_ms': warm_p95, 'p95_budget_ms': P95_MS, 'full_page_boots': len(full_page),
                  'slowest': slowest(warm)},
@@ -210,11 +225,14 @@ def check(events, repo, commit, dashboard_urls):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--commit', required=True)
+    parser.add_argument('--recent-only', action='store_true',
+                        help='gate the early recent-title search instead of full startup')
     parser.add_argument('--dashboard', nargs=2, action='append', required=True, metavar=('NAME', 'URL'))
     parser.add_argument('--repo', default=str(Path(__file__).resolve().parents[1]))
     parser.add_argument('--events', default=str(perf_gate.DEFAULT_EVENTS))
     args = parser.parse_args()
-    print(json.dumps(check(args.events, args.repo, args.commit, dict(args.dashboard))))
+    print(json.dumps(check(args.events, args.repo, args.commit, dict(args.dashboard),
+                           recent_only=args.recent_only)))
 
 
 if __name__ == '__main__':

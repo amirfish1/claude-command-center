@@ -71,3 +71,36 @@ def test_probe_worker(monkeypatch, script, expected):
 
     monkeypatch.setattr(check, 'urlopen', response)
     assert check._probe_worker(DASHBOARDS['dashboard'])['status'] == expected
+
+
+def test_recent_search_and_full_workspace_have_separate_timings(monkeypatch, tmp_path):
+    monkeypatch.setattr(check, '_probe_document', lambda url: {'status': 'pass'})
+    monkeypatch.setattr(check, '_probe_worker', lambda url: {'status': 'pass'})
+    rows = [{
+        'ts': datetime.now(timezone.utc).isoformat(),
+        'kind': 'dash_boot',
+        'ms': 3500,
+        'detail': {'scripts_fetched': 10, 'recent_sessions_ms': 1500},
+    } for _ in range(10)]
+    events = tmp_path / 'events.jsonl'
+    events.write_text(''.join(json.dumps(row) + '\n' for row in rows))
+
+    report = check.check(events, tmp_path, '', DASHBOARDS)['evidence']
+
+    assert report['all']['p95_ms'] == 3500
+    assert report['recent_sessions']['p95_ms'] == 1500
+    assert report['recent_sessions']['n'] == 10
+    assert report['reasons'] == ['CCC-attributable boot p95 3500 ms > 3000']
+    assert check.check(events, tmp_path, '', DASHBOARDS, recent_only=True)['status'] == 'pass'
+
+    for row in rows:
+        row['detail']['recent_sessions_ms'] = 3200
+    events.write_text(''.join(json.dumps(row) + '\n' for row in rows))
+    recent = check.check(events, tmp_path, '', DASHBOARDS, recent_only=True)
+    assert recent['status'] == 'fail'
+    assert recent['evidence']['reasons'] == ['recent sessions p95 3200 ms > 3000']
+
+    events.write_text(json.dumps(rows[0]) + '\n')
+    recent = check.check(events, tmp_path, '', DASHBOARDS, recent_only=True)
+    assert recent['status'] == 'pending'
+    assert recent['real_data'] is True

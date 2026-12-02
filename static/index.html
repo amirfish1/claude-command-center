@@ -411,6 +411,13 @@
        synchronously based on a sessionStorage flag the picker writes
        just before triggering location.reload(). -->
   <div class="ccc-loading-overlay" id="cccLoadingOverlay">
+    <section id="cccRecentSessions" class="ccc-recent-sessions" aria-labelledby="cccRecentSessionsTitle" hidden>
+      <h2 id="cccRecentSessionsTitle">Recent sessions</h2>
+      <input type="search" id="cccRecentSessionSearch" class="conv-search-input"
+             placeholder="Search recent sessions…" aria-label="Search recent sessions" autocomplete="off">
+      <p id="cccRecentSessionStatus" role="status"></p>
+      <div id="cccRecentSessionResults" class="ccc-recent-session-results"></div>
+    </section>
     <div class="ccc-loading-spinner"></div>
     <div class="ccc-loading-label" id="cccLoadingLabel">
       <strong>Loading sessions&hellip;</strong>
@@ -500,7 +507,7 @@
       if (window.cccLoadingPollId) return;
       const poll = async () => {
         const $overlay = document.getElementById('cccLoadingOverlay');
-        if (!$overlay || $overlay.classList.contains('gone')) {
+        if (!$overlay || $overlay.classList.contains('gone') || $overlay.classList.contains('show-recent-sessions')) {
           clearInterval(window.cccLoadingPollId);
           window.cccLoadingPollId = null;
           return;
@@ -605,6 +612,109 @@
         } catch (_) {}
       } catch (_) {}
     })();
+  </script>
+
+  <script id="cccArchiveTitlePreview">
+// The loading screen can offer recent sessions using the same first list
+// response as the workspace. Keep the rest of the page in its saved layout.
+(function () {
+  'use strict';
+  const panel = document.getElementById('cccRecentSessions');
+  const overlay = document.getElementById('cccLoadingOverlay');
+  const params = new URLSearchParams(location.search);
+  const app = params.get('ccc_app');
+  if (!panel || !overlay || window.self !== window.top || (app && app !== 'sessions')
+      || ['ccc_popout', 'popout', 'ccc_mode', 'conv', 'session', 'ticket', 'demo'].some(key => params.has(key))
+      || window.cccLoadingTitleOverride) return;
+
+  let savedWindow, useCache;
+  try {
+    if (localStorage.getItem('ccc-archive-engine-filter')
+        || ['board', 'flow'].includes(localStorage.getItem('ccc-session-view'))
+        || localStorage.getItem('ccc-kanban-view') === 'true') return;
+    savedWindow = localStorage.getItem('ccc-archive-window');
+    useCache = localStorage.getItem('ccc-conv-cache') !== '0';
+  } catch (_) {}
+  const windowName = ['8h', '1d', '7d', 'all'].includes(savedWindow) ? savedWindow : '7d';
+  const search = document.getElementById('cccRecentSessionSearch');
+  const notice = document.getElementById('cccRecentSessionStatus');
+  const results = document.getElementById('cccRecentSessionResults');
+  let entries = [], fromDisk;
+
+  function render() {
+    const terms = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const fragment = document.createDocumentFragment();
+    let count = 0;
+    for (const {link, folded} of entries) {
+      if (!terms.every(term => term.startsWith('-') && term.length > 1
+        ? !folded.includes(term.slice(1)) : folded.includes(term))) continue;
+      ++count;
+      fragment.append(link);
+    }
+    results.replaceChildren(fragment);
+    const matches = count === 0 ? 'No matching recent sessions' :
+      count === 1 ? '1 recent session' : count + ' recent sessions';
+    notice.textContent = (fromDisk ? 'Saved list · ' : '') + matches + ' · Loading full archive…';
+  }
+
+  function paint(rows, saved) {
+    if (!Array.isArray(rows) || overlay.classList.contains('gone')
+        || overlay.classList.contains('fade-out')) return;
+    const next = [];
+    for (const row of rows.slice(0, 500)) {
+      if (!row || typeof row.id !== 'string' || !row.id || row.id.length > 512
+          || row.trashed || row.archived || ['github_pr', 'backlog'].includes(row.source)) continue;
+      const title = String(row.display_name || row.ai_title || row.first_message || row.id);
+      const link = document.createElement('a');
+      const cwd = typeof row.session_cwd === 'string' ? row.session_cwd : '';
+      const url = new URL(location.pathname, location.origin);
+      url.search = new URLSearchParams({
+        ccc_popout: 'conversation', conv: row.id, session_id: row.session_id || row.id,
+        source: row.source || 'interactive', repo_path: cwd, cwd,
+      }).toString();
+      link.href = url.href;
+      link.dataset.id = row.id;
+      link.textContent = title.slice(0, 160);
+      next.push({link, folded: title.toLowerCase()});
+    }
+    if (!next.length) return;
+    const first = panel.hidden;
+    const focusedId = results.contains(document.activeElement) ? document.activeElement.dataset.id : '';
+    entries = next;
+    fromDisk = saved;
+    render();
+    if (focusedId) {
+      ([...results.children].find(link => link.dataset.id === focusedId) || search).focus({preventScroll: true});
+    }
+    if (!first) return;
+    overlay.classList.add('show-recent-sessions');
+    panel.hidden = false;
+    requestAnimationFrame(() => {
+      if (!document.hidden && !overlay.classList.contains('fade-out') && search.getBoundingClientRect().width) {
+        performance.mark('ccc-recent-sessions-ready');
+      }
+    });
+  }
+
+  search.addEventListener('input', render);
+  if (useCache) {
+    try {
+      const raw = localStorage.getItem('ccc-sidebar-snapshot-v1:' + windowName);
+      if (raw && raw.length <= 256 * 1024) {
+        const value = JSON.parse(raw), age = Date.now() - value.savedAt;
+        if (value.version === 1 && value.window === windowName && age >= 0 && age <= 86400000
+            && Array.isArray(value.rows) && value.rows.length <= 500) paint(value.rows, true);
+      }
+    } catch (_) {}
+  }
+
+  // Share parsing with the normal loader rather than consume its response twice.
+  window.__cccArchiveBootstrap?.promise.then(async response => {
+    if (!response?.ok || (response.bodyUsed && !response._cccArchiveParsedBody)) return;
+    const body = await (response._cccArchiveParsedBody ||= response.json());
+    if (Array.isArray(body?.conversations)) paint(body.conversations, false);
+  }).catch(() => {});
+})();
   </script>
 
   <!-- Applications rail. Replaces the old Queues/Sessions chip toggle that
@@ -1057,74 +1167,6 @@
       <div class="log-list" id="convList" data-tour="session-list" style="overflow-y:auto;flex:1;min-height:0;max-height:none;">
         <div class="empty-state" style="height:auto;padding:20px;font-size:13px;">Loading...</div>
       </div>
-      <script id="cccArchiveTitlePreview">
-// A bounded title preview can paint before the dashboard controllers initialize.
-(function () {
-  'use strict';
-  const list = document.getElementById('convList');
-  const params = new URLSearchParams(location.search);
-  if (!list || window.self !== window.top || params.has('ccc_app') || params.has('ccc_popout')
-      || params.has('popout') || params.has('ccc_mode')) return;
-  let savedWindow;
-  try {
-    if (localStorage.getItem('ccc-conv-cache') === '0' || localStorage.getItem('ccc-archive-engine-filter')
-      || ['board','flow'].includes(localStorage.getItem('ccc-session-view'))
-      || localStorage.getItem('ccc-kanban-view') === 'true') return;
-    savedWindow = localStorage.getItem('ccc-archive-window');
-  } catch (_) { return; }
-  const windowName = ['8h','1d','7d','all'].includes(savedWindow)
-    ? savedWindow : '7d';
-  let owned = null;
-  function paint(rows, saved = true) {
-    if (!Array.isArray(rows)) return;
-    if (owned && !owned.isConnected) return;
-    if (!owned && list.querySelector('.conv-item')) return;
-    const entries = rows.filter(r => r && typeof r === 'object' && typeof r.id === 'string' && r.id.length > 0 && r.id.length <= 512
-      && !r.trashed && !r.archived && r.source !== 'github_pr' && r.source !== 'backlog').slice(0,8);
-    if (!entries.length) return;
-    const panel = document.createElement('div');
-    panel.dataset.bootPreview = '1';
-    const notice = document.createElement('div');
-    notice.className = 'archive-empty-state';
-    notice.textContent = saved ? 'Saved sessions · updating list…' : 'Recent sessions · loading full archive…';
-    panel.append(notice);
-    for (const row of entries) {
-      const link = document.createElement('a');
-      link.className = 'conv-item';
-      link.style.cssText = 'display:block;padding:0;color:var(--text);text-decoration:none';
-      link.dataset.id = row.id;
-      link.dataset.sessionId = row.session_id || row.id;
-      const url = new URL(location.pathname, location.origin);
-      url.search = new URLSearchParams({ccc_popout:'conversation',conv:row.id,
-        session_id:row.session_id || row.id,source:row.source || 'interactive',
-        repo_path:typeof row.session_cwd === 'string' ? row.session_cwd : '',
-        cwd:typeof row.session_cwd === 'string' ? row.session_cwd : ''}).toString();
-      link.href = url.href;
-      const title = document.createElement('div');
-      title.className = 'wa-row';
-      title.style.cssText = 'display:block;padding:12px;overflow-wrap:anywhere;font-weight:500';
-      title.textContent = String(row.display_name || row.ai_title || row.first_message || row.id).slice(0,160);
-      link.append(title); panel.append(link);
-    }
-    list.replaceChildren(panel); owned = panel;
-    document.getElementById('cccLoadingOverlay')?.classList.add('gone');
-  }
-  try {
-    const raw = localStorage.getItem('ccc-sidebar-snapshot-v1:' + windowName);
-    if (raw && raw.length <= 256 * 1024) {
-      const value = JSON.parse(raw), age = Date.now() - value.savedAt;
-      if (value.version === 1 && value.window === windowName && age >= 0 && age <= 86400000
-          && Array.isArray(value.rows) && value.rows.length <= 500) paint(value.rows);
-    }
-  } catch (_) {}
-  // Share parsing with the normal loader rather than consume its response twice.
-  window.__cccArchiveBootstrap?.promise.then(async response => {
-    if (!response?.ok || response.bodyUsed) return;
-    const body = await (response._cccArchiveParsedBody ||= response.json());
-    paint(body?.conversations, false);
-  }).catch(() => {});
-})();
-      </script>
       <div class="coord-toolbar" id="coordToolbar">
         <span class="coord-count" id="coordCount"></span>
         <button class="coord-btn" id="coordBtn">Coordinate&hellip;</button>

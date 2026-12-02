@@ -4859,6 +4859,9 @@
           || sharedState.GROUPCHAT_POPOUT_MODE || popout === 'conversation'
           || popout === 'groupchat') return;
       const detail = { wall_ms: Math.round(callAt) };
+      const recent = performance.getEntriesByName?.('ccc-recent-sessions-ready', 'mark')?.[0];
+      if (recent && recent.startTime <= callAt) detail.recent_sessions_ms = Math.round(recent.startTime);
+
       if (popout) detail.popout = popout.slice(0, 40);
       try {
         const nav = performance.getEntriesByType('navigation')[0];
@@ -5570,7 +5573,9 @@
         if (sharedState._archiveFromLocalCache) {
           // A ready full response can replace the preview in this microtask
           // turn. Paint cached rows and their incomplete-search notice first.
-          document.getElementById('cccLoadingOverlay')?.classList.add('gone');
+          const overlay = document.getElementById('cccLoadingOverlay');
+          if (overlay?.classList.contains('show-recent-sessions')) hideLoadingOverlay();
+          else overlay?.classList.add('gone');
           await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 0))));
         }
         let validatedReady;

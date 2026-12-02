@@ -35951,10 +35951,12 @@ def _load_index_html(app_embed=False, app_shell=False, selected_app=None):
             if tag in html:
                 preloads.append(f'<link rel="preload" as="script" fetchpriority="high" href="/static/{name}">')
                 html = html.replace(tag, f'<script {src} fetchpriority="high"></script>', 1)
-        if preloads:
-            meta = '<meta charset="utf-8">'
-            html = html.replace(meta, meta + "\n" + "\n".join(preloads), 1)
-        return html
+        # Request the recent list before the large workspace scripts compete
+        # for bandwidth. Retain the same bootstrap source and version stamp.
+        from ccc_server.app_bootstrap import mark
+        archive_boot = '<script src="/static/archive-boot.js"></script>'
+        html = html.replace(archive_boot, archive_boot + "\n" + "\n".join(preloads), 1)
+        return mark(mark(html, "app-shell-boot.js"), "archive-boot.js")
 
     try:
         variant = (app_embed, app_shell, __version__, _COMPACT_SCRIPTS.revision,

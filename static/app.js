@@ -12811,10 +12811,12 @@
   // the body class before paint, so here we only handle clicks.
   const $convListCollapseBtn = document.getElementById('convListCollapseBtn');
   const $convListRestoreBtn = document.getElementById('convListRestoreBtn');
-  function setConvListCollapsed(collapsed) {
+  function setConvListCollapsed(collapsed, { persist = true } = {}) {
     document.body.classList.toggle('conv-list-collapsed', !!collapsed);
     if ($convListCollapseBtn) $convListCollapseBtn.setAttribute('aria-expanded', String(!collapsed));
-    try { localStorage.setItem('ccc-conv-list-collapsed', collapsed ? '1' : '0'); } catch (_) {}
+    if (persist) {
+      try { localStorage.setItem('ccc-conv-list-collapsed', collapsed ? '1' : '0'); } catch (_) {}
+    }
   }
   if ($convListCollapseBtn) {
     $convListCollapseBtn.setAttribute('aria-expanded', String(!document.body.classList.contains('conv-list-collapsed')));
@@ -12824,7 +12826,8 @@
 
   // Use the existing phone reader/back navigation for the initial choices.
   const showStartView = () => {
-    if (isMobile() && !isSimpleMode() && !READER_ONLY_POPOUT && document.getElementById('cccStartView')) mobileShowMain(true);
+    if (isMobile() && !isSimpleMode() && !READER_ONLY_POPOUT && document.getElementById('cccStartView')
+        && !$sidebarSearchRow?.classList.contains('is-search-open')) mobileShowMain(true);
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', showStartView, { once: true });
   else showStartView();
@@ -54758,6 +54761,44 @@
       openCmdk();
     });
   }
+
+  // Continue a search the user started on the loading screen in the live
+  // workspace. With no interaction, let saved layout and selection win.
+  document.getElementById('cccLoadingOverlay')?.addEventListener('ccc:loading-dismiss', () => {
+    const early = document.getElementById('cccRecentSessionSearch');
+    if (!early || early.closest('[hidden]')) return;
+    const focused = document.activeElement === early;
+    if (!early.value && !focused) return;
+    if (isMobileChromeActive()) {
+      const historySearch = document.getElementById('simpleHistorySearch');
+      if (!historySearch) return;
+      _simpleOpenScreen('history');
+      historySearch.value = early.value;
+      historySearch.dispatchEvent(new Event('input', { bubbles: true }));
+      if (focused) historySearch.focus({ preventScroll: true });
+      return;
+    }
+    setConvListCollapsed(false, { persist: false });
+    if (isMobile()) mobileShowMain(false);
+    $sidebarSearchRow?.classList.add('is-search-open');
+    $sidebarSearchBtn?.setAttribute('aria-expanded', 'true');
+    const query = early.value;
+    $convSearch.value = query;
+    $sidebarSearchBtn?.classList.toggle('is-filtering', !!query.trim());
+    updateConversationSearchClear();
+    if (focused) {
+      $convSearch.focus({ preventScroll: true });
+      $convSearch.setSelectionRange(early.selectionStart, early.selectionEnd, early.selectionDirection);
+    }
+    if (!query) return;
+    // The full response can still be in flight when the first canonical
+    // rows render. Let it finish before adding transcript search requests.
+    const continueSearch = () => {
+      if ($convSearch.value === query) $convSearch.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    if (window.__cccArchiveSettled) queueMicrotask(continueSearch);
+    else window.addEventListener('ccc:archive-settled', continueSearch, { once: true });
+  }, { once: true });
 
   // Init
   if (GROUPCHAT_POPOUT_MODE && (GROUPCHAT_POPOUT_ID || GROUPCHAT_POPOUT_PATH)) {

@@ -16738,6 +16738,31 @@
   }
   .ccc-loading-overlay.fade-out { opacity: 0; pointer-events: none; }
   .ccc-loading-overlay.gone { display: none; }
+  .ccc-loading-overlay.show-recent-sessions > :not(.ccc-recent-sessions) { display: none; }
+  .ccc-recent-sessions {
+    width: min(34rem, calc(100% - 2rem));
+    max-height: calc(100% - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    padding: 1rem;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+  }
+  .ccc-recent-sessions:not([hidden]) { display: flex; flex-direction: column; }
+  .ccc-recent-sessions h2 { margin: 0 0 .75rem; font-size: 1rem; }
+  .ccc-recent-sessions .conv-search-input { padding: .625rem; font-size: 1rem; }
+  .ccc-recent-sessions :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  #cccRecentSessionStatus { margin: .625rem 0; color: var(--text-muted); font-size: .8125rem; }
+  .ccc-recent-session-results { overflow-y: auto; overscroll-behavior: contain; }
+  .ccc-recent-session-results a {
+    display: block;
+    padding: .75rem .625rem;
+    border-top: 1px solid var(--border);
+    color: var(--text);
+    overflow-wrap: anywhere;
+    text-decoration: none;
+  }
+  .ccc-recent-session-results a:hover { background: var(--surface-2); }
+
   /* The dashboard can finish loading behind an independently ready app. */
   html.ccc-mobile-app-open #cccLoadingOverlay { display: none; }
   .ccc-loading-spinner {

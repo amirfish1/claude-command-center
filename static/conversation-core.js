@@ -9429,10 +9429,11 @@
 
   function hideLoadingOverlay() {
     const $overlay = document.getElementById('cccLoadingOverlay');
-    if (!$overlay || $overlay.classList.contains('gone')) return;
+    if (!$overlay || $overlay.classList.contains('gone') || $overlay.classList.contains('fade-out')) return;
     $overlay.classList.add('fade-out');
     // Remove from layout after the fade so it doesn't intercept clicks.
     setTimeout(() => $overlay.classList.add('gone'), 300);
+    $overlay.dispatchEvent(new Event('ccc:loading-dismiss'));
   }
 
   async function loadAttentionList(opts) {
