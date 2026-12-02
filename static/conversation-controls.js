@@ -17,7 +17,12 @@
     // directly defeats the point of continuing in a new session.
     const sizeKnown = Number(gate.tokens) > 0;
     const worthSelectiveRetrieval = !sizeKnown || gate.tokens >= sharedState.F2_TOKEN_THRESHOLD;
-    const locate = sharedState.F2_ENGINE_LOCATE[gate.engine] || sharedState.F2_ENGINE_LOCATE.claude;
+    const source = gate.sourceEngine || gate.engine || 'claude';
+    const locate = sharedState.F2_ENGINE_LOCATE[source] || {
+      label: source.charAt(0).toUpperCase() + source.slice(1),
+      note: 'CCC has no transcript recipe for this engine. Search for the session id with:',
+      cmd: s => '  find ~/.claude/projects ~/.codex/sessions ~/.gemini ~/.kimi-code -path "*' + s + '*" -name "*.jsonl" 2>/dev/null | head',
+    };
     const lines = [
       'You are continuing a task from an earlier ' + locate.label + ' session'
         + (sizeKnown && worthSelectiveRetrieval ? ', which ran long' : '') + '.',

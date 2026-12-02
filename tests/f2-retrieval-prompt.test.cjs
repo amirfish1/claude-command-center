@@ -35,4 +35,13 @@ assert.match(large, /~154k tokens/);
 const small = f2RetrievalPrompt({ sid, text: 'go ahead' }, { tokens: 40000, engine: 'claude' });
 assert.match(small, /transcript is small \(~40k tokens\)/);
 
+// An origin on an engine without a recipe keeps its own name and gets a
+// generic search, not the Claude projects folder.
+const ag = f2RetrievalPrompt({ sid, text: 'go ahead' }, { tokens: 0, engine: 'claude', sourceEngine: 'antigravity' });
+assert.match(ag, /earlier Antigravity session/);
+assert.doesNotMatch(ag, /ls ~\/\.claude\/projects/);
+assert.match(ag, /-path "\*abcdef12/);
+const legacy = f2RetrievalPrompt({ sid, text: 'go ahead' }, { tokens: 150000, engine: 'claude' });
+assert.match(legacy, /earlier Claude session/);
+
 console.log('ok f2-retrieval-prompt');

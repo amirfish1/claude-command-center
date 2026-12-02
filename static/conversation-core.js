@@ -1527,6 +1527,14 @@
     return raw.split(',').map(s => s.trim()).filter(Boolean).indexOf(sid) !== -1;
   }
 
+  // The origin's own engine, before f2EngineKey folds unknown engines into
+  // ''/'claude': the Continue prompt must not call a Devin or Antigravity
+  // origin a "Claude session" and point at ~/.claude/projects.
+  function f2SourceEngine(raw) {
+    const e = String(raw || 'claude').trim().toLowerCase();
+    return sharedState.F2_ENGINE_ALIASES[e] || e;
+  }
+
   function f2EngineKey(raw) {
     const e = String(raw || 'claude').trim().toLowerCase();
     const alias = sharedState.F2_ENGINE_ALIASES[e] || e;
@@ -1559,7 +1567,7 @@
       const demoTokens = tokens >= sharedState.F2_TOKEN_THRESHOLD ? tokens : 328000;
       const ageMin = mtime ? (Date.now() / 1000 - mtime) / 60 : 240;
       const demoEngine = engine || 'claude';
-      return { tokens: demoTokens, ageMin, model, engine: demoEngine, cache: sharedState.F2_ENGINE_CACHE[demoEngine], forced: true };
+      return { tokens: demoTokens, ageMin, model, engine: demoEngine, cache: sharedState.F2_ENGINE_CACHE[demoEngine], sourceEngine: f2SourceEngine(engineRaw), forced: true };
     }
     if (!mtime) return null;
     const ageMin = (Date.now() / 1000 - mtime) / 60;
@@ -1569,7 +1577,7 @@
     if (engine && tokens >= sharedState.F2_TOKEN_THRESHOLD) {
       const cache = sharedState.F2_ENGINE_CACHE[engine];
       if (ageMin >= cache.staleMinutes) {
-        return { tokens, ageMin, model, engine, cache, idleOnly: false, forced: false };
+        return { tokens, ageMin, model, engine, sourceEngine: f2SourceEngine(engineRaw), cache, idleOnly: false, forced: false };
       }
     }
     // CCC-823 follow-up: plain idle time alone (no cache/size claim behind
@@ -1587,9 +1595,10 @@
     const tokens = Math.max(Number(cf.live_context_tokens) || 0, Number(cf.latest_input_tokens) || 0);
     const mtime = Number(row.modified || row.mtime || 0);
     const ageMin = mtime ? (Date.now() / 1000 - mtime) / 60 : 0;
-    const engine = f2EngineKey(String((ctx.session && ctx.session.source) || cf.engine || 'claude')) || 'claude';
+    const engineRaw = String((ctx.session && ctx.session.source) || cf.engine || 'claude');
+    const engine = f2EngineKey(engineRaw) || 'claude';
     const model = row.model || (ctx.session && ctx.session.model) || cf.model || 'the current model';
-    return { tokens, ageMin, model, engine, cache: null, idleOnly: true, manual: true, forced: false };
+    return { tokens, ageMin, model, engine, sourceEngine: f2SourceEngine(engineRaw), cache: null, idleOnly: true, manual: true, forced: false };
   }
 
   function f2ResolveSpawnCwd(ctx) {

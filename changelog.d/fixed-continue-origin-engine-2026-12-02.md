@@ -1,0 +1,1 @@
+- Continue in a new session now names the earlier session's real engine (for example Antigravity or Devin) and gives a search command for it, instead of calling it a Claude session and pointing at the Claude projects folder.
