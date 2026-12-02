@@ -31147,6 +31147,8 @@ html:not(.ccc-debug-mode) #statsModal {
   z-index: 1;
 }
 .orch-map-done { position: relative; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; z-index: 1; }
+.orch-map-older { position: relative; margin-top: 6px; z-index: 1; }
+.orch-map-older summary { color: var(--text-muted); font-size: 11px; }
 .orch-node {
   position: relative;
   display: inline-grid;

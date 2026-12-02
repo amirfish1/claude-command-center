@@ -1249,6 +1249,7 @@ onDashboardDocumentReady(() => {
     pane.addEventListener('toggle', () => {
       if (pane.open) (0, sharedState.updateOrchestrationPane)(sharedState.currentConversation);
     });
+    document.getElementById('orchMapOlder')?.addEventListener('toggle', sharedState.orchDrawEdges);
     pane.addEventListener('click', (ev) => {
       if (ev.target.closest('#orchMapPreview')) { orchPlayPreview(); return; }
       // Video replay, joined with the orchestration replay (Preview) in the

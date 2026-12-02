@@ -4161,9 +4161,11 @@
     const lanesEl = document.getElementById('orchMapLanes');
     const doneEl = document.getElementById('orchMapDone');
     const doneLabel = document.getElementById('orchMapDoneLabel');
+    const older = document.getElementById('orchMapOlder');
+    const olderDoneEl = document.getElementById('orchMapOlderDone');
     const countEl = document.getElementById('orchMapCount');
     const wrap = document.getElementById('orchMapWrap');
-    if (!pane || !wrap || !rootEl || !lanesEl || !doneEl) return;
+    if (!pane || !wrap || !rootEl || !lanesEl || !doneEl || !older || !olderDoneEl) return;
     const ctx = orchContext();
     const hasSession = !!ctx.convId && ctx.convId !== '__new__';
     orchPaintFamilyRows(ctx);
@@ -4180,7 +4182,11 @@
       continuationEl.hidden = !continuationEl.innerHTML;
     }
     const atRoot = !ctx.rootSid || ctx.rootSid === ctx.sid;
-    if (sid !== sharedState._orchLastSid) { sharedState._orchLastKeys = new Set(); sharedState._orchLastSid = sid; }
+    if (sid !== sharedState._orchLastSid) {
+      sharedState._orchLastKeys = new Set();
+      sharedState._orchLastSid = sid;
+      older.open = false;
+    }
     const clock = sharedState._orchSim ? null : orchReplayClock();
     let lanes = orchCollectLanes(sid);
     wrap.hidden = !hasSession || !lanes.length;
@@ -4237,9 +4243,20 @@
 
     if (!wrap.open && !wrap.hidden) return;
 
+    const oldestVisible = Date.now() / 1000 - 60 * 60;
+    const recentLanded = [];
+    const olderLanded = [];
+    for (const lane of landed) {
+      // Keep the replay timeline and lanes with no landing timestamp visible.
+      const bucket = clock === null && lane.landedAt > 0 && lane.landedAt < oldestVisible
+        ? olderLanded : recentLanded;
+      bucket.push(lane);
+    }
+
     // FLIP: remember where every existing node is before we touch the DOM.
     const before = new Map();
-    if (lanes.length) pane.querySelectorAll('.orch-node[data-lane-id]').forEach(el => {
+    const visibleNodes = '.orch-node[data-lane-id]:not(#orchMapOlder:not([open]) *)';
+    if (lanes.length) pane.querySelectorAll(visibleNodes).forEach(el => {
       before.set(el.getAttribute('data-lane-id'), el.getBoundingClientRect());
     });
     const rootRectBefore = lanes.length ? rootEl.getBoundingClientRect() : null;
@@ -4279,7 +4296,11 @@
       });
     };
     paint(lanesEl, active, false);
-    paint(doneEl, landed, true);
+    paint(doneEl, recentLanded, true);
+    paint(olderDoneEl, olderLanded, true);
+    older.hidden = !olderLanded.length;
+    const olderLabel = 'Older than 1 hour (' + olderLanded.length + ')';
+    if (older.firstElementChild.textContent !== olderLabel) older.firstElementChild.textContent = olderLabel;
     if (doneLabel) doneLabel.hidden = !landed.length;
     lanesEl.classList.toggle('is-empty', !active.length);
     lanesEl.setAttribute('data-empty-text', hasSession
@@ -4291,7 +4312,8 @@
     const rootNode = rootEl.querySelector('.orch-node-root');
     const rootRect = lanes.length && rootNode ? rootNode.getBoundingClientRect() : rootRectBefore;
     const firstPaintForSession = sharedState._orchLastKeys.size === 0 && !sharedState._orchSim && clock === null;
-    pane.querySelectorAll('.orch-node[data-lane-id]').forEach(el => {
+    const animatedNodes = pane.querySelectorAll(visibleNodes);
+    animatedNodes.forEach(el => {
       const id = el.getAttribute('data-lane-id');
       const after = el.getBoundingClientRect();
       const prev = before.get(id);
@@ -4312,7 +4334,7 @@
     });
     sharedState._orchLastKeys = new Set(lanes.map(l => l.id));
     requestAnimationFrame(() => {
-      pane.querySelectorAll('.orch-node[data-lane-id]').forEach(el => {
+      animatedNodes.forEach(el => {
         el.style.transition = '';
         el.style.transform = '';
         el.style.opacity = '';
@@ -4330,7 +4352,7 @@
     if (!map || !svg) return;
     // With no selected session there are no edges or nodes to measure.
     // Geometry here would flush the entire freshly rendered dashboard.
-    if (!rootNode) { svg.innerHTML = ''; return; }
+    if (!rootNode || map.closest('details:not([open])')) { svg.innerHTML = ''; return; }
     const mapRect = map.getBoundingClientRect();
     const narrow = map.clientWidth < 360;
     map.classList.toggle('is-narrow', narrow);
@@ -4345,7 +4367,7 @@
     const x0 = narrow ? (r.left + 22 - mapRect.left) : (r.left + r.width / 2 - mapRect.left);
     const y0 = r.bottom - mapRect.top + map.scrollTop;
     const parts = [];
-    map.querySelectorAll('#orchMapLanes .orch-node-lane, #orchMapDone .orch-node-lane').forEach(el => {
+    map.querySelectorAll(':is(#orchMapLanes, #orchMapDone, #orchMapOlder[open]) .orch-node-lane').forEach(el => {
       const n = el.getBoundingClientRect();
       const status = (el.className.match(/\bis-(working|waiting|idle|done)\b/) || [])[1] || 'idle';
       let d;
