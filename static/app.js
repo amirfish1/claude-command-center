@@ -28408,7 +28408,7 @@
     const _tabBody = _sidebarTab === 'issues' ? (_forceOpen(_ghIssuesHtml, 'conv-ghissues-section') || _tabEmpty('open issues'))
       : _sidebarTab === 'queues' ? '<div class="shared-queue-host shared-queue-host-sidebar" id="sidebarQueueHost"></div>'
       : (_sidebarTab === 'log' || _sidebarTab === 'ask') ? '<div class="rail-pane-host-sidebar" id="sidebarRailPaneHost" data-rail-pane-key="' + _sidebarTab + '"></div>'
-      : _sidebarTab === 'launchpad' ? '<nav class="sidebar-launchpad" aria-label="Apps">' + apps.filter(app => app.id !== 'apps').map(app => {
+      : _sidebarTab === 'launchpad' ? '<nav class="sidebar-launchpad" aria-label="Apps">' + apps.filter(app => app.id !== 'apps' && app.id !== 'sessions').map(app => {
         let destination;
         try { destination = new URL(app.nav || app.url, location.origin); }
         catch (_) { return ''; }
@@ -29691,10 +29691,6 @@
       const link = ev.target.closest('[data-launch-app]');
       if (!link || link.target || ev.button !== 0 || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey) return;
       const id = link.dataset.launchApp;
-      if (id === 'sessions') {
-        window.CCCNavigation.setTab('alltickets');
-        renderArchiveList(_archiveQuery(), { force: true });
-      }
       if (window.cccOpenApp?.(id)) ev.preventDefault();
     });
     const $convTabBar = $convList.querySelector('[data-role="conv-tab-bar"]');

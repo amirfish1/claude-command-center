@@ -37245,5 +37245,5 @@ body .conv-pane[data-conv-bg] .conversations-view .event.assistant .assistant-te
   overflow-wrap: anywhere;
   font-size: 12px;
 }
-.sidebar-launchpad a span { font-size: 17px; }
+.sidebar-launchpad a span { font-size: 28px; line-height: 1.15; }
 .sidebar-launchpad a:hover, .sidebar-launchpad a:focus-visible { background: var(--surface-2); }

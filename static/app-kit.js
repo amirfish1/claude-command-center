@@ -69,6 +69,7 @@
     '.ccck-frames{flex:1;min-height:0;position:relative}',
     '.ccck-frames iframe{position:absolute;inset:0;width:100%;height:100%;border:0}.ccck-frames iframe[hidden]{display:none}',
     '.ccck-hero{position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;color:var(--k-muted);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--k-panel)}',
+    '.ccck-suggestions{display:flex;justify-content:center;flex-wrap:wrap;gap:6px;max-width:100%}.ccck-suggestions button{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ccck-hero{overflow:auto;justify-content:safe center}',
     '.ccck-hero .big{font-size:46px}.ccck-hero[hidden]{display:none}',
     '.ccck-tips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 12px;border-bottom:1px solid var(--k-line);font:13px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--k-muted)}',
     '.ccck-tip{font:inherit;color:var(--k-text);background:var(--k-tile);border:1px solid var(--k-line);border-radius:999px;padding:4px 11px;cursor:pointer}.ccck-tip:hover{border-color:var(--k-accent)}',
@@ -349,10 +350,64 @@
   }
   function showHero(html) { hero.hidden = false; hero.innerHTML = html; }
   function noAgent() {
-    showHero('<div class="big">🤖</div><div><b>This app has no agent yet.</b><br>The agent builds and changes the app for you.</div><button type="button" class="ccck-btn pri" data-k="start">Start the agent</button><button type="button" class="ccck-btn" data-k="pick">Use a session you have</button>');
+    showHero('<div class="big">🤖</div><div><b>This app has no agent yet.</b><br>The agent builds and changes the app for you.</div><button type="button" class="ccck-btn pri" data-k="start">Start the agent</button><button type="button" class="ccck-btn" data-k="pick">Use a session you have</button><div class="ccck-suggestions" role="group" aria-label="Suggested sessions"></div><div class="ccck-note" data-k2="err" role="alert" hidden></div>');
+    drawSuggestedSessions();
+  }
+  function drawSuggestedSessions() {
+    var box = hero && hero.querySelector('.ccck-suggestions');
+    if (!box || parked() || hero.hidden) return;
+    suggestedSessions().then(function (rows) {
+      if (!box.isConnected) return;
+      box.replaceChildren();
+      rows.forEach(function (row) {
+        var chip = $('button', 'ccck-tip');
+        chip.type = 'button';
+        chip.dataset.sid = row.session_id;
+        chip.textContent = sessionTitle(row);
+        chip.title = 'Attach ' + sessionTitle(row) + ' · ' + rel(row.mtime || row.modified || 0);
+        box.append(chip);
+      });
+    });
   }
   // Pick one of the owner's sessions (last 7 days, or any by id) as the agent.
-  var picked = null;
+  var picked = null, picking = null, recommendations = null;
+  function recentSessions() {
+    if (!picking) picking = api('/api/conversations/list?window=7d&stale_ok=1').then(function (r) {
+      if (!Array.isArray(r.conversations)) { picking = null; return []; }
+      picked = r.conversations.filter(function (c) { return c && c.session_id && !c.trashed; })
+        .sort(function (a, b) { return (b.mtime || b.modified || 0) - (a.mtime || a.modified || 0); });
+      return picked;
+    });
+    return picking;
+  }
+  function suggestedSessions() {
+    if (recommendations) return recommendations;
+    var name = shell.querySelector('.ccck-identity')?.textContent || APP;
+    var words = Array.from(new Set((name + ' ' + APP).toLowerCase().match(/[\p{L}\p{N}]+/gu) || []));
+    var query = words.join(' ');
+    recommendations = Promise.all([recentSessions(), api('/api/memory/recall?scope=local&limit=40&q=' + encodeURIComponent(query))])
+      .then(function (data) {
+        var recall = new Map((data[1].results || []).map(function (hit, index) { return [hit.session_id, 1 / (1 + index / 8)]; }));
+        var now = Date.now() / 1000;
+        var ranked = data[0].filter(function (row) {
+          // The attach endpoint accepts sessions with a local Claude transcript.
+          return !row.archived && (row.engine === 'claude' || (!row.engine && row.source === 'interactive'));
+        }).map(function (row) {
+          var title = new Set((sessionTitle(row) + ' ' + (row.folder_label || '')).toLowerCase().match(/[\p{L}\p{N}]+/gu) || []);
+          var matches = words.filter(function (word) { return title.has(word); }).length;
+          var days = Math.max(0, now - (row.mtime || row.modified || 0)) / 86400;
+          return {row: row, score: 3 * matches / Math.max(1, words.length) + 2 * (recall.get(row.session_id) || 0) + 1 / (1 + days / 7)};
+        }).sort(function (a, b) { return b.score - a.score; });
+        var unique = new Map();
+        for (var candidate of ranked) {
+          unique.set(candidate.row.session_id, candidate.row);
+          if (unique.size === 3) break;
+        }
+        if (!unique.size) recommendations = null;
+        return Array.from(unique.values());
+      });
+    return recommendations;
+  }
   function sessionTitle(c) { return c.display_name || c.ai_title || (c.first_message || '').slice(0, 90) || c.session_id; }
   function drawPicks(q) {
     var box = hero.querySelector('.ccck-picks');
@@ -380,11 +435,7 @@
     q.addEventListener('input', function () { drawPicks(q.value); });
     q.focus();
     drawPicks('');
-    if (!picked) api('/api/conversations/list?window=7d&stale_ok=1').then(function (r) {
-      picked = ((r && r.conversations) || []).filter(function (c) { return c && c.session_id && !c.trashed; })
-        .sort(function (a, b) { return (b.mtime || 0) - (a.mtime || 0); });
-      drawPicks(q.value);
-    });
+    if (!picked) recentSessions().then(function () { if (q.isConnected) drawPicks(q.value); });
   }
   function usePicked(sid) {
     var err = hero.querySelector('[data-k2="err"]');
@@ -787,7 +838,7 @@
     setInterval(function () { if (!document.hidden && !parked()) refresh(); }, 10000);
     document.addEventListener('visibilitychange', function () { if (!document.hidden && !parked()) refresh(); });
     // The dashboard says when it brings a parked app back to the front.
-    window.addEventListener('ccc:app-shown', function () { refresh(); });
+    window.addEventListener('ccc:app-shown', function () { refresh(); drawSuggestedSessions(); });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
