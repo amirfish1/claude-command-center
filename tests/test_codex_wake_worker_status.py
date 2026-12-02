@@ -1,6 +1,7 @@
 """The dashboard must see wake stages recorded by another process."""
 
 import collections
+from datetime import datetime, timezone
 import json
 import time
 from unittest import mock
@@ -21,7 +22,7 @@ def wake(tmp_path, monkeypatch):
     monkeypatch.setattr(core, "_codex_thread_state_resolved", lambda sid: {})
     monkeypatch.setattr(core, "_codex_app_server_transport_kind", lambda: "stdio")
     monkeypatch.setattr(q, "_CODEX_WAKE_LEDGER_CACHE", collections.OrderedDict())
-    monkeypatch.setattr(q, "_codex_wake_rollout_snapshot", lambda sid: {})
+    monkeypatch.setattr(core, "_resolve_codex_rollout_path", lambda sid: None)
     return core, q, ledger, backup
 
 
@@ -75,6 +76,27 @@ def test_rotation_and_completion_survive_empty_dashboard_memory(wake, monkeypatc
         "output_tokens": 707, "no_agent_output": False,
     })
     assert q.build_codex_wake_status("thread-a")["outcome"] == "reply"
+
+
+def test_compaction_cannot_end_an_acknowledged_prompt_wake(wake, tmp_path, monkeypatch):
+    core, q, ledger, _ = wake
+    epoch = time.time() - 20
+    write(ledger, rows_at(epoch))
+    rollout = tmp_path / "rollout.jsonl"
+    monkeypatch.setattr(core, "_resolve_codex_rollout_path", lambda sid: rollout)
+    completed = {
+        "timestamp": datetime.fromtimestamp(epoch + 2, timezone.utc).isoformat(),
+        "type": "event_msg",
+        "payload": {"type": "task_complete", "turn_id": "compact-turn"},
+    }
+    write(rollout, [{"type": "compacted", "payload": {}}, completed])
+    status = q.build_codex_wake_status("thread-a")
+    assert status["turn_id"] == "turn-a"
+    assert status["outcome"] is None
+
+    # A genuinely silent completion of the acknowledged turn is still visible.
+    write(rollout, [completed | {"payload": completed["payload"] | {"turn_id": "turn-a"}}])
+    assert q.build_codex_wake_status("thread-a")["outcome"] == "empty_other"
 
 
 def test_unchanged_poll_reads_no_ledger_and_append_invalidates(wake):

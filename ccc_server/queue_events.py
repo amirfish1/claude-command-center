@@ -2053,7 +2053,8 @@ def _codex_wake_rollout_snapshot(session_id):
         "model": None, "effort": None,
         "context_used": None, "context_window": None, "context_pct": None,
         "input_tokens": None, "output_tokens": None,
-        "task_complete_epoch": 0.0, "no_agent_output": None,
+        "task_complete_epoch": 0.0, "task_complete_turn_id": None,
+        "no_agent_output": None,
     }
     try:
         path = _core._resolve_codex_rollout_path(session_id)
@@ -2123,6 +2124,7 @@ def _codex_wake_rollout_snapshot(session_id):
                 continue
             if ptype == "task_complete":
                 snap["task_complete_epoch"] = _core._codex_event_epoch(ev) or snap["task_complete_epoch"]
+                snap["task_complete_turn_id"] = payload.get("turn_id")
                 text = (payload.get("last_agent_message") or payload.get("message") or "").strip()
                 snap["no_agent_output"] = not bool(text)
                 continue
@@ -2207,7 +2209,12 @@ def build_codex_wake_status(session_id):
 
     running_reached = bool(ok or exec_ev)
     tc_epoch = float(snap.get("task_complete_epoch") or 0.0)
-    turn_ended = bool(running_reached and tc_epoch and tc_epoch >= (attempt_epoch - 1.0))
+    wake_turn_id = (ok or {}).get("turn_id")
+    completed_turn_id = snap.get("task_complete_turn_id")
+    same_turn = not (wake_turn_id and completed_turn_id) or wake_turn_id == completed_turn_id
+    # A native action such as context compaction writes its own task_complete
+    # to the same rollout. It cannot determine the outcome of a prompt wake.
+    turn_ended = bool(running_reached and same_turn and tc_epoch and tc_epoch >= (attempt_epoch - 1.0))
 
     # A hard failure that will not yield a turn: an exec-stage failure from
     # a historical one-shot exec attempt, or a queue fallback (message parked
@@ -2320,6 +2327,7 @@ def build_codex_wake_status(session_id):
 
     return {
         "sid": session_id,
+        "turn_id": wake_turn_id,
         "active": active,
         "stages": stages,
         "model": model,

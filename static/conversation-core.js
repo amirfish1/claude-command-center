@@ -4301,7 +4301,7 @@
     // Do not add a second yellow resume banner above it.
     if (data.ok && via === 'codex-app-turn') {
       const wakeSid = data.session_id || (sharedState.currentSession && sharedState.currentSession.id);
-      startCodexWakeBreakdown($view, wakeSid);
+      startCodexWakeBreakdown($view, wakeSid, data.turn_id || null);
       return true;
     }
     // Durable queue (thread busy): the queued-steer tray card above the
@@ -4480,7 +4480,7 @@
     renderInlineWakeError($view, msg);
   }
 
-  function startCodexWakeBreakdown($view, sid) {
+  function startCodexWakeBreakdown($view, sid, turnId) {
     if (!$view || !sid) return;
     // Codex has its own progress row; remove the generic yellow Thinking banner
     // so the same turn does not report its state twice.
@@ -4492,17 +4492,20 @@
     }
     _stopOptimisticAgeTicker();
     stopCodexWakeBreakdown(false);
+    $view.querySelectorAll('.conv-live-tool-inline.is-wake-status').forEach(el => el.remove());
     sharedState._codexWakePollSid = sid;
     sharedState._codexWakeStageKey = '';
     sharedState._codexWakeStageChangedAt = Date.now();
     const startedAt = Date.now();
     const CAP_MS = 3 * 60 * 1000;
-    let rendered = false;
+    if (!$view.querySelector('.conv-live-tool-inline.wake-breakdown')) {
+      renderCodexWakeBreakdown($view, {});
+    }
     const tick = () => {
       // Stop if the pane switched sessions, the compact wake line is gone (the
       // real reply landed / was cleared), or we exceeded the sane cap.
       if (!sharedState.currentSession || sharedState.currentSession.id !== sid) { stopCodexWakeBreakdown(true); return; }
-      if (rendered && !$view.querySelector('.conv-live-tool-inline.wake-breakdown')) { stopCodexWakeBreakdown(true); return; }
+      if (!$view.querySelector('.conv-live-tool-inline.wake-breakdown')) { stopCodexWakeBreakdown(true); return; }
       // Never vanish silently: a wake that outlives the cap left the pane on
       // an eternal "Thinking…" with nothing to click (2026-09-06 incident).
       if (Date.now() - startedAt > CAP_MS) {
@@ -4515,11 +4518,14 @@
       fetch('/api/codex-wake-status?session_id=' + encodeURIComponent(sid))
         .then(r => (r.ok ? r.json() : null))
         .then(data => {
-          if (!data || data.sid !== sid || sharedState._codexWakePollSid !== sid) return;
+          if (!data || data.sid !== sid || sharedState._codexWakePoll !== poll) return;
           if (!sharedState.currentSession || sharedState.currentSession.id !== sid) return;
+          // The first poll can beat inject-input to the server and read the
+          // previous wake. Only an acknowledged send can surface an outcome.
+          if (turnId === undefined && (!data.active || data.outcome)) return;
+          if (turnId && data.turn_id !== undefined && data.turn_id !== turnId) return;
           syncCodexWakeUsage(sid, data);
           renderCodexWakeBreakdown($view, data);
-          rendered = true;
           if (data.outcome) {
             stopCodexWakeBreakdown(false);
             handleCodexWakeOutcome($view, data);
@@ -4527,8 +4533,9 @@
         })
         .catch(() => {});
     };
+    const poll = setInterval(tick, 600);
+    sharedState._codexWakePoll = poll;
     tick();
-    sharedState._codexWakePoll = setInterval(tick, 600);
   }
 
   function setOptimisticAgentThinking($view, label) {
