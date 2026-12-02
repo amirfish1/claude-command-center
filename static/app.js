@@ -46642,6 +46642,72 @@
   let whatsNewActiveId = WHATS_NEW_FEATURES[0].id;
   let whatsNewVersion = '';
 
+  // Release cards built from CHANGELOG.md (/api/whats-new). The hand-written
+  // cards above only cover releases someone wrote a card for; any release dated
+  // after the newest card gets an automatic one so the modal never goes stale.
+  const WHATS_NEW_MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  function whatsNewEsc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+  function whatsNewInline(s) {
+    return whatsNewEsc(s)
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  }
+  function whatsNewIsoToLabel(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+    if (!m) return iso || '';
+    return WHATS_NEW_MONTHS[Number(m[2]) - 1] + ' ' + Number(m[3]) + ', ' + m[1];
+  }
+  function whatsNewLabelToTime(label) {
+    const t = Date.parse(label || '');
+    return Number.isFinite(t) ? t : 0;
+  }
+  function whatsNewReleaseCard(rel) {
+    const sections = rel.sections || {};
+    const added = sections.Added || [];
+    const changed = sections.Changed || [];
+    const fixed = sections.Fixed || [];
+    const SHOW = 6;
+    const parts = [];
+    if (added.length) {
+      parts.push('<p><strong>New</strong></p><ul>' + added.slice(0, SHOW).map(b => '<li>' + whatsNewInline(b) + '</li>').join('') + '</ul>');
+    }
+    if (changed.length && added.length < SHOW) {
+      const n = SHOW - added.length;
+      parts.push('<p><strong>Improved</strong></p><ul>' + changed.slice(0, n).map(b => '<li>' + whatsNewInline(b) + '</li>').join('') + '</ul>');
+    }
+    const shown = Math.min(added.length, SHOW) + (added.length < SHOW ? Math.min(changed.length, SHOW - added.length) : 0);
+    const total = Object.keys(sections).reduce((n, k) => n + (sections[k] || []).length, 0);
+    if (total > shown) parts.push('<p>Plus ' + (total - shown) + ' more changes in the full changelog.</p>');
+    const counts = [['New', added.length], ['Improved', changed.length], ['Fixed', fixed.length]]
+      .filter(([, n]) => n > 0)
+      .map(([k, n]) => '<div>' + k + ' · ' + n + '</div>').join('');
+    return {
+      id: 'release-' + String(rel.version).replace(/[^0-9a-z.-]/gi, ''),
+      title: 'What\'s New in v' + whatsNewEsc(rel.version),
+      date: whatsNewIsoToLabel(rel.date),
+      tag: 'Release',
+      desc: parts.join('') || '<p>See the full changelog for this release.</p>',
+      mockup: '<div style="border:1px solid var(--border);border-radius:8px;padding:16px;color:var(--text);font-size:13px;line-height:1.8;"><div>v' + whatsNewEsc(rel.version) + ' · ' + whatsNewEsc(whatsNewIsoToLabel(rel.date)) + '</div>' + counts + '</div>'
+    };
+  }
+  async function whatsNewLoadReleases() {
+    try {
+      const r = await fetch('/api/whats-new', { cache: 'no-store' });
+      if (!r.ok) return;
+      const d = await r.json();
+      const rels = (d && Array.isArray(d.releases)) ? d.releases : [];
+      const newestCurated = WHATS_NEW_FEATURES.reduce((t, f) => f.id.indexOf('release-') === 0 ? t : Math.max(t, whatsNewLabelToTime(f.date)), 0);
+      const fresh = rels
+        .filter(rel => whatsNewLabelToTime(whatsNewIsoToLabel(rel.date)) > newestCurated)
+        .map(whatsNewReleaseCard)
+        .filter(c => !WHATS_NEW_FEATURES.some(f => f.id === c.id));
+      if (fresh.length) WHATS_NEW_FEATURES.unshift(...fresh);
+    } catch (_) {}
+  }
+  const whatsNewReleasesReady = whatsNewLoadReleases();
+
   function whatsNewRenderMenu() {
     if (!$whatsNewMenu) return;
     $whatsNewMenu.innerHTML = WHATS_NEW_FEATURES.map(f => {
@@ -46678,8 +46744,9 @@
       '<div class="whats-new-preview-box">' + f.mockup + '</div>';
   }
 
-  function whatsNewOpenModal() {
+  async function whatsNewOpenModal() {
     if (!$whatsNewModal) return;
+    await whatsNewReleasesReady;
     if ($whatsNewNotice) $whatsNewNotice.classList.remove('visible');
     whatsNewActiveId = WHATS_NEW_FEATURES[0].id;
     whatsNewRenderMenu();

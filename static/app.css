@@ -23496,6 +23496,13 @@ body.status-pos-right #convToolbar {
 .whats-new-feature-desc strong {
   color: var(--text);
 }
+.whats-new-feature-desc ul {
+  margin: 0 0 10px 0;
+  padding-left: 18px;
+}
+.whats-new-feature-desc li {
+  margin-bottom: 6px;
+}
 
 /* ── High Fidelity Visual Mockups ── */
 .whats-new-preview-box {
