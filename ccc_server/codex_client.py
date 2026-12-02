@@ -962,11 +962,12 @@ def codex_client_dispatch(action, data):
 def codex_client_call(action, data):
     # Codex cloud (dot/aeon) threads are read-only: they live in OpenAI's
     # cloud, not in the local app-server, so no local action may target one.
+    thread_id = ""
     if isinstance(data, dict):
-        _ctx = data.get("context") or {}
-        _tid = _ctx.get("thread_id") or _ctx.get("session_id") or ""
+        context = data.get("context") or {}
+        thread_id = context.get("thread_id") or context.get("session_id") or ""
         try:
-            if _tid and _core.is_cloud_thread_id(_tid):
+            if thread_id and _core.is_cloud_thread_id(thread_id):
                 return {"ok": False, "error": "cloud thread, read-only in CCC",
                         "cloud_readonly": True}
         except Exception:
@@ -980,6 +981,16 @@ def codex_client_call(action, data):
     routed = _core._control_plane_engine_call("codex", "client", {
         "action": action, "data": data}, mutate=False, timeout_ms=deadline)
     result = routed if routed is not None else codex_client_dispatch(action, data)
+    if action == "live-transcript" and thread_id and result.get("ok") and result.get("turns"):
+        rollout = _core._resolve_codex_rollout_path(thread_id)
+        if rollout is not None:
+            # A saved completion can be outside the browser's transcript
+            # window. Use the rollout's cached receipts to keep older turns
+            # from replaying below the current conversation.
+            ended = set(_core._extract_codex_tail_meta(rollout).get("ended_turn_ids") or [])
+            result = {**result, "turns": [
+                turn for turn in result["turns"] if turn["turn_id"] not in ended
+            ]}
     if action == "operation" and result.get("ok") and isinstance(data, dict):
         method = data.get("method")
         if method in ("thread/start", "thread/fork", "thread/name/set", "thread/archive", "thread/unarchive", "thread/delete", "thread/metadata/update"):

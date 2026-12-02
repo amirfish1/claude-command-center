@@ -1,3 +1,6 @@
+import json
+from pathlib import Path
+import tempfile
 import unittest
 from unittest import mock
 
@@ -217,6 +220,38 @@ class DispatchLiveTranscriptTests(unittest.TestCase):
         self.assertEqual(len(result["turns"]), 1)
         self.assertEqual(result["turns"][0]["turn_id"], "turn-1")
         self.assertEqual(result["turns"][0]["events"][0]["live_key"], "turn-1:msg-1")
+
+
+    def test_client_excludes_saved_turns_even_when_the_view_has_not_loaded_them(self):
+        from ccc_server import codex_client as client
+
+        turns = [
+            {"turn_id": "old", "status": "completed"},
+            {"turn_id": "flushing", "status": "completed"},
+            {"turn_id": "running", "status": "inProgress"},
+        ]
+        response = {"ok": True, "generation": "g1", "cursor": 5, "turns": turns, "requests": []}
+        data = {"context": {"thread_id": "thread-live-1", "repo_path": "/test-repo"}}
+
+        with tempfile.TemporaryDirectory() as directory:
+            rollout = Path(directory) / "rollout.jsonl"
+            records = [
+                {"type": "event_msg", "payload": {"type": "task_started", "turn_id": "old"}},
+                {"type": "event_msg", "payload": {"type": "task_complete", "turn_id": "old"}},
+                {"type": "event_msg", "payload": {"type": "task_started", "turn_id": "flushing"}},
+            ]
+            rollout.write_text("".join(json.dumps(record) + "\n" for record in records))
+            with mock.patch.object(server, "_control_plane_engine_call", return_value=response), \
+                 mock.patch.object(server, "_resolve_codex_rollout_path", return_value=rollout):
+                first = client.codex_client_call("live-transcript", data)
+                self.assertEqual(first, {**response, "turns": turns[1:]})
+                with rollout.open("a") as stream:
+                    stream.write(json.dumps({
+                        "type": "event_msg",
+                        "payload": {"type": "task_complete", "turn_id": "flushing"},
+                    }) + "\n")
+                second = client.codex_client_call("live-transcript", data)
+                self.assertEqual(second, {**response, "turns": turns[2:]})
 
 
 if __name__ == "__main__":
