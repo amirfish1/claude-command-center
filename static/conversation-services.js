@@ -641,6 +641,7 @@
       clone.querySelector('.attach-btn'),
       () => clone.querySelector('.conv-input-bar textarea, .conv-input-bar input[type="text"]'),
     );
+    (0, sharedState.initConversationActionsMenu)(clone.querySelector('.conv-input-bar'), paneId);
     const sendQueueBtn = clone.querySelector('.send-queue-btn');
     if (sendQueueBtn) {
       sendQueueBtn.addEventListener('click', (ev) => {
@@ -988,7 +989,7 @@
     // then falls back to Metadata like any other invalid value.
     const _mazkirOn = (0, sharedState.ff)('mazkir');
     const _railLogOn = (0, sharedState.ff)('rail_log');
-    const next = (tab === 'queue' || tab === 'orchestration' || tab === 'files'
+    const next = (tab === 'queue' || tab === 'files'
       || (tab === 'ask' && _mazkirOn) || (tab === 'log' && _railLogOn)) ? tab : 'metadata';
     if (next === 'ask' && typeof sharedState.askWarmUp === 'function') (0, sharedState.askWarmUp)();
     const _prevRailTab = (rail.querySelector('[data-rail-tab].is-active') || {}).dataset?.railTab || '';
@@ -1020,7 +1021,7 @@
       if (sidebarTab === 'queues') _setSharedQueuePanelHost('sidebar');
     }
     try { localStorage.setItem('ccc-status-rail-tab', next); } catch (_) {}
-    if (next === 'orchestration' && typeof sharedState.updateOrchestrationPane === 'function') {
+    if (next === 'metadata' && typeof sharedState.updateOrchestrationPane === 'function') {
       // The pane was hidden until now — lay the lane map out for real.
       requestAnimationFrame(() => (0, sharedState.updateOrchestrationPane)(sharedState.currentConversation));
     }

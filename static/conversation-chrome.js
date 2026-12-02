@@ -4060,21 +4060,17 @@
   }
 
   function updateOrchestrationPane(convId) {
-    const pane = document.getElementById('statusRailOrchestrationPane');
+    const pane = document.getElementById('statusRailMetadataPane');
     const rootEl = document.getElementById('orchMapRoot');
     const ancestorEl = document.getElementById('orchMapAncestor');
     const lanesEl = document.getElementById('orchMapLanes');
     const doneEl = document.getElementById('orchMapDone');
     const doneLabel = document.getElementById('orchMapDoneLabel');
     const countEl = document.getElementById('orchMapCount');
-    const emptyEl = document.getElementById('orchEmpty');
-    const playbooksEl = document.getElementById('orchPlaybooks');
-    if (!pane || !rootEl || !lanesEl || !doneEl) return;
-    if (!playbooksEl.childElementCount) (0, sharedState.renderOrchPlaybooks)();
+    const wrap = document.getElementById('orchMapWrap');
+    if (!pane || !wrap || !rootEl || !lanesEl || !doneEl) return;
     const ctx = orchContext();
-    const hasSession = !!ctx.convId;
-    if (emptyEl) emptyEl.hidden = hasSession;
-    playbooksEl.classList.toggle('is-disabled', !hasSession);
+    const hasSession = !!ctx.convId && ctx.convId !== '__new__';
     orchPaintFamilyRows(ctx);
     if (pane.hidden) return;   // nothing visible to measure — skip the work
     if (hasSession) orchRefreshRegistry(false, ctx.rootSid || ctx.sid, ctx.sid);
@@ -4092,6 +4088,7 @@
     if (sid !== sharedState._orchLastSid) { sharedState._orchLastKeys = new Set(); sharedState._orchLastSid = sid; }
     const clock = sharedState._orchSim ? null : orchReplayClock();
     let lanes = orchCollectLanes(sid);
+    wrap.hidden = !hasSession || !lanes.length;
     if (clock !== null) lanes = orchLanesAt(lanes, clock);
     const active = lanes.filter(l => l.status !== 'done');
     const landed = lanes.filter(l => l.status === 'done');
@@ -4143,6 +4140,8 @@
       countEl.classList.toggle('is-preview', !!sharedState._orchSim || clock !== null);
     }
 
+    if (!wrap.open && !wrap.hidden) return;
+
     // FLIP: remember where every existing node is before we touch the DOM.
     const before = new Map();
     if (lanes.length) pane.querySelectorAll('.orch-node[data-lane-id]').forEach(el => {
@@ -4189,7 +4188,7 @@
     if (doneLabel) doneLabel.hidden = !landed.length;
     lanesEl.classList.toggle('is-empty', !active.length);
     lanesEl.setAttribute('data-empty-text', hasSession
-      ? (lanes.length ? 'All lanes landed.' : 'Lanes appear here when the orchestrator spawns them. Tap Delegate.')
+      ? (lanes.length ? 'All lanes landed.' : 'Lanes appear here when the orchestrator spawns them.')
       : '');
 
     // Animate: moved nodes glide (FLIP); brand-new nodes are born out of
@@ -4216,12 +4215,7 @@
         el.addEventListener('animationend', () => el.classList.remove('is-born'), { once: true });
       }
     });
-    const bornNow = lanes.some(l => !before.has(l.id)) && !firstPaintForSession;
     sharedState._orchLastKeys = new Set(lanes.map(l => l.id));
-    if (bornNow) {
-      const wrap = document.getElementById('orchMapWrap');
-      if (wrap && wrap.scrollIntoView) wrap.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    }
     requestAnimationFrame(() => {
       pane.querySelectorAll('.orch-node[data-lane-id]').forEach(el => {
         el.style.transition = '';

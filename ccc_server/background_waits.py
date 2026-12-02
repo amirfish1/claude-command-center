@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
 import threading
@@ -164,6 +165,16 @@ def _consume_line(state, line):
                                                  started_at=ts, expires_at=0.0)
 
 
+_PROGRESS_LINE = re.compile(r"^\s*progress\s*[:=]\s*(\d{1,3}(?:\.\d+)?)\s*%\s*$", re.I | re.M)
+
+
+def _reported_progress(text):
+    matches = _PROGRESS_LINE.findall(text[-_TAIL_BYTES:].replace("\r", "\n"))
+    if matches and float(matches[-1]) <= 100:
+        return float(matches[-1])
+    return None
+
+
 def _consume_codex_line(state, line):
     if '"item_completed"' not in line and not any(marker in line for marker in
             ('"function_call"', '"custom_tool_call"', '"function_call_output"', '"custom_tool_call_output"')):
@@ -251,6 +262,10 @@ def _consume_codex_line(state, line):
         if tid and tid not in state["running"]:
             state["running"][tid] = dict(id=tid, kind="command", label=_label_for("Background command", {"command": command}),
                                          started_at=ts, expires_at=0, tool_use_id=call_id, command=command)
+        if tid in state["running"]:
+            percent = _reported_progress(text)
+            if percent is not None:
+                state["running"][tid]["progress_percent"] = percent
         if finished and poll:
             state["running"].pop(poll, None)
         _consume_subscriptions(state, text, ts, call_id)
@@ -265,9 +280,9 @@ def _consume_subscriptions(state, text, ts, tool_use_id):
         if un:
             state["subs"].pop(ref, None)
         else:
-            state["subs"][ref] = {"ref": ref, "started_at": ts, "tool_use_id": tool_use_id}
+            state["subs"].setdefault(ref, {"ref": ref, "started_at": ts, "tool_use_id": tool_use_id})
     for ref in _FILED_SUB_RE.findall(text):
-        state["subs"][ref] = {"ref": ref, "started_at": ts, "tool_use_id": tool_use_id}
+        state["subs"].setdefault(ref, {"ref": ref, "started_at": ts, "tool_use_id": tool_use_id})
     if len(state["subs"]) > 200:
         for k in list(state["subs"])[:100]:
             state["subs"].pop(k, None)
@@ -364,7 +379,13 @@ def background_waits(path, pid=None, now=None):
             continue
         if it["expires_at"] and it["expires_at"] < now:
             continue
-        out.append({"id": it["id"], "kind": it["kind"], "label": it["label"],
+        percent = it.get("progress_percent")
+        out_path = _safe_output_path(it)
+        if out_path:
+            tail = _read_output_tail(out_path, _TAIL_BYTES)
+            if tail:
+                percent = _reported_progress(tail["text"])
+        out.append({"progress_percent": percent, "id": it["id"], "kind": it["kind"], "label": it["label"],
                     "started_at": it["started_at"], "tool_use_id": it.get("tool_use_id", ""),
                     "command": it.get("command", ""), "has_output": bool(_safe_output_path(it))})
     out.sort(key=lambda x: x["started_at"])
@@ -396,9 +417,16 @@ def output_tail(path, task_id, max_bytes=_TAIL_BYTES):
     out_path = _safe_output_path(item) if item else ""
     if not out_path:
         return None
+    return _read_output_tail(out_path, max_bytes)
+
+
+def _read_output_tail(out_path, max_bytes):
     try:
-        st = os.stat(out_path)
-        with open(out_path, "rb") as fh:
+        fd = os.open(out_path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0))
+        with os.fdopen(fd, "rb") as fh:
+            st = os.fstat(fh.fileno())
+            if not stat.S_ISREG(st.st_mode):
+                return None
             if st.st_size > max_bytes:
                 fh.seek(st.st_size - max_bytes)
             data = fh.read(max_bytes)

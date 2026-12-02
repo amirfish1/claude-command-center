@@ -4004,7 +4004,7 @@ def _open_ticket_waits(subs):
         it = index.get(sub.get("ref"))
         if not it or str(it.get("status") or "") in ("closed", "done", "cancelled"):
             continue
-        out.append({"ref": sub["ref"], "slug": str(it.get("slug") or ""),
+        out.append({"ref": sub["ref"], "progress_percent": it.get("progress_percent"), "slug": str(it.get("slug") or ""),
                     "title": str(it.get("title") or "")[:140], "status": str(it.get("status") or ""),
                     "needs_input": bool(it.get("needs_input")), "started_at": sub.get("started_at") or 0})
     return out

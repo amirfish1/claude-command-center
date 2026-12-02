@@ -10537,8 +10537,16 @@
     }
   }
 
-  /* Actions menu (⋯) is touch-only; desktop keeps the + attach button. */
-  .conv-actions-group { display: none; position: relative; flex-shrink: 0; }
+  /* The composer + groups attachments and editable agent requests. */
+  .conv-input-bar .attach-btn { display: none !important; }
+  .conv-input-bar .conv-input-row-bottom { overflow: visible; }
+  .conv-actions-heading { padding: 8px 12px 2px; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-muted); }
+  .orch-model-choice { display: inline-flex; gap: 5px; align-items: center; font-size: 12px; color: var(--text-muted); }
+  .orch-model-choice select {
+    max-width: 9em; padding: 4px; font: inherit; color: var(--text);
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 4px;
+  }
+  .conv-actions-group { display: inline-flex; position: relative; flex-shrink: 0; }
   .conv-actions-btn {
     width: 40px; height: 40px; border-radius: 999px; padding: 0;
     border: 1px solid var(--border); background: transparent; color: var(--text-muted);
@@ -31031,7 +31039,10 @@ html:not(.ccc-debug-mode) #statsModal {
 
 
 /* Lane map */
-.orch-map-wrap { display: flex; flex-direction: column; gap: 6px; flex: 1 0 auto; }
+.orch-map-wrap { padding: 8px 12px; }
+.orch-map-wrap[hidden], .orch-model-choice[hidden] { display: none; }
+.orch-map-wrap summary { cursor: pointer; font-weight: 600; }
+.orch-map-wrap .orch-map-replay { margin: 6px 0; }
 .orch-map-head { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-rows: auto auto; column-gap: 8px; row-gap: 2px; align-items: center; min-width: 0; }
 .orch-map-head .orch-map-replay { grid-column: 2; grid-row: 1 / span 2; }
 .orch-map-head .orch-map-preview:not(.orch-map-replay) { grid-column: 3; grid-row: 1 / span 2; }
