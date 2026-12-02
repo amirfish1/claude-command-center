@@ -219,9 +219,8 @@ def load_state(folder):
 # The builder agent's session can be continued in a new one ("Continue in a
 # new session", usage-limit auto-resume, an engine switch). The app keeps
 # pointing at whatever session is newest in that chain, so the side pane
-# follows it. The lineage comes from the server's cached session identity
-# map (spawn registry + conversation rows); a reverse index is rebuilt only
-# when that map object changes.
+# follows it. The server caches links from the spawn registry and archive
+# rows. The reverse index rebuilds only when that link map changes.
 _MAX_SUCCESSOR_HOPS = 25
 _successor_cache = {"map": None, "index": {}}
 _successor_lock = threading.Lock()
@@ -230,7 +229,7 @@ _successor_lock = threading.Lock()
 def _identity_map():
     try:
         from ccc_server import core as _core
-        return _core._census_identity_map() or {}
+        return _core._census_continuation_map()
     except Exception:
         return {}  # no server loaded (unit tests, tooling): no forwarding
 

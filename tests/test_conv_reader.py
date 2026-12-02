@@ -78,6 +78,19 @@ class ConvReaderProtocolTest(unittest.TestCase):
         self.assertIsNone(conv_reader.forward_page("/missing", "", "gzip"))
         self.assertEqual(conv_reader._state["errors"], 0)
 
+    def test_app_page_deadline_does_not_recycle_conversation_reader(self):
+        proc = mock.Mock()
+        conv_reader._state.update(proc=proc, errors=2)
+        for _ in range(3):
+            with mock.patch.object(conv_reader.socket, "socket") as make_socket:
+                connection = make_socket.return_value
+                connection.makefile.return_value.readline.side_effect = TimeoutError
+                self.assertIsNone(conv_reader.forward_page("/", "ccc_app=demo", "br"))
+                connection.settimeout.assert_called_with(conv_reader.APP_PAGE_TIMEOUT_S)
+        self.assertEqual(conv_reader._state["errors"], 2)
+        self.assertTrue(conv_reader.ready())
+        proc.kill.assert_not_called()
+
     def test_forward_returns_child_body(self):
         out = conv_reader.forward("abc", "tail=120", "gzip, br")
         self.assertEqual(out["body"], b'{"id": "abc"}')

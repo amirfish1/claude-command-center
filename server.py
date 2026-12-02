@@ -14660,10 +14660,12 @@ def _sessions_state_snapshot():
 from ccc_server.census_readiness import CensusCache
 _SESSION_CENSUS_CACHE = CensusCache()
 _CENSUS_IDENTITY_BUILD_LOCK = threading.Lock()
+_CENSUS_CONTINUATION_BUILD_LOCK = threading.Lock()
 
 
 _CENSUS_IDENTITY_CACHE_LOCK = threading.Lock()
 _CENSUS_IDENTITY_CACHE = {"token": None, "map": {}}
+_CENSUS_CONTINUATION_CACHE = {"token": None, "map": {}}
 _CONTINUATION_BOILERPLATE_PREFIX = "you are continuing a task from an earlier "
 
 
@@ -14790,7 +14792,14 @@ def _census_identity_map():
         return _census_identity_map_serial()
 
 
-def _census_identity_map_serial():
+def _census_continuation_map():
+    # Apps only need successor links. A miss must not wait for display
+    # metadata in an unrelated census build.
+    with _CENSUS_CONTINUATION_BUILD_LOCK:
+        return _census_identity_map_serial(continuations_only=True)
+
+
+def _census_identity_map_serial(*, continuations_only=False):
     """sid → lightweight identity (name/engine/model/effort/repo/parent).
 
     Sources, lowest priority first so later ones override: the on-disk spawn
@@ -14829,9 +14838,10 @@ def _census_identity_map_serial():
         except Exception:
             pass
 
+    cache = _CENSUS_CONTINUATION_CACHE if continuations_only else _CENSUS_IDENTITY_CACHE
     with _CENSUS_IDENTITY_CACHE_LOCK:
-        if _CENSUS_IDENTITY_CACHE["token"] == token:
-            cached_map = _CENSUS_IDENTITY_CACHE["map"]
+        if cache["token"] == token:
+            cached_map = cache["map"]
             _kick_cold_archive_refresh()
             return cached_map
     try:
@@ -14967,6 +14977,20 @@ def _census_identity_map_serial():
                 "wt_drain_prompt": bool(_is_wt_drain_prompt(fm) or _is_wt_drain_prompt(disp)),
                 "name_overridden": name_overridden,
             }
+    # Registry and archive rows are the only sources of continuation links.
+    # Publish them before the Codex pool queries and other census enrichment.
+    with _CENSUS_IDENTITY_CACHE_LOCK:
+        if _CENSUS_CONTINUATION_CACHE["token"] != token:
+            links = {
+                sid: {"continued_from_session_id": row["continued_from_session_id"]}
+                for sid, row in out.items() if row["continued_from_session_id"]
+            }
+            _CENSUS_CONTINUATION_CACHE.update(token=token, map=links)
+        links = _CENSUS_CONTINUATION_CACHE["map"]
+    if continuations_only:
+        _kick_cold_archive_refresh()
+        return links
+
     # Codex pool threads (Codex.app app-server) reach liveness via
     # _codex_pool_candidate_sids but are in neither the spawn registry nor
     # (yet) the archive cache — they rendered as all-'?' rows. One bulk

@@ -65,6 +65,9 @@ except Exception:  # pragma: no cover - import-path fallback
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 CONNECT_TIMEOUT_S = 0.5
+# App HTML is optional IPC with a local builder, inside a one-second page
+# budget. Leave time for the fallback, transfer, and browser rendering.
+APP_PAGE_TIMEOUT_S = 0.25
 # A cold Devin parse without its disk cache can take tens of seconds; past
 # this the dashboard builds the response itself.
 READ_TIMEOUT_S = float(os.environ.get("CCC_CONV_READER_TIMEOUT_S", "45") or 45)
@@ -261,7 +264,7 @@ def forward_page(path, query, accept, asset_hints=False, *, http_port=None):
     """Read-only app HTML uses the same private channel and local fallback."""
     return _forward_binary({"op": "app_page", "path": path, "query": query or "",
                             "accept": accept or "", "asset_hints": asset_hints,
-                            "http_port": http_port}, timeout=0.75)
+                            "http_port": http_port}, timeout=APP_PAGE_TIMEOUT_S)
 
 
 def _forward_binary(request, timeout=None):
@@ -269,9 +272,10 @@ def _forward_binary(request, timeout=None):
         path = _state["sock"] if _state["ready"] else None
     if not path:
         return None
+    app_page = request.get("op") == "app_page"
     sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     try:
-        sock.settimeout(CONNECT_TIMEOUT_S)
+        sock.settimeout(min(CONNECT_TIMEOUT_S, timeout) if app_page else CONNECT_TIMEOUT_S)
         sock.connect(path)
         sock.settimeout(timeout or READ_TIMEOUT_S)
         sock.sendall(json.dumps(request).encode() + b"\n")
@@ -286,6 +290,12 @@ def _forward_binary(request, timeout=None):
         body = reader.read(length)
         if len(body) != length:
             raise ConnectionError("short body from conv reader")
+    except TimeoutError:
+        # A page deadline is an ordinary fallback while the reader is busy.
+        # It must never recycle the shared conversation and list process.
+        if not app_page:
+            _note_error()
+        return None
     except Exception:
         _note_error()
         return None
@@ -297,7 +307,7 @@ def _forward_binary(request, timeout=None):
     cache = header.get("cache")
     result = {"body": body, "encoding": header.get("encoding"),
               "cache": f"reader-{cache}" if cache else "reader"}
-    if request.get("op") == "app_page":
+    if app_page:
         if isinstance(header.get("page_timing"), dict):
             result["page_timing"] = header["page_timing"]
         if isinstance(header.get("asset_hints"), list):

@@ -170,6 +170,56 @@ def test_parent_carries_current_canonical_documents_and_agent_changes(tmp_path, 
         assert _document_payload(server._load_app_shell_html({**selected, 'nav': nav}), 'cccAppStartupDocument') is None
 
 
+def test_app_page_agent_uses_continuation_links_without_census_enrichment(tmp_path, monkeypatch):
+    server = _server()
+    from ccc_server import app_routines
+
+    for name in ("_CENSUS_CONTINUATION_CACHE", "_CENSUS_IDENTITY_CACHE"):
+        monkeypatch.setattr(server, name, {"token": None, "map": {}})
+    monkeypatch.setattr(server, "_load_archive_response_cache", lambda: None)
+    monkeypatch.setattr(server, "_load_spawn_registry", lambda: [
+        {"session_id": "registered-agent", "continued_from_session_id": "first-agent"},
+    ])
+    archive = {"cached_at": 1, "conversations": [
+        {"session_id": "archived-agent", "continued_from_session_id": "registered-agent"},
+    ]}
+    monkeypatch.setattr(server, "_ARCHIVE_RESPONSE_CACHE", {"demo": archive})
+    pool_calls = []
+    monkeypatch.setattr(server, "_codex_fetch_threads", lambda **kw: pool_calls.append(kw) or [
+        {"id": "pool-thread", "title": "A live Codex thread"},
+    ])
+    monkeypatch.setattr(server, "USER_APPS_DIR", tmp_path)
+    folder = tmp_path / "demo"
+    folder.mkdir()
+    (folder / "index.html").write_text("<head></head><main>Example</main>")
+    (folder / "app.json").write_text("{}")
+    (folder / app_routines.STATE_NAME).write_text(json.dumps({
+        "agent": {"session_id": "first-agent"},
+    }))
+
+    for stamp, expected in ((1, "archived-agent"), (2, "latest-agent")):
+        if stamp == 2:
+            archive["conversations"].append({
+                "session_id": "latest-agent", "continued_from_session_id": "archived-agent",
+            })
+            archive["cached_at"] = stamp
+        html = server._load_application_html("demo", conversation_document=True)
+        assert _document_payload(html, "cccAppAgent")["session_id"] == expected
+        assert _document_payload(html, "cccAppConversationDocument")["url"].endswith("conv=" + expected)
+        assert app_routines.load_state(folder)["agent"]["session_id"] == expected
+        assert pool_calls == []
+
+    full_identity = server._census_identity_map()
+    assert full_identity["pool-thread"]["engine"] == "codex"
+    assert pool_calls == [{"limit": 200}]
+    assert {
+        sid: row["continued_from_session_id"] for sid, row in full_identity.items()
+        if row["continued_from_session_id"]
+    } == {
+        sid: row["continued_from_session_id"] for sid, row in server._census_continuation_map().items()
+    }
+
+
 def test_document_json_does_not_turn_child_markup_into_parent_markup():
     from ccc_server.app_embed import application_document
     document = '<script>window.test="</script><img id=escaped>"</script>&'
