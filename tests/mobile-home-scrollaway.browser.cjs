@@ -137,13 +137,27 @@ body {display:block;padding:0} .sidebar {width:100%;height:100dvh;max-width:none
       assert.ok(await page.$eval('#convPtr', el => el.getBoundingClientRect().top) >= pulling.newPanel.bottom - 1, 'pull indicator visible');
       await page.evaluate(() => { const ptr = document.querySelector('#convPtr'); ptr.hidden = true; ptr.style.height = ''; });
     }
-    // A taller band (expanded CI line) is re-measured without a scroll.
+    // A live band appearing or disappearing above a scrolled viewport keeps
+    // the visible rows pinned, and the complete header is shown at the top.
     await page.setViewport({width:390, height:844});
     await page.goto(url, {waitUntil:'load'});
     await page.waitForFunction(() => document.body.classList.contains('mobile-home-scrollaway'));
+    await scroll(400);
     const before = await geometry();
+    for (const hidden of [true, false]) {
+      await page.$eval('#localCiMobileList', (status, hidden) => { status.hidden = hidden; }, hidden);
+      await page.waitForFunction((spacer, hidden) => {
+        const height = parseFloat(getComputedStyle(document.querySelector('#convList'), '::before').height);
+        return hidden ? height < spacer : height === spacer;
+      }, {}, before.spacer, hidden);
+      const after = await geometry();
+      assert.ok(Math.abs(after.row.top - before.row.top) < 1, 'live status band changes keep the rows still');
+      assert.equal(after.quick, 'visible');
+    }
+    await scroll(0);
     await page.evaluate(() => { document.querySelector('.mobile-home-status').style.height = '90px'; });
     await page.waitForFunction(h => parseFloat(getComputedStyle(document.querySelector('#convList'), '::before').height) > h + 20, {}, before.spacer);
+    assert.equal((await geometry()).scrollTop, 0, 'new header space stays visible at the top');
     // Opening a session or widening to desktop restores the normal layout.
     await page.evaluate(() => document.body.classList.add('mobile-show-main'));
     await page.waitForFunction(() => !document.body.classList.contains('mobile-home-scrollaway'));

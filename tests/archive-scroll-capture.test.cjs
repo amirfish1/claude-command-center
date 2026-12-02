@@ -14,16 +14,22 @@ const exposed = app.replace('function _captureArchiveListScroll(q, $list) {',
   .replace(marker, `
   const scrollTestRender = renderArchiveList;
   window.scrollTest = {
-    seed() {
+    seed(phone = false) {
       renderArchiveList = () => {};
-      window.CCCNavigation.setTab('coding');
+      window.CCCNavigation.setTab(phone ? 'all' : 'coding');
+      if (phone) {
+        mobileShowMain(false);
+        mobileShowConv(false);
+      }
       localStorage.setItem('ccc-archive-window', 'all');
       localStorage.setItem('ccc-archived-grouping', 'time');
       const now = Date.now() / 1000;
       archiveData = Array.from({length:80}, (_,i) => ({id:'row-'+i, session_id:'row-'+i,
         source:'interactive', engine:'claude', display_name:'Topic '+i,
         modified:now-i*60, folder_path:'/workspace/example', folder_label:'Example',
-        is_live:true, state:'working'}));
+        first_message:phone ? 'A longer summary '.repeat(i % 8 + 2) : '',
+        is_live:!phone || i < 40, state:!phone || i < 40 ? 'working' : 'ended',
+        archived:phone && i >= 40}));
       archiveLoaded = true; archiveDataWindow = 'all';
       _convListRenderSig = null;
       scrollTestRender('', {force:true, skipRestore:true});
@@ -48,9 +54,9 @@ const exposed = app.replace('function _captureArchiveListScroll(q, $list) {',
 
 test('archive refresh captures scroll only for rebuilt rows and retains the visible anchor', async () => {
   const browser = await puppeteer.launch({executablePath:findChromePath(), args:['--no-sandbox']});
-  try {
+  const openFixture = async viewport => {
     const page = await browser.newPage();
-    await page.setViewport({width:1440, height:1000});
+    await page.setViewport(viewport);
     await page.evaluateOnNewDocument(() => {
       localStorage.setItem('ccc-conv-list-collapsed', '0');
       localStorage.setItem('ccc-tour-done', '1');
@@ -59,6 +65,7 @@ test('archive refresh captures scroll only for rebuilt rows and retains the visi
     await page.setRequestInterception(true);
     page.on('request', r => {
       const url = new URL(r.url());
+      if (!/^https?:$/.test(url.protocol)) return r.continue();
       if (r.isNavigationRequest()) return r.respond({status:200, contentType:'text/html', body:fs.readFileSync(require.resolve('../static/index.html'),'utf8')});
       if (respondConversationAsset(r)) return;
       if (url.pathname === '/static/app.js') return r.respond({status:200, contentType:'application/javascript', body:exposed});
@@ -71,6 +78,10 @@ test('archive refresh captures scroll only for rebuilt rows and retains the visi
     await page.goto('http://ccc-scroll.test/', {waitUntil:'load'});
     await page.waitForFunction(() => !!window.scrollTest);
     await page.waitForNetworkIdle({idleTime:200});
+    return page;
+  };
+  try {
+    const page = await openFixture({width:1440, height:1000});
     await page.evaluate(() => scrollTest.seed());
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     assert.equal(await page.evaluate(() => scrollTest.covered()), true, 'normal archive paint must cover the boot continuation');
@@ -108,5 +119,25 @@ test('archive refresh captures scroll only for rebuilt rows and retains the visi
     assert.equal(await page.evaluate(() => scrollTest.deferNewRows()), false, 'deferred new rows must not earn a paint receipt');
     await page.evaluate(() => { scrollCaptures=0; scrollTest.empty(); });
     assert.equal(await page.evaluate(() => scrollCaptures), 1, 'empty-state replacement retains the capture path');
+    await page.close();
+
+    const phone = await openFixture({width:390, height:844, isMobile:true, hasTouch:true});
+    await phone.evaluate(() => scrollTest.seed(true));
+    await phone.waitForFunction(() => document.body.classList.contains('mobile-home-scrollaway'));
+    await phone.evaluate(() => document.fonts.ready.then(() => true));
+    for (const top of [400, 2150, 4150]) {
+      await phone.$eval('#convList', (list, top) => { list.scrollTop = top; }, top);
+      await phone.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const before = await phone.evaluate(() => scrollTest.capture());
+      assert.ok(before.anchorValue && before.top > 0, 'mobile list has a visible anchor');
+      const version = await phone.evaluate(() => scrollTest.render(true));
+      assert.ok(version > before.renderVersion, 'the refresh really rebuilt the list');
+      for (let frame = 0; frame < 3; ++frame) {
+        await phone.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+        const after = await phone.evaluate(() => scrollTest.capture());
+        assert.equal(after.anchorValue, before.anchorValue, 'refresh keeps the same mobile row in view');
+        assert.ok(Math.abs(after.anchorOffset-before.anchorOffset) < 2, 'refresh keeps the mobile row at the same position');
+      }
+    }
   } finally { await browser.close(); }
 });

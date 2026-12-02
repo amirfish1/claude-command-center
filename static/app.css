@@ -18663,21 +18663,8 @@
       flex: 0 0 auto !important;
       min-height: auto !important;
     }
-    /* One scroller over ~23000px of rows means the browser lays out and paints
-       every row, not just the 668px on screen. Let it skip the offscreen ones.
-       `auto` in contain-intrinsic-size makes each row remember its real
-       measured height once rendered, so the scrollbar and scroll anchoring
-       stay honest instead of snapping to a guessed placeholder size. */
-    #convList .conv-item {
-      content-visibility: auto;
-      contain-intrinsic-size: auto 44px;
-    }
-    /* Every poll rebuilds the list via innerHTML, so each row is a fresh
-       element back at its 44px placeholder. As those rows get laid out at
-       their real height, Chrome's scroll anchoring moved scrollTop by
-       hundreds of px after the render had already restored it, and the rAF
-       restore snapped it back a frame later: the list visibly jumped for
-       ~130ms (CCC-1217). The render paths own scroll restoration here. */
+    /* The paginated rows keep their real heights across list rebuilds. The
+       render path restores the visible row, so leave scroll anchoring to it. */
     #convList { overflow-anchor: none; }
 
     /* With #convList scrolling, the tab bar and the list toolbar are both

@@ -56551,6 +56551,7 @@
     body.classList.add('mobile-home-measuring');
     try {
       const top = list.scrollTop;
+      const previousSpacer = body.classList.contains('mobile-home-scrollaway') ? spacer : null;
       leave();
       if (wanted()) {
         if (progress) {
@@ -56574,8 +56575,11 @@
         travel = Math.max(0, Math.ceil(Math.max(...placed.map(({top, height}) => top + height), roof) - roof));
         sidebar.style.setProperty('--mhs-spacer', spacer + 'px');
       }
-      // The spacer keeps every row at the same scrollTop in both layouts.
-      list.scrollTop = top;
+      // Live bands can come and go above the part of the list the user is
+      // reading. Keep that content in place, and show the full header at top.
+      const spacerChange = top > 0 && previousSpacer !== null && placed.length
+        ? spacer - previousSpacer : 0;
+      list.scrollTop = top + spacerChange;
       applyShift();
     } finally {
       for (const quick of brand.querySelectorAll('.mobile-home-quick')) getComputedStyle(quick).opacity;
