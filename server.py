@@ -21817,6 +21817,13 @@ def _archive_list_source_overlays(rows, existing_ids, phase, *, antigravity_proc
         rows = list(rows or []) + worker_overlay
         existing_ids.update(_archive_overlay_existing_ids(worker_overlay))
     phase("wt_ms")
+    # Short CLI runs can finish before the live Claude registry is sampled.
+    # Read their transcripts while the archived snapshot still lacks them.
+    headless_overlay = _archive_overlay_headless_claude_sessions(existing_ids)
+    if headless_overlay:
+        rows = list(rows or []) + headless_overlay
+        existing_ids.update(_archive_overlay_existing_ids(headless_overlay))
+    phase("headless_ms")
     # CCC-153: a session started in a terminal (Claude writes
     # ~/.claude/sessions/<pid>.json at launch) was invisible until the next
     # snapshot refresh: >=5 min at the serve TTL, and never while the load
@@ -21827,10 +21834,52 @@ def _archive_list_source_overlays(rows, existing_ids, phase, *, antigravity_proc
         rows = list(rows or []) + claude_overlay
     phase("claude_reg_ms")
     extra = ((codex_overlay or []) + (overlay or []) + (devin_overlay or [])
-             + (antigravity_overlay or []) + (worker_overlay or []) + (claude_overlay or []))
+             + (antigravity_overlay or []) + (worker_overlay or []) + headless_overlay
+             + (claude_overlay or []))
     if extra:
         _apply_session_lane_overrides(extra)
     return rows, extra
+
+
+_ARCHIVE_HEADLESS_ROWS = {}
+
+
+def _archive_overlay_headless_claude_sessions(existing_ids):
+    from ccc_server import headless_transcripts
+
+    global _ARCHIVE_HEADLESS_ROWS
+    previous = _ARCHIVE_HEADLESS_ROWS
+    signatures = {}
+    for sid, cwd in headless_transcripts.recent(COMMAND_CENTER_STATE_DIR):
+        if sid in existing_ids or Path(sid).name != sid:
+            continue
+        for slug in dict.fromkeys((_encode_project_slug(cwd), _legacy_project_slug(cwd))):
+            transcript = PROJECTS_ROOT / slug / (sid + ".jsonl")
+            try:
+                st = transcript.stat()
+            except OSError:
+                continue
+            if st.st_size:
+                signatures[transcript] = (st.st_mtime_ns, st.st_size)
+                break
+
+    fresh_paths = [p for p, sig in signatures.items() if previous.get(p, (None,))[0] != sig]
+    fresh_rows = {}
+    if fresh_paths:
+        fresh_rows = {row["session_id"]: row for row in find_all_conversations(
+            only_jsonl_paths=fresh_paths, resolve_pr_states=False,
+            resolve_effective=False, resolve_worktree_dirty=False,
+        )}
+    snapshot = {}
+    for transcript, sig in signatures.items():
+        entry = previous.get(transcript)
+        if entry is None or entry[0] != sig:
+            entry = (sig, fresh_rows.get(transcript.stem))
+        snapshot[transcript] = entry
+    _ARCHIVE_HEADLESS_ROWS = snapshot
+    # Lifecycle and lane changes apply even after the transcript has settled.
+    rows = [dict(row) for _, row in snapshot.values() if row is not None]
+    return _overlay_conversation_lifecycle_flags(rows, include_lanes=False) if rows else []
 
 
 

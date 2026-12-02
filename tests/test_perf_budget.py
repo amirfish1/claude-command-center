@@ -348,6 +348,7 @@ def test_archive_list_source_avoids_copying_full_snapshot(monkeypatch):
     monkeypatch.setattr(server, "_archive_overlay_acp_sessions", lambda rows, **kw: [])
     monkeypatch.setattr(server, "_archive_overlay_devin_cli_sessions", lambda rows, now=None, **kw: [])
     monkeypatch.setattr(server, "_archive_overlay_wt_worker_sessions", lambda rows, **kw: [])
+    monkeypatch.setattr(server, "_archive_overlay_headless_claude_sessions", lambda ids: [])
     monkeypatch.setattr(server, "_archive_overlay_claude_registry_sessions", lambda rows, **kw: [], raising=False)
     options = {"include_prs": False}
 
@@ -1978,6 +1979,38 @@ def test_archive_cache_load_is_single_flight(isolated_archive_cache, monkeypatch
     first.join(5)
     second.join(5)
     assert [r.get("session_id") for r in seen["entry"]["conversations"]] == ["persisted"]
+
+
+def test_headless_overlay_reuses_transcript_until_archive_catches_up(monkeypatch, tmp_path):
+    from ccc_server import headless_transcripts
+
+    state = tmp_path / "state"
+    projects = tmp_path / "projects"
+    cwd = tmp_path / "repo"
+    sid = "new-headless"
+    transcript = projects / server._encode_project_slug(cwd) / f"{sid}.jsonl"
+    calls = []
+    archived = set()
+
+    def parse(*, only_jsonl_paths, **options):
+        calls.append(only_jsonl_paths)
+        return [{"session_id": sid, "engine": "claude", "archived": False, "trashed": False}]
+
+    monkeypatch.setattr(server, "COMMAND_CENTER_STATE_DIR", state)
+    monkeypatch.setattr(server, "PROJECTS_ROOT", projects)
+    monkeypatch.setattr(server, "_ARCHIVE_HEADLESS_ROWS", {})
+    monkeypatch.setattr(server, "find_all_conversations", parse)
+    monkeypatch.setattr(server, "_load_conversation_lifecycle_sets", lambda: (archived, set()))
+    headless_transcripts.record(state, sid, cwd)
+
+    assert server._archive_overlay_headless_claude_sessions(set()) == []
+    transcript.parent.mkdir(parents=True)
+    transcript.write_text("{}\n")
+    assert [row["session_id"] for row in server._archive_overlay_headless_claude_sessions(set())] == [sid]
+    archived.add(sid)
+    assert server._archive_overlay_headless_claude_sessions(set())[0]["archived"] is True
+    assert server._archive_overlay_headless_claude_sessions({sid}) == []
+    assert calls == [[transcript]]
 
 
 def test_claude_registry_overlay_reads_registry_only_on_dir_change(monkeypatch, tmp_path):

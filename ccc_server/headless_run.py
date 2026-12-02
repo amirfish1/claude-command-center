@@ -30,6 +30,7 @@ import urllib.request
 import uuid
 from pathlib import Path
 
+from ccc_server import headless_transcripts
 from ccc_server.paths import SPAWN_DEFAULTS_FILE
 
 PORT_FILE = Path.home() / ".claude" / "command-center" / "port.txt"
@@ -815,6 +816,7 @@ def run_headless(
             session_id = str(uuid.uuid4())
         _stamp_spawn_marker(session_id, lane=lane, kind=kind, spawned_via=spawned_via)
         stamped_id = str(session_id)
+        headless_transcripts.record(_spawn_markers_dir().parent, stamped_id, work_cwd)
 
     kwargs = dict(
         cwd=work_cwd,
@@ -846,6 +848,8 @@ def run_headless(
         sid_out = str(result.get("session_id") or "").strip() if isinstance(result, dict) else ""
         if mark and sid_out and sid_out != stamped_id:
             _stamp_spawn_marker(sid_out, lane=lane, kind=kind, spawned_via=spawned_via)
+        if resolved_engine == "claude" and not no_session_persistence and sid_out != stamped_id:
+            headless_transcripts.record(_spawn_markers_dir().parent, sid_out, work_cwd)
         return result
 
     deadline = time.monotonic() + timeout_s
@@ -885,6 +889,8 @@ def run_headless(
     sid_out = str(result.get("session_id") or "").strip() if isinstance(result, dict) else ""
     if mark and sid_out and sid_out != stamped_id:
         _stamp_spawn_marker(sid_out, lane=lane, kind=kind, spawned_via=spawned_via)
+    if result["engine"] == "claude" and not no_session_persistence:
+        headless_transcripts.record(_spawn_markers_dir().parent, sid_out, work_cwd)
     return result
 
 

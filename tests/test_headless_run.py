@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from ccc_server import headless_run, jobs_add
+from ccc_server import headless_run, headless_transcripts, jobs_add
 
 
 class HeadlessRunTests(unittest.TestCase):
@@ -222,9 +222,11 @@ class HeadlessRunTests(unittest.TestCase):
 
         def fake_runner(argv, stdin_text, cwd, env, timeout_s, max_output_bytes):
             captured["argv"] = argv
+            sid = argv[argv.index("--session-id") + 1]
+            self.assertEqual(headless_transcripts.recent(self.markers_dir.parent), [(sid, str(Path(cwd).resolve()))])
             return 0, json.dumps({
                 "subtype": "success", "is_error": False,
-                "session_id": argv[argv.index("--session-id") + 1],
+                "session_id": sid,
                 "result": "done",
             }), "", False, False
 
