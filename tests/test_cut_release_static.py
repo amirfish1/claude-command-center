@@ -119,9 +119,10 @@ def _run_release_with_formula_outcome(
             read -r reply rest < "$FAKE_GITHUB_REPLIES"
             printf '%s\\n' "$rest" > "$FAKE_GITHUB_REPLIES"
             case "$reply" in
-              limited|long_limit)
+              limited|long_limit|hour_limit)
                 seconds=242
-                if [ "$reply" = long_limit ]; then seconds=3600; fi
+                if [ "$reply" = hour_limit ]; then seconds=3600; fi
+                if [ "$reply" = long_limit ]; then seconds=7200; fi
                 printf 'HTTP/2.0 403 Forbidden\\nX-Ratelimit-Remaining: 0\\r\\nX-Ratelimit-Reset: %s\\r\\n\\n' "$(( $(date +%s) + seconds ))"
                 exit 1 ;;
               denied) printf 'HTTP/2.0 200 OK\\n\\nfalse\\n' ;;
@@ -210,6 +211,18 @@ def test_release_recovers_at_a_nearby_github_quota_reset():
     assert len(result.preflight_sleeps) == 1
     assert 230 <= int(result.preflight_sleeps[0]) <= 243
     assert "REST quota exhausted" in result.stdout
+    assert "v9.9.9" in result.pending_dmgs
+
+
+def test_release_waits_out_a_full_hour_quota_window():
+    result = _run_release_with_formula_outcome(
+        push_status=0,
+        published_formula='url "https://example.invalid/v9.9.9.tar.gz"\nsha256 "wrong"\n',
+        github_replies="hour_limit ok ok",
+    )
+
+    assert len(result.preflight_sleeps) == 1
+    assert 3500 <= int(result.preflight_sleeps[0]) <= 3601
     assert "v9.9.9" in result.pending_dmgs
 
 

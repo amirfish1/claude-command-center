@@ -87,9 +87,11 @@ sed_i() { if sed --version >/dev/null 2>&1; then sed -i "$@"; else sed -i '' "$@
 run()  { if [ "$DRY_RUN" = 1 ]; then echo "   ${YEL}[dry-run]${NC} $*"; else eval "$@"; fi; }
 
 # Release creation uses REST. Probe that API with the active repo credentials
-# and wait once for a nearby primary quota reset before declaring it unavailable.
+# and wait once for the primary quota reset before declaring it unavailable.
+# The primary window is one hour, so any honest reset is at most ~3600s away;
+# the scheduled job has hours of headroom, so waiting beats losing the day.
 check_github_release_access() {
-  local response reset delay attempt
+  local response reset delay attempt max_wait="${CCC_RELEASE_QUOTA_MAX_WAIT:-3660}"
   for attempt in 1 2; do
     if response="$(gh api --include 'repos/{owner}/{repo}' --jq '.permissions.push')"; then
       if [ "$DRY_RUN" = 1 ] || [ "${response##*$'\n'}" = true ]; then
@@ -111,7 +113,7 @@ check_github_release_access() {
       return 1
     fi
     delay=$((reset - $(date +%s) + 1))
-    if [ "$attempt" = 2 ] || [ "$delay" -gt 300 ]; then
+    if [ "$attempt" = 2 ] || [ "$delay" -gt "$max_wait" ]; then
       echo "${RED}GitHub REST quota exhausted (reset epoch $reset).${NC}" >&2
       return 1
     fi
