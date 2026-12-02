@@ -10655,7 +10655,6 @@
     // (_popoutProcPills) fills the pane slot directly and is unaffected.
     const _procHost = document.getElementById('convSplit') || document;
     const railProc = _procHost.querySelector('[data-role="rail-proc"]');
-    railProc?.classList.toggle('is-codex-transport', sharedState.currentSession?.source === 'codex');
     const targets = [
       railProc,
       // The toolbar breadcrumb lives OUTSIDE #convSplit, so it needs its own
@@ -10670,6 +10669,7 @@
     // host is only rendered once a conversation pane exists), so it needs its
     // own empty-state: no session selected means nothing to report.
     if (typeof sharedState.currentSession === 'undefined' || !sharedState.currentSession) { setAll(''); return; }
+    railProc?.classList.toggle('is-codex-transport', sharedState.currentSession.source === 'codex');
     // liveStatus lags a conversation switch by up to one poll. Until it matches
     // the open conversation, render the engine pills as idle rather than painting
     // the new session with the PREVIOUS session's headless/terminal state.
