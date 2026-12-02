@@ -2091,20 +2091,19 @@ class TestServerImports(unittest.TestCase):
         self.assertNotIn("state === 'idle'", active_classifier)
         self.assertIn("_subagentRowIsRecentBlocked(c) || c.needs_approval", app_js)
         self.assertIn('data-role="subagent-cluster-toggle"', app_js)
-        self.assertIn("const _clusterNoun = _clusterTotal === 1 ? 'lane' : 'lanes';", app_js)
+        self.assertIn("function sidebarFamilyToggleHtml(sid, expanded, mobile", app_js)
         row_action_selector = app_js[
             app_js.index("const CONVERSATION_ROW_ACTION_SELECTOR = ["):
             app_js.index("].join(',');", app_js.index("const CONVERSATION_ROW_ACTION_SELECTOR = ["))
         ]
         self.assertIn("'[data-role=\"subagent-cluster-toggle\"]'", row_action_selector)
-        self.assertIn("const isCollapsible = total > 0;", app_js)
         self.assertIn("$convList._subagentClusterToggleWired", app_js)
         self.assertIn(".conv-subagent-collapse-footer", app_css)
         toggle_css = app_css[
-            app_css.index(".conv-subagent-cluster-toggle {"):
-            app_css.index(".conv-subagent-cluster-toggle:hover", app_css.index(".conv-subagent-cluster-toggle {"))
+            app_css.index(".conv-family-toggle {"):
+            app_css.index(".conv-family-toggle:hover", app_css.index(".conv-family-toggle {"))
         ]
-        self.assertIn("flex: 0 0 auto;", toggle_css)
+        self.assertIn("flex: 0 0 22px;", toggle_css)
 
     def test_blocked_subagents_stay_with_visible_active_parent_clusters(self):
         app_js = conversation_source()

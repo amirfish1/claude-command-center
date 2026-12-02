@@ -1172,7 +1172,7 @@
     },
   });
 
-  const { ffcInvalidate, syncConversationNavigationFocus, mountNewSessionChrome, updateSubagentsPanel, updateOrchestrationPane, _restoreCwdControlsToInputBar, mobileShowForCurrentMode, _simpleOnConversationOpen, syncCodexAccountUi, syncAntigravityAccountUi, renderNewSessionObjectContext, _refreshTokenEconomizerAnnotation, ffcRefreshForCurrent, ffcUpdateSidebar, refreshPresentationForPane, _reconcileAnnotationsForPane, renderSpawnStatsPanel, pollLocalhost, orchContext, orchPaintFamilyRows, orchRefreshRegistry, orchContinuationHtml, orchReplayClock, orchCollectLanes, orchLanesAt, orchNodeHtml, orchDrawEdges, mobileShowConv, mobileShowMain, isSimpleMode, _simpleHideHome, _simpleUpdateUsageLine, _simpleUpdateConvTitle, _simpleSyncTechStrip, _paintTokenEconomizerAnnotation, ffcFetch, ffcEnsurePill, _syncFilesPanelChrome, _ffcRecencyLine, renderSidebarFileRow, presentationSessionIdForPane, presentationConversationIdForPane, presentationModeForSession, presentationFeatureEnabled, normalizePresentationMode, syncPresentationToolbar, disconnectPresentationProjection, disconnectPresentationResizeObserver, buildPresentationDeck, presentationRefreshIndex, firstSlideOfLatestPresentationTurn, ensurePresentationProjection, renderMode3BootstrapState, ensurePresentationResizeObserver, _annotationsForSession, _findTextRangeInElement, _annotationSearchRoots, _wrapRangeInAnnotationMark, _insertAnnotationNote, copyTextValue, localhostContext, _localhostCtxKeyOf, setLocalhostPill, localhostUrl, localhostCommand, orchResolveRoot, orchApplyFamilyRows, rememberSidebarFamilyParents, orchLaneMetaRemember, orchFlattenTree, orchLane, orchLaneMetaAll, orchAppendManualLanes, orchReportTimes, orchSpawnTimeFor, getUiMode, _syncSimpleHomeVisibility, _simpleMemoryBannerEnabled, _simpleMemoryPhrase, _simpleMemoryPercent, _tokenEconomizerAnnotationHtml, openFfcModal, _isMarkdownPath, loadMarkdownIntoFileViewer, loadTextIntoFileViewer, sidebarShowFileToast, _isVideoPath, _isHtmlDocPath, _isImageOrPdfPath, openFilePathInMediaLightbox, openArtifactViewer, openArtifactInStatusRail, openBrowserInStatusRail, openWebPreviewInRail, _canUseStatusRailViewer, presentationModeState, removePresentationProjectionEntry, presentationPageBudget, presentationTurns, mode3SlidesForTurn, paginatePresentationItemsMeasured, paginatePresentationItems, buildPresentationSlide, presentationProjectionSignature, presentationSourceRoot, presentationRootRefreshesDeck, schedulePresentationProjectionFlush, presentationRootsAfterLatestAnswer, requestMode3Bootstrap, _annotationBlockAnchor, orchSyncFamilyDisclosure, orchParseSpawnedAt, orchLaneMetaGet, orchLaneName, orchLaneStatus, _simpleHomeRefresh, _simpleRefreshScreen, ffcRenderRow, _ffcEscHandler, _isPdfPath, openMediaLightbox, presentationPromptText, presentationAnswerBlocks, presentationClone, presentationBlockWeight, buildMode3Slide, presentationItemGroups, paginatePresentationGroups, presentationCandidateFits, buildPresentationDetails, flushPresentationProjection, _subagentClustersExpandedSet, _subagentClustersCollapsedSet, _subagentClustersSaveExpandedSet, _subagentClustersSaveCollapsedSet, orchLiveActivityForLane, orchSpawnExited, _simpleStartArchiveProgress, _simpleIsNyaDismissed, _simpleNyaCardHtml, _simpleRefreshQueueAlerts, applyOptimisticOverrides, _simpleIsWorkingRow, _simpleFetchArchiveStatus, _simpleTaskCardHtml, _simpleWorkingStatusLine, _simpleRenderHistory, _simpleRenderAutomations, _simpleRenderAutomationDetail, _simpleSyncSettingsScreen, ffcEscapeHtml, ffcShowRowToast, closeFfcModal, _ensureMediaLightbox, _mediaPreviewUrl, setMediaLightboxZoom, presentationListItems, mode3Text, mode3StringList, ensurePresentationMeasureSurface, presentationCloneForProjection, _simpleStopArchiveProgress, _simpleLoadNyaDismissed, _simpleNyaKindLabel, _simpleQueueAlertCardHtml, _simpleIsUnseenFinished, _simpleMemoryLine, _simpleBaseName, _simpleHistoryApply, _simpleAutomationCardHtml, _simpleAutomationStatusLine, _simplePlainAge, _simpleQueueItemCardHtml, getVoiceMobileBtnPref, closeMediaLightbox, _simpleLoadSeenMtimes, _simpleHistoryStatusLine, _simplePlainAgeIso, _bodyHasAny } = window.CCCConversationChrome.createController({
+  const { ffcInvalidate, syncConversationNavigationFocus, mountNewSessionChrome, updateSubagentsPanel, updateOrchestrationPane, _restoreCwdControlsToInputBar, mobileShowForCurrentMode, _simpleOnConversationOpen, syncCodexAccountUi, syncAntigravityAccountUi, renderNewSessionObjectContext, _refreshTokenEconomizerAnnotation, ffcRefreshForCurrent, ffcUpdateSidebar, refreshPresentationForPane, _reconcileAnnotationsForPane, renderSpawnStatsPanel, pollLocalhost, orchContext, orchPaintFamilyRows, orchRefreshRegistry, orchContinuationHtml, orchReplayClock, orchCollectLanes, orchLanesAt, orchNodeHtml, orchDrawEdges, mobileShowConv, mobileShowMain, isSimpleMode, _simpleHideHome, _simpleUpdateUsageLine, _simpleUpdateConvTitle, _simpleSyncTechStrip, _paintTokenEconomizerAnnotation, ffcFetch, ffcEnsurePill, _syncFilesPanelChrome, _ffcRecencyLine, renderSidebarFileRow, presentationSessionIdForPane, presentationConversationIdForPane, presentationModeForSession, presentationFeatureEnabled, normalizePresentationMode, syncPresentationToolbar, disconnectPresentationProjection, disconnectPresentationResizeObserver, buildPresentationDeck, presentationRefreshIndex, firstSlideOfLatestPresentationTurn, ensurePresentationProjection, renderMode3BootstrapState, ensurePresentationResizeObserver, _annotationsForSession, _findTextRangeInElement, _annotationSearchRoots, _wrapRangeInAnnotationMark, _insertAnnotationNote, copyTextValue, localhostContext, _localhostCtxKeyOf, setLocalhostPill, localhostUrl, localhostCommand, orchResolveRoot, orchApplyFamilyRows, sidebarFamilyToggleHtml, rememberSidebarFamilyParents, orchLaneMetaRemember, orchFlattenTree, orchLane, orchLaneMetaAll, orchAppendManualLanes, orchReportTimes, orchSpawnTimeFor, getUiMode, _syncSimpleHomeVisibility, _simpleMemoryBannerEnabled, _simpleMemoryPhrase, _simpleMemoryPercent, _tokenEconomizerAnnotationHtml, openFfcModal, _isMarkdownPath, loadMarkdownIntoFileViewer, loadTextIntoFileViewer, sidebarShowFileToast, _isVideoPath, _isHtmlDocPath, _isImageOrPdfPath, openFilePathInMediaLightbox, openArtifactViewer, openArtifactInStatusRail, openBrowserInStatusRail, openWebPreviewInRail, _canUseStatusRailViewer, presentationModeState, removePresentationProjectionEntry, presentationPageBudget, presentationTurns, mode3SlidesForTurn, paginatePresentationItemsMeasured, paginatePresentationItems, buildPresentationSlide, presentationProjectionSignature, presentationSourceRoot, presentationRootRefreshesDeck, schedulePresentationProjectionFlush, presentationRootsAfterLatestAnswer, requestMode3Bootstrap, _annotationBlockAnchor, orchSyncFamilyDisclosure, orchParseSpawnedAt, orchLaneMetaGet, orchLaneName, orchLaneStatus, _simpleHomeRefresh, _simpleRefreshScreen, ffcRenderRow, _ffcEscHandler, _isPdfPath, openMediaLightbox, presentationPromptText, presentationAnswerBlocks, presentationClone, presentationBlockWeight, buildMode3Slide, presentationItemGroups, paginatePresentationGroups, presentationCandidateFits, buildPresentationDetails, flushPresentationProjection, _subagentClustersExpandedSet, _subagentClustersCollapsedSet, _subagentClustersSaveExpandedSet, _subagentClustersSaveCollapsedSet, orchLiveActivityForLane, orchSpawnExited, _simpleStartArchiveProgress, _simpleIsNyaDismissed, _simpleNyaCardHtml, _simpleRefreshQueueAlerts, applyOptimisticOverrides, _simpleIsWorkingRow, _simpleFetchArchiveStatus, _simpleTaskCardHtml, _simpleWorkingStatusLine, _simpleRenderHistory, _simpleRenderAutomations, _simpleRenderAutomationDetail, _simpleSyncSettingsScreen, ffcEscapeHtml, ffcShowRowToast, closeFfcModal, _ensureMediaLightbox, _mediaPreviewUrl, setMediaLightboxZoom, presentationListItems, mode3Text, mode3StringList, ensurePresentationMeasureSurface, presentationCloneForProjection, _simpleStopArchiveProgress, _simpleLoadNyaDismissed, _simpleNyaKindLabel, _simpleQueueAlertCardHtml, _simpleIsUnseenFinished, _simpleMemoryLine, _simpleBaseName, _simpleHistoryApply, _simpleAutomationCardHtml, _simpleAutomationStatusLine, _simplePlainAge, _simpleQueueItemCardHtml, getVoiceMobileBtnPref, closeMediaLightbox, _simpleLoadSeenMtimes, _simpleHistoryStatusLine, _simplePlainAgeIso, _bodyHasAny } = window.CCCConversationChrome.createController({
     state: {
       get SUBAGENT_CLUSTERS_EXPANDED_KEY() { return SUBAGENT_CLUSTERS_EXPANDED_KEY; },
       get SUBAGENT_CLUSTERS_COLLAPSED_KEY() { return SUBAGENT_CLUSTERS_COLLAPSED_KEY; },
@@ -19663,7 +19663,7 @@
     '.conv-title-input',
     '.conv-session-origin-chip[data-parent-sid]',
     '.conv-chain-badge[data-parent-sid]',
-    '.conv-family-details',
+    '.conv-family-panel',
     '.conv-family-link[data-parent-sid]',
     '.qtag-chip',
   ].join(',');
@@ -23837,16 +23837,12 @@
       if (!_sessionChildrenById.has(pid)) _sessionChildrenById.set(pid, []);
       _sessionChildrenById.get(pid).push(row);
     });
-    const _openSessionFamilies = new Set([...$convList.querySelectorAll('.conv-family-details[open]')]
-      .map(el => el.getAttribute('data-family-key')));
-    const _sessionFamilyDetailsHtml = (label, rows, key) => rows.length
-      ? '<details class="conv-family-details" data-family-key="' + escapeAttr(key) + '"'
-        + (_openSessionFamilies.has(key) ? ' open' : '') + '><summary>' + escapeHtml(label) + '</summary>'
-        + '<div class="conv-family-list">' + rows.map(row => {
+    const _sessionFamilyListHtml = (label, rows) => rows.length
+      ? '<div class="conv-family-list" role="group" aria-label="' + escapeAttr(label) + '">' + rows.map(row => {
           const sid = row.session_id || row.id;
           return '<button type="button" class="conv-family-link" data-parent-sid="' + escapeAttr(sid) + '">'
             + escapeHtml(_sessionProvenanceTitle(row, sid)) + '</button>';
-        }).join('') + '</div></details>'
+        }).join('') + '</div>'
       : '';
     const _sessionEarlierRows = (c) => {
       const rows = [], seen = new Set([String(c.session_id || c.id)]);
@@ -23862,8 +23858,7 @@
     // suppressSpawnChip: rows already nested inside their parent's cluster
     // (opts.currentChildDepth > 0) don't need the ↳ chip — the parent row is
     // right above them and the chip only buys a second meta line on
-    // hover/select. Continuations get no chip: the "N earlier" chain badge
-    // lists the earlier sessions and opens the chosen one.
+    // hover/select. The family disclosure links to the earlier sessions.
     const _sessionProvenanceChipHtml = (c, suppressSpawnChip) => {
       if (!c || c.source === 'backlog' || c.source === 'github_pr' || c.backlog_type === 'github') return '';
       // continuationParentId also reads the first_message origin marker, so a
@@ -24611,8 +24606,6 @@
       // No bare pushed/committed chip: has_push/has_commit lag the repo
       // (they never clear once set), and git progress belongs in the
       // status, not as a separate badge.
-      } else if (_showGitStateSignals && hasReadOnlyWork(c)) {
-        signals += '<span class="conv-signal read-only" title="No file edits detected in this session. You can still reply or request changes.">read-only</span>';
       }
 
       // Merge button: shown when this row plausibly has an open PR.
@@ -24754,18 +24747,25 @@
         ? '<span class="conv-wt-badge" title="Worktree: wt-' + escapeAttr(c.worktree_label) + '">wt-' + escapeHtml(c.worktree_label) + '</span>'
         : '';
 
-      // Orchestration badge — this row spawned other sessions (CCC
-      // orchestration lanes). Skipped when subagentClusterMeta is already
-      // set: that live cluster disclosure shows the same "N agents" count
-      // plus active/attention state, so both would be redundant.
-      // The chain head carries the lanes its continuation ancestors spawned
-      // (the ancestors themselves fold into it, see _continuationFoldMaps).
-      const _earlierRows = _sessionEarlierRows(c);
-      const _familyIds = new Set([String(c.session_id || c.id), ..._earlierRows.map(row => String(row.session_id || row.id))]);
-      const _childRows = subagentClusterMeta ? [] : [..._familyIds].flatMap(id => _sessionChildrenById.get(id) || []);
-      // Inside a family nest every lane already has its own row (CCC-228).
-      const orchChildBadgeHtml = opts.familyNested ? '' : _sessionFamilyDetailsHtml('\u21b3 ' + _childRows.length + (_childRows.length === 1 ? ' lane' : ' lanes'), _childRows, c.id + ':lanes');
-      const earlierDetailsHtml = _sessionFamilyDetailsHtml('\u21b1 ' + _earlierRows.length + ' earlier', _earlierRows, c.id + ':earlier');
+      // Show continuations and spawned lanes under the same row disclosure.
+      const earlierRows = _sessionEarlierRows(c);
+      const familyIds = new Set([String(c.session_id || c.id), ...earlierRows.map(row => String(row.session_id || row.id))]);
+      const childRows = subagentClusterMeta || opts.familyNested
+        ? [] : [...familyIds].flatMap(id => _sessionChildrenById.get(id) || []);
+      for (const sid of c._historyChainCollapsedSids || []) {
+        if (familyIds.has(sid)) continue;
+        familyIds.add(sid);
+        earlierRows.push(_sessionProvenanceById.get(sid) || { id: sid });
+      }
+      const familySid = subagentClusterMeta ? subagentClusterMeta.parentId : (c.session_id || c.id);
+      const familyExpanded = subagentClusterMeta ? subagentClusterMeta.expanded
+        : _subagentExpandedParents.has(familySid) && !_subagentCollapsedParents.has(familySid);
+      const familyListsHtml = _sessionFamilyListHtml('Earlier sessions', earlierRows)
+        + _sessionFamilyListHtml('Sub-sessions', childRows);
+      const hasSessionFamily = !!(subagentClusterMeta || familyListsHtml);
+      const familyPanelHtml = familyListsHtml
+        ? '<div class="conv-family-panel"' + (familyExpanded ? '' : ' hidden') + '>' + familyListsHtml + '</div>'
+        : '';
 
       // Pin indicator — shown when the row's repo bucket has been
       // overridden by the user. Click unpins via /api/repo/pin.
@@ -24792,18 +24792,6 @@
         : 'Matched in conversation history' + (_historyIsSemantic ? ' (semantic)' : '');
       const historyBadgeHtml = c._historyMatch
         ? '<span class="conv-history-badge' + _historyBadgeClass + '" title="' + escapeAttr(_historyBadgeTitle) + '">' + _historyBadgeLabel + '</span>'
-        : '';
-      // Search/recall results are a flat list of matched sessions, so a
-      // continuation or spawn chain with more than one matching leg would
-      // otherwise show as duplicate rows. The server already folds those
-      // into the newest leg (see lineage.collapse_chain_hits) and reports
-      // how many earlier legs got folded in chain_collapsed.
-      const historyChainBadgeHtml = (c._historyMatch && c._historyChainCollapsed > 0)
-        ? _sessionFamilyDetailsHtml(
-          '+' + c._historyChainCollapsed + ' earlier',
-          (c._historyChainCollapsedSids || []).map(sid =>
-            _sessionProvenanceById.get(sid) || { id: sid }),
-          c.id + ':history-earlier')
         : '';
       const repoBadgeHtml = c._repoSearchMatch
         ? '<span class="conv-history-badge" title="Matched repo search; showing latest sessions from ' + escapeHtml(c._repoSearchLabel || 'repo') + '">repo</span>'
@@ -25034,29 +25022,6 @@
         ? '<span class="conv-evergreen-inline-badges">' + _evergreenBadgesInner + '</span>'
         : '';
 
-      let subagentClusterDisclosureHtml = '';
-      if (subagentClusterMeta) {
-        const _clusterTotal = Number(subagentClusterMeta.total || 0);
-        const _clusterActive = Number(subagentClusterMeta.active || 0);
-        const _clusterAttention = Number(subagentClusterMeta.attention || 0);
-        const _clusterOpen = !!subagentClusterMeta.expanded;
-        const _clusterCollapsible = subagentClusterMeta.collapsible !== false;
-        const _clusterSid = String(subagentClusterMeta.parentId || '');
-        const _clusterNoun = _clusterTotal === 1 ? 'lane' : 'lanes';
-        const _clusterArrow = _clusterCollapsible ? (_clusterOpen ? '&#9662;' : '&#9656;') : '';
-        const _clusterSummary = '\u21b3 ' + _clusterTotal + ' ' + _clusterNoun;
-        const _clusterTitle = _clusterCollapsible
-          ? (_clusterOpen ? 'Collapse ' + _clusterTotal + ' child sessions' : 'Expand ' + _clusterTotal + ' child sessions')
-          : (_clusterTotal + ' child ' + (_clusterTotal === 1 ? 'session' : 'sessions') + ' below');
-        subagentClusterDisclosureHtml = '<button type="button" class="conv-subagent-cluster-toggle conv-orch-lanes-chip' + (_clusterCollapsible ? ' is-collapsible' : ' is-static') + '"'
-          + ' data-role="subagent-cluster-toggle" data-subagent-parent-sid="' + escapeAttr(_clusterSid) + '"'
-          + ' aria-expanded="' + (_clusterOpen ? 'true' : 'false') + '"'
-          + ' title="' + escapeAttr(_clusterTitle) + '">'
-          + '<span class="conv-subagent-cluster-summary">' + escapeHtml(_clusterSummary) + '</span>'
-          + (_clusterArrow ? ' <span class="conv-subagent-cluster-arrow" aria-hidden="true">' + _clusterArrow + '</span>' : '')
-          + '</button>';
-      }
-
       // Outcome line (GOAL-1) — surfaces the session's own end-of-turn
       // self-report. The server already parses the <session-state> block into
       // c.session_state {did, insight, next_step_user}; until now it only
@@ -25135,7 +25100,7 @@
         const _mStatus = deriveMobileRowStatus(c, _isAgentRunning, _isWaitingForUser, _hasStaleToolCall, _knownActivityTool);
         mobileStatusHtml = mobileCardStatusLineHtml(_mStatus);
         const _detailInner = rowMetaHtml + hoverMetaRowHtml
-          + historyBadgeHtml + historyChainBadgeHtml + repoBadgeHtml + earlierDetailsHtml + subagentClusterDisclosureHtml + orchChildBadgeHtml + pctBadgeHtml + qcBadgeHtml
+          + historyBadgeHtml + repoBadgeHtml + pctBadgeHtml + qcBadgeHtml
           + (opts.evergreenAgent ? '' : evergreenGoalHtml)
           + (goalIconOnly ? goalIconHtml : '');
         if (_detailInner) {
@@ -25147,18 +25112,7 @@
       // Phone chat-list row (WhatsApp-style, CSS shows it only on phones and
       // hides the rest of the row there): engine avatar, one-line name +
       // last-activity time, two-line preview of the last reply, and a status
-      // mark (pulsing dot = working, ? = needs you). A cluster parent also gets
-      // a "↳ N" toggle that collapses/expands its child rows.
-      let waLaneHtml = '';
-      if (subagentClusterMeta && subagentClusterMeta.collapsible !== false) {
-        const _waN = Number(subagentClusterMeta.total || 0);
-        const _waOpen = !!subagentClusterMeta.expanded;
-        waLaneHtml = '<button type="button" class="wa-lanes" data-role="subagent-cluster-toggle"'
-          + ' data-subagent-parent-sid="' + escapeAttr(String(subagentClusterMeta.parentId || '')) + '"'
-          + ' aria-expanded="' + (_waOpen ? 'true' : 'false') + '"'
-          + ' title="' + escapeAttr((_waOpen ? 'Collapse ' : 'Expand ') + _waN + ' child sessions') + '">'
-          + '\u21b3 ' + _waN + ' <span class="conv-subagent-cluster-arrow" aria-hidden="true">' + (_waOpen ? '&#9662;' : '&#9656;') + '</span></button>';
-      }
+      // mark (pulsing dot = working, ? = needs you).
       const _waEngine = _waEngineKey(c);
       // The avatar already says what kind of session this is; drop the
       // decorative leading glyphs (🪄 ✏️ 🧵 ⤴ …) from the name.
@@ -25203,7 +25157,8 @@
           : _waAvatarHtml(c, _waTitle, _childLaneRow))
         + '<div class="wa-body">'
         +   '<div class="wa-line1"><span class="wa-title" dir="auto">' + escapeHtml(_waTitle) + '</span>'
-        +     waLaneHtml + rowDecisionReportButton(c) + '<span class="wa-time">' + escapeHtml(_waTimeLabel(_relTs || c.modified))
+        +     (hasSessionFamily ? sidebarFamilyToggleHtml(familySid, familyExpanded, true) : '')
+        +     rowDecisionReportButton(c) + '<span class="wa-time">' + escapeHtml(_waTimeLabel(_relTs || c.modified))
         // Claude is the norm; the engine mark only flags the exceptions.
         +     (_waEngine === 'claude' || ideaAvatarHtml ? '' : '<span class="wa-engine" title="' + escapeAttr(_waEngine) + '">' + getEngineSvg(_waEngine) + '</span>') + '</span></div>'
         // Ticket identity stays inside the avatar.
@@ -25253,15 +25208,11 @@
             // Flat child results have no parent row beside them. Keep the
             // same navigation visible on desktop as in the phone footer.
             + waParentHtml
-            + earlierDetailsHtml
-            + subagentClusterDisclosureHtml
-            + orchChildBadgeHtml
             + (goalIconOnly && !_ideaRowRef ? goalIconHtml : '')
             + (opts.evergreenAgent ? '' : evergreenGoalHtml)
             + ((opts.evergreenAgent || _ideaRowRef) ? '' : uxFixesQueueProgressHtml)
             + (opts.evergreenAgent ? '' : evergreenStateHtml)
             + historyBadgeHtml
-            + historyChainBadgeHtml
             + repoBadgeHtml
             + emptySessionChipHtml
             + (window.cccSavings ? window.cccSavings.rowChipHtml(c) : '')
@@ -25283,6 +25234,7 @@
             // narrow and there's no per-row layout shift between hover
             // states (CSS uses `position: absolute` for one of them).
             + '<div class="conv-row-end">'
+            + (hasSessionFamily ? sidebarFamilyToggleHtml(familySid, familyExpanded, false) : '')
             + rowDecisionReportButton(c)
             +   '<span class="conv-rel" data-role="rel" title="Last activity">' + escapeHtml(rel) + '</span>'
             +   '<span class="conv-row-hover-slot">'
@@ -25296,6 +25248,7 @@
           + '</div>'
           + evergreenMetaRowHtml
         + '</div>'
+        + familyPanelHtml
         + helperOriginHtml
         + (_childLaneRow || _ideaStack ? '' : (_ideaRowRef ? _ideaRowLine(c) : _uxFixesWorkerHistoryHtml(c, _wkFacts ? _wkFacts.ticketRef : '')))
         + mobileDetailsHtml
@@ -25590,8 +25543,6 @@
       if (!rootItem || !rootItem.card) return '';
       if (!presentation.total) return _renderRow(rootItem.card, opts);
       const parentId = _subagentRowId(rootItem.card);
-      const total = presentation.total;
-      const isCollapsible = total > 0;
       // Lanes start collapsed; only an explicit saved expansion opens them.
       const expanded = !_subagentCollapsedParents.has(parentId)
         && _subagentExpandedParents.has(parentId);
@@ -25605,11 +25556,7 @@
       const parentOpts = Object.assign({}, opts, {
         subagentClusterMeta: {
           parentId,
-          total,
-          active: presentation.active,
-          attention: presentation.attention,
           expanded,
-          collapsible: isCollapsible,
         },
         clusterCostUsd: clusterCostKnown ? clusterCostUsd : null,
       });
@@ -25627,8 +25574,7 @@
         + (cluster.familyNest ? ' is-family-nest' : '') + '"'
         + ' data-subagent-parent-sid="' + escapeAttr(parentId) + '">'
         + _renderRow(rootItem.card, parentOpts)
-        // The "↳ N lanes" chip on the parent toggles the lanes both ways, so
-        // the body carries no separate Collapse footer.
+        // The parent row's disclosure toggles its history and its lanes.
         + '<div class="conv-subagent-cluster-body"' + (renderDescendants ? '' : ' data-lanes-deferred="true" data-deferred-lane-ids="' + deferredIds + '"') + '>' + descendantsHtml + '</div>'
         + '</div>';
     };
@@ -29992,16 +29938,15 @@
         ev.preventDefault();
         const sid = btn.getAttribute('data-subagent-parent-sid') || '';
         if (!sid) return;
-        const cluster = btn.closest('.conv-subagent-cluster');
-        if (!cluster) return;
-        const expanded = !cluster.classList.contains('is-expanded');
-        cluster.classList.toggle('is-expanded', expanded);
-        const allToggles = cluster.querySelectorAll('[data-role="subagent-cluster-toggle"]');
-        allToggles.forEach(t => {
-          t.setAttribute('aria-expanded', expanded ? 'true' : 'false');
-          t.title = expanded ? 'Collapse child sessions' : 'Expand child sessions';
-          const arrow = t.querySelector('.conv-subagent-cluster-arrow');
-          if (arrow) arrow.innerHTML = expanded ? '&#9662;' : '&#9656;';
+        const row = btn.closest('.conv-item');
+        if (!row) return;
+        const cluster = row.parentElement.closest('.conv-subagent-cluster[data-subagent-parent-sid="' + CSS.escape(sid) + '"]');
+        const expanded = btn.getAttribute('aria-expanded') !== 'true';
+        if (cluster) cluster.classList.toggle('is-expanded', expanded);
+        const panel = row.querySelector(':scope > .conv-family-panel');
+        if (panel) panel.hidden = !expanded;
+        row.querySelectorAll('[data-role="subagent-cluster-toggle"]').forEach(toggle => {
+          toggle.setAttribute('aria-expanded', String(expanded));
         });
         const expSet = _subagentClustersExpandedSet();
         const colSet = _subagentClustersCollapsedSet();
@@ -30014,7 +29959,7 @@
         }
         _subagentClustersSaveExpandedSet(expSet);
         _subagentClustersSaveCollapsedSet(colSet);
-        if (expanded && cluster.querySelector(':scope > .conv-subagent-cluster-body[data-lanes-deferred]')) {
+        if (expanded && cluster?.querySelector(':scope > .conv-subagent-cluster-body[data-lanes-deferred]')) {
           // Use the normal renderer so newly revealed rows receive the same
           // selection, actions and family deduplication as saved expansions.
           renderSidebar(filterConversations($convSearch.value), { force: true });
@@ -40704,10 +40649,12 @@
   // Native subagents have transcripts but no sidebar rows to expand. Give
   // their family count a real disclosure, using the lane map's viewer IDs.
 
+  // Shared conversation-chrome.js: sidebarFamilyToggleHtml.
+
   // Shared conversation-chrome.js: orchSyncFamilyDisclosure.
   // CCC-228: a lane nested under its parent (is-family-nest) may also render
   // as its own row elsewhere in the list. Keep that row where it is and drop
-  // the nested copy, so one session never has two rows; recount the toggle.
+  // the nested copy, so one session never has two rows; drop the disclosure if nothing remains.
   function _dedupeFamilyNestRows(list) {
     const nests = list ? list.querySelectorAll('.conv-subagent-cluster.is-family-nest') : [];
     if (!nests.length) return;
@@ -40741,17 +40688,12 @@
         left = body.querySelectorAll(':scope > .conv-item[data-id]').length;
       }
       if (!removed) return;
-      const noun = left === 1 ? 'lane' : 'lanes';
-      nest.querySelectorAll('.conv-subagent-cluster-summary').forEach(n => { n.textContent = '\u21b3 ' + left + ' ' + noun; });
-      nest.querySelectorAll('.wa-lanes').forEach(b => {
-        if (b.firstChild && b.firstChild.nodeType === 3) b.firstChild.nodeValue = '\u21b3 ' + left + ' ';
-      });
-      nest.querySelectorAll('.conv-subagent-collapse-btn').forEach(b => {
-        b.innerHTML = '<span class="conv-subagent-cluster-arrow">&#9652;</span> Collapse ' + left + ' ' + noun;
-      });
       if (!left) {
-        nest.querySelectorAll('[data-role="subagent-cluster-toggle"]').forEach(t => t.remove());
-        nest.classList.remove('is-expanded');
+        const parent = nest.querySelector(':scope > .conv-item');
+        if (parent && !parent.querySelector(':scope > .conv-family-panel')) {
+          parent.querySelectorAll('[data-role="subagent-cluster-toggle"]').forEach(toggle => toggle.remove());
+          nest.classList.remove('is-expanded');
+        }
       }
     });
   }

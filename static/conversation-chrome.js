@@ -3938,45 +3938,61 @@
     orchApplyFamilyRows();
   }
 
+  function sidebarFamilyToggleHtml(sid, expanded, mobile, nativeOnly = false) {
+    return '<button type="button" class="conv-family-toggle ' + (mobile ? 'wa-lanes' : 'conv-subagent-cluster-toggle') + '"'
+      + ' data-role="subagent-cluster-toggle" data-subagent-parent-sid="' + (0, sharedState.escapeAttr)(sid) + '"'
+      + ' aria-label="Session history and sub-sessions" aria-expanded="' + String(!!expanded) + '"'
+      + ' title="Session history and sub-sessions"'
+      + (nativeOnly ? ' data-native-family' : '') + '></button>';
+  }
+
   function orchSyncFamilyDisclosure(el, lanes) {
-    const sid = el.getAttribute('data-id') || '';
-    const signature = JSON.stringify(lanes.map(l => [l.id, l.convId, l.name, l.isTaskSubagent]));
-    const targets = [el.querySelector('.conv-main-row .conv-meta-col') || el.querySelector('.conv-main-row'),
-      el.querySelector('.wa-body')].filter(Boolean);
-    targets.forEach(target => {
-      let disclosure = target.querySelector('.conv-orch-family-details');
-      if (!disclosure) {
-        disclosure = document.createElement('details');
-        disclosure.className = 'conv-family-details conv-orch-family-details';
-        disclosure.setAttribute('data-family-key', sid + ':lanes');
-        disclosure.open = _subagentClustersExpandedSet().has(sid)
-          && !_subagentClustersCollapsedSet().has(sid);
-        disclosure.addEventListener('toggle', () => {
-          if (!disclosure.isConnected) return;
-          const expanded = disclosure.open;
-          const expSet = _subagentClustersExpandedSet();
-          const colSet = _subagentClustersCollapsedSet();
-          if (expanded) { expSet.add(sid); colSet.delete(sid); }
-          else { expSet.delete(sid); colSet.add(sid); }
-          _subagentClustersSaveExpandedSet(expSet);
-          _subagentClustersSaveCollapsedSet(colSet);
-          el.querySelectorAll('.conv-orch-family-details').forEach(other => {
-            if (other.open !== expanded) other.open = expanded;
-          });
-        });
-        target.appendChild(disclosure);
-      }
-      if (disclosure.dataset.lanes === signature) return;
-      disclosure.dataset.lanes = signature;
-      disclosure.innerHTML = '<summary class="conv-orch-lanes-chip">'
-        + (0, sharedState.escapeHtml)('\u21b3 ' + lanes.length + (lanes.length === 1 ? ' lane' : ' lanes')) + '</summary>'
-        + '<div class="conv-family-list">' + lanes.map(lane => (
-          '<button type="button" class="conv-family-link"'
-          + (lane.convId ? ' data-parent-sid="' + (0, sharedState.escapeAttr)(lane.convId) + '"' : ' disabled')
-          + (lane.isTaskSubagent ? ' data-family-task' : '') + '>'
-          + (0, sharedState.escapeHtml)(lane.name || lane.id) + '</button>'
-        )).join('') + '</div>';
-    });
+    const sid = el.dataset.sessionId || el.dataset.id || '';
+    const existingToggle = el.querySelector('.conv-family-toggle:not([data-native-family])');
+    const expanded = existingToggle ? existingToggle.getAttribute('aria-expanded') === 'true'
+      : _subagentClustersExpandedSet().has(sid) && !_subagentClustersCollapsedSet().has(sid);
+    let panel = el.querySelector(':scope > .conv-family-panel');
+    const cluster = el.parentElement.closest('.conv-subagent-cluster[data-subagent-parent-sid="' + CSS.escape(sid) + '"]');
+    const existingLinks = new Set([...(panel?.querySelectorAll('.conv-family-list:not(.conv-orch-family-list) [data-parent-sid]') || [])]
+      .map(link => link.dataset.parentSid));
+    const additional = lanes.filter(lane => (lane.isTaskSubagent || !cluster)
+      && !existingLinks.has(lane.convId));
+    if (!additional.length) {
+      el.querySelector('.conv-orch-family-list')?.remove();
+      el.querySelectorAll('[data-native-family]').forEach(node => node.remove());
+      return;
+    }
+
+    if (!el.querySelector('.conv-family-toggle')) {
+      const phoneHost = el.querySelector('.wa-line1');
+      const desktopHost = el.querySelector('.conv-row-end');
+      phoneHost?.querySelector('.wa-title')?.insertAdjacentHTML('afterend', sidebarFamilyToggleHtml(sid, expanded, true, true));
+      desktopHost?.insertAdjacentHTML('afterbegin', sidebarFamilyToggleHtml(sid, expanded, false, true));
+    }
+    if (!panel) {
+      panel = document.createElement('div');
+      panel.className = 'conv-family-panel';
+      panel.hidden = !expanded;
+      panel.setAttribute('data-native-family', '');
+      el.appendChild(panel);
+    }
+    let list = panel.querySelector('.conv-orch-family-list');
+    if (!list) {
+      list = document.createElement('div');
+      list.className = 'conv-family-list conv-orch-family-list';
+      list.setAttribute('role', 'group');
+      list.setAttribute('aria-label', 'Sub-sessions');
+      panel.appendChild(list);
+    }
+    const signature = JSON.stringify(additional.map(lane => [lane.id, lane.convId, lane.name, lane.isTaskSubagent]));
+    if (list.dataset.lanes === signature) return;
+    list.dataset.lanes = signature;
+    list.innerHTML = additional.map(lane => (
+      '<button type="button" class="conv-family-link"'
+      + (lane.convId ? ' data-parent-sid="' + (0, sharedState.escapeAttr)(lane.convId) + '"' : ' disabled')
+      + (lane.isTaskSubagent ? ' data-family-task' : '') + '>'
+      + (0, sharedState.escapeHtml)(lane.name || lane.id) + '</button>'
+    )).join('');
   }
 
   function orchApplyFamilyRows() {
@@ -3985,34 +4001,21 @@
     const { root, lanes, details } = sharedState._orchFamily;
     const laneSet = new Set(lanes);
     list.querySelectorAll('.conv-item.is-orch-root, .conv-item.is-orch-lane').forEach(el => {
-      const id = el.getAttribute('data-id');
-      if (id !== root && !laneSet.has(id)) {
-        el.classList.remove('is-orch-root', 'is-orch-lane');
-        el.querySelectorAll('.conv-orch-family-details').forEach(d => d.remove());
-        const chip = el.querySelector('.conv-orch-lanes-chip:not(.conv-subagent-cluster-toggle)');
-        if (chip) chip.remove();
+      const id = el.dataset.id;
+      if (id !== root) {
+        el.classList.remove('is-orch-root');
+        el.querySelector('.conv-orch-family-list')?.remove();
+        el.querySelectorAll('[data-native-family]').forEach(node => node.remove());
       }
+      if (!laneSet.has(id)) el.classList.remove('is-orch-lane');
     });
     if (!root && !lanes.length) return;
     list.querySelectorAll('.conv-item[data-id]').forEach(el => {
-      const id = el.getAttribute('data-id');
-      const isRoot = id === root, isLane = laneSet.has(id);
+      const id = el.dataset.id;
+      const isRoot = id === root;
       el.classList.toggle('is-orch-root', isRoot);
-      el.classList.toggle('is-orch-lane', isLane);
-      const mainRow = isRoot ? el.querySelector('.conv-main-row') : null;
-      let chip = el.querySelector('.conv-orch-lanes-chip');
-      if (isRoot && mainRow) {
-        if (el.querySelector('.conv-subagent-cluster-toggle, .wa-lanes')) {
-          el.querySelectorAll('.conv-orch-family-details').forEach(d => d.remove());
-          if (chip && !chip.classList.contains('conv-subagent-cluster-toggle')) chip.remove();
-          return;
-        }
-        if (chip && !chip.closest('.conv-orch-family-details')) chip.remove();
-        orchSyncFamilyDisclosure(el, details || []);
-      } else {
-        el.querySelectorAll('.conv-orch-family-details').forEach(d => d.remove());
-        if (chip && !chip.classList.contains('conv-subagent-cluster-toggle')) chip.remove();
-      }
+      el.classList.toggle('is-orch-lane', laneSet.has(id));
+      if (isRoot) orchSyncFamilyDisclosure(el, details || []);
     });
   }
 
@@ -4618,7 +4621,7 @@
     for (let i = 0; i < list.length; i++) if (test(list[i])) return true;
     return false;
   }
-    return { ffcInvalidate, syncConversationNavigationFocus, mountNewSessionChrome, updateSubagentsPanel, updateOrchestrationPane, _restoreCwdControlsToInputBar, mobileShowForCurrentMode, _simpleOnConversationOpen, syncCodexAccountUi, syncAntigravityAccountUi, renderNewSessionObjectContext, _refreshTokenEconomizerAnnotation, ffcRefreshForCurrent, ffcUpdateSidebar, refreshPresentationForPane, _reconcileAnnotationsForPane, renderSpawnStatsPanel, pollLocalhost, orchContext, orchPaintFamilyRows, orchRefreshRegistry, orchContinuationHtml, orchReplayClock, orchCollectLanes, orchLanesAt, orchNodeHtml, orchDrawEdges, mobileShowConv, mobileShowMain, isSimpleMode, _simpleHideHome, _simpleUpdateUsageLine, _simpleUpdateConvTitle, _simpleSyncTechStrip, _paintTokenEconomizerAnnotation, ffcFetch, ffcEnsurePill, _syncFilesPanelChrome, _ffcRecencyLine, renderSidebarFileRow, presentationSessionIdForPane, presentationConversationIdForPane, presentationModeForSession, presentationFeatureEnabled, normalizePresentationMode, syncPresentationToolbar, disconnectPresentationProjection, disconnectPresentationResizeObserver, buildPresentationDeck, presentationRefreshIndex, firstSlideOfLatestPresentationTurn, ensurePresentationProjection, renderMode3BootstrapState, ensurePresentationResizeObserver, _annotationsForSession, _findTextRangeInElement, _annotationSearchRoots, _wrapRangeInAnnotationMark, _insertAnnotationNote, copyTextValue, localhostContext, _localhostCtxKeyOf, setLocalhostPill, localhostUrl, localhostCommand, orchResolveRoot, orchApplyFamilyRows, rememberSidebarFamilyParents, orchLaneMetaRemember, orchFlattenTree, orchLane, orchLaneMetaAll, orchAppendManualLanes, orchReportTimes, orchSpawnTimeFor, getUiMode, _syncSimpleHomeVisibility, _simpleMemoryBannerEnabled, _simpleMemoryPhrase, _simpleMemoryPercent, _tokenEconomizerAnnotationHtml, openFfcModal, _isMarkdownPath, loadMarkdownIntoFileViewer, loadTextIntoFileViewer, sidebarShowFileToast, _isVideoPath, _isHtmlDocPath, _isImageOrPdfPath, openFilePathInMediaLightbox, openArtifactViewer, openArtifactInStatusRail, openBrowserInStatusRail, openWebPreviewInRail, _canUseStatusRailViewer, presentationModeState, removePresentationProjectionEntry, presentationPageBudget, presentationTurns, mode3SlidesForTurn, paginatePresentationItemsMeasured, paginatePresentationItems, buildPresentationSlide, presentationProjectionSignature, presentationSourceRoot, presentationRootRefreshesDeck, schedulePresentationProjectionFlush, presentationRootsAfterLatestAnswer, requestMode3Bootstrap, _annotationBlockAnchor, orchSyncFamilyDisclosure, orchParseSpawnedAt, orchLaneMetaGet, orchLaneName, orchLaneStatus, _simpleHomeRefresh, _simpleRefreshScreen, ffcRenderRow, _ffcEscHandler, _isPdfPath, openMediaLightbox, presentationPromptText, presentationAnswerBlocks, presentationClone, presentationBlockWeight, buildMode3Slide, presentationItemGroups, paginatePresentationGroups, presentationCandidateFits, buildPresentationDetails, flushPresentationProjection, _subagentClustersExpandedSet, _subagentClustersCollapsedSet, _subagentClustersSaveExpandedSet, _subagentClustersSaveCollapsedSet, orchLiveActivityForLane, orchSpawnExited, _simpleStartArchiveProgress, _simpleIsNyaDismissed, _simpleNyaCardHtml, _simpleRefreshQueueAlerts, applyOptimisticOverrides, _simpleIsWorkingRow, _simpleFetchArchiveStatus, _simpleTaskCardHtml, _simpleWorkingStatusLine, _simpleRenderHistory, _simpleRenderAutomations, _simpleRenderAutomationDetail, _simpleSyncSettingsScreen, ffcEscapeHtml, ffcShowRowToast, closeFfcModal, _ensureMediaLightbox, _mediaPreviewUrl, setMediaLightboxZoom, presentationListItems, mode3Text, mode3StringList, ensurePresentationMeasureSurface, presentationCloneForProjection, _simpleStopArchiveProgress, _simpleLoadNyaDismissed, _simpleNyaKindLabel, _simpleQueueAlertCardHtml, _simpleIsUnseenFinished, _simpleMemoryLine, _simpleBaseName, _simpleHistoryApply, _simpleAutomationCardHtml, _simpleAutomationStatusLine, _simplePlainAge, _simpleQueueItemCardHtml, getVoiceMobileBtnPref, closeMediaLightbox, _simpleLoadSeenMtimes, _simpleHistoryStatusLine, _simplePlainAgeIso, _bodyHasAny };
+    return { ffcInvalidate, syncConversationNavigationFocus, mountNewSessionChrome, updateSubagentsPanel, updateOrchestrationPane, _restoreCwdControlsToInputBar, mobileShowForCurrentMode, _simpleOnConversationOpen, syncCodexAccountUi, syncAntigravityAccountUi, renderNewSessionObjectContext, _refreshTokenEconomizerAnnotation, ffcRefreshForCurrent, ffcUpdateSidebar, refreshPresentationForPane, _reconcileAnnotationsForPane, renderSpawnStatsPanel, pollLocalhost, orchContext, orchPaintFamilyRows, orchRefreshRegistry, orchContinuationHtml, orchReplayClock, orchCollectLanes, orchLanesAt, orchNodeHtml, orchDrawEdges, mobileShowConv, mobileShowMain, isSimpleMode, _simpleHideHome, _simpleUpdateUsageLine, _simpleUpdateConvTitle, _simpleSyncTechStrip, _paintTokenEconomizerAnnotation, ffcFetch, ffcEnsurePill, _syncFilesPanelChrome, _ffcRecencyLine, renderSidebarFileRow, presentationSessionIdForPane, presentationConversationIdForPane, presentationModeForSession, presentationFeatureEnabled, normalizePresentationMode, syncPresentationToolbar, disconnectPresentationProjection, disconnectPresentationResizeObserver, buildPresentationDeck, presentationRefreshIndex, firstSlideOfLatestPresentationTurn, ensurePresentationProjection, renderMode3BootstrapState, ensurePresentationResizeObserver, _annotationsForSession, _findTextRangeInElement, _annotationSearchRoots, _wrapRangeInAnnotationMark, _insertAnnotationNote, copyTextValue, localhostContext, _localhostCtxKeyOf, setLocalhostPill, localhostUrl, localhostCommand, orchResolveRoot, orchApplyFamilyRows, sidebarFamilyToggleHtml, rememberSidebarFamilyParents, orchLaneMetaRemember, orchFlattenTree, orchLane, orchLaneMetaAll, orchAppendManualLanes, orchReportTimes, orchSpawnTimeFor, getUiMode, _syncSimpleHomeVisibility, _simpleMemoryBannerEnabled, _simpleMemoryPhrase, _simpleMemoryPercent, _tokenEconomizerAnnotationHtml, openFfcModal, _isMarkdownPath, loadMarkdownIntoFileViewer, loadTextIntoFileViewer, sidebarShowFileToast, _isVideoPath, _isHtmlDocPath, _isImageOrPdfPath, openFilePathInMediaLightbox, openArtifactViewer, openArtifactInStatusRail, openBrowserInStatusRail, openWebPreviewInRail, _canUseStatusRailViewer, presentationModeState, removePresentationProjectionEntry, presentationPageBudget, presentationTurns, mode3SlidesForTurn, paginatePresentationItemsMeasured, paginatePresentationItems, buildPresentationSlide, presentationProjectionSignature, presentationSourceRoot, presentationRootRefreshesDeck, schedulePresentationProjectionFlush, presentationRootsAfterLatestAnswer, requestMode3Bootstrap, _annotationBlockAnchor, orchSyncFamilyDisclosure, orchParseSpawnedAt, orchLaneMetaGet, orchLaneName, orchLaneStatus, _simpleHomeRefresh, _simpleRefreshScreen, ffcRenderRow, _ffcEscHandler, _isPdfPath, openMediaLightbox, presentationPromptText, presentationAnswerBlocks, presentationClone, presentationBlockWeight, buildMode3Slide, presentationItemGroups, paginatePresentationGroups, presentationCandidateFits, buildPresentationDetails, flushPresentationProjection, _subagentClustersExpandedSet, _subagentClustersCollapsedSet, _subagentClustersSaveExpandedSet, _subagentClustersSaveCollapsedSet, orchLiveActivityForLane, orchSpawnExited, _simpleStartArchiveProgress, _simpleIsNyaDismissed, _simpleNyaCardHtml, _simpleRefreshQueueAlerts, applyOptimisticOverrides, _simpleIsWorkingRow, _simpleFetchArchiveStatus, _simpleTaskCardHtml, _simpleWorkingStatusLine, _simpleRenderHistory, _simpleRenderAutomations, _simpleRenderAutomationDetail, _simpleSyncSettingsScreen, ffcEscapeHtml, ffcShowRowToast, closeFfcModal, _ensureMediaLightbox, _mediaPreviewUrl, setMediaLightboxZoom, presentationListItems, mode3Text, mode3StringList, ensurePresentationMeasureSurface, presentationCloneForProjection, _simpleStopArchiveProgress, _simpleLoadNyaDismissed, _simpleNyaKindLabel, _simpleQueueAlertCardHtml, _simpleIsUnseenFinished, _simpleMemoryLine, _simpleBaseName, _simpleHistoryApply, _simpleAutomationCardHtml, _simpleAutomationStatusLine, _simplePlainAge, _simpleQueueItemCardHtml, getVoiceMobileBtnPref, closeMediaLightbox, _simpleLoadSeenMtimes, _simpleHistoryStatusLine, _simplePlainAgeIso, _bodyHasAny };
   }
   root.CCCConversationChrome = Object.freeze({ createController });
 })(typeof window === 'undefined' ? globalThis : window);

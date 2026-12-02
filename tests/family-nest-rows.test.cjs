@@ -2,7 +2,6 @@
 // toggle (Workers-cluster shape) instead of a "↳ N lanes" link list.
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const fs = require('node:fs');
 const puppeteer = require('../require-puppeteer.js');
 const { findChromePath } = require('../puppeteer-browser-config.js');
 
@@ -14,59 +13,47 @@ function fn(name) {
 
 test('unclustered parents nest their lanes through the cluster renderer', () => {
   assert.match(app, /return _renderSubagentCluster\(\{\s*familyNest: true,/);
-  assert.match(app, /const orchChildBadgeHtml = opts\.familyNested \? '' :/);
-  assert.match(app, /if \(el\.querySelector\('\.conv-subagent-cluster-toggle, \.wa-lanes'\)\)/);
+  assert.match(app, /const childRows = subagentClusterMeta \|\| opts\.familyNested/);
 });
 
-test('a nested lane that also has its own row elsewhere is dropped from the nest and recounted', async () => {
+test('deduplication keeps the family toggle when folded history is still available', async () => {
   const browser = await puppeteer.launch({ executablePath: findChromePath(), args: ['--no-sandbox'] });
   try {
     const page = await browser.newPage();
     await page.setContent(`<div id="convList">
-      <div class="conv-subagent-cluster is-family-nest is-expanded" data-subagent-parent-sid="p">
-        <div class="conv-item" data-id="p"><button data-role="subagent-cluster-toggle" class="conv-subagent-cluster-toggle"><span class="conv-subagent-cluster-summary">↳ 2 lanes</span></button><button class="wa-lanes" data-role="subagent-cluster-toggle">↳ 2 <span class="conv-subagent-cluster-arrow">▾</span></button></div>
+      <div class="conv-subagent-cluster is-family-nest is-expanded" id="expanded-nest">
+        <div class="conv-item" data-id="p"><button data-role="subagent-cluster-toggle"></button></div>
         <div class="conv-subagent-cluster-body">
           <div class="conv-item" data-id="a"></div>
           <div class="conv-item" data-id="b"></div>
         </div>
       </div>
       <div class="conv-item" data-id="b"></div>
-      <div class="conv-subagent-cluster is-family-nest" id="deferred-nest">
-        <button data-role="subagent-cluster-toggle"><span class="conv-subagent-cluster-summary">↳ 3 lanes</span></button>
-        <button class="wa-lanes" data-role="subagent-cluster-toggle">↳ 3 <span>▸</span></button>
-        <div class="conv-subagent-cluster-body" data-lanes-deferred="true" data-deferred-lane-ids='["a","b","c"]'></div>
+      <div class="conv-subagent-cluster is-family-nest" id="empty-nest">
+        <div class="conv-item" data-id="empty"><button data-role="subagent-cluster-toggle"></button></div>
+        <div class="conv-subagent-cluster-body" data-lanes-deferred="true" data-deferred-lane-ids='["b","archived"]'></div>
       </div>
-      <div class="conv-subagent-cluster"><div class="conv-subagent-cluster-body" data-lanes-deferred="true" data-deferred-lane-ids='["c"]'></div></div>
-      <div class="conv-subagent-cluster is-family-nest" id="section-nest">
-        <button data-role="subagent-cluster-toggle"><span class="conv-subagent-cluster-summary">↳ 2 lanes</span></button>
-        <div class="conv-subagent-cluster-body" data-lanes-deferred="true" data-deferred-lane-ids='["archived","remaining"]'></div>
+      <div class="conv-subagent-cluster is-family-nest" id="history-nest">
+        <div class="conv-item" data-id="history"><button data-role="subagent-cluster-toggle"></button><div class="conv-family-panel" hidden>Earlier topic</div></div>
+        <div class="conv-subagent-cluster-body" data-lanes-deferred="true" data-deferred-lane-ids='["b","archived"]'></div>
       </div>
       <div class="session-lifecycle-content" hidden data-deferred-row-ids='["archived"]'></div>
     </div>`);
-    const res = await page.evaluate(code => {
+    const result = await page.evaluate(code => {
       (0, eval)(code);
-      const list = document.getElementById('convList');
-      _dedupeFamilyNestRows(list);
+      _dedupeFamilyNestRows(document.getElementById('convList'));
       return {
-        ids: [...list.querySelectorAll('.conv-item[data-id]')].map(e => e.dataset.id),
-        summary: list.querySelector('.conv-subagent-cluster-summary').textContent,
-        wa: list.querySelector('.wa-lanes').firstChild.nodeValue,
-        deferredSummary: list.querySelector('#deferred-nest .conv-subagent-cluster-summary').textContent,
-        deferredWa: list.querySelector('#deferred-nest .wa-lanes').firstChild.nodeValue,
-        sectionSummary: list.querySelector('#section-nest .conv-subagent-cluster-summary').textContent,
+        nestedIds: [...document.querySelectorAll('#expanded-nest .conv-subagent-cluster-body > .conv-item')].map(el => el.dataset.id),
+        withLanes: !!document.querySelector('#expanded-nest button'),
+        withoutLanes: !!document.querySelector('#empty-nest button'),
+        withHistory: !!document.querySelector('#history-nest button'),
       };
     }, fn('_dedupeFamilyNestRows'));
-    assert.deepEqual(res.ids, ['p', 'a', 'b']);
-    assert.equal(res.summary, '↳ 1 lane');
-    assert.equal(res.wa, '↳ 1 ');
-    assert.equal(res.deferredSummary, '↳ 1 lane');
-    assert.equal(res.deferredWa, '↳ 1 ');
-    assert.equal(res.sectionSummary, '↳ 1 lane', 'deferred sections still own their standalone identities');
+    assert.deepEqual(result, { nestedIds: ['a'], withLanes: true, withoutLanes: false, withHistory: true });
   } finally {
     await browser.close();
   }
 });
-
 
 test('lanes start collapsed regardless of family size or attention; saved expansion wins', () => {
   const start = app.indexOf('    const _renderSubagentCluster = (cluster, opts = {}) => {');

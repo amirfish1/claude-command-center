@@ -6628,21 +6628,6 @@
   .conv-item.is-orch-root { border-left-color: #39c5cf; }
   .conv-item.is-orch-lane { border-left-color: color-mix(in srgb, #a371f7 60%, transparent); }
   .conv-item.is-orch-lane.active { border-left-color: var(--purple); }
-  .conv-orch-lanes-chip {
-    display: inline-block;
-    margin-left: 6px;
-    padding: 1px 5px;
-    font-size: 9px;
-    font-weight: 500;
-    line-height: 1.4;
-    color: rgba(57, 197, 207, 0.95);
-    background: rgba(57, 197, 207, 0.12);
-    border: 1px solid rgba(57, 197, 207, 0.35);
-    border-radius: 3px;
-    letter-spacing: 0.03em;
-    vertical-align: middle;
-    white-space: nowrap;
-  }
   /* Completion cue. Pulses for as long as the class is on (JS removes it after
      ~6s) rather than running a single 1.8s fade — a one-shot animation restarts
      from zero on every sidebar re-render, which either swallowed the cue or
@@ -7610,51 +7595,33 @@
     padding-left: 8px;
     border-left: 1px solid rgba(154, 173, 194, 0.18);
   }
-  .conv-subagent-cluster-toggle {
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-    flex: 0 0 auto;
-    min-width: 58px;
-    max-width: 148px;
-    padding: 1px 5px;
-    border: 1px solid rgba(139, 148, 158, 0.18);
-    border-radius: 999px;
-    background: rgba(139, 148, 158, 0.08);
+  .conv-family-toggle {
+    display: inline-grid;
+    place-items: center;
+    flex: 0 0 22px;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
     color: var(--text-muted);
-    font-family: inherit;
-    font-size: 10px;
-    font-weight: 600;
-    line-height: 1.35;
-    white-space: nowrap;
     cursor: pointer;
+    position: relative;
+    z-index: 9;
   }
-  .conv-subagent-cluster-toggle:hover,
-  .conv-subagent-cluster-toggle:focus-visible {
-    color: var(--text);
-    background: rgba(139, 148, 158, 0.16);
-    border-color: rgba(139, 148, 158, 0.30);
-    outline: none;
+  .conv-family-toggle::after {
+    content: "";
+    width: 6px;
+    height: 8px;
+    background: currentColor;
+    clip-path: polygon(0 0, 100% 50%, 0 100%);
   }
-  .conv-subagent-cluster-toggle.conv-orch-lanes-chip {
-    min-width: unset;
-    max-width: unset;
-    color: rgba(57, 197, 207, 0.95);
-    background: rgba(57, 197, 207, 0.12);
-    border: 1px solid rgba(57, 197, 207, 0.35);
-    border-radius: 3px;
-    font-size: 9px;
-    font-weight: 500;
-  }
-  .conv-subagent-cluster-toggle.conv-orch-lanes-chip.is-static {
-    cursor: default;
-  }
-  .conv-subagent-cluster-toggle.conv-orch-lanes-chip.is-collapsible:hover,
-  .conv-subagent-cluster-toggle.conv-orch-lanes-chip.is-collapsible:focus-visible {
-    color: #fff;
-    background: rgba(57, 197, 207, 0.24);
-    border-color: rgba(57, 197, 207, 0.55);
-  }
+  .conv-family-toggle[aria-expanded="true"]::after { transform: rotate(90deg); }
+  .conv-family-toggle:hover { color: var(--text); background: var(--hover-bg); }
+  .conv-family-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .conv-row-end > .conv-family-toggle { margin-inline-end: auto; }
+  .conv-row-end:has(> .conv-family-toggle):not(:has(> .conv-decision-report-btn)) { min-width: 60px; }
   .conv-subagent-collapse-footer {
     display: flex;
     justify-content: flex-end;
@@ -7717,12 +7684,6 @@
   }
   @media (prefers-reduced-motion: no-preference) {
     .conv-subagent-live-dot { animation: pulse 1.8s ease-in-out infinite; }
-  }
-  .conv-subagent-cluster-arrow { flex: 0 0 auto; opacity: 0.7; }
-  .conv-subagent-cluster-summary {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
   .conv-item.is-subagent-compact {
     min-height: 20px;
@@ -32409,20 +32370,13 @@ body.mobile-ask-open .mobile-bottom-nav { z-index: 950; }
   .wa-av.conv-idea-avatar { align-self: flex-start; margin-top: 8px; }
 }
 .conv-idea-avatar:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.conv-family-details { flex: 0 0 auto; min-width: 0; font-size: 11px; color: var(--text-muted); }
-.conv-family-details > summary { cursor: pointer; white-space: nowrap; padding: 3px 5px; border: 1px solid var(--border); border-radius: 4px; }
-.conv-family-details[open] { flex-basis: 100%; }
-.conv-main-row:has(.conv-family-details[open]) { flex-wrap: wrap; }
+.conv-family-panel { grid-column: 1 / -1; min-width: 0; font-size: 12px; }
 .conv-family-list { display: grid; gap: 3px; max-height: 180px; overflow: auto; margin: 4px 0; }
 .conv-family-link { text-align: start; white-space: normal; padding: 5px 7px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--text); cursor: pointer; font: inherit; }
 .conv-family-link:hover { border-color: var(--accent); }
-.conv-orch-family-details { max-width: 100%; }
-.conv-orch-family-details > summary.conv-orch-lanes-chip { display: list-item; width: fit-content; margin-left: 14px; }
-.conv-orch-family-details[open] { width: 100%; }
-.conv-orch-family-details .conv-family-link:disabled { cursor: default; color: var(--text-muted); }
+.conv-family-panel .conv-family-link:disabled { cursor: default; color: var(--text-muted); }
 @media (max-width: 1200px) {
-  .conv-orch-family-details > summary.conv-orch-lanes-chip,
-  .conv-orch-family-details .conv-family-link { min-height: 44px; box-sizing: border-box; }
+  .conv-family-panel .conv-family-link { min-height: 44px; box-sizing: border-box; }
 }
 
 /* Uniform-column hoist. When every worker in view shares an engine and/or a
@@ -34179,7 +34133,6 @@ body.has-img-lightbox-open .ffv-overlay { visibility: hidden; }
 @media (max-width: 1200px) {
   /* In-row chips. Size only: no display override, so chips the phone layout
      hides (context %, summary toggle) stay hidden. */
-  .sidebar .conv-orch-lanes-chip,
   .sidebar .conv-subagent-collapse-btn,
   .sidebar .conv-worker-ticket {
     min-height: 36px;
@@ -34500,7 +34453,7 @@ body.has-img-lightbox-open .ffv-overlay { visibility: hidden; }
     min-height: 0 !important;
   }
   /* The swipe tray is a direct child too; hiding it left an empty gap. */
-  #convList .conv-item > :not(.wa-row, .conv-swipe-tray) { display: none !important; }
+  #convList .conv-item > :not(.wa-row, .conv-swipe-tray, .conv-family-panel) { display: none !important; }
   #convList .conv-item > .wa-row {
     display: flex;
     align-items: center;
@@ -34544,18 +34497,13 @@ body.has-img-lightbox-open .ffv-overlay { visibility: hidden; }
     color: var(--text);
   }
   .wa-time { flex: 0 0 auto; font-size: 12px; line-height: 21px; color: var(--text-muted); white-space: nowrap; }
-  .wa-lanes {
-    flex: 0 0 auto;
-    align-self: center;
-    min-height: 22px;
-    padding: 0 8px;
-    border: 1px solid color-mix(in srgb, var(--accent, #58a6ff) 45%, transparent);
-    border-radius: 14px;
-    background: color-mix(in srgb, var(--accent, #58a6ff) 12%, transparent);
-    color: var(--accent, #58a6ff);
-    font: 600 13px/1 system-ui, sans-serif;
-    cursor: pointer;
+  .wa-line1 > .conv-family-toggle {
+    width: 44px;
+    height: 44px;
+    flex-basis: 44px;
+    margin: -10px -4px;
   }
+  #convList .conv-item > .conv-family-panel { padding-inline: 16px; }
   .wa-line2 {
     display: flex;
     align-items: flex-start;
@@ -35266,26 +35214,6 @@ html.ccc-mobile-list-view .sh-more-filters > * { max-width: 100%; }
     transform: scale(0.65);
     transform-origin: bottom right;
   }
-  /* In a narrow sidebar, keep the time at the title's right edge while
-     context and lane controls share a footer below the preview. */
-  @container sidebar (max-width: 460px) {
-    #convList#convList .conv-item:not(.is-current-child-row) .conv-main-row.has-inline-step > :is(.conv-title, .conv-title-stack) {
-      grid-column: 1 / 3;
-    }
-    #convList#convList .conv-item:not(.is-current-child-row) .conv-main-row.has-inline-step > .conv-meta-col {
-      grid-column: 1 / 3;
-    }
-    #convList#convList .conv-item:not(.is-current-child-row) .conv-main-row.has-inline-step > .conv-pct-badge {
-      grid-column: 3;
-      grid-row: 3;
-      align-self: center;
-      justify-self: end;
-    }
-    #convList#convList .conv-item:not(.is-current-child-row) .conv-main-row.has-inline-step > .conv-row-end {
-      grid-row: 1;
-      align-self: start;
-    }
-  }
   #convList#convList .conv-gap-separator { display: none; }
 }
 
@@ -35549,6 +35477,7 @@ body.ccc-spawn-cwd-collapsed .conv-input-context.visible.is-new-session { grid-t
 #convList.session-workspace .conv-working-dot::after,
 #convList.session-workspace .conv-auto-switch { animation: none !important; box-shadow: none !important; }
 #convList.session-workspace .conv-pct-badge { background: transparent; font-size: 10px; opacity: .65; }
+:root[data-theme="light"] #convList.session-workspace .conv-pct-badge.is-warn { color: var(--orange); opacity: 1; }
 #convList.session-workspace .conv-attn-chip,
 #convList.session-workspace .conv-ready-close { border-radius: 6px; padding: 5px 9px; font-size: 12px; }
 #convList.session-workspace [data-session-section="finished"] .conv-item { opacity: 1; }
@@ -35595,8 +35524,8 @@ body.ccc-spawn-cwd-collapsed .conv-input-context.visible.is-new-session { grid-t
     position: static;
   }
   #convList#convList:not(.workers-dense) .conv-item:not(.is-current-child-row) .conv-main-row.has-inline-step > .conv-row-end {
-    grid-row: 3;
-    align-self: center;
+    grid-row: 1;
+    align-self: start;
   }
   #convList#convList:not(.workers-dense) .conv-item .conv-main-row.has-inline-step > .conv-row-end:not(:has(> .conv-decision-report-btn)) {
     min-width: 22px;
@@ -35605,7 +35534,7 @@ body.ccc-spawn-cwd-collapsed .conv-input-context.visible.is-new-session { grid-t
     grid-column: 2;
   }
   #convList#convList:not(.workers-dense) .conv-item:not(.is-current-child-row) .conv-main-row.has-inline-step > :is(.conv-title, .conv-title-stack) {
-    grid-column: 1 / -1;
+    grid-column: 1;
   }
   #convList#convList:not(.workers-dense) .conv-item:not(.is-current-child-row) .conv-main-row.has-inline-step > .conv-meta-col {
     grid-column: 1;
@@ -35896,9 +35825,12 @@ body.has-settings-modal-open #cccNotifyStack { z-index: 9998; }
 
   /* Keep the report inside the existing edge cell in flex and grid rows. */
   #convList#convList .conv-item .conv-main-row > .conv-row-end:has(> .conv-decision-report-btn) {
+    --row-end-width: 64px;
+    --row-end-size: calc(var(--row-end-width) + var(--row-family-width, 0px));
     box-sizing: border-box; padding-left: 30px;
-    flex-basis: 64px; width: 64px; min-width: 64px; max-width: 64px;
+    flex-basis: var(--row-end-size); width: var(--row-end-size); min-width: var(--row-end-size); max-width: var(--row-end-size);
   }
+  .conv-row-end:has(> .conv-family-toggle) { --row-family-width: 22px; }
   .conv-row-end > .conv-decision-report-btn {
     position: absolute; left: 0; top: 50%; transform: translateY(-50%); z-index: 9;
   }
@@ -35907,10 +35839,6 @@ body.has-settings-modal-open #cccNotifyStack { z-index: 9998; }
   @media (min-width: 1201px) {
     #convList#convList .conv-item .conv-main-row > .conv-row-end:has(> .conv-decision-report-btn):has(> .conv-row-popout) {
       --row-end-width: 110px;
-      flex-basis: var(--row-end-width);
-      width: var(--row-end-width);
-      min-width: var(--row-end-width);
-      max-width: var(--row-end-width);
     }
     #convList#convList .conv-item .conv-main-row.has-inline-step > .conv-row-end:has(> .conv-decision-report-btn):has(> .conv-row-popout) {
       --row-end-width: 88px;
