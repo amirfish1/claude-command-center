@@ -22324,7 +22324,7 @@
         const recommended = ranked && !p.recent;
         const isSel = p.engine === currentEngine && _normalizeModelId(p.model) === _normalizeModelId(currentModel)
           && (!recommended || (p.effort || '') === currentEffort);
-        const label = (p.recent ? 'Recent · ' : '') + getModelPillLabel(p.engine, p.model, recommended ? p.effort : '');
+        const label = (p.recent ? 'Recent · ' : '') + getModelPillLabel(p.engine, p.model, recommended || p.recent ? p.effort : '');
         const badge = sharedState.MODEL_PICKER_ENGINE_GLYPHS[p.engine] || '?';
         const badgeClass = 'orch-glyph orch-glyph-' + p.engine;
         const title = [recommended ? '#' + p.rank : p.recent ? 'Recently used · manual choice' : '', p.engine, p.model, recommended ? p.effort : '', recommended ? p.reason : ''].filter(Boolean).join(' · ');
@@ -22356,6 +22356,14 @@
             renderNsAdvisor();
           } else {
             selectSpawnPick(chip.getAttribute('data-engine'), chip.getAttribute('data-model'));
+            // A recent chip names the effort it was used at; apply it too.
+            const effortSelect = sharedState.$convInputEffortSelect;
+            const recentEffort = picks[index]?.recent ? picks[index].effort : '';
+            if (recentEffort && effortSelect && Array.from(effortSelect.options).some(o => o.value === recentEffort && !o.disabled)) {
+              effortSelect.value = recentEffort;
+              sharedState.spawnEffortChoiceDirty = true;
+              (0, sharedState.updateInputBar)();
+            }
             if (ranked) renderNsAdvisor();
           }
           const overrides = document.getElementById('nsModelOverrides');
