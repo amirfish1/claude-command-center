@@ -12,12 +12,38 @@
   function isClosed(id, session) {
     try { return sessionStorage.getItem(closedKey(id)) === session; } catch (_) { return false; }
   }
+  const selectedSessions = new WeakMap();
+  function syncAppButtons() {
+    if (!dashboard) return;
+    for (const pane of document.querySelectorAll('.conv-pane')) {
+      const bar = pane.querySelector('[data-role="pane-titlebar"]');
+      if (!bar) continue;
+      const session = selectedSessions.get(pane) || pane.dataset.convId;
+      const app = session && apps.find(item => attached.get(item.id) === session);
+      let button = bar.querySelector('.ccc-reopen-app');
+      if (!app) { button?.remove(); continue; }
+      if (!button) {
+        button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'ccc-reopen-app';
+        button.onclick = () => open(button.dataset.app, true);
+        bar.append(button);
+      }
+      button.dataset.app = app.id;
+      button.textContent = 'Open ' + app.label;
+    }
+  }
   if (dashboard) {
+    window.addEventListener('ccc:conversation-selected', event => {
+      if (event.detail.paneEl) selectedSessions.set(event.detail.paneEl, event.detail.threadId);
+      syncAppButtons();
+    });
     // The overview resolves saved attachments and session handoffs on the server.
     fetch('/api/apps/routines', {cache:'no-store'}).then(r => r.json()).then(r => {
       for (const [id, info] of Object.entries(r.apps || {})) {
         if (!attached.has(id)) attached.set(id, info.agent);
       }
+      syncAppButtons();
     }).catch(() => {});
     window.cccOpenPreviewSession = session => {
       const match = apps.find(app => {
@@ -27,7 +53,10 @@
       return !!session && !!match && open(match.id, true, false, 'agent');
     };
     window.addEventListener('ccc:app-attachment', event => {
-      if (frame && event.detail.frame === frame) attached.set(event.detail.app, event.detail.session);
+      if (frame && event.detail.frame === frame) {
+        attached.set(event.detail.app, event.detail.session);
+        syncAppButtons();
+      }
     });
     window.cccCloseAppView = async (source, id, session) => {
       if (source !== frame || frame.hidden) return;
@@ -46,6 +75,7 @@
   const style = document.createElement('style');
   style.textContent = `
     #cccMobileAppFrame { position:fixed; top:calc(var(--app-vv-top, 0px) + env(safe-area-inset-top, 0px)); left:env(safe-area-inset-left, 0px); width:calc(100% - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)); height:max(0px, calc(var(--app-vh, 100dvh) - env(safe-area-inset-top, 0px) - var(--ccc-mobile-app-nav-height, 70px))); border:0; background:var(--bg,#0f1115); z-index:900; }
+    .ccc-reopen-app { flex:none; font:inherit; font-size:12px; color:var(--accent); background:var(--surface); border:1px solid var(--border); border-radius:5px; padding:4px 8px; cursor:pointer; }
     #cccMobileAppFrame[hidden] { display:none; }
     html:not(.has-mobile-bottom-nav) #cccMobileAppFrame { top:0; left:var(--ccc-app-left, var(--ccc-rail-w, 76px)); width:calc(100% - var(--ccc-app-left, var(--ccc-rail-w, 76px))); height:100%; }
     body.ccc-mobile-app-open #pwaInstallBanner { display:none !important; }
@@ -247,7 +277,7 @@
     mark();
     if (document.readyState === 'complete') restore();
   }
-  window.addEventListener('ccc:apps', e => { apps = e.detail; render(); });
+  window.addEventListener('ccc:apps', e => { apps = e.detail; render(); syncAppButtons(); });
   if (!dashboard) window.addEventListener('resize', render);
   window.addEventListener('popstate', restore);
   window.addEventListener('ccc:dashboard-ready', restore);

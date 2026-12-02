@@ -81,7 +81,8 @@
     '.ccck-pick:hover,.ccck-pick[aria-current]{background:var(--k-tile);border-color:var(--k-line)}',
     '.ccck-pick .t{display:flex;gap:6px;align-items:center;font-size:13px}.ccck-pick .m{font-size:12px;color:var(--k-muted)}',
     '@media(max-width:900px){.ccck-shell{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}.ccck-modes{display:flex;gap:6px;padding:8px 12px;border-bottom:1px solid var(--k-line);background:var(--k-panel)}.ccck-grip,.ccck-swap{display:none}.ccck-content,.ccck-side{height:auto;min-height:0}.ccck-shell[data-mode="app"] .ccck-side,.ccck-shell[data-mode="agent"] .ccck-content{display:none}}',
-    '.ccck-app-tools{display:flex;justify-content:flex-end;align-items:center;gap:6px;padding:4px 8px;background:var(--k-panel);border-bottom:1px solid var(--k-line);grid-column:1/-1;order:-3}',
+    '.ccck-app-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 10px;background:var(--k-panel);border-bottom:1px solid var(--k-line);grid-column:1/-1;order:-3}',
+    '.ccck-app-tools .ccck-identity{margin:0 auto 0 0;font:650 17px/1.3 system-ui;color:var(--k-text)}',
     '.ccck-shell{grid-template-rows:auto minmax(0,1fr)}.ccck-shell>.ccck-content,.ccck-shell>.ccck-side{height:100%;min-height:0}',
     '@media(max-width:900px){.ccck-shell{grid-template-rows:auto auto minmax(0,1fr)}}',
     '.ccck-modes .ccck-btn[aria-pressed="true"]{border-color:var(--k-accent)}',
@@ -343,7 +344,7 @@
     }
     Object.keys(frameFor).forEach(function (k) { frameFor[k].hidden = k !== id; });
     hero.hidden = true;
-    barName.textContent = label || 'Agent';
+    barName.textContent = id === agentId ? '' : label;
     backBtn.hidden = id === agentId || !agentId;
   }
   function showHero(html) { hero.hidden = false; hero.innerHTML = html; }
@@ -423,13 +424,13 @@
     content.parentNode.insertBefore(shell, content);
     var modes = $('nav', 'ccck-modes', '<button type="button" class="ccck-btn" data-mode="app" aria-pressed="true">App</button><button type="button" class="ccck-btn" data-mode="agent" aria-pressed="false">Agent</button>');
     var grip = $('div', 'ccck-grip'); grip.setAttribute('role', 'separator'); grip.setAttribute('aria-orientation', 'vertical'); grip.title = 'Drag to resize';
-    var side = $('aside', 'ccck-side', '<div class="ccck-bar"><span data-k="name">Agent</span><span class="sp"></span><button type="button" class="ccck-btn" data-k="back" hidden>Back to the app’s agent</button><button type="button" class="ccck-btn" data-k="pick" title="Use one of your sessions as this app’s agent">Use a session</button><button type="button" class="ccck-btn" data-k="fresh" title="Start a new agent for this app">New agent</button></div><div class="ccck-tips" hidden></div><div class="ccck-frames"><div class="ccck-hero"></div></div>');
+    var side = $('aside', 'ccck-side', '<div class="ccck-app-tools"><span data-k="name"></span><button type="button" class="ccck-btn" data-k="back" hidden>Back to the app’s agent</button><button type="button" class="ccck-btn" data-k="pick" title="Use one of your sessions as this app’s agent">Use a session</button><button type="button" class="ccck-btn" data-k="fresh" title="Start a new agent for this app">New agent</button></div><div class="ccck-tips" hidden></div><div class="ccck-frames"><div class="ccck-hero"></div></div>');
     content.classList.add('ccck-content');
     shell.append(modes, content, grip, side);
     var swap = $('button', 'ccck-btn ccck-swap');
     swap.type = 'button';
     swap.textContent = 'Swap panes';
-    side.querySelector('.ccck-bar').append(swap);
+
     var orderKey = 'ccc-workspace-conversation-side';
     function applyOrder(value) {
       shell.dataset.conversationSide = value === 'left' || value === 'right'
@@ -451,7 +452,26 @@
     var enter = function () { setMode(window.frameElement?.dataset.workspaceMode === 'agent' ? 'agent' : 'app'); };
     enter();
     window.addEventListener('ccc:workspace-entry', enter);
-    var tools = $('div', 'ccck-app-tools');
+    var tools = side.querySelector('.ccck-app-tools');
+    var catalog;
+    try {
+      catalog = window.parent.cccRailApps?.find(function (app) { return app.id === APP; })
+        || window.parent.__cccStartupApp;
+    } catch (_) {}
+    var label = catalog?.id === APP ? catalog.label : document.title.split(' · ')[0] || APP;
+    var heading = content.querySelector('h1');
+    var icon = catalog?.id === APP ? catalog.icon : '';
+    var identity = $('h1', 'ccck-identity');
+    identity.textContent = [icon, label].filter(Boolean).join(' ');
+    if (heading && !heading.children.length) {
+      var plain = function (text) { return text.replace(/^[^\p{L}\p{N}]+/u, '').trim(); };
+      if (plain(heading.textContent) === label) {
+        if (!icon) identity.textContent = heading.textContent;
+        heading.hidden = true;
+      }
+    }
+    tools.prepend(identity);
+    tools.append(swap);
     var reload = $('button', 'ccck-btn', 'Refresh app');
     reload.type = 'button';
     reload.onclick = function () {
@@ -474,19 +494,21 @@
       var sug = b && state && (state.suggestions || [])[+b.dataset.tip];
       if (sug) fillComposer(sug.prompt);
     });
-    barName = side.querySelector('[data-k="name"]'); backBtn = side.querySelector('[data-k="back"]');
+    barName = tools.querySelector('[data-k="name"]'); backBtn = tools.querySelector('[data-k="back"]');
     showHero('<div>Opening the agent…</div>');
     modes.addEventListener('click', function (e) { var b = e.target.closest('[data-mode]'); if (b) setMode(b.dataset.mode); });
-    side.addEventListener('click', function (e) {
+    function handleAgentAction(e) {
       var k = e.target.closest('[data-k]'); k = k && k.dataset.k;
       var pick = e.target.closest('[data-sid]');
       if (pick) { usePicked(pick.dataset.sid); return; }
       if (k === 'start') startAgent(false);
-      else if (k === 'pick') pickSession();
+      else if (k === 'pick') { setMode('agent'); pickSession(); }
       else if (k === 'unpick') { if (agentId) showSession(agentId, 'Agent'); else noAgent(); }
       else if (k === 'back') showSession(agentId, 'Agent');
       else if (k === 'fresh' && confirm('Start a new agent for this app? The current one stays in your sessions.')) startAgent(true);
-    });
+    }
+    side.addEventListener('click', handleAgentAction);
+    tools.addEventListener('click', handleAgentAction);
     // Drag to resize; the width is remembered on this browser.
     var key = 'ccc-app-side-w';
     var set = function (w) { w = Math.max(320, Math.min(shell.clientWidth * 0.75, w)); shell.style.setProperty('--ccck-w', w + 'px'); return w; };

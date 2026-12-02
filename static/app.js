@@ -30502,6 +30502,10 @@
           toggleConversationRowSelection(item);
           return;
         }
+        if (document.body.matches('.ccc-mobile-app-open, .ccc-core-app-open')) {
+          activateConversationRowFromTap(item, ev, { allowTitle: true, source: 'click' });
+          return;
+        }
         // A group-chat reader repurposes #conversationsView without always
         // resetting currentConversation/the row's stale .active class in
         // lockstep — clicking a row's title while it's showing must still

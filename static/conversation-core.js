@@ -23503,6 +23503,7 @@
     for (const key of keys) {
       if (prefs[key] && conversationBgPaletteItem(prefs[key]).id === prefs[key]) return prefs[key];
     }
+    if (sharedState.APP_EMBED_MODE) return _effectiveThemeIsLight() ? 'mist' : 'slate';
     // No explicit pick → theme-aware default so the conversation abides the
     // colour scheme (CCC-158) instead of always showing the dark charcoal.
     return _effectiveThemeIsLight() ? sharedState.CONV_BG_DEFAULT_LIGHT : sharedState.CONV_BG_DEFAULT;
