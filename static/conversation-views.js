@@ -2396,6 +2396,30 @@ onDashboardDocumentReady(() => {
       });
     }
     if ($statusRail && $statusRailResizer) {
+      const orderKey = 'ccc-workspace-conversation-side';
+      const swap = document.createElement('button');
+      swap.type = 'button';
+      swap.className = 'file-viewer-refresh workspace-swap-panes';
+      swap.textContent = 'Swap panes';
+      const header = $statusRail.querySelector('.file-viewer-header');
+      if (header) header.querySelector('.file-viewer-title-group').after(swap);
+      const style = document.createElement('link');
+      style.rel = 'stylesheet';
+      style.href = '/static/workspace-pane-order.css';
+      document.head.appendChild(style);
+      const applyOrder = value => {
+        $statusRail.classList.toggle('artifact-first', value === 'right');
+      };
+      try { applyOrder(localStorage.getItem(orderKey)); } catch (_) {}
+      swap.onclick = () => {
+        const value = $statusRail.classList.contains('artifact-first') ? 'left' : 'right';
+        applyOrder(value);
+        try { localStorage.setItem(orderKey, value); } catch (_) {}
+      };
+      window.addEventListener('storage', event => {
+        if (event.key === orderKey || event.key === null) applyOrder(event.newValue);
+      });
+      const artifactFirst = () => $statusRail.matches('.file-viewer-active.artifact-first');
       let railStartX = 0;
       let railStartWidth = STATUS_RAIL_DEFAULT_WIDTH;
       let railCollapseOnRelease = false;
@@ -2404,11 +2428,13 @@ onDashboardDocumentReady(() => {
         const pane = document.querySelector('.conv-pane.is-active')
           || document.querySelector('.conv-pane[data-pane-id="' + (0, sharedState.activePaneId)() + '"]')
           || document.querySelector('.conv-pane');
+        if (artifactFirst()) return rawWidth <= STATUS_RAIL_COLLAPSE_WIDTH
+          || e.clientX <= (pane?.getBoundingClientRect().left || 0) + 28;
         const right = pane ? pane.getBoundingClientRect().right : window.innerWidth;
         return rawWidth <= STATUS_RAIL_COLLAPSE_WIDTH || e.clientX >= right - 28;
       };
       const _railMove = (e) => {
-        const raw = railStartWidth + (railStartX - e.clientX);
+        const raw = railStartWidth + (railStartX - e.clientX) * (artifactFirst() ? -1 : 1);
         railCollapseOnRelease = _railShouldCollapse(e, raw);
         if (!railCollapseOnRelease) {
           _setStatusRailWidth(raw, false);
@@ -2459,7 +2485,7 @@ onDashboardDocumentReady(() => {
         if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
           e.preventDefault();
           _setStatusRailCollapsed(false, true);
-          _setStatusRailWidth(current + (e.key === 'ArrowLeft' ? step : -step), true);
+          _setStatusRailWidth(current + (e.key === 'ArrowLeft' ? step : -step) * (artifactFirst() ? -1 : 1), true);
         } else if (e.key === 'Home') {
           e.preventDefault();
           _setStatusRailCollapsed(false, true);

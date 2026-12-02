@@ -55,13 +55,13 @@
     ':root{--k-bg:#0f1115;--k-panel:#161a21;--k-line:#2b323d;--k-text:#edf0f5;--k-muted:#a8b2c2;--k-accent:#80b9ff;--k-good:#8bd8ac;--k-bad:#ff8f8f;--k-tile:#1d232d}',
     '[data-theme="light"]{--k-bg:#f5f6f8;--k-panel:#fff;--k-line:#d9dee6;--k-text:#1a1f29;--k-muted:#5d6878;--k-accent:#1f6fd0;--k-good:#1c8a50;--k-bad:#c62828;--k-tile:#eef1f5}',
     '.ccck-shell{display:grid;grid-template-columns:minmax(0,1fr) 5px var(--ccck-w,36%);height:100vh;color:var(--k-text)}',
-    '@media(min-width:901px){.ccck-workspace-preview{grid-template-columns:min(var(--ccck-w,36%),75%) 5px minmax(0,1fr)}}',
+    '@media(min-width:901px){.ccck-shell{grid-template-columns:minmax(0,1fr) 5px min(var(--ccck-w,36%),75%)}.ccck-shell[data-conversation-side="left"]{grid-template-columns:min(var(--ccck-w,36%),75%) 5px minmax(0,1fr)}.ccck-shell[data-conversation-side="left"] .ccck-side{order:-2}.ccck-shell[data-conversation-side="left"] .ccck-grip{order:-1}}',
     '.ccck-content{min-width:0;overflow:auto;height:100vh}',
     '.ccck-wrapped{display:flex;flex-direction:column}.ccck-wrapped>iframe{flex:1;min-height:0}',
     '.ccck-grip{cursor:col-resize;background:var(--k-line);touch-action:none}.ccck-grip:hover,body.ccck-drag .ccck-grip{background:var(--k-accent)}',
     'body.ccck-drag iframe{pointer-events:none}body.ccck-drag{user-select:none;cursor:col-resize}',
     '.ccck-side{min-width:0;display:flex;flex-direction:column;background:var(--k-panel);height:100vh}',
-    '.ccck-bar{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--k-line);font:600 13px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}',
+    '.ccck-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--k-line);font:600 13px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}',
     '.ccck-bar .sp{flex:1}',
     '.ccck-btn{font:inherit;font-weight:500;font-size:13px;color:var(--k-text);background:none;border:1px solid var(--k-line);border-radius:8px;padding:5px 11px;cursor:pointer}',
     '.ccck-btn:hover{border-color:var(--k-accent)}.ccck-btn:disabled{opacity:.55;cursor:default}',
@@ -80,7 +80,7 @@
     '.ccck-pick{display:flex;flex-direction:column;gap:2px;width:100%;text-align:left;font:inherit;color:var(--k-text);background:none;border:1px solid transparent;border-radius:8px;padding:7px 8px;cursor:pointer}',
     '.ccck-pick:hover,.ccck-pick[aria-current]{background:var(--k-tile);border-color:var(--k-line)}',
     '.ccck-pick .t{display:flex;gap:6px;align-items:center;font-size:13px}.ccck-pick .m{font-size:12px;color:var(--k-muted)}',
-    '@media(max-width:900px){.ccck-shell{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}.ccck-modes{display:flex;gap:6px;padding:8px 12px;border-bottom:1px solid var(--k-line);background:var(--k-panel)}.ccck-grip{display:none}.ccck-content,.ccck-side{height:auto;min-height:0}.ccck-shell[data-mode="app"] .ccck-side,.ccck-shell[data-mode="agent"] .ccck-content{display:none}}',
+    '@media(max-width:900px){.ccck-shell{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}.ccck-modes{display:flex;gap:6px;padding:8px 12px;border-bottom:1px solid var(--k-line);background:var(--k-panel)}.ccck-grip,.ccck-swap{display:none}.ccck-content,.ccck-side{height:auto;min-height:0}.ccck-shell[data-mode="app"] .ccck-side,.ccck-shell[data-mode="agent"] .ccck-content{display:none}}',
     '.ccck-modes .ccck-btn[aria-pressed="true"]{border-color:var(--k-accent)}',
     '.ccck-routines{font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--k-text)}',
     '.ccck-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}',
@@ -419,7 +419,25 @@
     var grip = $('div', 'ccck-grip'); grip.setAttribute('role', 'separator'); grip.setAttribute('aria-orientation', 'vertical'); grip.title = 'Drag to resize';
     var side = $('aside', 'ccck-side', '<div class="ccck-bar"><span data-k="name">Agent</span><span class="sp"></span><button type="button" class="ccck-btn" data-k="back" hidden>Back to the app’s agent</button><button type="button" class="ccck-btn" data-k="pick" title="Use one of your sessions as this app’s agent">Use a session</button><button type="button" class="ccck-btn" data-k="fresh" title="Start a new agent for this app">New agent</button></div><div class="ccck-tips" hidden></div><div class="ccck-frames"><div class="ccck-hero"></div></div>');
     content.classList.add('ccck-content');
-    shell.append(modes, workspacePreview ? side : content, grip, workspacePreview ? content : side);
+    shell.append(modes, content, grip, side);
+    var swap = $('button', 'ccck-btn ccck-swap');
+    swap.type = 'button';
+    swap.textContent = 'Swap panes';
+    side.querySelector('.ccck-bar').append(swap);
+    var orderKey = 'ccc-workspace-conversation-side';
+    function applyOrder(value) {
+      shell.dataset.conversationSide = value === 'left' || value === 'right'
+        ? value : (workspacePreview ? 'left' : 'right');
+    }
+    applyOrder(null);
+    try { applyOrder(localStorage.getItem(orderKey)); } catch (_) {}
+    swap.onclick = function () {
+      applyOrder(shell.dataset.conversationSide === 'left' ? 'right' : 'left');
+      try { localStorage.setItem(orderKey, shell.dataset.conversationSide); } catch (_) {}
+    };
+    window.addEventListener('storage', function (event) {
+      if (event.key === orderKey || event.key === null) applyOrder(event.newValue);
+    });
     if (workspacePreview) {
       shell.classList.add('ccck-workspace-preview');
       modes.querySelector('[data-mode="agent"]').textContent = 'Conversation';
@@ -455,7 +473,7 @@
       e.preventDefault(); grip.setPointerCapture(e.pointerId); document.body.classList.add('ccck-drag');
       var move = function (ev) {
         var rect = shell.getBoundingClientRect();
-        var w = set(workspacePreview ? ev.clientX - rect.left : rect.right - ev.clientX);
+        var w = set(shell.dataset.conversationSide === 'left' ? ev.clientX - rect.left : rect.right - ev.clientX);
         try { localStorage.setItem(key, String(Math.round(w))); } catch (_) {}
       };
       var up = function () { document.body.classList.remove('ccck-drag'); grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', up); };

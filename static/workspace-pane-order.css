@@ -1,0 +1,19 @@
+/* Mirror the grid tracks while preserving text direction in both panes. */
+body.status-pos-right .conv-pane.has-status-rail:has(> .file-viewer-active.artifact-first) {
+  direction: rtl;
+}
+body.status-pos-right .conv-pane.has-status-rail:has(> .file-viewer-active.artifact-first) > * {
+  direction: ltr;
+}
+#statusRail.file-viewer-active.artifact-first {
+  border-left: 0;
+  border-right: 1px solid var(--border);
+}
+#statusRail.file-viewer-active.artifact-first > .status-rail-resizer {
+  left: auto;
+  right: -9px;
+}
+.file-viewer-header .workspace-swap-panes {
+  width: auto;
+  white-space: nowrap;
+}
