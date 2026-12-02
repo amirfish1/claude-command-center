@@ -16,7 +16,7 @@ class CompactScripts:
     # These assets are private closures with explicit window exports. Other
     # classic scripts may share top-level bindings with their neighbors.
     SCOPED_SCRIPTS = frozenset((
-        "app.js", "conversation-core.js", "conversation-details.js",
+        "app.js", "dashboard-chrome.js", "conversation-core.js", "conversation-details.js",
         "conversation-chrome.js", "conversation-interactions.js",
         "conversation-views.js", "conversation-services.js",
         "conversation-content.js", "conversation-defaults.js",

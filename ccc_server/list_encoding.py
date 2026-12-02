@@ -137,7 +137,7 @@ def representation(raw, gzip_body, accept, *, encode_gzip=None, encodings=None):
     return raw, None
 
 
-def snapshot_representation(payload, accept, encoded=None):
+def snapshot_representation(payload, accept, encoded=None, *, zstd_level=3):
     """Negotiate a full JSON snapshot, reusing encodings when retained."""
     if encoded is None:
         encoded = {}
@@ -157,7 +157,7 @@ def snapshot_representation(payload, accept, encoded=None):
             body = raw
         else:
             try:
-                body = _zstd(raw) if encoding == "zstd" else gzip.compress(raw, compresslevel=5)
+                body = _zstd(raw, level=zstd_level) if encoding == "zstd" else gzip.compress(raw, compresslevel=5)
             except Exception:
                 body = None
         if body is not None:

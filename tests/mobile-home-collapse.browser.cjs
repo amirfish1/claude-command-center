@@ -10,7 +10,7 @@ const path = require('node:path');
 const puppeteer = require('../require-puppeteer.js');
 const {findChromePath} = require('../puppeteer-browser-config.js');
 const root = path.resolve(__dirname, '..');
-const source = fs.readFileSync(process.env.CCC_COLLAPSE_SOURCE || path.join(root, 'static/app.js'), 'utf8');
+const source = fs.readFileSync(process.env.CCC_COLLAPSE_SOURCE || path.join(root, 'static/dashboard-chrome.js'), 'utf8');
 const controller = source.slice(source.indexOf('(function initMobileHomeCollapse()'),
   source.indexOf('// CI, usage and savings', source.indexOf('(function initMobileHomeCollapse()')));
 const css = fs.readFileSync(path.join(root, 'static/app.css'), 'utf8');

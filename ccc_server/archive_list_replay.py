@@ -57,6 +57,26 @@ class _DigestWriter:
         self.digest.update(data)
 
 
+def startup_title_rows(payload):
+    """Project the bounded preview to the fields used by the loading screen."""
+    rows = []
+    for row in payload["conversations"][:500]:
+        if row.get("archived") or row.get("trashed") or row.get("source") in ("github_pr", "backlog"):
+            continue
+        session_id = row.get("id")
+        if not isinstance(session_id, str) or not session_id or len(session_id) > 512:
+            continue
+        title = row.get("display_name") or row.get("ai_title") or row.get("first_message") or session_id
+        rows.append({
+            "id": session_id,
+            "session_id": row.get("session_id"),
+            "source": row.get("source"),
+            "session_cwd": row.get("session_cwd"),
+            "display_name": title,
+        })
+    return {"conversations": rows}
+
+
 def payload_fingerprint(payload):
     """Hash ordered JSON-compatible values without keeping the serialized copy."""
     writer = _DigestWriter()

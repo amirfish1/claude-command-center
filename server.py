@@ -22631,6 +22631,9 @@ _ARCHIVE_LIST_INITIAL_BODY_CACHE = ByteBudgetCache(
 _ARCHIVE_LIST_INITIAL_BODY_LOCK = threading.Lock()
 _ARCHIVE_LIST_INITIAL_BUILD_LOCKS = {}
 _ARCHIVE_LIST_INITIAL_PREFILL = ("zstd", "gzip")
+# The bounded startup preview shares the connection with dashboard assets.
+# A modestly denser zstd snapshot saves transfer time even on cache misses.
+_ARCHIVE_LIST_PREVIEW_ZSTD_LEVEL = 8
 # Live-session (overlay) rows change the version every few seconds while a
 # session works. The page replaces the preview with its full read moments
 # later, so the newest preview of the same snapshot, context and mutation
@@ -22705,7 +22708,8 @@ def _archive_list_initial_encoded(cache_key, rows, window, from_cache, body_ver,
                 if prefill:
                     from ccc_server.list_encoding import snapshot_representation
                     for encoding in _ARCHIVE_LIST_INITIAL_PREFILL:
-                        snapshot_representation(None, encoding, encoded)
+                        snapshot_representation(None, encoding, encoded,
+                                                zstd_level=_ARCHIVE_LIST_PREVIEW_ZSTD_LEVEL)
                 expires = expiry[0] if expiry else float("inf")
                 with _ARCHIVE_LIST_INITIAL_BODY_LOCK:
                     _ARCHIVE_LIST_INITIAL_BODY_CACHE.put(key, (expires, encoded), 2 * len(raw) + 512)
@@ -22923,7 +22927,8 @@ def _archive_list_indexed_initial_encoded(cache_options, *, phases=None, source_
                 if prefill:
                     from ccc_server.list_encoding import snapshot_representation
                     for encoding in _ARCHIVE_LIST_INITIAL_PREFILL:
-                        snapshot_representation(None, encoding, encoded)
+                        snapshot_representation(None, encoding, encoded,
+                                                zstd_level=_ARCHIVE_LIST_PREVIEW_ZSTD_LEVEL)
                 total_count = payload["total_count"]
                 if built.get("version") is not None:
                     with _ARCHIVE_LIST_BODY_LOCK:
@@ -35890,11 +35895,17 @@ _COMPACT_SCRIPTS = CompactScripts(os.environ.get(
 ))
 
 
+def _static_asset_bundle(name):
+    from ccc_server.conversation_assets import ConversationScript
+
+    return ConversationScript(STATIC_DIR, name, compact_assets=_COMPACT_SCRIPTS.assets)
+
+
 def _static_asset_url(name):
-    from ccc_server.conversation_assets import BUNDLES, ConversationScript
+    from ccc_server.conversation_assets import BUNDLES
     try:
         if name in BUNDLES:
-            stamp = ConversationScript(STATIC_DIR, name).metadata()[0]
+            stamp = _static_asset_bundle(name).metadata()[0]
         else:
             asset = STATIC_DIR / name
             info = asset.stat()
@@ -35942,10 +35953,13 @@ def _load_index_html(app_embed=False, app_shell=False, selected_app=None):
             return mark(application_shell_page(html, selected_app=selected_app), 'app-shell-boot.js')
         # Reuse the pane's token-preserving stylesheet representation on
         # the main dashboard. Both pages can share the prepared encoding.
-        from ccc_server.conversation_assets import STYLE_NAME
+        from ccc_server.conversation_assets import DASHBOARD_SCRIPT, STYLE_NAME, dashboard_page
         html = html.replace('href="/static/app.css"', f'href="/static/{STYLE_NAME}"', 1)
+        html, grouped = dashboard_page(html)
+        if grouped:
+            html = html.replace('<html lang="en">', '<html lang="en" data-ccc-startup-titles>', 1)
         preloads = []
-        for name in ("app.js", "conversation-core.js"):
+        for name in ((DASHBOARD_SCRIPT,) if grouped else ("app.js", "conversation-core.js")):
             src = f'src="/static/{name}"'
             tag = f'<script {src}></script>'
             if tag in html:
@@ -36494,7 +36508,7 @@ _STATIC_GZIP_CACHE = ByteBudgetCache(max_bytes=16 << 20, max_entries=256)
 
 def _conversation_encoding_cache_keys():
     from ccc_server.conversation_assets import encoding_cache_keys
-    return encoding_cache_keys(STATIC_DIR)
+    return encoding_cache_keys(STATIC_DIR, _COMPACT_SCRIPTS.assets)
 
 
 # One dashboard boot alone needs ~100 entries, and each immutable script
@@ -36647,20 +36661,27 @@ def _static_br_worker():
 
 def _static_br_schedule_page_assets():
     """Queue the dashboard page's own scripts and styles after a restart."""
-    from ccc_server.conversation_assets import BUNDLES, ConversationScript
+    from ccc_server.conversation_assets import BUNDLES, DASHBOARD_SCRIPT
     try:
         names = dict.fromkeys(m.group(2) for m in _STATIC_URL_RE.finditer(
             (STATIC_DIR / "index.html").read_text(encoding="utf-8", errors="replace")))
     except OSError:
         return
-    def precompress(key, body):
-        _static_br_schedule((key, "br"), lambda: body, lambda: key)
-
-    _COMPACT_SCRIPTS.prepare(STATIC_DIR, names, _STATIC_ENCODING_DISK_CACHE, precompress)
-    for name in [*names, *(n for n in BUNDLES if n not in names)]:
+    prepared = []
+    _COMPACT_SCRIPTS.prepare(STATIC_DIR, names, _STATIC_ENCODING_DISK_CACHE,
+                             lambda key, body: prepared.append((key, body)))
+    bundle = _static_asset_bundle(DASHBOARD_SCRIPT)
+    try:
+        key = bundle.metadata()[1]
+        _static_br_schedule((key, "br"), bundle.read_bytes, lambda b=bundle: b.metadata()[1])
+    except OSError:
+        pass
+    for key, body in prepared:
+        _static_br_schedule((key, "br"), lambda b=body: b, lambda k=key: k)
+    for name in dict.fromkeys((*names, *(name for name in BUNDLES if name != DASHBOARD_SCRIPT))):
         try:
             if name in BUNDLES:
-                bundle = ConversationScript(STATIC_DIR, name)
+                bundle = _static_asset_bundle(name)
                 key = bundle.metadata()[1]
                 _static_br_schedule((key, "br"), bundle.read_bytes, lambda b=bundle: b.metadata()[1])
                 continue
@@ -39850,11 +39871,10 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
             self.wfile.write(body)
         elif path in ("/static/conversation-app.js", "/static/conversation-extensions.js",
                       "/static/conversation-deferred.js", "/static/conversation-extensions.css",
-                      "/static/conversation-base.css"):
-            from ccc_server.conversation_assets import ConversationScript
+                      "/static/conversation-base.css", "/static/dashboard-startup.js"):
             name = path.removeprefix("/static/")
             self._send_static_asset(None, "text/css" if name.endswith(".css") else "application/javascript",
-                                    parsed.query, bundle=ConversationScript(STATIC_DIR, name))
+                                    parsed.query, bundle=_static_asset_bundle(name))
         elif path.startswith("/static/"):
             # Serve allow-listed assets from the static/ directory.
             # index.html is intentionally excluded (extension allowlist blocks .html).
@@ -40982,6 +41002,7 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
             if not re.fullmatch(r"[0-9a-f]{64}", saved_order):
                 saved_order = ""
             initial = qs.get("initial", ["0"])[0] == "1"
+            startup_titles = initial and qs.get("startup_titles") == ["1"]
             scoped_layouts = window == "7d" and qs.get("row_layouts") == ["1"]
             cold_seven_day = window == "7d" and not since and stale_ok and not any(cache_options.values())
             seven_day_layer_requested = (cold_seven_day and scoped_layouts
@@ -41036,7 +41057,7 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                         diagnostics=indexed_cache)
                 if indexed is not None:
                     with _archive_history_timing(indexed_source, "send"):
-                        self._send_archive_list_preview(None, encoded=indexed)
+                        self._send_archive_list_preview(None, encoded=indexed, titles=startup_titles)
                     record_diag("list_server", (time.perf_counter() - _lt0) * 1000.0, {
                         "window": window, "initial": True, "indexed": True, "status": 200,
                         "rows_src": indexed_cache.pop("total_count", None), "projection": indexed_phases,
@@ -41152,9 +41173,9 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                             selection_version=selection_version, _wire_only=window == "7d")
                     _initial_payload_end = time.perf_counter()
                     if _initial_encoded is None:
-                        self._send_archive_list_preview(_initial_payload)
+                        self._send_archive_list_preview(_initial_payload, titles=startup_titles)
                     else:
-                        self._send_archive_list_preview(None, encoded=_initial_encoded)
+                        self._send_archive_list_preview(None, encoded=_initial_encoded, titles=startup_titles)
                 record_diag("list_server", (time.perf_counter() - _lt0) * 1000.0, {
                     "window": window, "initial": True, "status": 200,
                     "rows_src": len(rows or []),
@@ -51971,7 +51992,7 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
             if compact_body is not None:
                 _static_br_schedule((key, "br"), lambda: compact_body, lambda: key)
             elif bundle is not None:
-                _static_br_schedule((key, "br"), bundle.read_bytes, lambda: bundle.metadata()[1])
+                _static_br_schedule((key, "br"), bundle.read_bytes, lambda b=bundle: b.metadata()[1])
             else:
                 _static_br_schedule((key, "br"), resolved.read_bytes,
                                     lambda: _static_file_encoding_key(resolved, resolved.stat()))
@@ -52174,10 +52195,25 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
             return "abandoned"
         return self._send_archive_list_body(raw, gzip_body, etag_val)
 
-    def _send_archive_list_preview(self, payload, *, encoded=None):
+    def _send_archive_list_preview(self, payload, *, encoded=None, titles=False):
         from ccc_server.list_encoding import snapshot_representation
 
-        body, encoding = snapshot_representation(payload, self.headers.get("Accept-Encoding", ""), encoded)
+        if titles:
+            from ccc_server.archive_list_replay import startup_title_rows
+
+            full = encoded
+            if full is None:
+                payload = startup_title_rows(payload)
+            else:
+                encoded = full.get("startup_titles")
+                if encoded is None:
+                    raw = json.dumps(startup_title_rows(json.loads(full[None][0])),
+                                     separators=(",", ":")).encode()
+                    encoded = full.setdefault("startup_titles", {None: (raw, None)})
+
+        body, encoding = snapshot_representation(
+            payload, self.headers.get("Accept-Encoding", ""), encoded,
+            zstd_level=_ARCHIVE_LIST_PREVIEW_ZSTD_LEVEL)
         self._write_json_response(200, body, encoding, None, None, vary_encoding=True)
 
     def _send_archive_list_body(self, raw, gzip_body, etag_val, extra_headers=()):

@@ -161,7 +161,10 @@
     await (0, sharedState._whenDashboardUncovered)();
     const early = window.__cccArchiveBootstrap;
     delete window.__cccArchiveBootstrap;
-    if (early && early.url === sharedState._archiveBootstrapUrl) return early.promise;
+    if (early && early.url === sharedState._archiveBootstrapUrl) {
+      if (!window.__cccArchiveSnapshot) early.demandRecent?.();
+      return early.promise;
+    }
     const _archiveBootstrapController = new AbortController();
     const _archiveBootstrapTimeout = setTimeout(() => {
       try { _archiveBootstrapController.abort(); } catch (_) {}

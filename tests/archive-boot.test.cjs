@@ -7,13 +7,14 @@ const archiveLoader = functions(['_decodeArchiveRowLayouts', '_perfListDirect', 
 const boot = fs.readFileSync(require.resolve('../static/archive-boot.js'), 'utf8');
 const defaults = fs.readFileSync(require.resolve('../static/conversation-defaults.js'), 'utf8');
 
-function start({search='', framed=false, fail=false, saved=null, clock}={}) {
+function start({search='', framed=false, fail=false, saved=null, titles=false, clock}={}) {
   const reads=[], timers=[], cleared=[];
   const window={}; window.self=window; window.top=framed?{}:window;
-  const response={ok:true};
+  if (titles) window.document = {documentElement:{hasAttribute:name=>name==='data-ccc-startup-titles'}};
+  const response={ok:true,json:async()=>({conversations:[{id:'one',display_name:'Title'}]})};
   window.fetch=(url, init)=>{reads.push({url,init});if(window.__fetchImpl)return window.__fetchImpl(url,init);return fail?Promise.reject(Error('offline')):Promise.resolve(response);};
   let now=10;
-  vm.runInNewContext(boot, {window, location:{search}, URLSearchParams, AbortController, DOMException, Response, Date,
+  vm.runInNewContext(boot, {window, location:{search}, URLSearchParams, AbortController, AbortSignal, DOMException, Response, Date,
     localStorage:{getItem:()=>saved}, performance:{now:()=>now+=10},
     setTimeout:fn=>(timers.push(fn),timers.length), clearTimeout:id=>cleared.push(id), ...clock});
   return {window, reads, timers, cleared, response};
@@ -30,6 +31,21 @@ test('dashboard read starts before body/application initialization and is reusab
     assert.deepEqual(run.cleared,[1]);
   }
 });
+test('loading screen requests titles before the canonical preview is demanded', async()=>{
+  const run = start({search:'?ccc_app=sessions',titles:true});
+  const bootstrap = run.window.__cccArchiveBootstrap;
+  assert.equal(run.reads.length,1);
+  assert.match(run.reads[0].url,/initial=1&startup_titles=1$/);
+  assert.equal((await bootstrap.titles).conversations[0].display_name,'Title');
+  bootstrap.demandRecent();
+  bootstrap.demandRecent();
+  assert.equal(run.reads.length,2);
+  assert.match(run.reads[1].url,/initial=1$/);
+  assert.equal(await bootstrap.promise,run.response);
+  const queues = start({search:'?ccc_app=queues',titles:true});
+  assert.match(queues.reads[0].url,/initial=1$/);
+});
+
 test('early read uses the same saved archive window as the normal loader',()=>{
   for(const saved of ['8h','1d','7d','all','bad']) {
     const run=start({saved});
@@ -136,9 +152,12 @@ test('dash_boot names the slow phase and the client (CCC-718)',async()=>{
     {initiatorType:'script',startTime:3900,transferSize:310,responseEnd:4100},
     {initiatorType:'script',startTime:3900,transferSize:204800,responseEnd:4600},
     {initiatorType:'script',startTime:9e9,transferSize:204800,responseEnd:9e9},
-    {initiatorType:'fetch',startTime:10,transferSize:500,responseEnd:20}];
+    {initiatorType:'fetch',startTime:10,transferSize:500,responseEnd:20},
+    {initiatorType:'link',name:'/static/dashboard-startup.js',startTime:10,transferSize:210000,responseEnd:4700},
+    {initiatorType:'link',name:'/static/base.css',startTime:10,transferSize:10000,responseEnd:4800}];
   let now=4900;
-  const win={__cccPerfRow(){},matchMedia:()=>({matches:true})};
+  const win={__cccPerfRow(){},matchMedia:()=>({matches:true}),
+    document:{querySelectorAll:()=>[{href:'/static/dashboard-startup.js'}]}};
   win.top=win;
   const context={sharedState:state,window:win,
     navigator:{userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)',maxTouchPoints:5,
@@ -155,9 +174,9 @@ test('dash_boot names the slow phase and the client (CCC-718)',async()=>{
   assert.equal(d.html_ms,3800); assert.equal(d.ttfb_ms,900);
   assert.equal(d.html_kb,0); assert.equal(d.html_status,304);
   assert.equal(d.sw_ms,400); assert.equal(d.conn_ms,500);
-  assert.equal(d.scripts,3,'scripts requested after the list call are not boot cost');
-  assert.deepEqual([d.scripts_cached,d.scripts_revalidated,d.scripts_fetched],[1,1,1]);
-  assert.equal(d.scripts_end_ms,4600);
+  assert.equal(d.scripts,4,'include script preloads and disregard requests after the list call');
+  assert.deepEqual([d.scripts_cached,d.scripts_revalidated,d.scripts_fetched],[1,1,2]);
+  assert.equal(d.scripts_end_ms,4700);
   assert.equal(d.client,'ios'); assert.equal(d.standalone,true);
   assert.equal(d.sw_controlled,false); assert.equal(d.framed,undefined);
 });

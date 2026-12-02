@@ -433,13 +433,33 @@
     if (['8h', '1d', '7d', 'all'].includes(saved)) windowName = saved;
   } catch (_) {}
   const url = '/api/conversations/list?window=' + windowName + '&stale_ok=1&initial=1';
+  function canShowRecentTitles() {
+    if (app && app !== 'sessions') return false;
+    if (['ccc_popout', 'popout', 'ccc_mode', 'conv', 'session', 'ticket', 'demo'].some(key => params.has(key))
+        || window.cccLoadingTitleOverride) return false;
+    try {
+      return !localStorage.getItem('ccc-archive-engine-filter')
+        && !['board', 'flow'].includes(localStorage.getItem('ccc-session-view'))
+        && localStorage.getItem('ccc-kanban-view') !== 'true';
+    } catch (_) {
+      return true;
+    }
+  }
+  const useTitlePreview = window.document?.documentElement?.hasAttribute('data-ccc-startup-titles')
+    && canShowRecentTitles();
   const hintKey = 'ccc-archive-response-at:' + windowName;
   const bootId = windowName === '7d' ? window.crypto?.randomUUID?.().replaceAll('-', '') : null;
   let started = false, skipped = false, finishRecent, recentController, recentStart, recentTimer;
-  let snapshot, baseAvailable = false;
+  let snapshot, baseAvailable = false, recentWanted = false;
+  let allowRecent = !useTitlePreview;
   const promise = new Promise(resolve => { finishRecent = resolve; });
-  const startRecent = () => {
+  const startRecent = (demanded = false) => {
     if (started || skipped) return;
+    if (demanded) allowRecent = true;
+    if (!allowRecent) {
+      recentWanted = true;
+      return;
+    }
     started = true;
     if (recentTimer !== undefined) clearTimeout(recentTimer);
     const controller = recentController = new AbortController();
@@ -467,9 +487,18 @@
   // Once the complete base is usable, let the active loader decide whether
   // it has a saved preview to paint. The full request also releases this
   // fallback if it cannot validate the base.
-  if (savedHint) recentTimer = setTimeout(() => { if (!baseAvailable) startRecent(); }, 1000);
-  else startRecent();
-  window.__cccArchiveBootstrap = {url, promise};
+  let titles;
+  if (useTitlePreview) {
+    // Only the loading-screen titles compete with startup assets. The normal
+    // preview retains all its rows and starts when the workspace needs it.
+    const signal = AbortSignal.timeout(12000);
+    titles = window.__cccListFetch(url + '&startup_titles=1', {signal})
+      .then(response => response.ok ? response.json() : null).catch(() => null);
+  } else if (savedHint) {
+    recentTimer = setTimeout(() => { if (!baseAvailable) startRecent(); }, 1000);
+  } else startRecent();
+  const demandRecent = () => startRecent(true);
+  window.__cccArchiveBootstrap = {url, promise, titles, canShowRecentTitles, demandRecent};
   // Keep one complete response only as a conditional-request base. It never
   // makes the archive ready without a current server response. Start disk I/O
   // alongside the recent-row request, before the application initializes.
@@ -779,8 +808,10 @@
   };
   let startFull;
   const fullDemand = new Promise(resolve => { startFull = resolve; });
-  snapshot = {read, save, url:fullUrl, recentStart, startRecent,
+  snapshot = {read, save, url:fullUrl, recentStart, startRecent:demandRecent,
     get fetch() {
+      allowRecent = true;
+      if (recentWanted) startRecent();
       startFull();
       return fullFetch;
     },

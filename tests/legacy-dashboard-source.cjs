@@ -24,7 +24,9 @@ function variableSource(module, name) {
 const defaults = fs.readFileSync(require.resolve('../static/conversation-defaults.js'), 'utf8');
 const expressions = new Map([...defaults.matchAll(/^      ([\w$]+)\(\) \{\n        const \1 = ([\s\S]*?);\n        return \1;\n      }/gm)]
   .map(match => [match[1], normalize(match[2])]));
-module.exports = fs.readFileSync(require.resolve('../static/app.js'), 'utf8')
+const app = fs.readFileSync(require.resolve('../static/app.js'), 'utf8');
+const chrome = fs.readFileSync(require.resolve('../static/dashboard-chrome.js'), 'utf8');
+module.exports = (app + '\n' + chrome)
   .replace(/^  \/\/ Shared conversation-([\w-]+)\.js: (variable )?([\w$]+)\.$/gm,
     (reference, module, variable, name) => reference + '\n' + normalize(variable ? variableSource(module, name) : functionSource(name, true), ["selection","events","composer","transport","panes","input","issues"].includes(module)))
   .replace(/^  (initConversationBindings\d+|installConversationInteraction\d+|installConversationView\d+)\(\);$/gm, (_, name) => {

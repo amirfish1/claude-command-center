@@ -4876,9 +4876,12 @@
           if (nav.workerStart > 0) detail.sw_ms = Math.round(Math.max(0, nav.fetchStart - nav.workerStart));
           if (nav.connectEnd > nav.connectStart) detail.conn_ms = Math.round(nav.connectEnd - nav.connectStart);
         }
+        const preloads = new Set(Array.from(window.document?.querySelectorAll('link[rel="preload"][as="script"]') || [],
+          link => link.href));
         let n = 0, kb = 0, cached = 0, revalidated = 0, fetched = 0, end = 0;
         for (const e of performance.getEntriesByType('resource')) {
-          if (e.initiatorType !== 'script' || e.startTime > callAt) continue;
+          const script = e.initiatorType === 'script' || (e.initiatorType === 'link' && preloads.has(e.name));
+          if (!script || e.startTime > callAt) continue;
           const size = e.transferSize || 0;
           n++; kb += size / 1024;
           if (size === 0) cached++; else if (size < 1024) revalidated++; else fetched++;

@@ -176,8 +176,6 @@
 <link rel="stylesheet" href="/static/share-run.css">
 <link rel="stylesheet" href="/static/voice-setup.css">
 <link rel="stylesheet" href="/static/engine-connection.css">
-<link rel="stylesheet" href="/static/service-connections.css">
-<link rel="stylesheet" href="/static/settings-capabilities.css">
 <link rel="stylesheet" href="/static/settings-scope.css">
 </head>
 <body class="voice-call-btn-off">
@@ -621,17 +619,11 @@
   'use strict';
   const panel = document.getElementById('cccRecentSessions');
   const overlay = document.getElementById('cccLoadingOverlay');
-  const params = new URLSearchParams(location.search);
-  const app = params.get('ccc_app');
-  if (!panel || !overlay || window.self !== window.top || (app && app !== 'sessions')
-      || ['ccc_popout', 'popout', 'ccc_mode', 'conv', 'session', 'ticket', 'demo'].some(key => params.has(key))
-      || window.cccLoadingTitleOverride) return;
+  const bootstrap = window.__cccArchiveBootstrap;
+  if (!panel || !overlay || !bootstrap?.canShowRecentTitles()) return;
 
   let savedWindow, useCache;
   try {
-    if (localStorage.getItem('ccc-archive-engine-filter')
-        || ['board', 'flow'].includes(localStorage.getItem('ccc-session-view'))
-        || localStorage.getItem('ccc-kanban-view') === 'true') return;
     savedWindow = localStorage.getItem('ccc-archive-window');
     useCache = localStorage.getItem('ccc-conv-cache') !== '0';
   } catch (_) {}
@@ -709,7 +701,8 @@
   }
 
   // Share parsing with the normal loader rather than consume its response twice.
-  window.__cccArchiveBootstrap?.promise.then(async response => {
+  bootstrap.titles?.then(body => paint(body?.conversations, false));
+  bootstrap.promise.then(async response => {
     if (!response?.ok || (response.bodyUsed && !response._cccArchiveParsedBody)) return;
     const body = await (response._cccArchiveParsedBody ||= response.json());
     if (Array.isArray(body?.conversations)) paint(body.conversations, false);
@@ -2881,6 +2874,8 @@
       <link rel="stylesheet" href="/static/settings-profiles.css">
       <link rel="stylesheet" href="/static/settings-resets.css">
       <link rel="stylesheet" href="/static/settings-task-search.css">
+      <link rel="stylesheet" href="/static/service-connections.css">
+      <link rel="stylesheet" href="/static/settings-capabilities.css">
       <script src="/static/settings-health.js"></script>
       <script src="/static/settings-changes.js"></script>
       <script src="/static/settings-history.js"></script>
@@ -2890,6 +2885,8 @@
       <script src="/static/settings-ci-runners.js"></script>
       <script src="/static/settings-preferences.js"></script>
       <script src="/static/free-settings.js"></script>
+      <script src="/static/service-connections.js"></script>
+      <script src="/static/settings-capabilities.js"></script>
     </template>
     <div class="settings-modal-backdrop" id="settingsModalBackdrop"></div>
     <div class="settings-modal">
@@ -4448,8 +4445,6 @@
 <script src="/static/settings-routing-policy.js"></script>
 <script src="/static/voice-setup.js"></script>
 <script src="/static/engine-connection.js"></script>
-<script src="/static/service-connections.js"></script>
-<script src="/static/settings-capabilities.js"></script>
 <script src="/static/settings-scope.js"></script>
 <link rel="stylesheet" href="/static/session-recaps.css">
 <script src="/static/session-recaps.js"></script>
@@ -4478,6 +4473,7 @@
 <script src="/static/conversation-views.js"></script>
 <script src="/static/conversation-host.js"></script>
 <script src="/static/app.js"></script>
+<script src="/static/dashboard-chrome.js"></script>
 <script src="/static/worker-activity.js" defer fetchpriority="low"></script>
 <script src="/static/mobile-ticket-record.js"></script>
 <script src="/static/leftover.js" defer fetchpriority="low"></script>

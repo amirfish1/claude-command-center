@@ -7,6 +7,7 @@ const html = fs.readFileSync(require.resolve('../static/index.html'), 'utf8');
 const source = html.match(/<script id="cccArchiveTitlePreview">([\s\S]*?)<\/script>/)[1];
 const overlay = html.match(/<section id="cccRecentSessions"[\s\S]*?<\/section>/)[0];
 const css = fs.readFileSync(require.resolve('../static/app.css'), 'utf8');
+const bootstrap = fs.readFileSync(require.resolve('../static/archive-boot.js'), 'utf8');
 
 test('recent title search works before the workspace and keeps the shared response usable', async () => {
   const browser = await puppeteer.launch({executablePath:findChromePath(), args:['--no-sandbox']});
@@ -26,8 +27,14 @@ test('recent title search works before the workspace and keeps the shared respon
         if (options.disabled) localStorage.setItem('ccc-conv-cache', '0');
         if (options.engine) localStorage.setItem('ccc-archive-engine-filter', options.engine);
         if (options.view) localStorage.setItem('ccc-session-view', options.view);
-        window.__cccArchiveBootstrap = {promise:new Promise(resolve => { window.resolveBoot = resolve; })};
+        document.documentElement.toggleAttribute('data-ccc-startup-titles', !!options.titles);
+        Object.defineProperty(window, 'indexedDB', {value:null, configurable:true});
+        window.fetch = url => new Promise(resolve => {
+          if (url.includes('startup_titles=1')) window.resolveTitles = resolve;
+          else window.resolveBoot = resolve;
+        });
       }, options);
+      await page.addScriptTag({content:bootstrap});
       await page.addScriptTag({content:source});
     };
     const links = '#cccRecentSessionResults a';
@@ -85,5 +92,17 @@ test('recent title search works before the workspace and keeps the shared respon
     await start({cache:false, search:'?ccc_app=sessions'});
     await page.evaluate(() => resolveBoot(new Response(JSON.stringify({conversations:[{id:'only'}]}))));
     await page.waitForSelector(links+'[data-id="only"]');
+
+    await start({cache:false, titles:true, search:'?ccc_app=sessions'});
+    assert.equal(await page.evaluate(() => typeof resolveBoot), 'undefined');
+    await page.evaluate(() => resolveTitles(new Response(JSON.stringify({
+      conversations:[{id:'title-first', display_name:'Title before workspace'}],
+    }))));
+    await page.waitForSelector(links+'[data-id="title-first"]');
+    await page.evaluate(() => {
+      window.__cccArchiveBootstrap.demandRecent();
+      resolveBoot(new Response(JSON.stringify({conversations:[{id:'rich-row'}]})));
+    });
+    await page.waitForSelector(links+'[data-id="rich-row"]');
   } finally { await browser.close(); }
 });

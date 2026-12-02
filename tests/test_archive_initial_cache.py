@@ -123,3 +123,30 @@ def test_rebuilding_reader_serves_the_previous_preview(env, monkeypatch):
     monkeypatch.setattr(server, '_ARCHIVE_LIST_STALE_OK', lambda reason, slot: True)
     server._archive_list_void_latest()
     assert build_of(encoded(env, body_ver=3)) == 3
+
+
+def test_loading_screen_titles_keep_row_order_and_leave_full_preview_intact():
+    payload = {"initial": True, "complete": False, "conversations": [
+        {"id": "one", "display_name": "Display name", "ai_title": "AI title",
+         "first_message": "Do not send the full prompt", "source": "codex",
+         "session_id": "engine-one", "session_cwd": "/example/work"},
+        {"id": "hidden", "archived": True},
+        {"id": "pr", "source": "github_pr"},
+        {"id": "two", "first_message": "Fallback title"},
+    ]}
+    prepared = {None: (json.dumps(payload).encode(), None)}
+    handler = object.__new__(server.CommandCenterHandler)
+    handler.headers = {}
+    received = []
+    handler._write_json_response = lambda _, body, *_args, **_kw: received.append(json.loads(body))
+
+    handler._send_archive_list_preview(None, encoded=prepared, titles=True)
+    handler._send_archive_list_preview(None, encoded=prepared)
+    handler._send_archive_list_preview(payload, titles=True)
+    expected = {"conversations": [
+        {"id": "one", "display_name": "Display name", "source": "codex",
+         "session_id": "engine-one", "session_cwd": "/example/work"},
+        {"id": "two", "display_name": "Fallback title", "source": None,
+         "session_id": None, "session_cwd": None},
+    ]}
+    assert received == [expected, payload, expected]

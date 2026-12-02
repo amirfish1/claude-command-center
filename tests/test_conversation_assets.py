@@ -4,7 +4,10 @@ import os
 import pytest
 from pathlib import Path
 
-from ccc_server.conversation_assets import SCRIPT_NAME, STYLE_NAME, SCRIPTS, BUNDLES, ConversationScript
+from ccc_server.conversation_assets import (
+    BUNDLES, DASHBOARD_SCRIPT, SCRIPT_NAME, SCRIPTS, STYLE_NAME,
+    ConversationScript, dashboard_page,
+)
 from tests.test_static_asset_caching import _get, _server
 
 
@@ -21,7 +24,9 @@ def test_bundle_manifest_follows_dashboard_controller_order():
 def test_canonical_bundle_cache_and_page_stamp_follow_same_size_edits(tmp_path, monkeypatch, name):
     server = _server()
     for index, source_name in enumerate(BUNDLES[name]):
-        (tmp_path / source_name).write_text(f"// module {index}\n" + "void 1;\n" * 200)
+        source = tmp_path / source_name
+        source.parent.mkdir(parents=True, exist_ok=True)
+        source.write_text(f"// module {index}\n" + "void 1;\n" * 200)
     monkeypatch.setattr(server, "STATIC_DIR", tmp_path)
     source = tmp_path / "index.html"
     source.write_text(f'<script src="/static/{name}"></script>')
@@ -57,7 +62,7 @@ def test_extensions_retain_canonical_order_and_execution_phase():
     html = (root / "index.html").read_text()
     output = conversation_page(html)
     for name, sources in BUNDLES.items():
-        if name in (SCRIPT_NAME, STYLE_NAME):
+        if name in (SCRIPT_NAME, STYLE_NAME, DASHBOARD_SCRIPT):
             continue
         positions = [html.index('/static/' + source + '"') for source in sources]
         assert positions == sorted(positions)
@@ -70,3 +75,36 @@ def test_extensions_retain_canonical_order_and_execution_phase():
         assert ConversationScript(root, name).read_bytes() == separator.join((root/source).read_bytes() for source in sources)
     assert output.index('/static/conversation-extensions.js') < output.rindex('/static/conversation-app.js')
     assert '<script src="/static/conversation-deferred.js" defer>' in output
+
+
+def test_dashboard_group_preserves_order_and_falls_back_for_inline_or_changed_scripts():
+    html = (Path(__file__).resolve().parents[1] / "static/index.html").read_text()
+    grouped, applied = dashboard_page(html)
+    assert applied
+    assert grouped.count(f'/static/{DASHBOARD_SCRIPT}') == 1
+    assert all(f'src="/static/{source}"' not in grouped for source in BUNDLES[DASHBOARD_SCRIPT])
+    start = grouped.index('<template id="dashboardBackgroundAssets">')
+    assert grouped.index('/static/worker-activity.js') > start
+    changed = html.replace('<script src="/static/conversation-panes.js">',
+                           '<script>window.newDependency = true;</script>\n'
+                           '<script src="/static/conversation-panes.js">')
+    assert dashboard_page(changed) == (changed, False)
+
+
+def test_dashboard_group_versions_include_prepared_sources(tmp_path):
+    for name in BUNDLES[DASHBOARD_SCRIPT]:
+        source = tmp_path / name
+        source.parent.mkdir(parents=True, exist_ok=True)
+        source.write_bytes(b'/* source */ void 1;')
+    asset = tmp_path / BUNDLES[DASHBOARD_SCRIPT][0]
+    stat = asset.stat()
+    stamp = (str(asset), (stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size))
+    raw = ConversationScript(tmp_path, DASHBOARD_SCRIPT)
+    prepared = ConversationScript(tmp_path, DASHBOARD_SCRIPT, {
+        stamp: ("js-prepared", ("file", "js-prepared"), b"void 1;"),
+    })
+    assert prepared.read_bytes() == raw.read_bytes().replace(b"/* source */ ", b"", 1)
+    assert prepared.metadata()[0] != raw.metadata()[0]
+    asset.write_bytes(b"/* edited */ void 2;")
+    assert prepared.metadata()[0] == raw.metadata()[0]
+    assert prepared.read_bytes() == raw.read_bytes()
