@@ -165,7 +165,7 @@ test('real renderers replace consecutive thoughts in a steady slot, then preserv
           const pendingVisible = [...view.querySelectorAll('.assistant-text')].pop().checkVisibility();
           render([{kind:'tool_use',name:'Bash',id:'activity-after-reply',detail:'Run the tests'}]);
           const narrationFolded = pendingVisible && view.querySelectorAll('.activity-run').length === 1
-            && slot.querySelector('.activity-run-note').textContent === 'Playback speed is fixed.'
+            && slot.querySelector('.activity-run-note:not(:empty)').textContent === 'Playback speed is fixed.'
             && slot.querySelector('.activity-run-preview').textContent === 'Run the tests...'
             && ![...view.querySelectorAll('.assistant-text')].some(el => el.checkVisibility());
           h.renderConversationEvents([{type:'user',line:++line,text:'Also add a test'}],paneId,{initialLoad:true});
@@ -226,7 +226,7 @@ test('real renderers replace consecutive thoughts in a steady slot, then preserv
           const findPreview = () => view.querySelector('.activity-run-preview');
           tool('compact-first','Read the report');
           const slot = view.querySelector('.activity-run');
-          const note = slot.querySelector('.activity-run-note');
+          const note = slot.querySelector('.activity-run-note:not(.activity-run-opening-note)');
           const noteReadable = () => !narration || (note.textContent === noteText && note.checkVisibility()
             && note.clientHeight >= note.scrollHeight
             && note.clientHeight > parseFloat(getComputedStyle(note).lineHeight));
@@ -302,7 +302,7 @@ test('real renderers replace consecutive thoughts in a steady slot, then preserv
       });
       assert.deepEqual(await readTimers(), [{ seconds: 30, fits: true }, { seconds: 5, fits: true }]);
       await page.waitForFunction(() => {
-        const timers = window.activityTimerTest.view.querySelectorAll('.activity-run-timer');
+        const timers = window.activityTimerTest.view.querySelectorAll('.activity-run-timer:not([hidden])');
         return parseInt(timers[0].textContent, 10) > 30 && parseInt(timers[1].textContent, 10) > 5;
       }, { timeout: 5000 });
       await page.evaluate(() => {
@@ -314,6 +314,33 @@ test('real renderers replace consecutive thoughts in a steady slot, then preserv
       }
       const [note, tool] = await readTimers();
       assert.ok(note.seconds > 30 && note.fits && tool.seconds < 5 && tool.fits);
+      const statusNotes = await page.evaluate(() => {
+        const { view, render } = window.activityTimerTest;
+        render('assistant', [{ kind: 'text', text: 'The settings match the report.' }], 2);
+        render('assistant', [{ kind: 'tool_use', name: 'Bash', id: 'third', detail: 'Run release checks' }], 1);
+        render('assistant', [{ kind: 'text', text: 'Running the final checks.' }], 1);
+        render('assistant', [{ kind: 'tool_use', name: 'Bash', id: 'fourth', detail: 'Check results' }], 0);
+        const slot = view.querySelector('.activity-run');
+        const visibleText = selector => [...view.querySelectorAll(selector)]
+          .filter(el => el.checkVisibility()).map(el => el.textContent.trim());
+        const collapsed = visibleText('.activity-run-note');
+        slot.querySelector('button').click();
+        const expanded = visibleText('.assistant-text');
+        const previewHidden = !visibleText('.activity-run-note').length;
+        slot.querySelector('button').click();
+        return { collapsed, expanded, previewHidden };
+      });
+      assert.deepEqual(statusNotes, {
+        collapsed: ['Checking the report before starting the release.', 'Running the final checks.'],
+        expanded: ['Checking the report before starting the release.', 'The settings match the report.', 'Running the final checks.'],
+        previewHidden: true,
+      });
+      const statusTimers = await readTimers();
+      assert.equal(statusTimers.length, 3);
+      assert.ok(statusTimers[0].seconds > 30 && statusTimers.every(timer => timer.fits));
+      if (process.env.CCC_THINKING_SCREENSHOTS && !merged) {
+        await page.screenshot({path:process.env.CCC_THINKING_SCREENSHOTS + '/activity-opening-note-390.png'});
+      }
       await page.evaluate(() => window.activityTimerTest.render('result', [], 0));
       assert.deepEqual(await readTimers(), []);
     }
@@ -333,7 +360,7 @@ test('real renderers replace consecutive thoughts in a steady slot, then preserv
         render(1100002, {kind:'tool_use',name:'Bash',id:'after-report',detail:'Verify the report'});
         const run = view.querySelector('.activity-run');
         return run.querySelector('.activity-run-preview').textContent === 'Verify the report...'
-          && !run.querySelector('.activity-run-note').textContent
+          && !run.querySelector('.activity-run-note:not(:empty)')
           && report.querySelector('h3').checkVisibility()
           && report.querySelectorAll('li').length === 2
           && report.querySelector(':scope > div:last-child').textContent === 'A separate paragraph.';

@@ -1885,9 +1885,10 @@
 
   // Keep the transcript sources in place for reconciliation, paging and tool
   // result routing. Only their collapsed presentation is replaced by a slot.
-  // Plain narration followed by more activity folds into the Working block
-  // as its live note. Formatted replies and user messages end the block, and
-  // text after the last activity stays visible in the transcript.
+  // Plain narration followed by more activity folds into the Working block.
+  // Keep the opening context alongside the latest update. Formatted replies
+  // and user messages end the block, and text after the last activity stays
+  // visible in the transcript.
   function _syncActivityRuns(view) {
     const stale = new Set(view.querySelectorAll('.activity-run'));
     const sources = new Set(view.querySelectorAll('.activity-run-source'));
@@ -1903,6 +1904,8 @@
         slot.className = 'activity-run';
         slot.innerHTML = '<div class="activity-run-header"><button type="button" class="activity-run-toggle" aria-expanded="false">Working</button>'
           + '<span class="activity-run-orchestration"></span></div>'
+          + '<div class="activity-run-message"><div class="activity-run-note activity-run-opening-note" dir="auto"></div>'
+          + '<span class="activity-run-timer" role="timer" aria-label="Time since opening update" hidden></span></div>'
           + '<div class="activity-run-message"><div class="activity-run-note" dir="auto"></div>'
           + '<span class="activity-run-timer" role="timer" aria-label="Time since status update" hidden></span></div>'
           + '<div class="activity-run-message"><div class="activity-run-preview" dir="auto"></div>'
@@ -1952,9 +1955,12 @@
       const narration = members.filter(member => member.matches('.assistant-text'));
       const activity = members.filter(member => !member.matches('.assistant-text'));
       const toolActivity = activity.filter(member => !member.matches('.thinking-run'));
+      const firstNote = narration[0];
       const lastNote = narration[narration.length - 1];
+      const openingText = firstNote && firstNote !== lastNote ? firstNote.textContent.trim() : '';
       const noteText = lastNote ? (lastNote.textContent || '').trim().split(/\n\s*\n/).filter(Boolean).pop() || '' : '';
-      const note = slot.querySelector('.activity-run-note');
+      const [opening, note] = slot.querySelectorAll('.activity-run-note');
+      if (opening.textContent !== openingText) opening.textContent = openingText;
       if (note.textContent !== noteText) note.textContent = noteText;
       // Thinking is shown on its own; the preview line tracks the latest tool.
       const latest = toolActivity[toolActivity.length - 1] || activity[activity.length - 1];
@@ -1968,7 +1974,12 @@
       const text = toolActivity.length ? (detail?.textContent || latest.textContent || '').trim() : '';
       const value = (failed ? 'Failed: ' : '') + (text ? text.replace(/[.…]+$/u, '') + '...' : '');
       if (preview.textContent !== value) preview.textContent = value;
-      tailActivity = { slot, note: noteText ? lastNote : null, tool: text ? lastCall || latest : null };
+      tailActivity = {
+        slot,
+        opening: openingText ? firstNote : null,
+        note: noteText ? lastNote : null,
+        tool: text ? lastCall || latest : null,
+      };
       slot.classList.toggle('has-error', failed);
       const title = failed ? 'Tool failed — show activity history' : 'Show activity history';
       if (slot.querySelector('button').title !== title) slot.querySelector('button').title = title;
@@ -2031,7 +2042,7 @@
     }
     view._activityTimers = timers;
     if (tailActivity) {
-      [tailActivity.note, tailActivity.tool].forEach((source, index) => {
+      [tailActivity.opening, tailActivity.note, tailActivity.tool].forEach((source, index) => {
         const timer = timers[index];
         const epoch = source?.closest('[data-ts-epoch]')?.dataset.tsEpoch;
         timer.hidden = !(Number(epoch) > 0);
