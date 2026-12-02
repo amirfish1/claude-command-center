@@ -35945,7 +35945,15 @@ def _static_asset_url(name):
 _STATIC_URL_RE = re.compile(r'(src|href)="/static/([A-Za-z0-9_./-]+\.(?:js|css))"')
 
 
-def _stamp_static_urls(html_text):
+def _page_asset_url(name, renderer_version):
+    if renderer_version:
+        from ccc_server.conversation_assets import SCRIPT_NAME
+        if name == SCRIPT_NAME:
+            return f"/static/{SCRIPT_NAME}?v={renderer_version}"
+    return _static_asset_url(name)
+
+
+def _stamp_static_urls(html_text, *, renderer_version=None):
     """Add ?v=<mtime> to every /static js/css URL in the page.
 
     The stamp changes with any edit, so the stamped URL is cached for a year
@@ -35953,7 +35961,7 @@ def _stamp_static_urls(html_text):
     are checked per request so edits invalidate the server page cache.
     """
     def _sub(m):
-        return f'{m.group(1)}="{_static_asset_url(m.group(2))}"'
+        return f'{m.group(1)}="{_page_asset_url(m.group(2), renderer_version)}"'
     stamped = _STATIC_URL_RE.sub(_sub, html_text)
     if 'data-ccc-inline-bootstrap' in stamped:
         from ccc_server.app_bootstrap import inline
@@ -35965,7 +35973,7 @@ _INDEX_PAGE_CACHE = IndexPageCache()
 _HTML_GZIP_CACHE = ByteBudgetCache(max_bytes=4 << 20, max_entries=32)
 
 
-def _load_index_html(app_embed=False, app_shell=False, selected_app=None):
+def _load_index_html(app_embed=False, app_shell=False, selected_app=None, *, renderer_version=None):
     def transform(html):
         if app_embed:
             from ccc_server.app_embed import conversation_page
@@ -35997,10 +36005,13 @@ def _load_index_html(app_embed=False, app_shell=False, selected_app=None):
         return mark(mark(html, "app-shell-boot.js"), "archive-boot.js")
 
     try:
-        variant = (app_embed, app_shell, __version__, _COMPACT_SCRIPTS.revision,
+        def stamp(html):
+            return _stamp_static_urls(html, renderer_version=renderer_version)
+
+        variant = (app_embed, app_shell, __version__, _COMPACT_SCRIPTS.revision, renderer_version,
                    json.dumps(selected_app, sort_keys=True) if app_shell else "")
         return _INDEX_PAGE_CACHE.load(_INDEX_HTML_PATH, STATIC_DIR, variant,
-                                      transform, _stamp_static_urls)
+                                      transform, stamp)
     except OSError as e:
         return "<h1>index.html missing</h1><pre>" + str(e) + "</pre>"
 HTML_PAGE = _load_index_html()
@@ -36010,8 +36021,8 @@ _load_index_html(app_embed=True)
 _load_index_html(app_shell=True)
 
 
-def _load_app_conversation_document(agent_id):
-    html = _load_index_html(app_embed=True)
+def _load_app_conversation_document(agent_id, *, renderer_version=None):
+    html = _load_index_html(app_embed=True, renderer_version=renderer_version)
     if agent_id == "__new__":
         return html
     try:
@@ -36037,7 +36048,7 @@ def _load_app_conversation_document(agent_id):
     return html
 
 
-def _load_application_html(name, *, conversation_document=False):
+def _load_application_html(name, *, conversation_document=False, renderer_version=None):
     """Canonical user-app wrapper for both foreground and isolated reads."""
     from ccc_server.app_embed import application_page
     from ccc_server import app_routines
@@ -36065,20 +36076,21 @@ def _load_application_html(name, *, conversation_document=False):
             source, app_id=name, agent_id=agent_id,
             kit_url=script_url(source, STATIC_DIR, _static_asset_url("app-kit.js")))
         # The startup reads are inert JSON. Only stamp actual asset markup.
-        html = app_initial_reads.application_page(
-            _stamp_static_urls(html), name, USER_APPS_DIR,
-            prepare_bootstrap=_stamp_static_urls)
+        def stamp(html):
+            return _stamp_static_urls(html, renderer_version=renderer_version)
+        html = app_initial_reads.application_page(stamp(html), name, USER_APPS_DIR,
+                                                  prepare_bootstrap=stamp)
         if conversation_document and agent_id and re.fullmatch(r"[A-Za-z0-9_.:-]{1,200}", agent_id):
             from ccc_server.app_embed import application_document
             url = "/?ccc_popout=conversation&embed=app&conv=" + urllib.parse.quote(agent_id, safe="")
-            html = application_document(html, "cccAppConversationDocument", url,
-                                        _load_app_conversation_document(agent_id))
+            conversation = _load_app_conversation_document(agent_id, renderer_version=renderer_version)
+            html = application_document(html, "cccAppConversationDocument", url, conversation)
         return html
     return None
 
 
-def _load_app_shell_html(selected_app):
-    html = _load_index_html(app_shell=True, selected_app=selected_app)
+def _load_app_shell_html(selected_app, *, renderer_version=None):
+    html = _load_index_html(app_shell=True, selected_app=selected_app, renderer_version=renderer_version)
     if not selected_app:
         return html
     # Only the standard local app route is eligible. External and custom
@@ -36087,7 +36099,7 @@ def _load_app_shell_html(selected_app):
     url = selected_app.get("nav") or selected_app.get("url") or ""
     if not isinstance(name, str) or not re.fullmatch(r"[a-z0-9_-]+", name) or url != "/view/" + name:
         return html
-    document = _load_application_html(name, conversation_document=True)
+    document = _load_application_html(name, conversation_document=True, renderer_version=renderer_version)
     if document is not None:
         from ccc_server.app_embed import application_document
         html = application_document(html, "cccAppStartupDocument", url, document)
@@ -36181,7 +36193,20 @@ def _inject_runtime_globals(html, http_port, build=None):
     return html.replace("</head>", script + "\n</head>", 1)
 
 
-def _app_page_response(path, query, accept, *, asset_hints=False, http_port=None):
+def _forward_app_page(path, query, accept, **options):
+    # Only the dashboard prepares and serves compact scripts. Stamp the
+    # reader's HTML and preload links with the same renderer version so the
+    # browser can reuse the immutable response instead of revalidating it.
+    if _COMPACT_SCRIPTS.assets:
+        from ccc_server.conversation_assets import SCRIPT_NAME
+        try:
+            options["renderer_version"] = _static_asset_bundle(SCRIPT_NAME).metadata()[0]
+        except OSError:
+            pass
+    return _conv_reader.forward_page(path, query, accept, **options)
+
+
+def _app_page_response(path, query, accept, *, asset_hints=False, http_port=None, renderer_version=None):
     """Only app shells, conversation embeds and local app pages are delegated.
 
     This runs behind the dashboard's existing request checks and private
@@ -36202,12 +36227,13 @@ def _app_page_response(path, query, accept, *, asset_hints=False, http_port=None
         selected = next(iter(_resolve_apps(only_id=app_id)), None) if shell else None
         if shell and asset_hints:
             from ccc_server.app_asset_hints import prepare
-            links = prepare(app_id, USER_APPS_DIR, _static_asset_url)
-        html = (_load_app_shell_html(selected) if shell else _load_index_html(app_embed=embed))
+            links = prepare(app_id, USER_APPS_DIR, lambda name: _page_asset_url(name, renderer_version))
+        html = (_load_app_shell_html(selected, renderer_version=renderer_version) if shell
+                else _load_index_html(app_embed=embed, renderer_version=renderer_version))
         if http_port is not None:
             html = _inject_runtime_globals(html, http_port)
     elif re.fullmatch(r"/view/[a-z0-9_-]+", path):
-        html = _load_application_html(path[len("/view/"):])
+        html = _load_application_html(path[len("/view/"):], renderer_version=renderer_version)
     if html is None:
         return None
     encode_start = time.perf_counter(), time.thread_time()
@@ -36930,10 +36956,9 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                 from ccc_server import app_asset_hints
                 needs_hints = app_shell and app_asset_hints.wants_hints(self)
                 page_options = {"asset_hints": True} if needs_hints else {}
-                prepared = _conv_reader.forward_page("/", parsed.query,
-                                                    self.headers.get("Accept-Encoding", ""),
-                                                    http_port=http_port,
-                                                    **page_options)
+                prepared = _forward_app_page("/", parsed.query,
+                                             self.headers.get("Accept-Encoding", ""),
+                                             http_port=http_port, **page_options)
                 if needs_hints:
                     if prepared is not None and "asset_hints" in prepared:
                         self._ccc_final_asset_hints = prepared["asset_hints"]
@@ -40297,8 +40322,7 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
             # that directory's index.html is served (its assets go through the
             # extension-allowlisted /static/ and /app-static/ routes).
             name = path[len("/view/"):]
-            prepared = _conv_reader.forward_page(path, parsed.query,
-                                                self.headers.get("Accept-Encoding", ""))
+            prepared = _forward_app_page(path, parsed.query, self.headers.get("Accept-Encoding", ""))
             if prepared is not None:
                 self._send_prepared_html(prepared)
                 return

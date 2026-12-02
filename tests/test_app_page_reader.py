@@ -83,7 +83,7 @@ def test_private_page_reply_matches_canonical_http_and_keeps_no_store(tmp_path, 
 
 def test_page_timing_separates_builder_and_encoder_clocks(monkeypatch):
     server = _server()
-    monkeypatch.setattr(server, '_load_application_html', lambda _: '<body>Current page</body>')
+    monkeypatch.setattr(server, '_load_application_html', lambda *_, **__: '<body>Current page</body>')
     monkeypatch.setattr(server, '_prepare_html_response', lambda *_: {'body': b'encoded', 'encoding': 'gzip'})
     wall = iter((10.0, 10.2, 10.5))
     cpu = iter((2.0, 2.01, 2.04))
@@ -131,6 +131,65 @@ def _document_payload(html, element_id):
     import re
     match = re.search(r'<script type="application/json" id="'+element_id+r'">(.*?)</script>', html, re.S)
     return json.loads(match[1]) if match else None
+
+
+def test_reader_uses_dashboard_renderer_version_for_all_app_documents(tmp_path, monkeypatch):
+    from ccc_server import app_routines
+    from ccc_server.conversation_assets import SCRIPT_NAME
+    from ccc_server.js_delivery import CompactScripts
+
+    server = _server()
+    app = tmp_path / 'demo'
+    app.mkdir()
+    (app / 'index.html').write_text('<head></head><main>Example</main>')
+    (app / 'app.json').write_text('{}')
+    (app / app_routines.STATE_NAME).write_text(json.dumps({'agent': {'session_id': 'demo-agent'}}))
+    monkeypatch.setattr(app_routines, '_identity_map', lambda: {})
+    monkeypatch.setattr(server, 'USER_APPS_DIR', tmp_path)
+    monkeypatch.setattr(server, '_resolve_apps', lambda **_: [{'id': 'demo', 'nav': '/view/demo'}])
+    monkeypatch.setattr(server, '_conversation_open_response', lambda *_a, **_kw: None)
+    reader = CompactScripts(None)
+    dashboard = CompactScripts(None)
+    monkeypatch.setattr(server, '_COMPACT_SCRIPTS', reader)
+    raw_url = server._static_asset_url(SCRIPT_NAME)
+    monkeypatch.setattr(server, '_COMPACT_SCRIPTS', dashboard)
+    asset = (server.STATIC_DIR / 'conversation-core.js').resolve()
+    identity = dashboard._identity(asset.stat())
+    headers = {'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Dest': 'document', 'X-Forwarded-Proto': 'https'}
+
+    def forward_page(*args, **options):
+        with monkeypatch.context() as child:
+            child.setattr(server, '_COMPACT_SCRIPTS', reader)
+            head, body = wire_page(server, *args, **options)
+        assert head['ok']
+        result = {'body': body, 'encoding': head['encoding']}
+        if options.get('asset_hints'):
+            url = server._static_asset_url(SCRIPT_NAME)
+            assert f'<{url}>; rel=preload; as=script' in head['asset_hints']
+            result['asset_hints'] = head['asset_hints']
+        return result
+
+    monkeypatch.setattr(conv_reader, 'forward_page', forward_page)
+    for marker in (b'first compact source', b'updated compact source'):
+        dashboard.assets = {(str(asset), identity): (marker.decode(), (), marker)}
+        url = server._static_asset_url(SCRIPT_NAME)
+        assert url != raw_url
+        status, asset_headers, body = _get(server, url)
+        assert status == 200 and marker in body
+        assert 'immutable' in asset_headers['cache-control']
+        assert 'no-cache' in _get(server, raw_url)[1]['cache-control']
+
+        status, _, shell = _get(server, '/?ccc_app=demo', headers)
+        assert status == 200
+        app_doc = _document_payload(shell.decode(), 'cccAppStartupDocument')['html']
+        pane_doc = _document_payload(app_doc, 'cccAppConversationDocument')['html']
+        assert f'href="{url}"' in app_doc
+        assert f'href="{url}"' in pane_doc
+        assert f'src="{url}"' in pane_doc
+        for path in ('/view/demo', '/?ccc_popout=conversation&embed=app&conv=demo-agent'):
+            status, _, body = _get(server, path)
+            assert status == 200
+            assert url.encode() in body and raw_url.encode() not in body
 
 
 def test_parent_carries_current_canonical_documents_and_agent_changes(tmp_path, monkeypatch):

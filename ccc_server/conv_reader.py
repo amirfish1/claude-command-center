@@ -260,11 +260,12 @@ def forward(conv_id, query, accept):
     return _forward_binary({"conv_id": conv_id, "query": query or "", "accept": accept or ""})
 
 
-def forward_page(path, query, accept, asset_hints=False, *, http_port=None):
+def forward_page(path, query, accept, asset_hints=False, *, http_port=None, renderer_version=None):
     """Read-only app HTML uses the same private channel and local fallback."""
     return _forward_binary({"op": "app_page", "path": path, "query": query or "",
                             "accept": accept or "", "asset_hints": asset_hints,
-                            "http_port": http_port}, timeout=APP_PAGE_TIMEOUT_S)
+                            "http_port": http_port, "renderer_version": renderer_version},
+                           timeout=APP_PAGE_TIMEOUT_S)
 
 
 def _forward_binary(request, timeout=None):
@@ -373,6 +374,9 @@ def _handle(conn, server_mod):
             http_port = req.get("http_port")
             if type(http_port) is int and 1 <= http_port <= 65535:
                 options["http_port"] = http_port
+            renderer_version = req.get("renderer_version")
+            if isinstance(renderer_version, str) and re.fullmatch(r"[0-9a-f]{24}", renderer_version):
+                options["renderer_version"] = renderer_version
             out = server_mod._app_page_response(str(req.get("path") or ""),
                                                 req.get("query") or "", req.get("accept") or "",
                                                 **options)
