@@ -58,7 +58,7 @@ def parse_changelog(text: str) -> list[dict]:
     return releases
 
 
-def releases(changelog_path: Path, limit: int = 3) -> list[dict]:
+def releases(changelog_path: Path, limit: int = 3, max_items: int = 8) -> list[dict]:
     """Newest `limit` releases from the changelog, cached by (mtime, size)."""
     try:
         st = os.stat(changelog_path)
@@ -73,4 +73,15 @@ def releases(changelog_path: Path, limit: int = 3) -> list[dict]:
                 return []
             _cache["releases"] = parse_changelog(text)
             _cache["key"] = key
-        return [dict(r) for r in _cache["releases"][: max(0, int(limit))]]
+        rels = _cache["releases"][: max(0, int(limit))]
+    # The modal shows only a handful of bullets; send counts plus the first
+    # few of each section instead of the whole release (7.0.0 alone is ~100 KB).
+    return [
+        {
+            "version": r["version"],
+            "date": r["date"],
+            "sections": {k: v[:max_items] for k, v in r["sections"].items()},
+            "counts": {k: len(v) for k, v in r["sections"].items()},
+        }
+        for r in rels
+    ]

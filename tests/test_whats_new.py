@@ -43,6 +43,9 @@ class WhatsNewTests(unittest.TestCase):
             p.write_text(SAMPLE)
             self.assertEqual([r["version"] for r in whats_new.releases(p, limit=1)], ["7.1.0"])
             self.assertEqual(whats_new.releases(Path(d) / "missing.md"), [])
+            capped = whats_new.releases(p, limit=1, max_items=1)[0]
+            self.assertEqual(capped["sections"]["Added"], ["Steer works on `agy` sessions, across lines."])
+            self.assertEqual(capped["counts"]["Added"], 2)
 
     def test_repo_changelog_has_a_release(self):
         root = Path(__file__).resolve().parent.parent

@@ -46678,9 +46678,11 @@
       parts.push('<p><strong>Improved</strong></p><ul>' + changed.slice(0, n).map(b => '<li>' + whatsNewInline(b) + '</li>').join('') + '</ul>');
     }
     const shown = Math.min(added.length, SHOW) + (added.length < SHOW ? Math.min(changed.length, SHOW - added.length) : 0);
-    const total = Object.keys(sections).reduce((n, k) => n + (sections[k] || []).length, 0);
+    const counts0 = rel.counts || {};
+    const countOf = k => (typeof counts0[k] === 'number' ? counts0[k] : (sections[k] || []).length);
+    const total = Object.keys(sections).reduce((n, k) => n + countOf(k), 0);
     if (total > shown) parts.push('<p>Plus ' + (total - shown) + ' more changes in the full changelog.</p>');
-    const counts = [['New', added.length], ['Improved', changed.length], ['Fixed', fixed.length]]
+    const counts = [['New', countOf('Added')], ['Improved', countOf('Changed')], ['Fixed', countOf('Fixed')]]
       .filter(([, n]) => n > 0)
       .map(([k, n]) => '<div>' + k + ' · ' + n + '</div>').join('');
     return {
