@@ -8,6 +8,19 @@
         <description>Sparkle update feed for CCC.app.</description>
         <language>en</language>
         <item>
+            <title>v7.2.0</title>
+            <pubDate>Wed, 02 Dec 2026 16:39:00 +0000</pubDate>
+            <sparkle:version>7.2.0</sparkle:version>
+            <sparkle:shortVersionString>7.2.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>11.0</sparkle:minimumSystemVersion>
+            <sparkle:releaseNotesLink>https://github.com/amirfish1/claude-command-center/releases/tag/v7.2.0</sparkle:releaseNotesLink>
+            <enclosure
+                url="https://github.com/amirfish1/claude-command-center/releases/download/v7.2.0/ccc-v7.2.0.dmg"
+                length="3710051"
+                type="application/octet-stream"
+                sparkle:edSignature="qMpw2v7XaxLSaLMrQWoC8Z89gkhfYJb1ea6+AMcI4pqCRFIqTJsKBRaAzg0h+NtrZtgAtFRh77lcx2xlxWgbAQ==" />
+        </item>
+<item>
             <title>v7.1.0</title>
             <pubDate>Sun, 29 Nov 2026 07:00:42 +0000</pubDate>
             <sparkle:version>7.1.0</sparkle:version>
