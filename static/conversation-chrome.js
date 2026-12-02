@@ -1008,7 +1008,7 @@
     }
     const kind = _isVideoPath(filePath)
       ? 'video'
-      : (_isHtmlDocPath(filePath) || _isPdfPath(filePath))
+      : (_isHtmlDocPath(filePath) || _isPdfPath(filePath) || _isMarkdownPath(filePath))
         ? 'frame'
         : 'image';
     const cleanName = label || String(filePath).split(/[?#]/)[0].replace(/:\d+(?::\d+)?$/, '').split('/').pop() || filePath;
@@ -2066,13 +2066,16 @@
     return Number.isFinite(first) && first > 0 ? first : 0;
   }
 
-  async function loadMarkdownIntoFileViewer(target, label) {
+  async function loadMarkdownIntoFileViewer(target, label, ctx) {
     const previewStartedFor = _previewConvKey();
-    const sid = sharedState.sessionIdByConv[sharedState.currentConversation] || (sharedState.currentSession && sharedState.currentSession.id) || '';
+    const sid = ctx?.id || sharedState.sessionIdByConv[sharedState.currentConversation] || (sharedState.currentSession && sharedState.currentSession.id) || '';
     const r = await fetch('/api/read-file', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({path: target, session_id: sid}),
+      cccPriority: 'user',
+      body: JSON.stringify({
+        path: target, session_id: sid, cwd: ctx?.cwd, repo_path: ctx?.repoPath || ctx?.repo_path,
+      }),
     });
     if (!r.ok) {
       const j = await r.json().catch(() => ({error: 'load failed'}));
@@ -2080,6 +2083,7 @@
     }
     const res = await r.json();
     if (!res.ok) throw new Error(res.error || 'load failed');
+    target = res.path || target;
     const rail = document.getElementById('statusRail');
     const bodyEl = document.getElementById('fileViewerBody');
     const titleEl = document.getElementById('fileViewerTitle');

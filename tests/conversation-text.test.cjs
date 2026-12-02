@@ -71,3 +71,32 @@ test('inline code bare web domains and localhost ports linkify for sidebar previ
   assert.equal(renderer.renderInline('`server.py`'), '<code class="md-code">server.py</code>');
   assert.equal(renderer.renderInline('`user@example.com`'), '<code class="md-code">user@example.com</code>');
 });
+
+test('files listed under an output directory link to their full paths', () => {
+  const renderer = createRenderer({});
+  const html = renderer.renderMarkdown([
+    'Files in `output/review/`:',
+    '- `report.pdf`: summary',
+    '- `slide-08…10.png`: slides',
+    '- `notes.md`: notes',
+    '- [`custom.pdf`](another/report.pdf): explicitly linked',
+    '',
+    '- `other.pdf`: no directory',
+  ].join('\n'));
+  const targets = [...html.matchAll(/data-path="([^"]+)"/g)].map(match => match[1]);
+  assert.deepEqual(targets, [
+    'output/review/report.pdf',
+    'output/review/slide-08.png',
+    'output/review/slide-09.png',
+    'output/review/slide-10.png',
+    'output/review/notes.md',
+    'another/report.pdf',
+  ]);
+});
+
+test('unnamed directories and placeholder files do not become artifact links', () => {
+  const renderer = createRenderer({});
+  assert.doesNotMatch(renderer.renderMarkdown('- `report.pdf`'), /data-path=/);
+  assert.doesNotMatch(renderer.renderMarkdown('Files in `output/`:\n- `slide-01…999.png`'), /data-path=/);
+  assert.doesNotMatch(renderer.renderMarkdown('Files in `output/`:\n- `report...pdf`'), /data-path=/);
+});

@@ -517,15 +517,15 @@
   // nested <ul> tree based on leading-whitespace depth, so a bold "header"
   // bullet followed by indented sub-bullets (a common LLM output shape)
   // keeps its hierarchy instead of collapsing onto one flat list.
-  function renderNestedBulletList(items, pos) {
+  function renderNestedBulletList(items, pos, directory) {
     const baseIndent = items[pos.i].indent;
     let html = '<ul>';
     while (pos.i < items.length && items[pos.i].indent >= baseIndent) {
       if (items[pos.i].indent > baseIndent) break;
-      html += '<li>' + renderInline(items[pos.i].text);
+      html += '<li>' + renderInline(items[pos.i].text, directory);
       pos.i++;
       if (pos.i < items.length && items[pos.i].indent > baseIndent) {
-        html += renderNestedBulletList(items, pos);
+        html += renderNestedBulletList(items, pos, directory);
       }
       html += '</li>';
     }
@@ -752,13 +752,18 @@
       // after the marker is what distinguishes a bullet from inline `*bold*`
       // (bold has no space) or a `---` rule (no space, multiple chars).
       if (/^\s*[-*]\s+/.test(line)) {
+        let lead = i - 1;
+        while (lead >= 0 && !lines[lead].trim()) lead--;
+        const directory = lead >= 0
+          ? lines[lead].match(/`((?:~\/|\/)?(?:[\w.-]+\/)+)`:\s*$/)?.[1]
+          : '';
         const items = [];
         while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) {
           const m = lines[i].match(/^(\s*)[-*]\s+(.*)$/);
           items.push({ indent: m[1].length, text: m[2] });
           i++;
         }
-        out.push(renderNestedBulletList(items, { i: 0 }));
+        out.push(renderNestedBulletList(items, { i: 0 }, directory));
         continue;
       }
       // Regular text line (preserve as-is with <br>)
@@ -955,14 +960,37 @@
   }
 
 
-  function renderInline(s) {
+  function renderListedArtifact(name, directory) {
+    if (_isPlaceholderPathToken(directory) || _isInternalApiPathToken(directory)) return '';
+    if (/^[\w.-]+\.(?:pdf|md|mdx|markdown|png|jpe?g|gif|webp|svg|bmp|mp4|mov|webm)$/i.test(name)
+        && !_isPlaceholderPathToken(name)) {
+      return linkifyPath(directory + name, name);
+    }
+    const range = /^([\w.-]*?)(\d{1,4})(?:…|\.\.\.)(\d{1,4})(\.(?:png|jpe?g|webp))$/i.exec(name);
+    if (!range) return '';
+    const [, prefix, first, last, extension] = range;
+    const start = Number(first), end = Number(last);
+    if (end < start || end - start >= 20) return '';
+    const links = [];
+    for (let n = start; n <= end; n++) {
+      const fileName = prefix + String(n).padStart(first.length, '0') + extension;
+      links.push(linkifyPath(directory + fileName, fileName));
+    }
+    return links.join(' ');
+  }
+
+  function renderInline(s, directory) {
     // Escape HTML first
     s = escapeHtml(s);
     // Expand pasted images before other markdown formatting so their paths
     // don't get wrapped in backticks or a-tags by later rules.
     s = linkifyPastedImages(s);
     // Inline code `x` (also make paths and web domains inside code clickable)
-    s = s.replace(/`([^`]+)`/g, (m, inner) => {
+    s = s.replace(/`([^`]+)`/g, (m, inner, offset) => {
+      if (directory && offset === 0) {
+        const artifact = renderListedArtifact(inner, directory);
+        if (artifact) return '<code class="md-code">' + artifact + '</code>';
+      }
       if (_shouldLinkifyInlineCodePath(inner)) {
         return '<code class="md-code">' + linkifyPath(inner) + '</code>';
       }
@@ -1058,12 +1086,12 @@
   }
 
 
-  function linkifyPath(p) {
+  function linkifyPath(p, label) {
     const target = normalizeMarkdownLinkTarget(p);
     if (/^https?:\/\//i.test(target)) {
       return '<a href="' + escapeAttr(target) + '" target="_blank" rel="noopener">' + escapeHtml(target) + '</a>';
     }
-    return '<a role="button" tabindex="0" class="path-link" data-path="' + escapeAttr(target) + '">' + escapeHtml(target) + '</a>';
+    return '<a role="button" tabindex="0" class="path-link" data-path="' + escapeAttr(target) + '">' + escapeHtml(label || target) + '</a>';
   }
 
     return { escapeHtml,

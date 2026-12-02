@@ -3298,11 +3298,12 @@ document.addEventListener('click', async (ev) => {
       (0, sharedState.openFilePathInMediaLightbox)((_bareMediaBaseDir(a, p) || '') + p, '', ctx);
       return;
     }
-    if ((0, sharedState._isMarkdownPath)(p)
+    const ctx = _pathLinkSessionContext(a);
+    const markdown = (0, sharedState._isMarkdownPath)(p);
+    if (markdown
         && typeof sharedState._canUseStatusRailViewer === 'function'
         && (0, sharedState._canUseStatusRailViewer)()
         && typeof sharedState.loadMarkdownIntoFileViewer === 'function') {
-      const ctx = _pathLinkSessionContext(a);
       const cleanPath = String(p).replace(/^file:\/\//i, '').split(/[?#]/)[0].replace(/:\d+(?::\d+)?$/, '');
       // A link inside a Markdown file open in the viewer resolves against
       // that file's directory first, like any Markdown renderer.
@@ -3312,32 +3313,34 @@ document.addEventListener('click', async (ev) => {
         try { relPath = decodeURIComponent(cleanPath); } catch (_) {}
         const fromFile = _joinFsPath(mdBase, relPath);
         try {
-          await (0, sharedState.loadMarkdownIntoFileViewer)(fromFile, fromFile.split('/').pop() || fromFile);
+          await (0, sharedState.loadMarkdownIntoFileViewer)(fromFile, fromFile.split('/').pop() || fromFile, ctx);
           return;
         } catch (_) {
           // Not next to the file: try the session directory below.
         }
       }
       let resolvedPath = cleanPath;
-      if (!resolvedPath.startsWith('/')) {
+      if (!resolvedPath.startsWith('/') && !ctx.id) {
         const baseDir = (ctx && (ctx.cwd || ctx.repoPath || ctx.repo_path))
           || (typeof sharedState.activeConvRepoPath === 'function' && (0, sharedState.activeConvRepoPath)())
           || '';
         if (baseDir) resolvedPath = baseDir.replace(/\/+$/, '') + '/' + resolvedPath.replace(/^\.\//, '');
       }
-      if (resolvedPath.startsWith('/')) {
+      if (resolvedPath.startsWith('/') || ctx.id) {
         try {
           const cleanName = resolvedPath.split('/').pop() || resolvedPath;
-          await (0, sharedState.loadMarkdownIntoFileViewer)(resolvedPath, cleanName);
+          await (0, sharedState.loadMarkdownIntoFileViewer)(resolvedPath, cleanName, ctx);
           return;
         } catch (_) {
           // Fall through to /api/open if the file couldn't be read directly.
         }
       }
+    } else if (markdown && ctx.id && !p.startsWith('/')) {
+      (0, sharedState.openFilePathInMediaLightbox)(p, '', ctx);
+      return;
     }
     a.style.opacity = '0.5';
     try {
-      const ctx = _pathLinkSessionContext(a);
       const payload = { path: p };
       if ((0, sharedState._isMarkdownPath)(p)) payload.launch = true;
       if (ctx && ctx.id) payload.session_id = ctx.id;

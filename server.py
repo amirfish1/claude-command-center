@@ -46317,26 +46317,39 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
             target = (payload.get("path") or "").strip()
             if not target:
                 self.send_json({"ok": False, "error": "missing path"}, 400)
-            elif not os.path.isabs(target):
-                self.send_json({"ok": False, "error": "path must be absolute"}, 400)
+                return
+            if not os.path.isabs(target):
+                session_id = payload.get("session_id")
+                if not isinstance(session_id, str) or not session_id.strip():
+                    self.send_json({"ok": False, "error": "path must be absolute"}, 400)
+                    return
+                resolved = _resolve_open_target(
+                    target,
+                    session_id=session_id,
+                    cwd=payload.get("cwd"),
+                    repo_path=payload.get("repo_path"),
+                )
+                if not resolved.get("ok"):
+                    self.send_json({"ok": False, "error": resolved["error"]}, resolved["status"])
+                    return
+                target = resolved["path"]
+            ext = os.path.splitext(target)[1].lower()
+            if ext not in {".md", ".mdx", ".markdown"}:
+                self.send_json(
+                    {"ok": False, "error": "extension not allowed", "ext": ext},
+                    403,
+                )
+            elif not os.path.exists(target):
+                self.send_json({"ok": False, "error": "not found", "path": target}, 404)
+            elif os.path.isdir(target):
+                self.send_json({"ok": False, "error": "target is a directory"}, 400)
             else:
-                ext = os.path.splitext(target)[1].lower()
-                if ext not in {".md", ".mdx", ".markdown"}:
-                    self.send_json(
-                        {"ok": False, "error": "extension not allowed", "ext": ext},
-                        403,
-                    )
-                elif not os.path.exists(target):
-                    self.send_json({"ok": False, "error": "not found", "path": target}, 404)
-                elif os.path.isdir(target):
-                    self.send_json({"ok": False, "error": "target is a directory"}, 400)
-                else:
-                    try:
-                        with open(target, "r", encoding="utf-8", errors="replace") as fh:
-                            content = fh.read()
-                        self.send_json({"ok": True, "content": content})
-                    except Exception as e:
-                        self.send_json({"ok": False, "error": str(e)}, 500)
+                try:
+                    with open(target, "r", encoding="utf-8", errors="replace") as fh:
+                        content = fh.read()
+                    self.send_json({"ok": True, "content": content, "path": target})
+                except Exception as e:
+                    self.send_json({"ok": False, "error": str(e)}, 500)
         elif path == "/api/reveal-file":
             # macOS `open` will execute apps and scripts, so this endpoint
             # still enforces the FILE_EXT_TO_CATEGORY allowlist (which
