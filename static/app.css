@@ -19337,9 +19337,12 @@
 
   /* ── Selection annotate: "+" trigger, inline note popover, and the
      persistent highlight + callout it produces in the transcript ── */
-  .ccc-annotation-trigger {
+  .ccc-annotation-trigger, .ccc-annotation-popover {
     position: fixed;
-    z-index: 250;
+    /* These body-level overlays sit above the fixed narrow conversation pane. */
+    z-index: 980;
+  }
+  .ccc-annotation-trigger {
     width: 24px;
     height: 24px;
     border-radius: 50%;
@@ -19363,8 +19366,6 @@
   }
 
   .ccc-annotation-popover {
-    position: fixed;
-    z-index: 250;
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 8px;

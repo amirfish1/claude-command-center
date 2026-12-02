@@ -1,0 +1,1 @@
+- Keep the text selection annotation button and editor visible and clickable in narrow conversation views.
