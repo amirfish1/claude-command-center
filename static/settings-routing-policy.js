@@ -100,6 +100,7 @@
       const engine=el('select');for(const id of engines)option(engine,id,api.label(id));if(!engines.includes(entry.engine))option(engine,entry.engine,entry.engine+' · stored, unsupported');engine.value=entry.engine;
       const model=el('select');modelSelect(model,entry.engine,entry.model,false,{engines,disabled:draft.disabled_engines || []});
       const effort=el('select');effortSelect(effort,entry.engine,entry.effort);
+      engine.dataset.cccSlider='engine';model.dataset.cccSlider='model';effort.dataset.cccSlider='effort';
       for(const [labelText,node] of [['Engine',engine],['Model',model],['Effort',effort]]) { const label=el('label',labelText);label.append(node);row.append(label); }
       const routeHint=el('small',null,'routing-engine-hint');engine.after(routeHint);
       window.cccChoiceEligibility?.decorate(engine,{routeHint,kind:'engine',engine:()=>engine.value,context:()=>({engines,disabled:draft.disabled_engines || []})});

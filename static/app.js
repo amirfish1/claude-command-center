@@ -39227,6 +39227,17 @@
     MODEL_OPTIONS_BY_ENGINE[engine] = merged;
   }
 
+  // Model sliders (static/model-sliders.js) sort settings ladders, whose
+  // options carry no price text, by the catalog's cost_summary.
+  window.cccModelCatalogCost = (id) => {
+    const norm = _normalizeModelId(id);
+    for (const list of Object.values(MODEL_OPTIONS_BY_ENGINE)) {
+      const hit = (list || []).find(o => _normalizeModelId(o.id) === norm && o.cost_summary);
+      if (hit) return hit.cost_summary;
+    }
+    return '';
+  };
+
   async function loadEngineModelCatalog() {
     try {
       const res = await fetch('/api/engines/models', { cache: 'no-store' });

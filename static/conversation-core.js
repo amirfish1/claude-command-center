@@ -22317,7 +22317,7 @@
       container.classList.toggle('is-depth-ranked', ranked);
       container.setAttribute('aria-label', ranked ? 'Recent models and ' + (sharedState.nsAdvisor.depth === 'deep' ? 'Deep' : 'Routine') + ' models, ranked' : 'Model shortcuts');
       const labelHost = container.closest('.conv-model-picker-inner')?.querySelector('.conv-model-picker-label');
-      if (labelHost) labelHost.textContent = ranked ? (sharedState.nsAdvisor.depth === 'deep' ? 'Deep rank' : 'Routine rank') : 'Model';
+      if (labelHost) labelHost.textContent = 'Suggested:';
       const now = Date.now();
       let fallbackShown = false;
       container.innerHTML = picks.map((p, index) => {

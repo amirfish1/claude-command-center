@@ -102,6 +102,7 @@ EXTENSIONS = (
 DEFERRED = (
     "limit-failover.js", "fleet-failover.js", "worker-activity.js",
     "restart-recovery.js", "question-tags.js", "credential-broker.js",
+    "model-sliders.js",
 )
 STYLES = (
     "simple.css", "ticket-prose.css", "fx.css", "limit-failover.css",
