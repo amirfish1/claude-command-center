@@ -1,0 +1,1 @@
+- Continue in a new session no longer tells the new agent to read the whole earlier transcript when CCC does not know its size; it now retrieves context selectively, as it does for long sessions.
