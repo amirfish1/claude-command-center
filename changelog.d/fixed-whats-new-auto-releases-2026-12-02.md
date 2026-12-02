@@ -1,0 +1,1 @@
+- What's New now lists every release automatically: releases newer than the last hand-written card get a card built from CHANGELOG.md, so the modal no longer stops at an old release.

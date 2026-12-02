@@ -40431,6 +40431,14 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                 self.send_json({"build": _client_build_id(html), "assets": _client_build_assets(html)})
             else:
                 self.send_json({"build": _client_build_id()})
+        elif path == "/api/whats-new":
+            # Released CHANGELOG.md sections for the What's New modal, so a
+            # release shows up without hand-writing a card in app.js.
+            from ccc_server import whats_new as _whats_new
+            self.send_json({
+                "version": __version__,
+                "releases": _whats_new.releases(CCC_ROOT / "CHANGELOG.md", limit=3),
+            })
         elif path == "/api/version":
             # Additive only. Note _ccc_last_updated_iso() forks `git log -1`,
             # so this endpoint must never be put on a timer — the System status
