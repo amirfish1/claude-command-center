@@ -417,7 +417,6 @@
       get truncate() { return truncate; },
       get _reanchorToTailUnlessOnlyTransientBetween() { return _reanchorToTailUnlessOnlyTransientBetween; },
       get anchorCodexStateBadge() { return anchorCodexStateBadge; },
-      get RAIL_SPAWNED_VIA_LABELS() { return RAIL_SPAWNED_VIA_LABELS; },
       get _recentlyClearedGoals() { return _recentlyClearedGoals; },
       get _slashMenuEl() { return _slashMenuEl; },
       set _slashMenuEl(value) { _slashMenuEl = value; },
@@ -8374,12 +8373,6 @@
   // reading a session's transcript.
 
   // Shared conversation-core.js: breadcrumbSpawnedByChipHtml.
-  // CCC-1026 follow-up: the breadcrumb chip above already crowds the top bar
-  // with session-id/spawned-by/handoff chips, so the "how" (cli/ui/api) lives
-  // in the Metadata pane's rail-actions row instead of adding a fourth chip
-  // up top. Best-effort — row.spawned_via is only populated for sessions
-  // spawned after this landed; older rows render nothing.
-  const RAIL_SPAWNED_VIA_LABELS = conversationInitializers.RAIL_SPAWNED_VIA_LABELS();
   // Shared conversation-core.js: _renderRailSpawnedVia.
 
   // Shared conversation-interactions.js: handleBreadcrumbSpawnedByClick.
@@ -10391,10 +10384,12 @@
       // Restore in reverse so each anchor is back in the topbar before
       // the node before it needs to insertBefore against it.
       nodes.slice().reverse().forEach(n => {
+        if (n.parentNode !== menu) return;
         const nextSib = _mobileMoreMenuHome.get(n);
         if (nextSib && nextSib.parentNode === topbar) topbar.insertBefore(n, nextSib);
         else topbar.appendChild(n);
       });
+      if (!isMobile()) window._cccApplyToolbarRailLayout?.();
       if (moreBtn) moreBtn.style.display = 'none';
       menu.hidden = true;
       if (moreBtn) moreBtn.setAttribute('aria-expanded', 'false');
@@ -53748,6 +53743,8 @@
       const rail = document.getElementById('statusRail');
       const active = rail && rail.querySelector('.status-rail-tab.is-active');
       setStatusRailTab(active ? active.getAttribute('data-rail-tab') : 'metadata');
+      const row = window.currentSession;
+      if (row?.source === 'codex') fetchCodexDiagnostics(row.session_id || row.id, activePaneId());
     } catch (_) {}
     if (typeof conversationsData !== 'undefined' && typeof renderSidebar === 'function') {
       try { renderSidebar(conversationsData); } catch (_) {}

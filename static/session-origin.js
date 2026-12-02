@@ -95,13 +95,11 @@
 
   function render(row, options) {
     const doc = options.document || document;
-    const details = doc.getElementById('railSessionOrigin');
-    if (!details) return false;
-    const summary = doc.getElementById('railSpawnedVia');
-    const body = doc.getElementById('railSessionOriginBody');
+    const list = doc.getElementById('railSessionOrigin');
+    if (!list) return;
     const sid = String(row && (row.session_id || row.id) || '');
-    details._originRow = row;
-    details._originOptions = options;
+    list._originRow = row;
+    list._originOptions = options;
     let saved = metadata.get(sid);
     if (row && sid && describe(row) && root.fetch && (!saved || (saved.done && Date.now() - saved.at > 60000))) {
       if (metadata.size >= 64) metadata.delete(metadata.keys().next().value);
@@ -113,47 +111,38 @@
         .catch(() => { saved.failed = true; })
         .finally(() => {
           saved.done = true;
-          if (details.dataset.sessionId === sid) render(details._originRow, details._originOptions);
+          if (list.dataset.sessionId === sid) render(list._originRow, list._originOptions);
         });
     }
     const origin = describe(saved && saved.data ? Object.assign({}, row, saved.data) : row);
     if (!origin) {
-      details.hidden = true; details.open = false;
-      details.dataset.sessionId = ''; delete details.dataset.content;
-      summary.textContent = ''; body.replaceChildren(); return true;
+      list.hidden = true;
+      list.dataset.sessionId = '';
+      delete list.dataset.content;
+      list.replaceChildren();
+      return;
     }
-    if (details.dataset.sessionId !== origin.sid) details.open = false;
-    details.dataset.sessionId = origin.sid;
-    details.hidden = false;
+    list.dataset.sessionId = origin.sid;
+    list.hidden = false;
     const parentId = origin.parentId || origin.continuedId;
     const parentRow = parentId && options.findSession && options.findSession(parentId);
     const parentTitle = parentRow && (parentRow.display_name || parentRow.ai_title) || (parentId ? parentId.slice(0, 8) : '');
     const pending = saved && !saved.done;
-    const key = JSON.stringify([origin, parentTitle, !!pending, !!(saved && saved.failed)]);
-    if (details.dataset.content === key) return true;
-    details.dataset.content = key;
-    summary.innerHTML = '<span class="session-origin-label">' + (pending && origin.status === 'Unknown'
-      ? 'Checking origin…' : 'via: ' + escape(origin.launcher)) + '</span>'
-      + (origin.status === 'Unknown' ? '' : '<span class="session-origin-basis">' + escape(origin.status.toLowerCase()) + '</span>');
-    summary.title = 'Session origin · ' + origin.status + '. Click to view launcher, purpose and parent evidence.';
-    const field = (name, value) => '<dt>' + escape(name) + '</dt><dd>' + value + '</dd>';
+    const launcher = pending && origin.status === 'Unknown' ? 'Checking…' : origin.launcher;
+    const evidence = origin.status + ': ' + origin.evidence
+      + (saved && saved.failed ? ' Saved origin metadata could not be loaded.' : '');
+    const key = JSON.stringify([launcher, evidence, parentId, parentTitle, origin.continuedId]);
+    if (list.dataset.content === key) return;
+    list.dataset.content = key;
+    const parentAction = origin.parentId ? 'Open parent ' : 'Open previous session ';
     const parentHtml = parentId
-      ? '<button type="button" class="session-origin-parent" title="Open ' + escape(parentTitle) + '">'
+      ? '<button type="button" class="session-origin-parent" title="' + escape(parentAction + parentTitle) + '">'
         + escape(parentTitle) + '</button>'
       : '<span class="session-origin-missing">No parent recorded</span>';
-    body.innerHTML = '<dl>'
-      + field('Launcher', escape(origin.launcher))
-      + field('Purpose', origin.purpose ? escape(origin.purpose) : '<span class="session-origin-missing">Not saved</span>')
-      + field(origin.parentId ? 'Parent' : origin.continuedId ? 'Continued from' : 'Parent', parentHtml)
-      + field('Evidence', escape(origin.evidence))
-      + '</dl>'
-      + (origin.purposeEvidence && origin.purposeEvidence !== origin.evidence
-        ? '<p>' + escape(origin.purposeEvidence) + '</p>' : '')
-      + (origin.note ? '<p>' + escape(origin.note) + '</p>' : '')
-      + (saved && saved.failed ? '<p>Saved origin metadata could not be loaded. Showing the available session-row evidence.</p>' : '');
-    const parentButton = body.querySelector('.session-origin-parent');
-    if (parentButton) parentButton.onclick = () => options.openSession && options.openSession(parentId);
-    return true;
+    list.innerHTML = '<dt>Launcher</dt><dd title="' + escape(evidence) + '">' + escape(launcher) + '</dd>'
+      + '<dt>Parent</dt><dd>' + parentHtml + '</dd>';
+    const parentButton = list.querySelector('.session-origin-parent');
+    if (parentButton) parentButton.onclick = () => list._originOptions.openSession?.(parentId);
   }
   root.CCCSessionOrigin = {describe, sidebarHtml, render};
 })(typeof window !== 'undefined' ? window : globalThis);

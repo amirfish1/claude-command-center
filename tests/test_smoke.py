@@ -5788,11 +5788,12 @@ class TestServerImports(unittest.TestCase):
         tabs_css = app_css[app_css.index(".status-rail-tabs {"):app_css.index(".status-rail-tab {", app_css.index(".status-rail-tabs {"))]
         self.assertIn("grid-template-columns: repeat(3, minmax(0, 1fr));", tabs_css)
         self.assertIn(".status-rail-pane.is-active", app_css)
-        self.assertIn("body.status-pos-right .status-rail-pane[data-rail-pane=\"metadata\"] {", app_css)
+        compact_metadata = 'body.status-pos-right .status-rail-pane[data-rail-pane="metadata"]:not(.show-advanced-session-data) {'
+        self.assertIn(compact_metadata, app_css)
         self.assertIn("body.status-pos-right .status-rail-pane[data-rail-pane=\"files\"] {", app_css)
         self.assertIn("body.status-pos-right .status-rail-pane[data-rail-pane=\"files\"] .files-list {", app_css)
         self.assertIn("body.status-pos-right .status-rail-pane[data-rail-pane=\"metadata\"] > .csh-col-activity {", app_css)
-        metadata_css = app_css[app_css.index("body.status-pos-right .status-rail-pane[data-rail-pane=\"metadata\"] {"):app_css.index("body.status-pos-right .status-rail-pane[data-rail-pane=\"files\"]", app_css.index("body.status-pos-right .status-rail-pane[data-rail-pane=\"metadata\"] {"))]
+        metadata_css = app_css.split(compact_metadata, 1)[1].split("}", 1)[0]
         self.assertIn("overflow-y: hidden;", metadata_css)
         files_scroll_css = app_css[app_css.index("body.status-pos-right .status-rail-pane[data-rail-pane=\"files\"] .files-list {"):app_css.index("body.status-pos-right .status-rail-pane[data-rail-pane=\"metadata\"] > .csh-col-activity", app_css.index("body.status-pos-right .status-rail-pane[data-rail-pane=\"files\"] .files-list {"))]
         self.assertIn("overflow-y: auto;", files_scroll_css)
@@ -5803,7 +5804,7 @@ class TestServerImports(unittest.TestCase):
         self.assertIn("min-height: 0;", activity_css)
         self.assertIn("overflow-y: auto;", activity_css)
         self.assertNotIn("overflow-y: visible;", activity_css)
-        self.assertNotIn("flex: 0 0 auto;", activity_css)
+        self.assertIn(".status-rail-pane.show-advanced-session-data > .csh-col-activity {\n  flex: 0 0 auto;", activity_css)
 
     def test_orchestration_lane_map_lands_rows_absent_from_live_snapshot(self):
         """A cached archive row must not leave an ended child as working.
@@ -6219,9 +6220,9 @@ class TestServerImports(unittest.TestCase):
         app_js = conversation_source()
         app_css = pathlib.Path(PROJECT_ROOT, "static", "app.css").read_text(encoding="utf-8")
 
-        self.assertIn("const railTitle = row && row.status_rail_title || title || category || 'Session';", app_js)
+        self.assertIn("const railTitle = row?.status_rail_title || title || '';", app_js)
         self.assertIn("if (railTitleEl && !railTitleEl.querySelector('.status-rail-title-input')) {", app_js)
-        self.assertIn("railTitleEl.textContent = railTitle;", app_js)
+        self.assertIn("railTitleEl.textContent = row?.name_override || (!repeatsPrompt && railTitle)", app_js)
         self.assertIn(".rail-actions #cccBreadcrumb .ccc-breadcrumb-title {", app_css)
         self.assertIn("display: none;", app_css[
             app_css.index(".rail-actions #cccBreadcrumb .ccc-breadcrumb-title {"):
@@ -16602,7 +16603,7 @@ class TestModelPicker(unittest.TestCase):
         app_js = conversation_source()
 
         self.assertIn('status_rail_title = title if title and title != first_message else display_name', codex_parse)
-        self.assertIn("const railTitle = row && row.status_rail_title || title || category || 'Session';", app_js)
+        self.assertIn("const railTitle = row?.status_rail_title || title || '';", app_js)
         self.assertIn("addParam('status_rail_title', row.status_rail_title || '', 500);", app_js)
 
 

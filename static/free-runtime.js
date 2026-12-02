@@ -228,18 +228,15 @@
     }
   }, true);
 
-  // Keep runtime visible even when the origin disclosure is collapsed.
   function renderRailRuntime(row) {
-    var via = document.getElementById('railSpawnedVia');
-    if (!via || !via.parentNode) return;
+    var actions = document.getElementById('railActions');
+    if (!actions) return;
     var el = document.getElementById('railRuntime');
     if (!el) {
       el = document.createElement('span');
       el.id = 'railRuntime';
       el.className = 'rail-runtime-free';
-      var actions = document.getElementById('railActions');
-      if (actions) actions.appendChild(el);
-      else via.parentNode.insertBefore(el, via.nextSibling);
+      actions.appendChild(el);
     }
     if (isFreeRow(row)) {
       el.hidden = false;

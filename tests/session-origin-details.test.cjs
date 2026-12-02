@@ -63,13 +63,12 @@ test('sidebar labels disclose helper purpose without duplicating task titles', (
   assert.doesNotMatch(sidebarHtml({id:'helper',spawned_via:'tokeneconomizer',spawned_kind:'<script>alert(1)</script>'}), /<script>/);
 });
 
-test('opened-session metadata loads once, ignores stale replies and preserves disclosure state', async () => {
+test('Metadata renders just Launcher and Parent and ignores stale origin replies', async () => {
   const requests = [];
-  const details = {dataset: {}, hidden: true, open: false};
-  const summary = {};
   const button = {};
-  const body = {replaceChildren() {}, querySelector() {return this.innerHTML.includes('session-origin-parent') ? button : null;}};
-  const doc = {getElementById: id => ({railSessionOrigin: details, railSpawnedVia: summary, railSessionOriginBody: body})[id]};
+  const list = {dataset: {}, hidden: true, replaceChildren() {this.innerHTML = '';},
+    querySelector() {return this.innerHTML.includes('session-origin-parent') ? button : null;}};
+  const doc = {getElementById: id => id === 'railSessionOrigin' ? list : null};
   const context = vm.createContext({fetch(url) {return new Promise(resolve => requests.push({url, resolve}));}});
   vm.runInContext(fs.readFileSync(require.resolve('../static/session-origin.js'), 'utf8'), context);
   const api = context.CCCSessionOrigin;
@@ -78,30 +77,27 @@ test('opened-session metadata loads once, ignores stale replies and preserves di
   api.render({id: 'first'}, options);
   api.render({id: 'first'}, options);
   assert.equal(requests.length, 1);
-  assert.match(summary.innerHTML, /Checking origin/);
-  details.open = true;
+  assert.match(list.innerHTML, /Checking…/);
   api.render({id: 'second', spawned_via: 'ui'}, options);
-  assert.equal(details.open, false);
   requests[0].resolve({ok: true, json: async () => ({session_id: 'first', spawned_via: 'cli'})});
   await new Promise(resolve => setImmediate(resolve));
-  assert.match(summary.innerHTML, /CCC dashboard/);
-  details.open = true;
+  assert.match(list.innerHTML, /CCC dashboard/);
   requests[1].resolve({ok: true, json: async () => ({
     session_id: 'second', spawned_via: 'watchtower', parent_session_id: 'parent',
     worker_origin: {role: 'docs-writer', ref: 'EXAMPLE-42'},
   })});
   await new Promise(resolve => setImmediate(resolve));
-  assert.match(summary.innerHTML, /WatchTower/);
-  assert.equal(details.open, true);
-  assert.match(body.innerHTML, /Parent title/);
-  assert.match(body.innerHTML, /docs writer · EXAMPLE-42/);
-  assert.equal(body.innerHTML.match(/WatchTower session-origin record\./g)?.length, 1);
-  api.render({id: 'second', spawned_kind: 'review'}, options);
-  assert.match(body.innerHTML, /WatchTower session-origin record\./);
-  assert.match(body.innerHTML, /Helper kind saved in session metadata\./);
+  assert.equal(list.hidden, false);
+  assert.deepEqual(list.innerHTML.match(/<dt>[^<]+<\/dt>/g), ['<dt>Launcher</dt>', '<dt>Parent</dt>']);
+  assert.match(list.innerHTML, /WatchTower.*Open parent Parent title/);
+  assert.doesNotMatch(list.innerHTML, /<summary|docs writer|EXAMPLE-42/);
   button.onclick();
   assert.equal(opened, 'parent');
+  api.render({id: 'continuation', continued_from_session_id: 'previous'}, options);
+  assert.match(list.innerHTML, /<dt>Parent<\/dt>.*Open previous session/);
+  button.onclick();
+  assert.equal(opened, 'previous');
   api.render(null, options);
-  assert.equal(details.hidden, true);
-  assert.equal(details.open, false);
+  assert.equal(list.hidden, true);
+  assert.equal(list.innerHTML, '');
 });

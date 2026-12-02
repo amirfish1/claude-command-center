@@ -22462,7 +22462,7 @@ body.status-pos-right .status-rail .status-rail-pane > .csh-col-activity {
   overflow-y: auto;
   border-bottom: none;
 }
-body.status-pos-right .status-rail-pane[data-rail-pane="metadata"] {
+body.status-pos-right .status-rail-pane[data-rail-pane="metadata"]:not(.show-advanced-session-data) {
   overflow-y: hidden;
 }
 body.status-pos-right .status-rail-pane[data-rail-pane="files"] {
@@ -22487,9 +22487,24 @@ body.status-pos-right .status-rail .status-rail-pane[data-rail-pane="metadata"] 
   min-height: 0;
   overflow-y: auto;
 }
+body.status-pos-right .status-rail .status-rail-pane.show-advanced-session-data > .csh-col-activity {
+  flex: 0 0 auto;
+}
 body.status-pos-right .status-rail .status-rail-pane > .csh-ask-original .user-msg {
-  max-height: 30vh;       /* original ask scrolls inside the rail too */
+  max-height: 30vh;
   overflow-y: auto;
+}
+#statusRailMetadataPane > .csh-ask-original:not(.is-issue-header, .is-worker-summary),
+#statusRailMetadataPane:not(.show-advanced-session-data) > :is(.csh-col-activity, .codex-diag),
+#statusRailMetadataPane:not(.show-advanced-session-data) .rail-actions > :is(
+  .is-codex-transport,
+  .localhost-wrap:has(> #localhostPill:is([data-dev-server-state="no-nextjs"], [data-dev-server-state="no-repo"]))
+) {
+  display: none;
+}
+/* The launch renderer sets an inline display value as eligibility changes. */
+#statusRailMetadataPane:not(.show-advanced-session-data) #launchWrapConv {
+  display: none !important;
 }
 
 /* Mirror the in-sticky styling rules onto the rail so original-ask keeps
@@ -29816,7 +29831,7 @@ a.settings-row:focus-visible .settings-launcher-btn { text-decoration: underline
     display: block !important;
     max-height: none;
   }
-  body.status-pos-right .conversations-view .event.user_text.is-pinned-in-sticky {
+  body.status-pos-right:not(.popout-rail-forced) .conversations-view .event.user_text.is-pinned-in-sticky {
     display: none;
   }
   /* Narrow popout windows are still a real desktop window, not a phone —

@@ -6,7 +6,17 @@ const { findChromePath } = require('../puppeteer-browser-config.js');
 const tabs = ['metadata', 'ask', 'log'];
 const fixture = `<!doctype html><main id="statusRail">
   ${tabs.map(tab => `<button data-rail-tab="${tab}">${tab}</button>
-  <section data-rail-pane="${tab}"></section>`).join('')}
+  <section data-rail-pane="${tab}"${tab === 'metadata' ? ' id="statusRailMetadataPane"' : ''}>
+    ${tab === 'metadata' ? `
+      <div class="csh-ask-original">Opening prompt</div>
+      <div class="rail-actions">
+        <span id="launchWrapConv" style="display:inline-flex">Launch terminal</span>
+        <span class="is-codex-transport">app-server</span>
+        <span class="localhost-wrap"><a id="localhostPill" data-dev-server-state="no-nextjs">No dev server</a></span>
+      </div>
+      <div class="csh-col-activity">Session activity</div>
+      <div class="codex-diag">Codex diagnostics</div>` : ''}
+  </section>`).join('')}
 </main>`;
 
 test('rail layout and tabs follow their opt-in flags', async () => {
@@ -67,6 +77,24 @@ test('rail layout and tabs follow their opt-in flags', async () => {
           hidden: !enabled, selected: String(enabled), panes: [enabled ? tab : 'metadata'],
         });
       }
+    }
+    await page.setViewport({ width: 1360, height: 800 });
+    for (const enabled of [false, true]) {
+      const visible = await page.evaluate(enabled => {
+        const { setStatusRailTab } = window.CCCConversationServices.createController({
+          state: { ff: key => enabled && key === 'advanced_session_data' }, helpers: {},
+        });
+        setStatusRailTab('metadata');
+        document.body.classList.add('status-pos-right');
+        const panel = document.querySelector('#statusRailMetadataPane');
+        const selectors = ['#launchWrapConv', '.is-codex-transport', '.localhost-wrap',
+          '.csh-col-activity', '.codex-diag'];
+        const advanced = selectors.map(sel => panel.querySelector(sel).checkVisibility());
+        const openingPrompt = panel.querySelector('.csh-ask-original').checkVisibility();
+        panel.querySelector('#localhostPill').dataset.devServerState = 'running';
+        return [advanced, openingPrompt, panel.querySelector('.localhost-wrap').checkVisibility()];
+      }, enabled);
+      assert.deepEqual(visible, [Array(5).fill(enabled), false, true]);
     }
   } finally {
     await browser.close();

@@ -367,6 +367,12 @@ _PREVIEW_FLAGS = {
         "desc": "Show the Log tab (CCC activity log) in the right-hand "
                 "status rail.",
     },
+    "advanced_session_data": {
+        "default": False,
+        "label": "Advanced Session Data",
+        "desc": "Show terminal launch, session activity, unavailable dev server "
+                "status, and Codex diagnostics in the Metadata panel.",
+    },
     # "flow_v2": {
     #     "default": False,
     #     "label": "Flow v2 canvas",

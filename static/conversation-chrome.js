@@ -4349,6 +4349,7 @@
     if (sharedState.$localhostDot) sharedState.$localhostDot.className = 'deploy-dot' + (dotClass ? ' ' + dotClass : '');
     if (sharedState.$localhostLabel) sharedState.$localhostLabel.textContent = label;
     if (!sharedState.$localhostPill) return;
+    sharedState.$localhostPill.dataset.devServerState = sharedState._localhostState;
     sharedState.$localhostPill.title = title || '';
     if (href) {
       sharedState.$localhostPill.setAttribute('href', href);

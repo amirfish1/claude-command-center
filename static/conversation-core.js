@@ -5450,47 +5450,15 @@
   }
 
   function _renderRailSpawnedVia(row) {
-    const el = document.getElementById('railSpawnedVia');
     if (window.CCCFreeRuntime && typeof CCCFreeRuntime.renderRailRuntime === 'function') {
       CCCFreeRuntime.renderRailRuntime(row);
     }
-    if (window.CCCSessionOrigin && CCCSessionOrigin.render(row, {
+    window.CCCSessionOrigin?.render(row, {
       document,
       findSession: sid => (sharedState.conversationsData || []).find(c => c && (c.session_id === sid || c.id === sid))
         || (Array.isArray(sharedState.archiveData) ? sharedState.archiveData : []).find(c => c && (c.session_id === sid || c.id === sid)),
       openSession: sid => (0, sharedState.selectConversation)(sid),
-    })) return;
-    if (!el) return;
-    if (!row) { el.hidden = true; el.textContent = ''; el.removeAttribute('title'); return; }
-    let via = String(row.spawned_via || '').trim().toLowerCase();
-    if (!via || via === 'none' || via === 'null' || via === '-' || via === 'not available' || via === 'not-available' || via === 'unknown') {
-      if (row.parent_session_id) {
-        via = 'subagent';
-      } else if (typeof _isWatchTowerWorkerRow === 'function' && _isWatchTowerWorkerRow(row)) {
-        via = 'watchtower';
-      } else if (row.continued_from_session_id) {
-        via = 'resumed';
-      } else if (row.spawn_caller) {
-        // Recorded at session start by hooks/session-start.py: the launching
-        // script/app, so scripted `claude -p` runs don't read as "Terminal".
-        el.hidden = false;
-        el.textContent = 'via: ' + row.spawn_caller;
-        el.title = 'Launched by ' + row.spawn_caller + ' (recorded at session start).';
-        return;
-      } else {
-        via = 'unknown';
-      }
-    }
-    const info = sharedState.RAIL_SPAWNED_VIA_LABELS[via];
-    el.hidden = false;
-    if (info) {
-      el.textContent = 'via: ' + info[0];
-      el.title = info[1];
-    } else {
-      const label = via.charAt(0).toUpperCase() + via.slice(1);
-      el.textContent = 'via: ' + label;
-      el.title = 'Spawned via ' + via + '.';
-    }
+    });
   }
 
   async function launchTerminal(ev) {
@@ -10686,8 +10654,10 @@
     // the rail (Metadata tab) plus the topbar breadcrumb. The popout
     // (_popoutProcPills) fills the pane slot directly and is unaffected.
     const _procHost = document.getElementById('convSplit') || document;
+    const railProc = _procHost.querySelector('[data-role="rail-proc"]');
+    railProc?.classList.toggle('is-codex-transport', sharedState.currentSession?.source === 'codex');
     const targets = [
-      _procHost.querySelector('[data-role="rail-proc"]'),
+      railProc,
       // The toolbar breadcrumb lives OUTSIDE #convSplit, so it needs its own
       // lookup. On a phone the per-pane header -- the pill's only other home in
       // single-pane mode -- is display:none, which left the transport pill, and
@@ -11660,11 +11630,15 @@
         // the static "Session Utilities" label (CCC-281). The rail is global, so
         // only the active pane drives it.
         const railTitleEl = document.getElementById('statusRailTitle');
-        const railTitle = row && row.status_rail_title || title || category || 'Session';
         // Don't clobber the rail's inline rename input mid-edit — a pane
         // header refresh landing here would otherwise destroy it.
         if (railTitleEl && !railTitleEl.querySelector('.status-rail-title-input')) {
-          railTitleEl.textContent = railTitle;
+          const railTitle = row?.status_rail_title || title || '';
+          const prompt = String(row?.first_message || row?.prompt || row?.last_prompt || '').trim().replace(/\s+/g, ' ');
+          const titleText = railTitle.trim().replace(/\s+/g, ' ');
+          const preview = /(?:…|\.\.\.)$/.test(titleText) && prompt.startsWith(titleText.replace(/(?:…|\.\.\.)$/, ''));
+          const repeatsPrompt = titleText === prompt || preview || isContinuationBoilerplateTitle(railTitle);
+          railTitleEl.textContent = row?.name_override || (!repeatsPrompt && railTitle) || category || 'Session';
         }
         // CCC-505: the bold title can be a WT-worker label whose ticket
         // context was hard-clipped server-side (wt_ticket_context_rest
@@ -16014,7 +15988,7 @@
   async function fetchCodexDiagnostics(sid, paneId) {
     const pid = paneId || paneIdForSessionId(sid);
     sharedState._codexDiagSessionIdByPane[pid] = sid;
-    if (!sid) { _codexDiagStop(pid); return; }
+    if (!sid || !ff('advanced_session_data')) { _codexDiagStop(pid); return; }
     const pane = (typeof sharedState.paneByPaneId === 'function') ? (0, sharedState.paneByPaneId)(pid) : null;
     const sess = pane && pane.currentSession;
     if (sess && sess.source !== 'codex') { _codexDiagStop(pid); return; }
@@ -16024,7 +15998,7 @@
     if (!sharedState._codexDiagTimerByPane[pid]) {
       sharedState._codexDiagTimerByPane[pid] = setInterval(() => {
         const expected = sharedState._codexDiagSessionIdByPane[pid];
-        if (!expected || !_codexDiagPaneIsCodex(pid)) {
+        if (!expected || !ff('advanced_session_data') || !_codexDiagPaneIsCodex(pid)) {
           _codexDiagStop(pid);
           return;
         }
@@ -16036,7 +16010,7 @@
     try {
       const res = await fetch('/api/session/' + encodeURIComponent(sid) + '/codex-diagnostics');
       const data = await res.json();
-      if (sharedState._codexDiagSessionIdByPane[pid] !== sid) return;
+      if (!ff('advanced_session_data') || sharedState._codexDiagSessionIdByPane[pid] !== sid) return;
       if (pane && pane.currentSession && pane.currentSession.source !== 'codex') { _codexDiagStop(pid); return; }
       // CCC-215: a background pane must not paint the focused pane's rail.
       if (pid !== (0, sharedState.activePaneId)()) return;
@@ -19954,9 +19928,8 @@
 
     // Place the live nodes in the target slot for the current mode.
     if (inRail) {
-      // Per user direction the Original ask is the FIRST item in the rail
-      // — above the rail-actions buttons in the Metadata tab. Activity
-      // now lives in Metadata too; Queue is the only separate utility tab.
+      // Keep the original-ask node available for layout changes and readers.
+      // Metadata displays this slot only for issue headers and worker summaries.
       const railActions = rail.querySelector('#railActions');
       if (sticky) {
         if (liveOrig) liveOrig._cccHomeSticky = sticky;

@@ -809,26 +809,6 @@
         const $convSessionId = document.getElementById('convSessionId');
         return $convSessionId;
       },
-      RAIL_SPAWNED_VIA_LABELS() {
-        const RAIL_SPAWNED_VIA_LABELS = {
-    cli: ['CLI', 'Spawned from the ccc CLI.'],
-    ui: ['UI', 'Spawned from the CCC dashboard UI.'],
-    'ui-automated': ['UI · automated', 'Spawned from a browser tab under automation control (navigator.webdriver) - e.g. a Playwright/Puppeteer-driven session, not necessarily a human click.'],
-    api: ['API', 'Spawned via a direct API call with no browser Origin/Referer.'],
-    unknown: ['Unknown', 'No launch origin was recorded. Missing attribution does not establish an interactive terminal launch.'],
-    tokeneconomizer: ['TokenEconomizer', 'Helper call inferred from the te-side working-directory convention. The launching session and helper role are not recorded.'],
-    'watchtower-model': ['WatchTower model helper', 'Helper call inferred from the wt-model working-directory convention. The launching session is not recorded.'],
-    terminal: ['Terminal', 'Started from an interactive terminal session outside CCC.'],
-    subagent: ['Subagent', 'Spawned as a subagent by another session.'],
-    watchtower: ['WatchTower', 'Spawned by the WatchTower queue runner.'],
-    'ccc-ask': ['ccc-ask', 'Spawned via the ccc-ask assistant.'],
-    resumed: ['Resumed', 'Resumed from an earlier session.'],
-    resume: ['Resumed', 'Resumed from an earlier session.'],
-    external: ['External', 'Spawned by an external tool or script.'],
-    'external-tool': ['External tool', 'Spawned by an external tool.'],
-  };
-        return RAIL_SPAWNED_VIA_LABELS;
-      },
       $convInputBar() {
         const $convInputBar = document.getElementById('convInputBar');
         return $convInputBar;

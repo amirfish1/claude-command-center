@@ -1,0 +1,1 @@
+Simplified session Metadata to show Launcher and Parent directly and keep the opening message in the conversation. Enable Advanced Session Data in Experimental settings to show terminal launch, session activity, unavailable dev-server status and Codex diagnostics.

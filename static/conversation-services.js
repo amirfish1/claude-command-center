@@ -984,6 +984,8 @@
     const rail = document.getElementById('statusRail');
     if (!rail) return;
     const queuePane = rail.querySelector('#statusRailQueuePane');
+    rail.querySelector('#statusRailMetadataPane')?.classList.toggle(
+      'show-advanced-session-data', (0, sharedState.ff)('advanced_session_data'));
     // Progressive disclosure: Ask (Mazkir) and Log stay off until their
     // Experimental flags are enabled; an ask/log request or a stored tab
     // then falls back to Metadata like any other invalid value.
