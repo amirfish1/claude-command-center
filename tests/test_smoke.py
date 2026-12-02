@@ -2998,7 +2998,8 @@ class TestServerImports(unittest.TestCase):
         row_start = app_js.index("+ '<div class=\"conv-main-row")
         row_end = app_js.index("// Right-edge slot", row_start)
         self.assertLess(app_js.index("+ sessionIconHtml", row_start, row_end), app_js.index("+ '<div class=\"conv-title '", row_start, row_end))
-        self.assertNotIn("+   sessionIconHtml", app_js[app_js.index("+ '<span class=\"conv-row-end\">'", row_start):app_js.index("+ '</span>'", app_js.index("+ '<span class=\"conv-row-end\">'", row_start))])
+        row_actions = app_js.index("+ '<div class=\"conv-row-end\">'", row_end)
+        self.assertNotIn("+   sessionIconHtml", app_js[row_actions:app_js.index("+ evergreenMetaRowHtml", row_actions)])
         main_css = app_css[app_css.index(".conv-item .conv-main-row {"):app_css.index(".conv-summary-toggle", app_css.index(".conv-item .conv-main-row {"))]
         # The reserved left gutter lives on .conv-item's own padding —
         # applying it again on .conv-main-row double-counted the icon column
@@ -3233,7 +3234,7 @@ class TestServerImports(unittest.TestCase):
         self.assertIn("data-session-id-short", app_js)
         self.assertIn("const sessionIdChipHtml = sidebarSessionIdChipHtml(c);", app_js)
         # The id chip lives in the row actions since the d51ee3fa declutter.
-        self.assertIn("'<span class=\"conv-row-actions\">' + lifecycleButtons + sessionIdChipHtml", app_js)
+        self.assertIn("'<div class=\"conv-row-actions\">' + lifecycleButtons + startBtn + pinBtn + sessionIdChipHtml", app_js)
         self.assertIn("function handleSidebarSessionIdCopyClick(ev)", app_js)
         self.assertIn("document.addEventListener('click', handleSidebarSessionIdCopyClick, true);", app_js)
         self.assertIn("Copied session ID", app_js)

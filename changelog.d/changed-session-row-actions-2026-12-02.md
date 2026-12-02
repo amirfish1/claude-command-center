@@ -1,0 +1,1 @@
+- Keep the session row menu short by placing specialized commands under More actions.

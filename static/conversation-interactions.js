@@ -917,27 +917,73 @@ document.addEventListener('click', (ev) => {
   });
   }
 
+  function positionRowActions(row) {
+    const menu = row.querySelector('.conv-row-actions');
+    const anchor = row.querySelector('.conv-kebab-btn').getBoundingClientRect();
+    const height = menu.offsetHeight;
+    const top = window.innerHeight - anchor.bottom >= height + 12
+      ? anchor.bottom + 4 : Math.max(8, anchor.top - height - 4);
+    const right = Math.min(window.innerWidth - menu.offsetWidth - 8,
+      Math.max(8, window.innerWidth - anchor.right));
+    menu.style.setProperty('--ca-top', top + 'px');
+    menu.style.setProperty('--ca-right', right + 'px');
+  }
+
+  function closeRowActions(row, returnFocus = false) {
+    row.classList.remove('is-actions-open');
+    const trigger = row.querySelector('.conv-kebab-btn');
+    trigger.setAttribute('aria-expanded', 'false');
+    const more = row.querySelector('.conv-row-more-actions');
+    if (more) more.open = false;
+    if (returnFocus) trigger.focus({ preventScroll: true });
+  }
+
   function installConversationInteraction28() {
-document.addEventListener('click', (ev) => {
-    if (ev.target.closest('.conv-kebab-btn')) return;
-    document.querySelectorAll('.conv-item.is-actions-open').forEach(row => {
-      if (!row.contains(ev.target)) row.classList.remove('is-actions-open');
+    document.addEventListener('click', (ev) => {
+      const trigger = ev.target.closest('#convList .conv-kebab-btn');
+      const row = trigger?.closest('.conv-item');
+      document.querySelectorAll('.conv-item.is-actions-open').forEach(openRow => {
+        if (openRow !== row && !openRow.querySelector('.conv-row-actions').contains(ev.target)) {
+          closeRowActions(openRow);
+        }
+      });
+      if (!row || !row.querySelector('.conv-row-actions')?.firstElementChild) return;
+      if (row.classList.contains('is-actions-open')) {
+        closeRowActions(row, true);
+        return;
+      }
+      row.classList.add('is-actions-open');
+      trigger.setAttribute('aria-expanded', 'true');
+      row.querySelector('.conv-row-actions > button, .conv-row-more-actions > summary')
+        .focus({ preventScroll: true });
+      positionRowActions(row);
     });
-  });
+    document.addEventListener('toggle', (ev) => {
+      const row = ev.target.matches('.conv-row-more-actions')
+        && ev.target.closest('.conv-item.is-actions-open');
+      if (row) positionRowActions(row);
+    }, true);
   }
 
   function installConversationInteraction29() {
-document.addEventListener('keydown', (ev) => {
-    if ((0, sharedState.isImeKey)(ev)) return;
-    if (ev.key !== 'Escape') return;
-    document.querySelectorAll('.conv-item.is-actions-open').forEach(row => row.classList.remove('is-actions-open'));
-  });
+    document.addEventListener('keydown', (ev) => {
+      if ((0, sharedState.isImeKey)(ev) || ev.key !== 'Escape') return;
+      document.querySelectorAll('.conv-item.is-actions-open').forEach(row => {
+        closeRowActions(row, row.contains(document.activeElement));
+      });
+    });
   }
 
   function installConversationInteraction30() {
-document.addEventListener('scroll', () => {
-    document.querySelectorAll('.conv-item.is-actions-open').forEach(row => row.classList.remove('is-actions-open'));
-  }, { capture: true, passive: true });
+    document.addEventListener('scroll', (ev) => {
+      document.querySelectorAll('.conv-item.is-actions-open').forEach(row => {
+        // A short viewport can require scrolling inside the dropdown.
+        if (!row.querySelector('.conv-row-actions').contains(ev.target)) closeRowActions(row);
+      });
+    }, { capture: true, passive: true });
+    window.addEventListener('resize', () => {
+      document.querySelectorAll('.conv-item.is-actions-open').forEach(positionRowActions);
+    });
   }
 
   function installConversationInteraction31() {

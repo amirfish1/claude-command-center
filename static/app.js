@@ -8410,15 +8410,9 @@
 
   installConversationInteraction27();
 
-  // CCC-783: sidebar row kebab ("actions") menu — closes on outside click
-  // or Escape. The open/close toggle itself lives per-render next to the
-  // other row-action listeners (search .conv-kebab-btn).
-
+  // Sidebar row actions, including keyboard and scroll dismissal.
   installConversationInteraction28();
-
   installConversationInteraction29();
-  // The dropdown is position:fixed, so it would float away from its row.
-
   installConversationInteraction30();
 
 
@@ -12686,7 +12680,7 @@
     // Scrolling the list closes an open tray, like a native list.
     document.addEventListener('scroll', () => { if (openRow && !tracking) closeOpen(); }, {capture: true, passive: true});
     $list.addEventListener('touchstart', e => {
-      if (e.target.closest('.conv-swipe-tray, .row-action-sheet')) return;
+      if (e.target.closest('.conv-swipe-tray, .row-action-sheet, .conv-row-actions')) return;
       const row = e.target.closest(rowSelector);
       if (openRow && openRow !== row) {
         // Any touch elsewhere only closes the open tray.
@@ -19665,6 +19659,8 @@
     '[data-role="handoff-takeback"]',
     '[data-role="popout-row-session"]',
     '[data-role="report-decision"]',
+    '.conv-row-actions',
+    '.conv-kebab-btn',
     '.conv-swipe-tray',
     '.conv-title-input',
     '.conv-session-origin-chip[data-parent-sid]',
@@ -24616,7 +24612,7 @@
         ? 'Squash-merge PR #' + c.tail_pr_number
         : 'Squash-merge PR for ' + branchValue;
       const mergeBtn = _showMerge
-        ? '<button class="conv-merge-btn" data-role="merge" title="' + escapeHtml(_mergeTitle) + '">&#128256;</button>'
+        ? '<button class="conv-merge-btn" data-role="merge" aria-label="' + escapeAttr(_mergeTitle) + '" title="' + escapeAttr(_mergeTitle) + '">&#128256;</button>'
         : '';
       const wakeBtn = (isCodexRow && c.stale_tool_call && !c.archived && !c.verified)
         ? '<button class="conv-wake-btn" data-role="wake-codex" title="Nudge Codex with a status check" aria-label="Nudge Codex">&#8635;</button>'
@@ -24641,6 +24637,7 @@
 
       let startBtn = '';
       let lifecycleButtons = '';
+      let trashAction = '';
       const pinTitle = c.pinned ? 'Unpin conversation' : 'Pin conversation';
       // Today star: only on top-level ticket rows in the ticket tabs.
       const _todayStarred = todayStarActive(c);
@@ -24721,8 +24718,8 @@
           ? '<button class="conv-archive-btn" data-role="archive" data-archived="true" title="Archive session" aria-label="Archive session">Archive</button>'
           : c.archived
           ? '<button class="conv-archive-btn is-restore" data-role="archive" data-archived="false" title="Move to Active" aria-label="Move to Active"><span class="conv-archive-glyph">&#8617;</span><span class="conv-archive-label">Active</span></button>'
-          : '<button class="conv-archive-btn" data-role="archive" data-archived="true" title="Archive session" aria-label="Archive session">Archive</button>')
-          + (opts.hideTrash ? '' : '<button class="conv-trash-btn" data-role="trash" title="Move to Trash" aria-label="Move to Trash">&#128465;</button>');
+          : '<button class="conv-archive-btn" data-role="archive" data-archived="true" title="Archive session" aria-label="Archive session">Archive</button>');
+        trashAction = opts.hideTrash ? '' : '<button class="conv-trash-btn" data-role="trash" title="Move to Trash" aria-label="Move to Trash">&#128465;</button>';
       } else {
         lifecycleButtons = '<button class="conv-archive-btn" data-role="archive" data-archived="true" title="Archive" aria-label="Archive">&#128229;</button>';
       }
@@ -24849,12 +24846,9 @@
           + ' data-pct="' + ctxPct.pct + '"'
           + ' title="' + escapeAttr(tip) + '">' + escapeHtml(badgeLabel) + '</span>';
         pctBadgeHtml = _pctBadge(0);
-        // Second copy, rendered as the first item INSIDE the hover action
-        // bar (CCC-449): the absolutely-positioned bar extends left over the
-        // main-row badge on wide button sets, so CSS fades the main-row copy
-        // on hover and this one keeps click-to-/compact reachable (CCC-295).
-        // tabindex -1 so rows don't grow a duplicate tab stop.
-        pctBadgeRowActionHtml = _pctBadge(-1);
+        // Keep Compact reachable when the narrow sidebar hides the row badge.
+        // The menu copy is focusable only while More actions is expanded.
+        pctBadgeRowActionHtml = _pctBadge(0);
       }
       // Context-fill level as a card class, reusing the pct badge's exact
       // thresholds (>60 / >30). In Simple mode the numeric badge is hidden,
@@ -24960,6 +24954,9 @@
       // the project-tree evergreen rows (evergreenAgent without this flag) are
       // unaffected. Reuses the exact badge markup — just moves it inline.
       const _egSingleLine = !!(opts.evergreenAgent && opts.evergreenSingleLine);
+      const extraRowActions = ((opts.evergreenAgent && !_egSingleLine) ? '' : pctBadgeRowActionHtml)
+        + wakeBtn + summaryActionBtn + mergeBtn + handoffBtn + moveLaneBtn + moveOtherBtn
+        + elevateObjectBtn + detachSubsessionBtn + trashAction;
       const evergreenSingleLineClass = _egSingleLine ? ' is-evergreen-single-line' : '';
       const currentChildDepth = Math.max(0, Math.min(4, Number(opts.currentChildDepth || 0) || 0));
       const currentChildRowClass = currentChildDepth > 0 ? ' is-current-child-row' : '';
@@ -25269,15 +25266,17 @@
             // Both share the same screen real estate, so the row stays
             // narrow and there's no per-row layout shift between hover
             // states (CSS uses `position: absolute` for one of them).
-            + '<span class="conv-row-end">'
+            + '<div class="conv-row-end">'
             + rowDecisionReportButton(c)
             +   '<span class="conv-rel" data-role="rel" title="Last activity">' + escapeHtml(rel) + '</span>'
             +   '<span class="conv-row-hover-slot">'
             +     quickTrashBtn
-            +     '<button type="button" class="conv-kebab-btn" data-role="kebab" title="Actions" aria-label="Row actions"><span class="conv-kebab-dot"></span><span class="conv-kebab-dot"></span><span class="conv-kebab-dot"></span></button>'
+            +     '<button type="button" class="conv-kebab-btn" data-role="kebab" title="Actions" aria-label="Row actions" aria-expanded="false"><span class="conv-kebab-dot"></span><span class="conv-kebab-dot"></span><span class="conv-kebab-dot"></span></button>'
             +   '</span>'
-            +   '<span class="conv-row-actions">' + lifecycleButtons + sessionIdChipHtml + ((opts.evergreenAgent && !_egSingleLine) ? '' : pctBadgeRowActionHtml) + wakeBtn + summaryActionBtn + mergeBtn + startBtn + pinBtn + handoffBtn + moveLaneBtn + moveOtherBtn + elevateObjectBtn + detachSubsessionBtn + '</span>'
-            + '</span>'
+            +   '<div class="conv-row-actions">' + lifecycleButtons + startBtn + pinBtn + sessionIdChipHtml
+            +     (extraRowActions ? '<details class="conv-row-more-actions"><summary>More actions</summary>' + extraRowActions + '</details>' : '')
+            +   '</div>'
+            + '</div>'
           + '</div>'
           + evergreenMetaRowHtml
         + '</div>'
@@ -30512,33 +30511,6 @@
           return;
         }
         startInlineRename(item);
-      });
-    });
-    $convList.querySelectorAll('.conv-kebab-btn').forEach(btn => {
-      btn.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        ev.preventDefault();
-        const item = btn.closest('.conv-item');
-        if (!item) return;
-        const willOpen = !item.classList.contains('is-actions-open');
-        $convList.querySelectorAll('.conv-item.is-actions-open').forEach(row => {
-          if (row !== item) row.classList.remove('is-actions-open');
-        });
-        // Measure the kebab before the row flips: the open state may hide it.
-        const r = btn.getBoundingClientRect();
-        item.classList.toggle('is-actions-open', willOpen);
-        if (willOpen) {
-          // Anchor the dropdown to the kebab; flip above when it would run
-          // off the bottom of the viewport.
-          const menu = item.querySelector('.conv-row-actions');
-          if (menu) {
-            const mh = menu.offsetHeight;
-            const top = (window.innerHeight - r.bottom >= mh + 8)
-              ? r.bottom + 4 : Math.max(8, r.top - mh - 4);
-            menu.style.setProperty('--ca-top', top + 'px');
-            menu.style.setProperty('--ca-right', Math.max(8, window.innerWidth - r.right) + 'px');
-          }
-        }
       });
     });
     $convList.querySelectorAll('[data-role="today-star"]').forEach(btn => {
