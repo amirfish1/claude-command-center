@@ -148,6 +148,7 @@ def test_daily_source_release_publishes_only_the_tested_candidate(tmp_path, conc
       git -C "$RELEASE_ORIGIN" pull --ff-only -q origin main
     }
     gh() {
+      if [ "$1" = api ]; then printf 'HTTP/2.0 200 OK\n\ntrue\n'; fi
       if [ "$1 $2" = "release create" ]; then cat > "$RELEASE_NOTES"; fi
     }
     curl() { return 1; }

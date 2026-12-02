@@ -86,6 +86,41 @@ warn() { echo "${YEL}!  $*${NC}"; }
 sed_i() { if sed --version >/dev/null 2>&1; then sed -i "$@"; else sed -i '' "$@"; fi; }
 run()  { if [ "$DRY_RUN" = 1 ]; then echo "   ${YEL}[dry-run]${NC} $*"; else eval "$@"; fi; }
 
+# Release creation uses REST. Probe that API with the active repo credentials
+# and wait once for a nearby primary quota reset before declaring it unavailable.
+check_github_release_access() {
+  local response reset delay attempt
+  for attempt in 1 2; do
+    if response="$(gh api --include 'repos/{owner}/{repo}' --jq '.permissions.push')"; then
+      if [ "$DRY_RUN" = 1 ] || [ "${response##*$'\n'}" = true ]; then
+        return 0
+      fi
+      echo "${RED}GitHub release preflight requires write access to this repository.${NC}" >&2
+      return 1
+    fi
+    reset="$(awk '
+      NR == 1 { status = $2 }
+      { sub(/\r$/, "") }
+      !NF { exit }
+      tolower($1) == "x-ratelimit-remaining:" { remaining = $2 }
+      tolower($1) == "x-ratelimit-reset:" { reset = $2 }
+      END { if ((status == 403 || status == 429) && remaining == "0") print reset }
+    ' <<< "$response")"
+    if [[ ! "$reset" =~ ^[1-9][0-9]{0,11}$ ]]; then
+      echo "${RED}GitHub release preflight could not query this repository.${NC}" >&2
+      return 1
+    fi
+    delay=$((reset - $(date +%s) + 1))
+    if [ "$attempt" = 2 ] || [ "$delay" -gt 300 ]; then
+      echo "${RED}GitHub REST quota exhausted (reset epoch $reset).${NC}" >&2
+      return 1
+    fi
+    [ "$delay" -gt 0 ] || delay=1
+    warn "GitHub REST quota exhausted; retrying release preflight in ${delay}s"
+    sleep "$delay" || return 1
+  done
+}
+
 PREV_TAG="$(git describe --tags --abbrev=0 2>/dev/null || echo '')"
 step "Cutting v${VERSION}  (prev tag: ${PREV_TAG:-none})  dry-run=${DRY_RUN}"
 
@@ -175,7 +210,7 @@ else
   fi
 fi
 command -v gh >/dev/null || { echo "${RED}gh not found${NC}" >&2; exit 1; }
-gh auth status >/dev/null 2>&1 || { echo "${RED}gh not authenticated${NC}" >&2; exit 1; }
+check_github_release_access || exit 1
 if [ "$SKIP_DMG" = 0 ] && [ "$DRY_RUN" = 0 ]; then
   command -v xcrun >/dev/null || {
     echo "${RED}xcrun not found; Xcode command-line tools are required for a DMG release${NC}" >&2
@@ -204,6 +239,11 @@ if [ "$ALLOW_DIRTY" = 1 ]; then
   run "python3 -m pytest -q --tb=short tests/"
 else
   run "./scripts/test-release-source.sh"
+fi
+# The test suite can outlast the API quota window. Recheck before changing git
+# state so a known API outage cannot strand a release tag.
+if [ "$DRY_RUN" = 0 ]; then
+  check_github_release_access || exit 1
 fi
 
 # ── 1. Changelog rollup ─────────────────────────────────────────────────────

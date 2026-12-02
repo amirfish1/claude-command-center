@@ -56,7 +56,9 @@ def test_homebrew_publish_syncs_and_verifies_the_remote_formula():
     assert 'if [ "$DRY_RUN" = 0 ]; then\n      step "     syncing Homebrew tap"\n      git -C "${BREW_TAP}" pull --rebase origin main' in script
 
 
-def _run_release_with_formula_outcome(*, push_status, published_formula, test_status=0):
+def _run_release_with_formula_outcome(
+    *, push_status, published_formula, test_status=0, github_replies="ok ok",
+):
     with tempfile.TemporaryDirectory() as temp_dir:
         workspace = Path(temp_dir)
         repo = workspace / "repo"
@@ -109,10 +111,32 @@ def _run_release_with_formula_outcome(*, push_status, published_formula, test_st
             exit 0
             """,
         )
-        executable("gh", "#!/usr/bin/env bash\nexit 0\n")
+        executable(
+            "gh",
+            """\
+            #!/usr/bin/env bash
+            if [ "$1" != api ]; then exit 0; fi
+            read -r reply rest < "$FAKE_GITHUB_REPLIES"
+            printf '%s\\n' "$rest" > "$FAKE_GITHUB_REPLIES"
+            case "$reply" in
+              limited|long_limit)
+                seconds=242
+                if [ "$reply" = long_limit ]; then seconds=3600; fi
+                printf 'HTTP/2.0 403 Forbidden\\nX-Ratelimit-Remaining: 0\\r\\nX-Ratelimit-Reset: %s\\r\\n\\n' "$(( $(date +%s) + seconds ))"
+                exit 1 ;;
+              denied) printf 'HTTP/2.0 200 OK\\n\\nfalse\\n' ;;
+              ok) printf 'HTTP/2.0 200 OK\\n\\ntrue\\n' ;;
+              *) exit 2 ;;
+            esac
+            """,
+        )
+        executable("sleep", "#!/usr/bin/env bash\nprintf '%s\\n' \"$1\" >> \"$FAKE_SLEEP_LOG\"\n")
         executable("curl", "#!/usr/bin/env bash\nprintf 'release fixture\\n'\n")
         executable("python3", '#!/usr/bin/env bash\nif [[ "$1" = */release_backfill.py ]]; then exec "$FAKE_REAL_PYTHON" "$@"; fi\nif [ "$1" = "-m" ] && [ "$2" = "pytest" ]; then exit "$FAKE_TEST_STATUS"; fi\nexit 0\n')
 
+        replies = workspace / "github-replies"
+        replies.write_text(github_replies + "\n", encoding="utf-8")
+        sleep_log = workspace / "sleep-log"
         env = os.environ | {
             "PATH": f"{bin_dir}:{os.environ['PATH']}",
             "CCC_BREW_TAP": str(tap),
@@ -121,6 +145,8 @@ def _run_release_with_formula_outcome(*, push_status, published_formula, test_st
             "FAKE_PUBLISHED_FORMULA": str(published),
             "FAKE_TEST_STATUS": str(test_status),
             "FAKE_REAL_PYTHON": sys.executable,
+            "FAKE_GITHUB_REPLIES": str(replies),
+            "FAKE_SLEEP_LOG": str(sleep_log),
             "CCC_RELEASE_LOG_DIR": str(workspace / "release-state"),
         }
         result = subprocess.run(
@@ -133,6 +159,7 @@ def _run_release_with_formula_outcome(*, push_status, published_formula, test_st
         )
         pending = workspace / "release-state/dmg-pending"
         result.pending_dmgs = json.loads(pending.read_text()) if pending.exists() else {}
+        result.preflight_sleeps = sleep_log.read_text().splitlines() if sleep_log.exists() else []
         return result
 
 
@@ -171,3 +198,29 @@ def test_failing_suite_aborts_before_version_changelog_or_tag_changes():
     assert "1/9" not in result.stdout
     assert "4/9" not in result.stdout
     assert "Done — v9.9.9 shipped" not in result.stdout
+
+
+def test_release_recovers_at_a_nearby_github_quota_reset():
+    result = _run_release_with_formula_outcome(
+        push_status=0,
+        published_formula='url "https://example.invalid/v9.9.9.tar.gz"\nsha256 "wrong"\n',
+        github_replies="limited ok ok",
+    )
+
+    assert len(result.preflight_sleeps) == 1
+    assert 230 <= int(result.preflight_sleeps[0]) <= 243
+    assert "REST quota exhausted" in result.stdout
+    assert "v9.9.9" in result.pending_dmgs
+
+
+def test_release_rechecks_github_access_after_tests_before_mutating():
+    for unavailable in ("denied", "long_limit"):
+        result = _run_release_with_formula_outcome(
+            push_status=0, published_formula="", github_replies=f"ok {unavailable}",
+        )
+
+        assert result.returncode != 0
+        assert "Verify source test suite" in result.stdout
+        assert "1/9" not in result.stdout
+        assert not result.pending_dmgs
+        assert not result.preflight_sleeps
