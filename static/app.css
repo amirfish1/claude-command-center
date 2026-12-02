@@ -36621,6 +36621,18 @@ a.local-ci-job:hover { color: var(--accent); }
 /* An app's agent pane (embed=app) is narrow, so the phone layout's rules
    apply to it. Those re-show the CI row and the session title bar with more
    specific selectors; this keeps the pane to one conversation and a composer. */
+/* The host has already inset this iframe for the notch and home indicator. */
+@media (max-width: 700px) {
+  body.ccc-app-embed.conversation-popout { padding-block: 0; }
+  html body.ccc-app-embed .conv-pane .conv-input-bar:not([data-composer-mode="expand"]) #convInput {
+    font-size: 16px !important;
+    max-height: min(4lh, 18dvh) !important;
+    background: transparent !important;
+  }
+  html body.ccc-app-embed .conv-pane .conv-input-bar:not([data-composer-mode="expand"]) #convInput:placeholder-shown {
+    height: 1lh !important;
+  }
+}
 body.ccc-app-embed.conversation-popout:not(.kanban-split) .main {
   pointer-events: auto;
   height: 100%;
