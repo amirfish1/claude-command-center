@@ -1172,140 +1172,11 @@ window.addEventListener('resize', () => {
     }, sharedState.RAIL_LOG_POLL_MS);
   }
 
-  function orchSetMoreOpen(open) {
-    try { localStorage.setItem('ccc-orch-more', open ? '1' : '0'); } catch (_) {}
-    (0, sharedState.renderOrchPlaybooks)();
-  }
-
-  function orchSetExecutor(id) {
-    // If the composer still holds the previous model's spawn draft (task
-    // placeholder untouched), swap the model in place so "pick, then send"
-    // reads the chip that is lit, not the one it was drafted with.
-    const before = orchPrompt('spawn');
-    try { localStorage.setItem('ccc-orch-executor', id); } catch (_) {}
-    const input = orchComposerInput();
-    if (input && before && input.value === before) {
-      input.value = orchPrompt('spawn');
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-      orchSelectSpawnPlaceholder(input);
-    }
-    (0, sharedState.renderOrchPlaybooks)();
-  }
-
-  function orchComposerInput() {
-    const paneId = (0, sharedState.activePaneId)();
-    const paneEl = document.querySelector('.conv-pane[data-pane-id="' + paneId + '"]');
-    return paneEl && paneEl.querySelector('.conv-input-bar textarea, .conv-input-bar input[type="text"]');
-  }
-
-  function orchSelectSpawnPlaceholder(input) {
-    const at = input.value.indexOf(sharedState.ORCH_SPAWN_PLACEHOLDER);
-    input.focus();
-    if (at < 0 || typeof input.setSelectionRange !== 'function') return;
-    try { input.setSelectionRange(at, at + sharedState.ORCH_SPAWN_PLACEHOLDER.length); } catch (_) {}
-  }
-
-  function orchAltExecutor(executor) {
-    return sharedState.ORCH_EXECUTORS.find(e => e.id === (executor.id === 'glm-5.2' ? 'sonnet-5' : 'glm-5.2'));
-  }
-
-  function orchPrompt(id) {
-    const ex = (0, sharedState.orchExecutor)();
-    const tester = (0, sharedState.orchTester)(ex);
+  function orchPrompt(id, ex = (0, sharedState.orchExecutor)()) {
+    if (id === 'spawn') return 'Spawn a new ' + (0, sharedState.orchExecLabel)(ex) + ' sub-agent with CCC to do ' + sharedState.ORCH_SPAWN_PLACEHOLDER + '.';
     const critics = (0, sharedState.orchCritics)(ex);
-    // Short, but complete: 'CCC orchestration' is the phrase the session's
-    // skill keys on; the rest names the models and the one rule that
-    // matters (lanes can ask the orchestrator questions).
-    const alt = orchAltExecutor(ex);
-    switch (id) {
-      case 'delegate':
-        return 'When ready to execute, feel free to use CCC orchestration to spawn an execution lane, e.g. '
-          + (0, sharedState.orchExecLabel)(ex) + (alt ? ' or ' + (0, sharedState.orchExecLabel)(alt) : '') + '.\n'
-          + 'Remind them they can ask you questions through CCC orchestration.';
-      case 'verify':
-        return 'When execution lands, use CCC orchestration to verify it with a fresh lane on a different model family, e.g. '
-          + (0, sharedState.orchExecLabel)(tester) + '. It can ask you questions through CCC orchestration.';
-      case 'critique':
-        return 'Before landing, use CCC orchestration to get two blunt outside critiques, e.g. '
-          + critics.map(sharedState.orchExecLabel).join(' and ') + '.';
-      case 'status':
-        return 'Use CCC orchestration to check the status of the agents you spawned and tell me where each one stands.';
-      case 'spawn':
-        return 'Spawn a new ' + (0, sharedState.orchExecLabel)(ex) + ' sub-agent with CCC to do ' + sharedState.ORCH_SPAWN_PLACEHOLDER + '.';
-    }
-    return '';
-  }
-
-  async function orchInject(playbookId, sendNow) {
-    const ctx = (0, sharedState.orchContext)();
-    if (!ctx.convId) { (0, sharedState.showOpToast)('Select a session first.', 'error'); return; }
-    const text = orchPrompt(playbookId);
-    if (!text) return;
-    const paneId = (0, sharedState.activePaneId)();
-    const input = orchComposerInput();
-    if (!input) { (0, sharedState.showOpToast)('This session has no composer to inject into.', 'error'); return; }
-    input.value = text;
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    const pbDef = sharedState.ORCH_PLAYBOOKS.find(p => p.id === playbookId);
-    // Draft playbooks (Spawn) never send, not even on Shift-click: the
-    // placeholder is selected so the next keystroke replaces it, and the
-    // composer's own send is the second step.
-    if (pbDef && pbDef.draft) { orchGlowPlaybook(playbookId); orchSelectSpawnPlaceholder(input); return; }
-    if (!sendNow) { orchGlowPlaybook(playbookId); input.focus(); return; }
-    (0, sharedState.orchFlashPlaybook)(playbookId);
-    try {
-      await (0, sharedState.sendToTerminal)(paneId, 'send');
-      const pb = sharedState.ORCH_PLAYBOOKS.find(p => p.id === playbookId);
-      (0, sharedState.showOpToast)('Playbook injected: ' + (pb ? pb.title : playbookId), 'info');
-    } catch (e) {
-      (0, sharedState.showOpToast)('Inject failed: ' + (e && e.message ? e.message : e), 'error');
-    }
-  }
-
-  function orchGlowPlaybook(playbookId) {
-    const btn = (0, sharedState.orchPlaybookEl)(playbookId);
-    if (!btn) return;
-    btn.classList.remove('is-drafted');
-    void btn.offsetWidth;
-    btn.classList.add('is-drafted');
-    setTimeout(() => btn.classList.remove('is-drafted'), 320);
-  }
-
-  async function orchQueueAction() {
-    if (!sharedState.currentConversation) { (0, sharedState.showOpToast)('Select a session first.', 'error'); return; }
-    if (typeof _createQueueForSession !== 'function') { (0, sharedState.showOpToast)('Queue tools are not available.', 'error'); return; }
-    (0, sharedState.orchFlashPlaybook)('queue');
-    const name = await _createQueueForSession();
-    if (!name) return;   // creation failed; its toast already said why
-    try {
-      const res = await fetch('/api/queue/config-options', { method: 'POST' });
-      const options = await res.json();
-      const q = ((options && options.queues) || []).find(x => String(x.queue).toUpperCase() === name.toUpperCase()) || {};
-      const conf = q.config || q;
-      if (conf.auto_drain === true) return;
-      const body = {
-        queue: name,
-        repo_path: conf.repo_path || (typeof requireConvRepo === 'function' ? requireConvRepo('Queue') : ''),
-        backend: conf.backend || 'file',
-        github_repo: conf.github_repo || '',
-        github_assignee: conf.github_assignee || '',
-        engine: conf.engine || '',   // blank = CCC worker default; never re-pin to claude
-        model: conf.model || '',
-        effort: conf.effort || '',
-        desired_workers: Number(conf.desired_workers) || 1,
-        claim_types: Array.isArray(conf.claim_types) ? conf.claim_types : [],
-        auto_drain: true,
-        offer_workers: false,   // this tap already answered "start workers?"
-      };
-      const r2 = await fetch('/api/queue/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-      const d2 = await r2.json().catch(() => ({}));
-      if (!r2.ok || !d2.ok) throw new Error((d2 && d2.error) || r2.status);
-      if (typeof sharedState._uxqHealthCache !== 'undefined') sharedState._uxqHealthCache.ts = 0;
-      if (typeof hostServices._renderQueuePanel === 'function') await (0, hostServices._renderQueuePanel)();
-      (0, sharedState.showOpToast)('Queue ' + name + ': auto-drain on. Drop tasks in the Queue tab.', 'success');
-    } catch (e) {
-      (0, sharedState.showOpToast)('Queue created, but auto-drain could not be enabled: ' + (e && e.message ? e.message : e), 'error');
-    }
+    return 'Before landing, use CCC orchestration to get two blunt outside critiques, e.g. '
+      + critics.map(sharedState.orchExecLabel).join(' and ') + '.';
   }
 
   function orchWatchList() {
@@ -1373,16 +1244,12 @@ window.addEventListener('resize', () => {
 
   function installConversationView17() {
 onDashboardDocumentReady(() => {
-    const pane = document.getElementById('statusRailOrchestrationPane');
+    const pane = document.getElementById('orchMapWrap');
     if (!pane) return;
-    (0, sharedState.renderOrchPlaybooks)();
+    pane.addEventListener('toggle', () => {
+      if (pane.open) (0, sharedState.updateOrchestrationPane)(sharedState.currentConversation);
+    });
     pane.addEventListener('click', (ev) => {
-      const chip = ev.target.closest('[data-orch-executor]');
-      if (chip) { orchSetExecutor(chip.getAttribute('data-orch-executor')); return; }
-      if (ev.target.closest('[data-orch-more]')) { orchSetMoreOpen(!(0, sharedState.orchMoreOpen)()); return; }
-      const pb = ev.target.closest('[data-orch-playbook]');
-      if (pb) { orchInject(pb.getAttribute('data-orch-playbook'), ev.shiftKey); return; }
-      if (ev.target.closest('[data-orch-action="queue"]')) { orchQueueAction(); return; }
       if (ev.target.closest('#orchMapPreview')) { orchPlayPreview(); return; }
       // Video replay, joined with the orchestration replay (Preview) in the
       // lane-map header: replays the active conversation message by message.
@@ -2048,8 +1915,8 @@ onDashboardDocumentReady(() => {
       $rail.querySelectorAll('[data-rail-tab]').forEach(btn => {
         btn.addEventListener('click', () => (0, sharedState.setStatusRailTab)(btn.getAttribute('data-rail-tab') || 'metadata'));
       });
-      let savedRailTab = 'orchestration';
-      try { savedRailTab = localStorage.getItem('ccc-status-rail-tab') || 'orchestration'; } catch (_) {}
+      let savedRailTab = 'metadata';
+      try { savedRailTab = localStorage.getItem('ccc-status-rail-tab') || 'metadata'; } catch (_) {}
       (0, sharedState.setStatusRailTab)(savedRailTab);
     }
     initAskPane();
@@ -4363,7 +4230,7 @@ document.querySelectorAll('.conv-pane[data-pane-id="p1"] [data-role="pane-close"
     installConversationView30();
   }
 
-    return { bindConversationViews, installConversationView1, installConversationView2, installConversationView3, installConversationView4, installConversationView5, installConversationView6, installConversationView7, installConversationView8, installConversationView9, installConversationView10, installConversationView11, installConversationView12, installConversationView13, installConversationView14, installConversationView15, installConversationView16, installConversationView17, installConversationView18, installConversationView19, installConversationView20, installConversationView21, installConversationView22, installConversationView23, installConversationView24, installConversationView25, installConversationView26, installConversationView27, installConversationView28, installConversationView29, installConversationView30, applyConvFontScale, tapbackToggle, tapbackSyncBar, syncBodyTextFocusFlag, syncBodyHasFlags, _restoreAnchor, _frozenAskSchedule, openWorktreesModal, closeWorktreesModal, setPresentationMode, schedulePresentationEscape, onDashboardDocumentReady, orchSetExecutor, orchSetMoreOpen, orchInject, orchQueueAction, orchPlayPreview, orchWatchList, orchStartPolling, _hiTriggerSetup, _hiStartPolling, initAskPane, initRailLogPane, _uxqOpenItemDetail, annStart, startStatusRailTitleRename, clearPaneScreenForVideo, _syncConvViewSegs, setConvViewMode, closeCmdk, openCmdk, setConvPanelOpen, isSettingsFormField, _flushDeferredSidebarRenderIfAny, _frozenAskUpdate, _renderWorktreesModal, persistPresentationModeForSession, orchPrompt, orchComposerInput, orchSelectSpawnPlaceholder, orchGlowPlaybook, _createQueueForSession, requireConvRepo, orchStopPreview, _hiRefreshStatus, askLoadHistory, askEscapeHtml, askTraceHtml, renderAskVerdict, askMessageActionsHtml, askUsageHtml, askConfirmCardsHtml, askResultsHtml, askSaveHistory, _setMobileAskOpen, askOpenFileIssue, _setRailLogEntriesOpen, _uxqOpenItemModal, annStop, _annPaneSessionId, annPointerDown, annPointerMove, annPointerUp, annHandleKeydown, _rememberRenameOverride, _ccSyncRunsObserver, applyConvVerbose, renderCmdkList, _frozenAskPick, _attributeWorktreeDirty, orchAltExecutor, _uxqLegacySessionCreatedQueue, _uxqSetScopeOverride, _uxqSuggestSessionQueueName, promptModal, _uxqNormalizeQueueName, _uxqSessionQueueInstructions, _hiRenderPill, askNeutralizeMarkers, askSessionChipHtml, _uxqItemPrompt, _uxqItemTitle, _uxqReviewLabel, _uxqExtractImages, _uxqRelTime, _uxqWithMachine, _uxqChecksHtml, _uxqBindSessionActivity, _uxqLoadLinkedConversation, _uxqInitTicketZoom, _uxqReplaceCachedItem, _uxqOpenNoteModal, _uxqSaveField, _uxqWireTicketAnswer, annUpdateSelection, annPreviewAtPoint, annNormalizeRect, annElementAtPoint, annSelectionRectForElement, annBeginPreEditorScreenshotCapture, annShowEditor, _ccScheduleRuns, _cmdkLabel, _frozenAskText, _uxqScopeKey, _uxqLoadScopeMap, _uxqSelectedScopeKey, _uxqLoadSelectedScopeMap, _uxqResetHistoryPage, _hiFmtRel, _hiRetentionShort, askChipTooltip, _uxqWorkerSid, _uxqGateName, _uxqSessionActivityHtml, _uxqSyncTicketMeta, _uxqCloseNoteModal, _uxqAnswerDraft, _uxqTicketNotice, annUpdateHoverLabel, annContextRect, annElementSummary, annAnnotateTarget, annPositionEditor, annRenderPreEditorScreenshotPreview, annContextForClipboard, annResolvePreEditorScreenshot, annBuildPayload, annOpenNewSessionWithContext, annShowUxFixesPreview, annOpenUxFixesQueue, annShowGithubReport, askResultTime, annText, annSelectorFor, annElementText, annClipText, annUxFixesQueuePrompt, annScreenshotPngBlob, annGithubIssueTitle, annGithubIssueBody, annOpenExternalUrl, annCssEscape, annScrubLocalPaths };
+    return { bindConversationViews, installConversationView1, installConversationView2, installConversationView3, installConversationView4, installConversationView5, installConversationView6, installConversationView7, installConversationView8, installConversationView9, installConversationView10, installConversationView11, installConversationView12, installConversationView13, installConversationView14, installConversationView15, installConversationView16, installConversationView17, installConversationView18, installConversationView19, installConversationView20, installConversationView21, installConversationView22, installConversationView23, installConversationView24, installConversationView25, installConversationView26, installConversationView27, installConversationView28, installConversationView29, installConversationView30, applyConvFontScale, tapbackToggle, tapbackSyncBar, syncBodyTextFocusFlag, syncBodyHasFlags, _restoreAnchor, _frozenAskSchedule, openWorktreesModal, closeWorktreesModal, setPresentationMode, schedulePresentationEscape, onDashboardDocumentReady, orchPlayPreview, orchWatchList, orchStartPolling, _hiTriggerSetup, _hiStartPolling, initAskPane, initRailLogPane, _uxqOpenItemDetail, annStart, startStatusRailTitleRename, clearPaneScreenForVideo, _syncConvViewSegs, setConvViewMode, closeCmdk, openCmdk, setConvPanelOpen, isSettingsFormField, _flushDeferredSidebarRenderIfAny, _frozenAskUpdate, _renderWorktreesModal, persistPresentationModeForSession, orchPrompt, _createQueueForSession, requireConvRepo, orchStopPreview, _hiRefreshStatus, askLoadHistory, askEscapeHtml, askTraceHtml, renderAskVerdict, askMessageActionsHtml, askUsageHtml, askConfirmCardsHtml, askResultsHtml, askSaveHistory, _setMobileAskOpen, askOpenFileIssue, _setRailLogEntriesOpen, _uxqOpenItemModal, annStop, _annPaneSessionId, annPointerDown, annPointerMove, annPointerUp, annHandleKeydown, _rememberRenameOverride, _ccSyncRunsObserver, applyConvVerbose, renderCmdkList, _frozenAskPick, _attributeWorktreeDirty, _uxqLegacySessionCreatedQueue, _uxqSetScopeOverride, _uxqSuggestSessionQueueName, promptModal, _uxqNormalizeQueueName, _uxqSessionQueueInstructions, _hiRenderPill, askNeutralizeMarkers, askSessionChipHtml, _uxqItemPrompt, _uxqItemTitle, _uxqReviewLabel, _uxqExtractImages, _uxqRelTime, _uxqWithMachine, _uxqChecksHtml, _uxqBindSessionActivity, _uxqLoadLinkedConversation, _uxqInitTicketZoom, _uxqReplaceCachedItem, _uxqOpenNoteModal, _uxqSaveField, _uxqWireTicketAnswer, annUpdateSelection, annPreviewAtPoint, annNormalizeRect, annElementAtPoint, annSelectionRectForElement, annBeginPreEditorScreenshotCapture, annShowEditor, _ccScheduleRuns, _cmdkLabel, _frozenAskText, _uxqScopeKey, _uxqLoadScopeMap, _uxqSelectedScopeKey, _uxqLoadSelectedScopeMap, _uxqResetHistoryPage, _hiFmtRel, _hiRetentionShort, askChipTooltip, _uxqWorkerSid, _uxqGateName, _uxqSessionActivityHtml, _uxqSyncTicketMeta, _uxqCloseNoteModal, _uxqAnswerDraft, _uxqTicketNotice, annUpdateHoverLabel, annContextRect, annElementSummary, annAnnotateTarget, annPositionEditor, annRenderPreEditorScreenshotPreview, annContextForClipboard, annResolvePreEditorScreenshot, annBuildPayload, annOpenNewSessionWithContext, annShowUxFixesPreview, annOpenUxFixesQueue, annShowGithubReport, askResultTime, annText, annSelectorFor, annElementText, annClipText, annUxFixesQueuePrompt, annScreenshotPngBlob, annGithubIssueTitle, annGithubIssueBody, annOpenExternalUrl, annCssEscape, annScrubLocalPaths };
   }
   root.CCCConversationViews = Object.freeze({ createController });
 })(typeof window === 'undefined' ? globalThis : window);

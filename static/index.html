@@ -1630,48 +1630,13 @@
                  shell now — the title/context/tokens block that used to sit
                  above it moved down into the Metadata pane's content. -->
             <div class="status-rail-tabs" role="tablist" aria-label="Session utility panes">
-              <!-- Orchestration is the first (and default) utility tab: one-tap
-                   playbooks that inject an orchestration brief into the active
-                   session, plus a live lane map of the sessions it spawns.
-                   Files no longer has its own tab -- the files panel is docked
-                   at the bottom of the Metadata pane. -->
-              <button class="status-rail-tab" type="button" role="tab" aria-selected="false" aria-controls="statusRailMetadataPane" data-rail-tab="metadata">Metadata</button>
-              <button class="status-rail-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="statusRailOrchestrationPane" data-rail-tab="orchestration" data-tour="orchestration">Orchestration</button>
+              <button class="status-rail-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="statusRailMetadataPane" data-rail-tab="metadata">Metadata</button>
               <button class="status-rail-tab" type="button" role="tab" aria-selected="false" aria-controls="statusRailFilesPane" data-rail-tab="files">Files<span class="status-rail-tab-count" id="filesTabCount"></span></button>
               <button class="status-rail-tab" type="button" role="tab" aria-selected="false" aria-controls="statusRailQueuePane" data-rail-tab="queue" data-tour="queue">Queues</button>
               <button class="status-rail-tab" type="button" role="tab" aria-selected="false" aria-controls="statusRailAskPane" data-rail-tab="ask">Ask</button>
               <button class="status-rail-tab" type="button" role="tab" aria-selected="false" aria-controls="statusRailLogPane" data-rail-tab="log">Log</button>
             </div>
-            <div class="status-rail-pane is-active" id="statusRailOrchestrationPane" role="tabpanel" data-rail-pane="orchestration">
-              <div class="orch-pane" id="orchPane">
-                <div class="orch-head">
-                  <div class="orch-head-title">Orchestration</div>
-                  <div class="orch-head-sub">Tap to draft, Enter to send. The session becomes the orchestrator; CCC lanes do the work.</div>
-                </div>
-                <div class="orch-empty" id="orchEmpty" hidden>Select a session to orchestrate.</div>
-                <div class="orch-playbooks" id="orchPlaybooks" role="group" aria-label="Orchestration playbooks"></div>
-                <div class="orch-map-wrap" id="orchMapWrap">
-                  <div class="orch-map-head">
-                    <span class="orch-map-title">Lane map</span>
-                    <span class="orch-map-count" id="orchMapCount"></span>
-                    <!-- Video replay of the active conversation, joined with
-                         the orchestration replay (Preview) in this header. -->
-                    <button type="button" class="orch-map-preview orch-map-replay" id="orchMapReplay" title="Replay this conversation message by message">&#9654; Replay</button>
-                    <button type="button" class="orch-map-preview" id="orchMapPreview" title="Play a simulated fan-out so you can see what the lane map does before spawning anything">Preview</button>
-                  </div>
-                  <div class="orch-map" id="orchMap">
-                    <svg class="orch-map-edges" id="orchMapEdges" aria-hidden="true"></svg>
-                    <div class="orch-map-ancestor" id="orchMapAncestor" hidden></div>
-                    <div class="orch-map-root" id="orchMapRoot"></div>
-                    <div class="orch-map-continuation" id="orchMapContinuation" aria-label="Session continuations" hidden></div>
-                    <div class="orch-map-lanes" id="orchMapLanes"></div>
-                    <div class="orch-map-done-label" id="orchMapDoneLabel" hidden>Landed</div>
-                    <div class="orch-map-done" id="orchMapDone"></div>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div class="status-rail-pane" id="statusRailMetadataPane" role="tabpanel" data-rail-pane="metadata">
+            <div class="status-rail-pane is-active" id="statusRailMetadataPane" role="tabpanel" data-rail-pane="metadata">
               <div class="status-rail-head">
                 <div>
                   <!-- Shows the active session's name (set by updatePaneHeader);
@@ -1707,6 +1672,20 @@
                   <div class="status-rail-tokens" id="statusRailTokens" hidden></div>
                 </div>
               </div>
+              <details class="orch-map-wrap" id="orchMapWrap" open hidden>
+                <summary>Lane map <span class="orch-map-count" id="orchMapCount"></span></summary>
+                <button type="button" class="orch-map-preview orch-map-replay" id="orchMapReplay">Replay</button>
+                <button type="button" class="orch-map-preview" id="orchMapPreview" title="Preview a simulated fan-out">Preview</button>
+                  <div class="orch-map" id="orchMap">
+                    <svg class="orch-map-edges" id="orchMapEdges" aria-hidden="true"></svg>
+                    <div class="orch-map-ancestor" id="orchMapAncestor" hidden></div>
+                    <div class="orch-map-root" id="orchMapRoot"></div>
+                    <div class="orch-map-continuation" id="orchMapContinuation" aria-label="Session continuations" hidden></div>
+                    <div class="orch-map-lanes" id="orchMapLanes"></div>
+                    <div class="orch-map-done-label" id="orchMapDoneLabel" hidden>Landed</div>
+                    <div class="orch-map-done" id="orchMapDone"></div>
+                  </div>
+              </details>
               <!-- Connection-type chip: headless / stream-json / terminal /
                    app-server / managed app-server / ACP, mirrored from the
                    same computation that drives the pane-header proc pill
@@ -1980,9 +1959,6 @@
                  existing (desktop-only) drag-drop attachment flow.
                  Lives on the left-hand side of the toolbar row (CCC-1039). -->
             <input type="file" id="convAttachInput" multiple hidden aria-hidden="true" tabindex="-1">
-            <!-- Touch only: the + opens this actions menu (Attach, Compact,
-                 Continue in new session) instead of attaching directly. The
-                 menu items are wired in app.js (_initConvActionsMenu). -->
             <span class="conv-actions-group" id="convActionsGroup">
               <button type="button" class="conv-actions-btn" id="convActionsBtn" title="More actions" aria-label="More actions" aria-haspopup="menu" aria-expanded="false">
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
@@ -1993,8 +1969,14 @@
                 <button type="button" class="conv-actions-item" data-act="steer" role="menuitem" hidden>Steer the running turn</button>
                 <button type="button" class="conv-actions-item" data-act="attach" role="menuitem">Attach file or photo</button>
                 <button type="button" class="conv-actions-item" data-act="continue" role="menuitem">Continue in new session</button>
+                <div class="conv-actions-heading">Work with other agents</div>
+                <button type="button" class="conv-actions-item" data-act="spawn" role="menuitem">Start a task in another session</button>
+                <button type="button" class="conv-actions-item" data-act="critique" role="menuitem">Get a second opinion</button>
               </div>
             </span>
+            <label class="orch-model-choice" hidden>Change model
+              <select aria-label="Change task model"></select>
+            </label>
             <button type="button" class="attach-btn" id="convAttachBtn" title="Attach files or photos" aria-label="Attach files or photos">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M12 5v14M5 12h14"></path>

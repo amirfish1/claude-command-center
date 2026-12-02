@@ -2900,16 +2900,6 @@
   ];
         return ORCH_EXECUTORS;
       },
-      ORCH_PLAYBOOKS() {
-        const ORCH_PLAYBOOKS = [
-    { id: 'delegate', title: 'Delegate',          sub: 'Execution runs in a separate lane.' },
-    { id: 'spawn',    title: 'Spawn a sub-agent', sub: 'Pick a model, tap, edit the task in the composer, send.', tier: true, draft: true },
-    { id: 'critique', title: 'Critique',          sub: 'Two outside reviewers, blunt.' },
-    { id: 'verify',   title: 'Verify',            sub: 'A different model family checks the work.', more: true },
-    { id: 'status',   title: 'Check status',      sub: 'Optional. Where does each lane stand?', optional: true, more: true },
-  ];
-        return ORCH_PLAYBOOKS;
-      },
       ORCH_SPAWN_PLACEHOLDER() {
         const ORCH_SPAWN_PLACEHOLDER = '[describe the task]';
         return ORCH_SPAWN_PLACEHOLDER;
@@ -2952,10 +2942,6 @@
       _orchPollTimer() {
         const _orchPollTimer = null;
         return _orchPollTimer;
-      },
-      _orchEnginesProbed() {
-        const _orchEnginesProbed = false;
-        return _orchEnginesProbed;
       },
       ORCH_BOOT_GRACE_S() {
         const ORCH_BOOT_GRACE_S = 45;

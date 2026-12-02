@@ -14,12 +14,12 @@ test('an empty orchestration map clears stale content without measuring layout',
   const browser = await puppeteer.launch({executablePath:findChromePath(),args:['--no-sandbox']});
   try {
     const page = await browser.newPage();
-    await page.setContent(`<div id="statusRailOrchestrationPane">
-      <div id="orchPlaybooks"><span>Delegate</span></div><div id="orchEmpty"></div>
+    await page.setContent(`<div id="statusRailMetadataPane">
+      <details id="orchMapWrap" open>
       <div id="orchMap"><svg id="orchMapEdges"><path d="M0,0 L1,1"/></svg>
       <div id="orchMapRoot"><button class="orch-node-root">Old session</button></div>
       <div id="orchMapLanes"><button class="orch-node" data-lane-id="old">Old lane</button></div>
-      <div id="orchMapDone"></div></div></div>`);
+      <div id="orchMapDone"></div></div></details></div>`);
     await page.addScriptTag({content:`
       const sharedState = {_orchLastKeys:new Set(),_orchFamilyTreeSid:'',_orchSim:null};
       const orchContext = () => ({convId:'',sid:'',rootSid:''});
@@ -38,10 +38,10 @@ test('an empty orchestration map clears stale content without measuring layout',
     `});
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     assert.deepEqual(await page.evaluate(() => ({
-      reads:geometryReads, root:document.getElementById('orchMapRoot').textContent,
+      reads:geometryReads, hidden:document.getElementById('orchMapWrap').hidden, root:document.getElementById('orchMapRoot').textContent,
       lanes:document.getElementById('orchMapLanes').textContent,
       edges:document.getElementById('orchMapEdges').innerHTML,
-    })), {reads:0,root:'',lanes:'',edges:''});
+    })), {reads:0,hidden:true,root:'',lanes:'',edges:''});
     await page.setContent(`<div id="orchMap"><svg id="orchMapEdges"></svg>
       <button class="orch-node-root"></button><div id="orchMapLanes"><button class="orch-node-lane is-working"></button></div></div>`);
     const paths = await page.evaluate(() => {

@@ -5740,14 +5740,14 @@ class TestServerImports(unittest.TestCase):
         )
 
     def test_right_rail_uses_metadata_files_and_queue_tabs(self):
-        """The right rail leads with Metadata, then Orchestration, then Files
+        """The right rail leads with Metadata, then Files
         as its own tab (CCC-1228: it was hard to find docked in Metadata),
         keeps activity in Metadata, and Queue as its own utility pane."""
         index_html = pathlib.Path(PROJECT_ROOT, "static", "index.html").read_text(encoding="utf-8")
         app_js = conversation_source()
         app_css = pathlib.Path(PROJECT_ROOT, "static", "app.css").read_text(encoding="utf-8")
         self.assertIn('<div class="status-rail-title" id="statusRailTitle">Session Utilities</div>', index_html)
-        self.assertIn('data-rail-tab="orchestration"', index_html)
+        self.assertNotIn('data-rail-tab="orchestration"', index_html)
         self.assertIn('data-rail-tab="metadata"', index_html)
         self.assertIn('data-rail-tab="queue"', index_html)
         self.assertIn('data-rail-tab="files"', index_html)
@@ -5755,15 +5755,14 @@ class TestServerImports(unittest.TestCase):
         self.assertIn('id="statusRailTopbar"', index_html)
         self.assertIn('id="statusRailAnnotateBtn"', index_html)
         self.assertLess(index_html.index('id="statusRailAnnotateBtn"'), index_html.index('id="statusRailCloseBtn"'))
-        self.assertLess(index_html.index('data-rail-tab="metadata"'), index_html.index('data-rail-tab="orchestration"'))
-        self.assertLess(index_html.index('data-rail-tab="orchestration"'), index_html.index('data-rail-tab="files"'))
+        self.assertLess(index_html.index('data-rail-tab="metadata"'), index_html.index('data-rail-tab="files"'))
         self.assertLess(index_html.index('data-rail-tab="files"'), index_html.index('data-rail-tab="queue"'))
-        self.assertIn('id="statusRailOrchestrationPane"', index_html)
         self.assertIn('id="statusRailMetadataPane"', index_html)
         self.assertIn('id="statusRailQueuePane"', index_html)
         self.assertNotIn('id="statusRailActivityPane"', index_html)
         self.assertIn('id="statusRailFilesPane"', index_html)
         metadata_block = index_html[index_html.index('id="statusRailMetadataPane"'):index_html.index('id="statusRailFilesPane"')]
+        self.assertIn('id="orchMapWrap"', metadata_block)
         self.assertIn('id="subagentsPanel"', metadata_block)
         # Files is its own tab again, not docked in Metadata.
         self.assertNotIn('id="filesPanel"', metadata_block)

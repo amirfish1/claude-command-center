@@ -30,7 +30,7 @@ const TOPICS = [
   'rhs',
   'first queue',
   'workers',
-  'delegation',
+  'work with other agents',
 ];
 
 const FIXTURE_HTML = `<!DOCTYPE html>
@@ -80,14 +80,8 @@ const FIXTURE_HTML = `<!DOCTYPE html>
   </div>
   <aside class="status-rail" id="statusRail" data-tour="status-rail" aria-label="Session status rail">
     <div class="status-rail-tabs" role="tablist">
-      <button class="status-rail-tab is-active" type="button" data-rail-tab="orchestration" data-tour="orchestration">Orchestration</button>
       <button class="status-rail-tab" type="button" data-rail-tab="metadata">Metadata</button>
       <button class="status-rail-tab" type="button" data-rail-tab="queue" data-tour="queue" hidden>Queue</button>
-    </div>
-    <div class="status-rail-pane is-active" id="statusRailOrchestrationPane" data-rail-pane="orchestration">
-      <div class="orch-playbooks" id="orchPlaybooks" role="group" aria-label="Orchestration playbooks">
-        <button type="button" class="orch-playbook" data-orch-playbook="delegate" data-tour="delegate" hidden>Delegate</button>
-      </div>
     </div>
     <div class="status-rail-pane" id="statusRailQueuePane" data-rail-pane="queue" hidden>
       <div class="files-panel files-queue-panel" id="queuePanel">Queue</div>
@@ -98,6 +92,7 @@ const FIXTURE_HTML = `<!DOCTYPE html>
     <select id="convInputEngineSelect" class="engine-select" style="display:none;">
       <option value="claude">claude</option>
     </select>
+    <button id="convActionsBtn">+</button>
     <button class="send-btn" id="convSendBtn">Send</button>
   </div>
 </body>
@@ -238,17 +233,16 @@ test('fixture DOM uses the dashboard real control ids', () => {
     'id="settingsBtn"',
     'id="statusRail"',
     'data-rail-tab="queue"',
-    'data-rail-tab="orchestration"',
+    'data-rail-tab="metadata"',
     'id="convInputBar"',
     'id="convSendBtn"',
-    'id="orchPlaybooks"',
+    'id="convActionsBtn"',
   ]) {
     assert.ok(index.includes(id), 'dashboard missing ' + id);
     assert.ok(FIXTURE_HTML.includes(id.replace('id="', 'id="').split(' ')[0]) || FIXTURE_HTML.includes(id),
       'fixture missing ' + id);
   }
   assert.ok(FIXTURE_HTML.includes('data-conv-tab="workers"'));
-  assert.ok(FIXTURE_HTML.includes('data-orch-playbook="delegate"'));
 });
 
 test('Settings replay and auto-start guards stay on the shipped start path', () => {
@@ -382,7 +376,7 @@ test('Queue, Workers, Delegation, and composer reveals make the live target visi
           hasSpot: !!spot,
           workers: box('[data-mobile-nav="workers"], [data-conv-tab="workers"]'),
           queueTab: box('[data-rail-tab="queue"]'),
-          delegate: box('[data-orch-playbook="delegate"]'),
+          delegate: box('#convActionsBtn'),
           composerBar: box('#convInputBar'),
           engineSelect: box('#convInputEngineSelect'),
           sendBtn: box('#convSendBtn'),
@@ -423,7 +417,7 @@ test('Queue, Workers, Delegation, and composer reveals make the live target visi
       }
       if (snap.stepId === 'delegation') {
         hits.push({ kind: 'delegation', ...snap });
-        assert.equal(snap.delegate.visible, true, 'Delegate playbook not visible on Delegation step');
+        assert.equal(snap.delegate.visible, true, 'Composer + not visible on Delegation step');
         assert.ok(snap.revealed && snap.revealed.visible, 'reveal did not report visible delegate');
         assert.equal(snap.revealed.beforeSpotlight, true);
       }
@@ -575,7 +569,7 @@ test('live dashboard walk keeps composer, Queue, Workers, and Delegation on real
           workers: box('[data-mobile-nav="workers"], [data-conv-tab="workers"]'),
           queueTab: box('[data-rail-tab="queue"]'),
           queuePane: box('#statusRailQueuePane'),
-          delegate: box('[data-orch-playbook="delegate"]'),
+          delegate: box('#convActionsBtn'),
         };
       });
       if (!snap.overlay && !snap.active) break;
@@ -646,7 +640,7 @@ test('live dashboard walk keeps composer, Queue, Workers, and Delegation on real
 
     const delegation = byId.delegation;
     assert.ok(delegation, 'live walk never reached Delegation');
-    assert.equal(delegation.delegate.visible, true, 'live Delegate playbook hidden');
+    assert.equal(delegation.delegate.visible, true, 'live Composer + hidden');
     assert.equal(errors.length, 0, 'live walk page errors: ' + errors.join('; '));
   } catch (err) {
     const msg = String(err && err.message ? err.message : err);

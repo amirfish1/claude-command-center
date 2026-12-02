@@ -187,20 +187,12 @@
       body: 'Each queue can set the engine, model, and effort its workers use. Open the gear on a queue (or press +) and look under Worker. Left blank, workers use the Workers defaults in Settings, Engines.'
     },
     {
-      id: 'orchestration',
-      kind: 'spotlight',
-      anchor: ['[data-rail-tab="orchestration"]', '[data-tour="orchestration"]'],
-      reveal: 'orchestration',
-      title: 'Orchestration playbooks',
-      body: 'Orchestration turns the current conversation into a coordinator. Playbooks draft a brief you can send; the session then fans work out through CCC.'
-    },
-    {
       id: 'delegation',
       kind: 'spotlight',
-      anchor: ['[data-orch-playbook="delegate"]', '[data-tour="delegate"]'],
-      reveal: 'delegate',
-      title: 'Delegation',
-      body: 'Delegate is the playbook that hands execution to a separate lane. Tap it later on a real session to draft the brief. You do not need to send it during this guide.'
+      anchor: ['#convActionsBtn'],
+      reveal: 'composer',
+      title: 'Work with other agents',
+      body: 'Open + to draft a task for another session or get a second opinion. Edit the request in the composer and send it when ready.'
     },
     {
       id: 'health',
@@ -577,26 +569,6 @@
       activateRailTab('queue');
       setVisible(document.getElementById('queuePanel'));
       setVisible(document.querySelector('[data-rail-tab="queue"]'));
-    },
-    orchestration: function () {
-      REVEALS.rail();
-      activateRailTab('orchestration');
-    },
-    delegate: function () {
-      REVEALS.orchestration();
-      let btn = document.querySelector('[data-orch-playbook="delegate"]');
-      const host = document.getElementById('orchPlaybooks');
-      if (!btn && host) {
-        btn = makeEl('button', 'orch-playbook');
-        btn.type = 'button';
-        btn.setAttribute('data-orch-playbook', 'delegate');
-        btn.setAttribute('data-tour', 'delegate');
-        const title = makeEl('span', 'orch-playbook-title');
-        title.textContent = 'Delegate';
-        btn.appendChild(title);
-        host.appendChild(btn);
-      }
-      if (btn) setVisible(btn);
     }
   };
 

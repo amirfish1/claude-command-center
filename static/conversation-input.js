@@ -923,11 +923,48 @@
     }
     return false;
   }
-  function initConversationActionsMenu() {
-    const btn = document.getElementById('convActionsBtn');
-    const menu = document.getElementById('convActionsMenu');
+  function initConversationActionsMenu(bar = document.getElementById('convInputBar'), paneId = 'p1') {
+    const btn = bar?.querySelector('.conv-actions-btn');
+    const menu = bar?.querySelector('.conv-actions-menu');
     if (!btn || !menu) return;
-    const bar = btn.closest('.conv-input-bar');
+    const input = bar.querySelector('textarea');
+    const choice = bar.querySelector('.orch-model-choice');
+    const select = choice.querySelector('select');
+    let spawnPrefix = '';
+    function writeDraft(text) {
+      input.value = text;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.focus();
+    }
+    function addAgentRequest(action) {
+      const model = helpers.orchExecutor();
+      const prompt = helpers.orchPrompt(action, model);
+      if (action === 'spawn') {
+        spawnPrefix = prompt.split(helpers.taskPlaceholder)[0];
+        select.replaceChildren(...helpers.orchModels.map(m => new Option(m.label, m.id)));
+        select.value = model.id;
+        const task = input.value;
+        writeDraft(task ? spawnPrefix + task : prompt);
+        if (!task) input.setSelectionRange(spawnPrefix.length, spawnPrefix.length + helpers.taskPlaceholder.length);
+      } else {
+        writeDraft(input.value ? input.value + '\n\n' + prompt : prompt);
+      }
+    }
+    choice.hidden = true;
+    input.addEventListener('input', () => {
+      choice.hidden = !spawnPrefix || !input.value.startsWith(spawnPrefix);
+    });
+    select.addEventListener('change', () => {
+      if (!spawnPrefix || !input.value.startsWith(spawnPrefix)) return;
+      const task = input.value.slice(spawnPrefix.length);
+      const model = helpers.orchModels.find(m => m.id === select.value);
+      spawnPrefix = helpers.orchPrompt('spawn', model).split(helpers.taskPlaceholder)[0];
+      try { localStorage.setItem('ccc-orch-executor', model.id); } catch (_) {}
+      writeDraft(spawnPrefix + task);
+      if (task === helpers.taskPlaceholder + '.') input.setSelectionRange(spawnPrefix.length, spawnPrefix.length + helpers.taskPlaceholder.length);
+    });
+    menu.style.display = 'none';
+    btn.setAttribute('aria-expanded', 'false');
     // Container-width trigger (not viewport): an app pane is a narrow box in a
     // wide window. Embedded panes always use the menu.
     if (bar) {
@@ -950,16 +987,16 @@
         // Touch keeps Esc in this menu (CSS hides the composer button); offer
         // it whenever the Esc button itself would be live.
         const escItem = menu.querySelector('[data-act="esc"]');
-        if (escItem) escItem.hidden = !(state.$convEscBtn && state.$convEscBtn.style.display !== 'none' && !state.$convEscBtn.disabled);
+        if (escItem) escItem.hidden = !(bar.querySelector('.esc-btn') && bar.querySelector('.esc-btn').style.display !== 'none' && !bar.querySelector('.esc-btn').disabled);
         // Compact and Steer only move into this menu when the composer is in
         // actions-in-menu mode (narrow pane / app embed); show them while their
         // own button would be live.
         const inMenu = !!(bar && bar.classList.contains('actions-in-menu'));
         const live = (b) => !!(b && b.classList.contains('visible') && !b.disabled);
         const cItem = menu.querySelector('[data-act="compact"]');
-        if (cItem) cItem.hidden = !(inMenu && live(state.$convCompactBtn) && !state.$convCompactBtn.classList.contains('in-header'));
+        if (cItem) cItem.hidden = !(inMenu && live(bar.querySelector('.compact-btn')) && !bar.querySelector('.compact-btn').classList.contains('in-header'));
         const sItem = menu.querySelector('[data-act="steer"]');
-        if (sItem) sItem.hidden = !(inMenu && live(state.$convSteerBtn));
+        if (sItem) sItem.hidden = !(inMenu && live(bar.querySelector('.steer-btn')));
       }
       menu.style.display = opening ? 'block' : 'none';
       btn.setAttribute('aria-expanded', opening ? 'true' : 'false');
@@ -968,17 +1005,23 @@
       const item = ev.target.closest && ev.target.closest('[data-act]');
       if (!item) return;
       hide();
-      if (item.dataset.act === 'esc') helpers.sendEscToTerminal();
-      else if (item.dataset.act === 'compact') helpers.compactCurrentSession();
-      else if (item.dataset.act === 'steer') helpers.sendToTerminal('p1', 'steer');
-      else if (item.dataset.act === 'attach') { const i = document.getElementById('convAttachInput'); if (i) i.click(); }
-      else if (item.dataset.act === 'continue') { const c = document.querySelector('#convSendMenu .continue-new-btn'); if (c) c.click(); }
+      if (item.dataset.act === 'spawn' || item.dataset.act === 'critique') addAgentRequest(item.dataset.act);
+      else if (item.dataset.act === 'esc') bar.querySelector('.esc-btn')?.click();
+      else if (item.dataset.act === 'compact') bar.querySelector('.compact-btn')?.click();
+      else if (item.dataset.act === 'steer') helpers.sendToTerminal(paneId, 'steer');
+      else if (item.dataset.act === 'attach') { const i = bar.querySelector('input[type="file"][multiple]'); if (i) i.click(); }
+      else if (item.dataset.act === 'continue') { const c = bar.querySelector('.continue-new-btn'); if (c) c.click(); }
     });
-    document.addEventListener('click', (ev) => {
-      if (menu.style.display === 'none') return;
-      const group = menu.closest('.conv-actions-group');
-      if (group && group.contains(ev.target)) return;
+    const group = btn.closest('.conv-actions-group');
+    group.addEventListener('focusout', ev => {
+      if (!group.contains(ev.relatedTarget)) hide();
+    });
+    group.addEventListener('keydown', ev => {
+      if (ev.key !== 'Escape' || menu.style.display === 'none') return;
+      ev.preventDefault();
+      ev.stopPropagation();
       hide();
+      btn.focus();
     });
   }
 
