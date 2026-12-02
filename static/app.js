@@ -42525,6 +42525,35 @@
   let _dashboardArchiveRefreshTimer = conversationInitializers._dashboardArchiveRefreshTimer();
   // Shared conversation-core.js: _scheduleDashboardArchiveRefresh.
 
+  // `ccc pane open <url>`: an agent asks to show a URL in the side pane.
+  // Replays of old requests (a page reconnecting with an old cursor) are
+  // ignored; a hidden tab opens it when it is next shown, so the pane is
+  // ready when the user looks.
+  const PANE_OPEN_MAX_AGE_MS = 2 * 60 * 1000;
+  let _pendingPaneOpen = null;
+  function _runPaneOpen(req) {
+    if (!req || Date.now() - req.receivedAt > 10 * 60 * 1000) return;
+    if (!_canUseStatusRailViewer()) return; // never a pop-up without a click
+    openWebPreviewInRail(req.url, req.title ? { title: req.title } : undefined);
+  }
+  function _applyPaneOpen(event) {
+    const patch = event.patch || {};
+    const url = String(patch.url || '');
+    if (!/^https?:\/\//i.test(url) || READER_ONLY_POPOUT) return;
+    const at = Date.parse(event.ts || '');
+    if (Number.isFinite(at) && Date.now() - at > PANE_OPEN_MAX_AGE_MS) return;
+    const req = { url, title: String(patch.title || ''), receivedAt: Date.now() };
+    if (document.hidden) { _pendingPaneOpen = req; return; }
+    _pendingPaneOpen = null;
+    _runPaneOpen(req);
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden || !_pendingPaneOpen) return;
+    const req = _pendingPaneOpen;
+    _pendingPaneOpen = null;
+    _runPaneOpen(req);
+  });
+
   function applyDashboardEvent(event) {
     if (!event || Number(event.schema) !== 1 || !event.topic) return false;
     event.seq = Number(event.seq || 0);
@@ -42562,6 +42591,7 @@
     if (event.topic === 'conversation.patch') _applyDashboardConversationPatch(event);
     else if (event.topic === 'session.patch') _applyDashboardSessionPatch(event);
     else if (event.topic === 'today-stars.patch') _applyTodayStars(event.patch && event.patch.stars);
+    else if (event.topic === 'pane.open') _applyPaneOpen(event);
     else if (event.topic === 'notify.request') {
       try { if (window.cccNotify) window.cccNotify._deliver(event.patch || {}); } catch (_) {}
     }

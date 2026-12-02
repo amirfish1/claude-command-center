@@ -1,0 +1,1 @@
+- `ccc pane open <url>` lets an agent show a web page in the dashboard's right-hand preview pane, so "open this site" works without you clicking a link.

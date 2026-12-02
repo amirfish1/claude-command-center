@@ -42224,6 +42224,34 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
             from ccc_server import browser_voice
             browser_voice.handle(self, "POST")
             return
+        if path == "/api/pane/open":
+            # Agent-driven "show this URL in the side pane": publish a
+            # pane.open event; every open dashboard page opens it in its
+            # right-hand preview pane (iframe or remote browser).
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                body = json.loads(self.rfile.read(length)) if 0 < length <= 16384 else {}
+            except (ValueError, OSError):
+                body = {}
+            if not isinstance(body, dict):
+                body = {}
+            url = str(body.get("url") or "").strip()
+            scheme = urllib.parse.urlparse(url).scheme.lower() if url else ""
+            if not url or len(url) > 4096 or scheme not in ("http", "https"):
+                self.send_json({"ok": False, "error": "url must be an http(s) URL"}, 400)
+                return
+            patch = {"url": url}
+            for key in ("title", "session_id"):
+                val = str(body.get(key) or "").strip()[:300]
+                if val:
+                    patch[key] = val
+            event = _dashboard_events.publish("pane.open", patch=patch)
+            self.send_json({
+                "ok": True,
+                "seq": event.get("seq"),
+                "listener_active": _dashboard_events.listener_active(),
+            })
+            return
         if path.startswith("/api/browser/"):
             from ccc_server import rail_browser
             if rail_browser.handle(self, "POST", path):

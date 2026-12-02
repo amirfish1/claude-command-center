@@ -739,6 +739,38 @@ def cmd_send(args):
     return 0
 
 
+def cmd_pane(args):
+    """Show a URL in the dashboard's right-hand preview pane."""
+    base = _resolve_server(args.server)
+    if not base:
+        print("ccc: no server found — is CCC running?", file=sys.stderr)
+        return 1
+    url = args.url.strip()
+    if not re.match(r"^https?://", url, re.I):
+        url = "https://" + url
+    payload = {"url": url}
+    if args.title:
+        payload["title"] = args.title
+    sid = os.environ.get("CLAUDE_SESSION_ID") or os.environ.get("CCC_SESSION_ID") or ""
+    if sid:
+        payload["session_id"] = sid
+    try:
+        status, result = _post_json(base, "/api/pane/open", payload, timeout=15)
+    except urllib.error.URLError as e:
+        print(f"ccc: {e}", file=sys.stderr)
+        return 1
+    if status >= 400 or not result.get("ok"):
+        print(f"ccc: {result.get('error') or f'HTTP {status}'}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(result))
+    elif result.get("listener_active"):
+        print(f"opened in the side pane: {url}")
+    else:
+        print(f"sent, but no dashboard page is open right now: {url}")
+    return 0
+
+
 def cmd_held(args):
     """Inspect, release, or cancel queued input an explicit Stop held."""
     base = _resolve_server(args.server)
@@ -3925,6 +3957,20 @@ def main(argv=None):
                    help="all (default): ask paired CCC machines when this one "
                         "doesn't have the session; local: this machine only")
     p.set_defaults(func=cmd_brief)
+
+    p = sub.add_parser(
+        "pane",
+        help="show a URL in the dashboard's side preview pane",
+        description="POST /api/pane/open: every open dashboard page shows the "
+                    "URL in its right-hand preview pane (an iframe for local "
+                    "services, the remote browser for other sites).",
+    )
+    psub = p.add_subparsers(dest="pane_cmd", required=True)
+    pp = psub.add_parser("open", help="open a URL in the side pane")
+    pp.add_argument("url", help="http(s) URL; a bare host gets https://")
+    pp.add_argument("--title", help="label shown above the pane")
+    pp.add_argument("--json", action="store_true", help="raw response JSON")
+    pp.set_defaults(func=cmd_pane)
 
     p = sub.add_parser(
         "where",

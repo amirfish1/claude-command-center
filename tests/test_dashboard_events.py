@@ -1,6 +1,7 @@
 import threading
 import time
 import json
+import urllib.error
 import urllib.request
 import inspect
 
@@ -405,3 +406,34 @@ def test_queue_signature_ignores_sqlite_sidecars_created_by_readers(monkeypatch,
 
     (tmp_path / "queue.db-wal").write_bytes(b"frame" * 100)
     assert server._dashboard_queue_signature() != quiet, "committed WAL frames are a change"
+
+
+def _post_pane_open(base, payload):
+    req = urllib.request.Request(
+        base + "/api/pane/open", data=json.dumps(payload).encode(), method="POST",
+        headers={"Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=5) as response:
+            return response.status, json.loads(response.read())
+    except urllib.error.HTTPError as err:
+        return err.code, json.loads(err.read())
+
+
+def test_pane_open_publishes_event_for_dashboards(dashboard_server):
+    server, base = dashboard_server
+    status, body = _post_pane_open(base, {"url": "https://example.com/a", "title": "Example"})
+    assert status == 200 and body["ok"] is True
+    snapshot = server._dashboard_events.snapshot_since(0)
+    event = snapshot.events[-1]
+    assert event["topic"] == "pane.open"
+    assert event["seq"] == body["seq"]
+    assert event["patch"] == {"url": "https://example.com/a", "title": "Example"}
+
+
+@pytest.mark.parametrize("url", ["", "javascript:alert(1)", "file:///etc/passwd", "ftp://x"])
+def test_pane_open_rejects_non_http_urls(dashboard_server, url):
+    server, base = dashboard_server
+    status, body = _post_pane_open(base, {"url": url})
+    assert status == 400 and body["ok"] is False
+    assert not server._dashboard_events.snapshot_since(0).events
