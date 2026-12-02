@@ -11,8 +11,8 @@ The child never builds the archive. It serves the snapshot the dashboard
 publishes to the archive store (``archive_store``):
 
 * Freshness: before each list read (at most once a second) it reads the
-  store's ``variants.cached_at``. A newer stamp reloads the hot rows in a
-  background thread and publishes them through the dashboard's own
+  store's ``variants.cached_at``. A newer stamp reloads that variant's hot
+  rows in a background thread and publishes them through the dashboard's own
   ``_archive_serve_cache_store``. That diffs against the previous snapshot,
   so delta tokens and the prebuilt body cache keep working across reloads.
 * Mutations: the dashboard forwards every serve-cache clear and restamp
@@ -54,7 +54,7 @@ _state = {
     "server": None,
     "loaded": False,       # first store load published
     "acp": False,          # first ACP push received
-    "stamps": None,        # {variant key: cached_at} last published
+    "stamps": {},          # {variant key: persisted cached_at} last processed
     "checked": 0.0,
     "reloading": False,
     "sidecars": None,
@@ -290,79 +290,86 @@ def _refresh_titles():
         _note_error(exc)
 
 
-def _reload(hydrate=True):
-    """Load the store's hot rows and publish them like a dashboard refresh.
+def _reload(hydrate=True, *, keys=None):
+    """Load the changed variants and publish their hot rows like the dashboard.
 
-    The store keeps hot rows as persisted, before the per-serve overlays
-    (spawn origin, live registry state, question/sidecar defaults). The
-    dashboard re-layers those in ``_rehydrate_archive_cached_rows`` on every
-    refresh, so the child must too or its bodies drift from the dashboard's.
-    ``hydrate=False`` is the startup fast path, mirroring the dashboard's own
-    cold serve; a hydrated reload follows immediately in the background.
+    Startup loads every variant, first without overlays for cold serving and
+    again with hydration before handing off from the previous child.
     """
-    srv = _state["server"]
     from ccc_server import archive_snapshot, archive_store
-    from ccc_server.archive_store import HotRows
 
+    srv = _state["server"]
     started = time.perf_counter()
-    sidecars = _sidecar_stamp(srv)
+    sidecars = _sidecar_stamp(srv) if not hydrate else None
+    if keys is None:
+        keys = _store_stamps(srv) or ()
     if hydrate:
         _refresh_titles()
-    # Only the archive builder uses the transcript signature maps. Decoding
-    # them here holds the reader's GIL while it is serving saved-token reads.
-    data = archive_store.load(srv._ARCHIVE_RESPONSE_CACHE_FILE, hot=True,
-                              include_signature_maps=False, retain_hot_tokens=True,
-                              checkpoint=_yield_to_saved_reads if hydrate else None)
-    if not data:
-        raise RuntimeError("archive store has no snapshot")
-    data = archive_snapshot.upgrade_driver_metadata(
-        data, srv._ARCHIVE_RESPONSE_CACHE_SCHEMA_VERSION, srv._ARCHIVE_RESPONSE_CACHE_BUILD_ID)
-    if (data.get("schema_version") != srv._ARCHIVE_RESPONSE_CACHE_SCHEMA_VERSION
-            or data.get("build_id") != srv._ARCHIVE_RESPONSE_CACHE_BUILD_ID):
-        # A newer dashboard build owns the store; this child is about to be
-        # replaced. Keep declining rather than serve another schema.
-        raise RuntimeError("archive store schema differs from this build")
-    keep = {}
-    for key, entry in (data.get("entries") or {}).items():
-        if isinstance(key, str) and isinstance(entry, dict) and isinstance(entry.get("conversations"), list):
-            keep[key] = {"cached_at": float(entry.get("cached_at") or 0),
-                         "conversations": entry["conversations"],
-                         "signature": entry.get("signature") or None}
-    if not keep:
-        raise RuntimeError("archive store has no entries")
-    with srv._ARCHIVE_RESPONSE_CACHE_LOCK:
-        srv._ARCHIVE_RESPONSE_CACHE.update(keep)
-    srv._ARCHIVE_RESPONSE_CACHE_LOADED = True
-    base_key = srv._archive_response_cache_key()
-    for key, entry in keep.items():
-        with srv._archive_serve_lock:
-            known = key in srv._archive_serve_cache
-            generation = srv._archive_serve_generation
-        if not known and key != base_key:
-            continue  # its first read takes the ordinary cold path
-        source = entry["conversations"]
-        if isinstance(source, HotRows):
-            rows = srv._overlay_conversation_lifecycle_flags(list(source), copy_on_change=True)
-            tokens = source.tokens
+    for key in keys:
+        data = archive_store.load(
+            srv._ARCHIVE_RESPONSE_CACHE_FILE, key=key, hot=True,
+            include_signature_maps=False, retain_hot_tokens=True,
+            checkpoint=_yield_to_saved_reads if hydrate else None,
+        )
+        if not data:
+            continue
+        # A variant from an older build may coexist with current variants.
+        # Its upgrade zeros the serve timestamp to keep those rows eligible
+        # for a rebuild. Compare the original persisted timestamp in sync().
+        stamp = float(data["entries"][key].get("cached_at") or 0)
+        data = archive_snapshot.upgrade_driver_metadata(
+            data, srv._ARCHIVE_RESPONSE_CACHE_SCHEMA_VERSION, srv._ARCHIVE_RESPONSE_CACHE_BUILD_ID)
+        compatible = (data.get("schema_version") == srv._ARCHIVE_RESPONSE_CACHE_SCHEMA_VERSION
+                      and data.get("build_id") == srv._ARCHIVE_RESPONSE_CACHE_BUILD_ID)
+        if compatible:
+            if not _publish_snapshot_entry(srv, key, data["entries"][key], hydrate=hydrate):
+                # A concurrent mutation invalidated this publish. Forget the
+                # stamp even if startup already loaded the unhydrated rows.
+                with _lock:
+                    _state["stamps"].pop(key, None)
+                continue
         else:
-            rows = srv._overlay_conversation_lifecycle_flags([dict(r) for r in source if isinstance(r, dict)])
-            tokens = None
-        if hydrate:
-            rows = srv._rehydrate_archive_cached_rows(
-                rows, preselected=True, checkpoint=_yield_to_saved_reads)
-            tokens = None  # proofs only fit the exact persisted row objects
-        partial = str(entry.get("signature") or "").startswith("partial:")
-        if hydrate:
-            _yield_to_saved_reads()
-        srv._archive_serve_cache_store(key, rows, generation, ts=entry["cached_at"],
-                                       partial=partial, persisted_tokens=tokens,
-                                       prime_delta_digests=hydrate)
+            _note_error(RuntimeError(f"archive store schema differs for variant {key!r}"))
+        with _lock:
+            _state["stamps"][key] = stamp
+            _state["loaded"] |= compatible
     with _lock:
-        _state["stamps"] = {key: entry["cached_at"] for key, entry in keep.items()}
-        _state["sidecars"] = sidecars
-        _state["loaded"] = True
+        if not _state["loaded"]:
+            raise RuntimeError("archive store has no compatible entries")
+        if sidecars is not None:
+            _state["sidecars"] = sidecars
         _state["reloads"] += 1
         _state["reload_ms"] = round((time.perf_counter() - started) * 1000.0, 1)
+
+
+def _publish_snapshot_entry(srv, key, entry, *, hydrate):
+    from ccc_server.archive_store import HotRows
+
+    with srv._ARCHIVE_RESPONSE_CACHE_LOCK:
+        srv._ARCHIVE_RESPONSE_CACHE[key] = entry
+    srv._ARCHIVE_RESPONSE_CACHE_LOADED = True
+    base_key = srv._archive_response_cache_key()
+    with srv._archive_serve_lock:
+        if key != base_key and key not in srv._archive_serve_cache:
+            return True  # its first read takes the ordinary cold path
+        generation = srv._archive_serve_generation
+    source = entry["conversations"]
+    if isinstance(source, HotRows):
+        rows = srv._overlay_conversation_lifecycle_flags(list(source), copy_on_change=True)
+        tokens = source.tokens
+    else:
+        rows = srv._overlay_conversation_lifecycle_flags([dict(r) for r in source if isinstance(r, dict)])
+        tokens = None
+    if hydrate:
+        rows = srv._rehydrate_archive_cached_rows(
+            rows, preselected=True, checkpoint=_yield_to_saved_reads)
+        tokens = None  # proofs only fit the exact persisted row objects
+        _yield_to_saved_reads()
+    partial = str(entry.get("signature") or "").startswith("partial:")
+    return srv._archive_serve_cache_store(
+        key, rows, generation, ts=entry["cached_at"], partial=partial,
+        persisted_tokens=tokens, prime_delta_digests=hydrate,
+    )
 
 
 # Sidebar windows whose full body is prebuilt after each reload (CCC-686).
@@ -534,10 +541,10 @@ def wait_hydrated(timeout):
     return _hydrated.wait(max(0.0, float(timeout)))
 
 
-def _reload_in_background():
+def _reload_in_background(keys=None):
     span = _busy_begin("reload")
     try:
-        _reload()
+        _reload(keys=keys)
     except Exception as exc:
         _note_error(exc)
         _hydrated.set()
@@ -631,20 +638,23 @@ def sync(now=None, trigger="read"):
         if not _state["loaded"] or _state["reloading"] or now - _state["checked"] < SYNC_INTERVAL_S:
             return
         _state["checked"] = now
-        known_stamps, known_sidecars = _state["stamps"], _state["sidecars"]
+        known_stamps, known_sidecars = dict(_state["stamps"]), _state["sidecars"]
     try:
         stamps = _store_stamps(srv)
     except (OSError, sqlite3.Error) as exc:
         _note_error(exc)
         return
-    if stamps and any(stamp > (known_stamps or {}).get(key, 0.0) for key, stamp in stamps.items()):
+    changed_keys = [key for key, stamp in (stamps or {}).items()
+                    if key not in known_stamps or stamp > known_stamps[key]]
+    if changed_keys:
         with _lock:
             if _state["reloading"]:
                 return
             _state["reloading"] = True
             triggers = _state["reload_triggers"]
             triggers[trigger] = triggers.get(trigger, 0) + 1
-        threading.Thread(target=_reload_in_background, name="list-reader-reload", daemon=True).start()
+        threading.Thread(target=_reload_in_background, args=(changed_keys,),
+                         name="list-reader-reload", daemon=True).start()
         return
     sidecars = _sidecar_stamp(srv)
     if sidecars != known_sidecars:

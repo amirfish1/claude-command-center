@@ -1,12 +1,14 @@
 """List reader inside the conv-reader child (CCC-679)."""
 
 import os
+from pathlib import Path
+import tempfile
 import threading
 import time
 import unittest
 from unittest import mock
 
-from ccc_server import conv_reader, list_reader
+from ccc_server import archive_store, conv_reader, list_reader
 
 
 class _FakeSrv:
@@ -253,7 +255,7 @@ class ListReaderOpsTest(unittest.TestCase):
         started, stop = threading.Event(), threading.Event()
         with mock.patch.object(list_reader, "_store_stamps", return_value={"k": 11.0}), \
                 mock.patch.object(list_reader, "_reload_in_background",
-                                  side_effect=lambda: started.set()):
+                                  side_effect=lambda keys: started.set()):
             thread = list_reader.start_background_sync(interval_s=0.01, stop=stop)
             try:
                 self.assertTrue(started.wait(5))
@@ -314,15 +316,67 @@ class ListReaderOpsTest(unittest.TestCase):
         # CCC-746: without stored titles every titled All row differed from
         # the history basis. Only the background (hydrated) reload pays the scan.
         self.srv._ARCHIVE_RESPONSE_CACHE_FILE = "/nonexistent/archive"
+        list_reader._state["loaded"] = False
+        observed = []
         for hydrate, expected in ((False, 0), (True, 1)):
-            with mock.patch.object(list_reader, "_refresh_titles") as refresh, \
-                    mock.patch("ccc_server.archive_store.load", return_value=None) as load:
+            observed.clear()
+            with mock.patch.object(list_reader, "_store_stamps", return_value={"k": 1.0}), \
+                    mock.patch.object(list_reader, "_refresh_titles",
+                                      side_effect=lambda: observed.append("titles")) as refresh, \
+                    mock.patch.object(archive_store, "load",
+                                      side_effect=lambda *a, **k: observed.append("rows")) as load:
                 with self.assertRaises(RuntimeError):
                     list_reader._reload(hydrate=hydrate)
             self.assertEqual(refresh.call_count, expected)
-            load.assert_called_once_with("/nonexistent/archive", hot=True,
+            self.assertEqual(observed, ["titles"] * expected + ["rows"])
+            load.assert_called_once_with("/nonexistent/archive", key="k", hot=True,
                                          include_signature_maps=False, retain_hot_tokens=True,
                                          checkpoint=list_reader._yield_to_saved_reads if hydrate else None)
+
+    def test_mixed_store_versions_reload_only_new_publications(self):
+        self.srv._ARCHIVE_RESPONSE_CACHE_SCHEMA_VERSION = 20
+        self.srv._ARCHIVE_RESPONSE_CACHE_BUILD_ID = "20"
+        now = time.time()
+        with tempfile.TemporaryDirectory() as directory:
+            self.srv._ARCHIVE_RESPONSE_CACHE_FILE = Path(directory) / "archive.json"
+
+            def save(key, version, stamp, sid):
+                archive_store.save(self.srv._ARCHIVE_RESPONSE_CACHE_FILE, {
+                    "schema_version": version, "build_id": str(version),
+                    "entries": {key: {"cached_at": stamp, "conversations": [
+                        {"session_id": sid, "mtime": stamp, "turn_driver": "owner"}
+                    ]}},
+                }, complete=True)
+
+            save("legacy", 19, now, "old")
+            save("base", 20, now + 1, "first")
+            list_reader._state.update(loaded=False, reloads=0)
+            with mock.patch.object(list_reader, "_publish_snapshot_entry", return_value=True) as publish, \
+                    mock.patch.object(list_reader, "_refresh_titles"):
+                list_reader._reload(hydrate=False)
+                entries = {call.args[1]: call.args[2] for call in publish.call_args_list}
+                self.assertEqual(entries["legacy"]["cached_at"], 0)
+                self.assertEqual(entries["base"]["cached_at"], now + 1)
+                self.assertEqual(entries["base"]["conversations"][0]["turn_driver"], "owner")
+                self.assertEqual(list_reader._state["stamps"], {"legacy": now, "base": now + 1})
+
+                with mock.patch.object(list_reader.threading, "Thread") as thread:
+                    list_reader.sync(now=100.0)
+                    thread.assert_not_called()
+                    save("base", 20, now + 2, "second")
+                    list_reader.sync(now=102.0)
+                    keys, = thread.call_args.kwargs["args"]
+                self.assertEqual(keys, ["base"])
+
+                publish.reset_mock()
+                with mock.patch.object(archive_store, "load", wraps=archive_store.load) as load:
+                    list_reader._reload_in_background(keys)
+                self.assertEqual([call.kwargs["key"] for call in load.call_args_list], ["base"])
+                publish.assert_called_once()
+                self.assertEqual(publish.call_args.args[2]["conversations"][0]["session_id"], "second")
+                with mock.patch.object(list_reader.threading, "Thread") as thread:
+                    list_reader.sync(now=104.0)
+                    thread.assert_not_called()
 
     def test_failed_reload_does_not_warm(self):
         list_reader._state["reloading"] = True
