@@ -67,6 +67,17 @@ class TestFederatedSessionsSort(unittest.TestCase):
         # The row reports last activity, not the start time.
         self.assertEqual(out["sessions"][1]["timestamp"], 9000.0)
 
+    def test_peer_inventory_carries_spawn_lane_markers(self):
+        rows = [{"session_id": "helper", "mtime": 1.0, "spawned_lane": "other",
+                 "spawned_via": "ccc-run", "spawned_kind": "headless"}]
+        with mock.patch.object(fleet._core, "_archive_inventory_rows_cached",
+                               return_value=(rows, True)), \
+             mock.patch.object(fleet, "_federation_lease_owners", return_value={}), \
+             mock.patch.object(fleet.federation, "load_repo_map", return_value={}):
+            row = fleet._federation_sessions_inventory(limit=5)["sessions"][0]
+        self.assertEqual((row["spawned_lane"], row["spawned_via"], row["spawned_kind"]),
+                         ("other", "ccc-run", "headless"))
+
 
 if __name__ == "__main__":
     unittest.main()

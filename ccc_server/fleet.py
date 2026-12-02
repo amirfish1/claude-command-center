@@ -168,6 +168,11 @@ def _federation_sessions_inventory(limit=200):
             "model": r.get("model"),
             "parent_session_id": r.get("parent_session_id"),
             "claude_auth_failed": bool(r.get("claude_auth_failed")),
+            # Launch-time lane markers, so peers file `ccc run` helpers
+            # under Other/Workers the same way the local list does.
+            "spawned_lane": r.get("spawned_lane") or "",
+            "spawned_via": r.get("spawned_via") or "",
+            "spawned_kind": r.get("spawned_kind") or "",
         })
     return {
         "ok": True,

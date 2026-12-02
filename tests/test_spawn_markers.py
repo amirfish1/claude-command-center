@@ -353,3 +353,14 @@ def test_archive_list_keeps_origin_purpose_metadata():
     })
     assert projected["spawned_kind"] == "loop-check"
     assert projected["spawn_caller"] == "helper-launcher"
+
+
+def test_all_tab_row_shaping_keeps_typed_spawn_lane():
+    # The All tab rebuilds archive rows through an explicit field allowlist.
+    # Without spawned_lane there, `ccc run` helpers fell into the Coding lane.
+    from pathlib import Path
+    src = (Path(__file__).resolve().parent.parent / "static" / "app.js").read_text()
+    anchor = src.index("spawned_via: c.spawned_via || '',\n        // Typed spawn marker")
+    shaped = src[anchor:anchor + 600]
+    assert "spawned_lane: c.spawned_lane || ''" in shaped
+    assert "spawned_kind: c.spawned_kind || ''" in shaped

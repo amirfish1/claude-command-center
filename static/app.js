@@ -43924,6 +43924,11 @@
         // Same allowlist trap as goal/parent_session_id above: silently
         // dropped (and the rail chip never renders) if not named here.
         spawned_via: c.spawned_via || '',
+        // Typed spawn marker (`ccc run --lane other`, etc.). Dropping it here
+        // sent `ccc run` helper sessions to the Coding lane until a later
+        // refresh restored them to Other.
+        spawned_lane: c.spawned_lane || '',
+        spawned_kind: c.spawned_kind || '',
         // Experimental idea tickets: the row's IDEAS-N / SMALL-BUGS-N ticket.
         idea_ticket: c.idea_ticket || null,
         // $0 spawn runtime ("free") — the $0 chip on rows/rail reads this.
