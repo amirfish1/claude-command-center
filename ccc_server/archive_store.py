@@ -1451,10 +1451,13 @@ def _read_hot_body_batch(con, query, rowids):
     return None
 
 
-def _load_hot_bodies(con, key, now, *, reuse=None, stamp=None, retain_tokens=False):
+def _load_hot_bodies(con, key, now, *, reuse=None, stamp=None, retain_tokens=False,
+                     checkpoint=None):
     # Sort the small database keys before loading row bodies. SQLite otherwise
     # copies all hot JSON into a temporary sorter that can spill to disk.
     # The caller's read transaction keeps the ordered rowids and bodies paired.
+    if checkpoint is not None:
+        checkpoint()
     params = _hot_params(key, now)
     if reuse is None:
         # Rowids are integers. A single scalar preserves selection order
@@ -1485,6 +1488,8 @@ def _load_hot_bodies(con, key, now, *, reuse=None, stamp=None, retain_tokens=Fal
     physical = sorted(rowid for rowid in ordered if rowid not in rows)
     contended = False
     for offset in range(0, len(physical), 192):
+        if checkpoint is not None:
+            checkpoint()
         rowids = physical[offset:offset + 192]
         marks = ",".join("?" for _ in rowids)
         query = f"FROM rows WHERE rowid IN ({marks}) ORDER BY rowid"
@@ -1527,8 +1532,12 @@ class _RowIndexEntry(dict):
 
 
 def load(cache_file, *, hot=False, key=None, now=None, row_index=False, metadata_only=False,
-         reuse_engines=None, include_signature_maps=True, reuse_hot=None, retain_hot_tokens=False):
-    """Read all metadata but only requested row bodies, with ancestor context."""
+         reuse_engines=None, include_signature_maps=True, reuse_hot=None, retain_hot_tokens=False,
+         checkpoint=None):
+    """Read metadata and requested row bodies, with ancestor context.
+
+    A hot reader can pass a checkpoint to yield between decode batches.
+    """
     if not database_path(cache_file).exists():
         return None
     con = _connect(cache_file)
@@ -1572,7 +1581,7 @@ def load(cache_file, *, hot=False, key=None, now=None, row_index=False, metadata
                 entry['_row_index'] = index
             elif hot:
                 rows = _load_hot_bodies(con, variant, now, reuse=reuse_hot, stamp=stamp,
-                                        retain_tokens=retain_hot_tokens)
+                                        retain_tokens=retain_hot_tokens, checkpoint=checkpoint)
             elif reuse_engines:
                 predicates = " OR ".join("identity LIKE ?" for _ in reuse_engines)
                 prefixes = ["[" + json.dumps(engine) + ",%" for engine in reuse_engines]

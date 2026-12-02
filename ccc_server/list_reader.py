@@ -36,6 +36,7 @@ exactly as before. ``CCC_LIST_READER=0`` turns the child path off.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 import json
 import os
 import sqlite3
@@ -43,6 +44,10 @@ import threading
 import time
 
 SYNC_INTERVAL_S = 1.0
+_READ_DEFERRAL_S = 0.35
+_read_idle = threading.Condition()
+_saved_reads = 0
+_read_deadline = 0.0
 
 _lock = threading.Lock()
 _state = {
@@ -80,6 +85,37 @@ def enabled():
 def ready():
     with _lock:
         return bool(_state["loaded"] and _state["acp"])
+
+
+@contextmanager
+def saved_read(priority):
+    """Let a bounded saved-token read finish ahead of reload work."""
+    if not priority:
+        yield
+        return
+    global _saved_reads, _read_deadline
+    with _read_idle:
+        if not _saved_reads:
+            _read_deadline = time.monotonic() + _READ_DEFERRAL_S
+        _saved_reads += 1
+    try:
+        yield
+    finally:
+        with _read_idle:
+            _saved_reads -= 1
+            if not _saved_reads:
+                _read_idle.notify_all()
+
+
+def _yield_to_saved_reads():
+    # One deadline per busy period keeps publications moving even if new
+    # requests keep arriving. Call only between batches, outside serve locks.
+    with _read_idle:
+        while _saved_reads:
+            remaining = _read_deadline - time.monotonic()
+            if remaining <= 0:
+                return
+            _read_idle.wait(remaining)
 
 
 def status():
@@ -146,6 +182,8 @@ def setup(server_mod):
     def record_diag(kind, ms, detail=None):
         if kind == "list_server" and isinstance(detail, dict):
             detail = dict(detail, reader=True, **busy_overlap(ms))
+        elif kind == "gc_pause" and isinstance(detail, dict):
+            detail = dict(detail, reader=True)
         return original_diag(kind, ms, detail)
 
     server_mod.record_diag = record_diag
@@ -246,7 +284,8 @@ def _refresh_titles():
 
     try:
         log_parse._refresh_persisted_conv_meta_titles(
-            continuation_topics._project_archive_metadata_titles)
+            continuation_topics._project_archive_metadata_titles,
+            checkpoint=_yield_to_saved_reads)
     except (OSError, sqlite3.Error, ValueError) as exc:
         _note_error(exc)
 
@@ -269,7 +308,11 @@ def _reload(hydrate=True):
     sidecars = _sidecar_stamp(srv)
     if hydrate:
         _refresh_titles()
-    data = archive_store.load(srv._ARCHIVE_RESPONSE_CACHE_FILE, hot=True, retain_hot_tokens=True)
+    # Only the archive builder uses the transcript signature maps. Decoding
+    # them here holds the reader's GIL while it is serving saved-token reads.
+    data = archive_store.load(srv._ARCHIVE_RESPONSE_CACHE_FILE, hot=True,
+                              include_signature_maps=False, retain_hot_tokens=True,
+                              checkpoint=_yield_to_saved_reads if hydrate else None)
     if not data:
         raise RuntimeError("archive store has no snapshot")
     data = archive_snapshot.upgrade_driver_metadata(
@@ -305,9 +348,12 @@ def _reload(hydrate=True):
             rows = srv._overlay_conversation_lifecycle_flags([dict(r) for r in source if isinstance(r, dict)])
             tokens = None
         if hydrate:
-            rows = srv._rehydrate_archive_cached_rows(rows, preselected=True)
+            rows = srv._rehydrate_archive_cached_rows(
+                rows, preselected=True, checkpoint=_yield_to_saved_reads)
             tokens = None  # proofs only fit the exact persisted row objects
         partial = str(entry.get("signature") or "").startswith("partial:")
+        if hydrate:
+            _yield_to_saved_reads()
         srv._archive_serve_cache_store(key, rows, generation, ts=entry["cached_at"],
                                        partial=partial, persisted_tokens=tokens,
                                        prime_delta_digests=hydrate)
@@ -418,6 +464,7 @@ def _warm_bodies():
 def _warm_bodies_inner(srv):
     started = time.perf_counter()
     for name in warm_windows():
+        _yield_to_saved_reads()
         try:
             if name == LAYOUTS:
                 srv._archive_list_warm({}, "7d", True, scoped_layouts=True)

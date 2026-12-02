@@ -24564,20 +24564,23 @@ def _spawn_is_recent(spawn_entry, now=None):
     return 0 <= ((now or time.time()) - ts) <= _SPAWN_RECENT_WINDOW_SEC
 
 
-def _rehydrate_archive_cached_rows(rows, *, preselected=False):
+def _rehydrate_archive_cached_rows(rows, *, preselected=False, checkpoint=None):
     from ccc_server import archive_store
+    options = {"checkpoint": checkpoint} if checkpoint is not None else {}
     if not preselected and not archive_store.database_path(_ARCHIVE_RESPONSE_CACHE_FILE).exists():
-        return _rehydrate_archive_hot_rows(rows)
+        return _rehydrate_archive_hot_rows(rows, **options)
     selected = (rows or []) if preselected else archive_store.hot_rows(rows or [])
     if preselected:
         # Rehydrate can reorder or drop rows. An indexed refresh can restore
         # the original order without serializing identities when IDs are unique.
         ids = [_archive_row_sid(row) for row in selected]
         if "" not in ids and len(set(ids)) == len(ids):
-            fresh = {_archive_row_sid(row): row for row in _rehydrate_archive_hot_rows(selected)}
+            fresh = {_archive_row_sid(row): row
+                     for row in _rehydrate_archive_hot_rows(selected, **options)}
             return [fresh[sid] for sid in ids if sid in fresh]
     selected_ids = {archive_store.identity(row) for row in selected}
-    fresh = {archive_store.identity(row): row for row in _rehydrate_archive_hot_rows(selected)}
+    fresh = {archive_store.identity(row): row
+             for row in _rehydrate_archive_hot_rows(selected, **options)}
     # Historical sessions are for recall. Preserve their parsed metadata;
     # only hot/live rows need repeated sidecar, liveness and lineage work.
     merged = []
@@ -24663,10 +24666,12 @@ def _archive_hot_overlay_inputs(session_ids):
     )
 
 
-def _rehydrate_archive_hot_rows(rows, *, inputs=None):
+def _rehydrate_archive_hot_rows(rows, *, inputs=None, checkpoint=None):
     """Apply fast-changing state to cached archive rows before responding."""
     if not isinstance(rows, (list, tuple)):
         rows = list(rows or ())
+    if checkpoint is not None:
+        checkpoint()
     if inputs is None:
         session_ids = {
             str(row.get("session_id") or row.get("id") or "").strip()
@@ -24685,7 +24690,9 @@ def _rehydrate_archive_hot_rows(rows, *, inputs=None):
     _task_titles = None
 
     hydrated = []
-    for raw in rows or []:
+    for index, raw in enumerate(rows or ()):
+        if checkpoint is not None and index % 64 == 0:
+            checkpoint()
         if not isinstance(raw, dict):
             continue
         row = dict(raw)
@@ -24900,6 +24907,8 @@ def _rehydrate_archive_hot_rows(rows, *, inputs=None):
                     pass
         hydrated.append(row)
 
+    if checkpoint is not None:
+        checkpoint()
     _apply_pinned_conversation_fields(hydrated, inputs.pinned_list)
     hydrated.sort(key=lambda r: r.get("mtime") or r.get("modified") or 0, reverse=True)
     _sort_pinned_conversations_first(hydrated, inputs.pinned_list)

@@ -1086,7 +1086,7 @@ def _archive_topic_metadata_titles(project, *, include_detached=True):
     return project(list(cache.items()))
 
 
-def _refresh_persisted_conv_meta_titles(project):
+def _refresh_persisted_conv_meta_titles(project, *, checkpoint=None):
     """Re-read the stored title inventory for a process that serves sidebar
     reads without parsing transcripts itself (the list reader child).
 
@@ -1116,7 +1116,17 @@ def _refresh_persisted_conv_meta_titles(project):
     with contextlib.closing(conv_meta_store.open_reader(_core._CONV_META_CACHE_FILE)) as conn:
         if not conv_meta_store.ready(conn, _CONV_META_SCHEMA_VERSION):
             return False
-        titles = project(conv_meta_store.title_entries(conn, _CONV_META_SCHEMA_VERSION))
+        items = conv_meta_store.title_entries(conn, _CONV_META_SCHEMA_VERSION)
+        if checkpoint is not None:
+            def batches():
+                for index, item in enumerate(items):
+                    if index % 128 == 0:
+                        checkpoint()
+                    yield item
+
+            titles = project(batches())
+        else:
+            titles = project(items)
     with _core._conv_meta_cache_lock:
         if _core._conv_meta_cache is not cache:
             return False

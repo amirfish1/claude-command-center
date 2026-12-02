@@ -518,15 +518,19 @@ def _http_handler(server_mod):
                 self._reply(503, b'{"error": "declined"}')
                 return
             self._restore_list_headers()
-            list_reader.sync()
-            list_reader.note_served()
             query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
-            list_reader.note_window(query.get("window", [""])[0],
-                                    layouts=query.get("row_layouts") == ["1"],
-                                    initial=query.get("initial") == ["1"],
-                                    history_layer=query.get("history_layer") == ["1"])
-            self._ccc_list_cors = True
-            base._do_GET(self)
+            window = query.get("window", [""])[0]
+            initial = query.get("initial") == ["1"]
+            priority = (window in ("8h", "1d", "7d") and query.get("since")
+                        and query.get("stale_ok") == ["1"] and not initial)
+            with list_reader.saved_read(priority):
+                list_reader.sync()
+                list_reader.note_served()
+                list_reader.note_window(window, layouts=query.get("row_layouts") == ["1"],
+                                        initial=initial,
+                                        history_layer=query.get("history_layer") == ["1"])
+                self._ccc_list_cors = True
+                base._do_GET(self)
 
         def _restore_list_headers(self):
             """Turn the h_* query parameters of a direct list read back into
@@ -709,6 +713,10 @@ def serve(path, parent_pid, port=None, dashboard_port=None):
         # child answers until this one's socket appears, so open pages never
         # see the unhydrated start-up rows (and their delta tokens survive).
         list_reader.wait_hydrated(started + HYDRATE_WAIT_S - time.monotonic())
+        # The reader retains a large archive heap, just like the dashboard.
+        if not os.environ.get("CCC_EPHEMERAL"):
+            server_mod._install_gc_pause_diag()
+            server_mod._start_gc_freeze_thread()
         # CCC-730: reload on publication, not inside the next browser read.
         list_reader.start_background_sync()
     # The first compact sender header would otherwise index the journals inside

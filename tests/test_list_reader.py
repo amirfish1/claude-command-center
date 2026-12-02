@@ -109,6 +109,38 @@ class ListReaderOpsTest(unittest.TestCase):
         self.assertEqual(kinds, ["reload", "warm"])
         self.assertTrue(all(span[2] is not None for span in list_reader._state["busy"]))
 
+    def test_reload_resumes_when_saved_read_exits(self):
+        waiting, resumed = threading.Event(), threading.Event()
+        wait = list_reader._read_idle.wait
+
+        def observed_wait(timeout):
+            waiting.set()
+            return wait(timeout)
+
+        def reload_checkpoint():
+            list_reader._yield_to_saved_reads()
+            resumed.set()
+
+        with mock.patch.object(list_reader, "_READ_DEFERRAL_S", 5.0), \
+                mock.patch.object(list_reader._read_idle, "wait", side_effect=observed_wait):
+            with list_reader.saved_read(True):
+                background = threading.Thread(target=reload_checkpoint)
+                background.start()
+                self.assertTrue(waiting.wait(2))
+                self.assertFalse(resumed.is_set())
+            self.assertTrue(resumed.wait(2))
+            background.join(2)
+
+    def test_overlapping_saved_reads_do_not_extend_the_deadline(self):
+        with list_reader.saved_read(True):
+            deadline = list_reader._read_deadline
+            with list_reader.saved_read(True):
+                self.assertEqual(list_reader._read_deadline, deadline)
+                with mock.patch.object(list_reader.time, "monotonic", return_value=deadline), \
+                        mock.patch.object(list_reader._read_idle, "wait") as wait:
+                    list_reader._yield_to_saved_reads()
+                wait.assert_not_called()
+
     def test_rebuilding_has_no_gap_between_reload_and_warm(self):
         # CCC-691: stale bodies are served only while rebuilding() is true;
         # the warm must be claimed before "reloading" clears.
@@ -284,10 +316,13 @@ class ListReaderOpsTest(unittest.TestCase):
         self.srv._ARCHIVE_RESPONSE_CACHE_FILE = "/nonexistent/archive"
         for hydrate, expected in ((False, 0), (True, 1)):
             with mock.patch.object(list_reader, "_refresh_titles") as refresh, \
-                    mock.patch("ccc_server.archive_store.load", return_value=None):
+                    mock.patch("ccc_server.archive_store.load", return_value=None) as load:
                 with self.assertRaises(RuntimeError):
                     list_reader._reload(hydrate=hydrate)
             self.assertEqual(refresh.call_count, expected)
+            load.assert_called_once_with("/nonexistent/archive", hot=True,
+                                         include_signature_maps=False, retain_hot_tokens=True,
+                                         checkpoint=list_reader._yield_to_saved_reads if hydrate else None)
 
     def test_failed_reload_does_not_warm(self):
         list_reader._state["reloading"] = True
