@@ -1,5 +1,7 @@
 """CCC-741: immutable scripts are upgraded to quality-11 Brotli off-request."""
 import time
+from collections import OrderedDict
+from types import SimpleNamespace
 
 import pytest
 
@@ -17,7 +19,7 @@ def _setup(tmp_path, monkeypatch):
     asset.write_bytes(b"".join(b"function f%d(a){return a*%d+'%s';}\n" % (i, i * 7, b"k" * (i % 13))
                                for i in range(3000)))
     monkeypatch.setattr(server, "_STATIC_BR_FINAL", set())
-    monkeypatch.setattr(server, "_STATIC_BR_PENDING", {})
+    monkeypatch.setattr(server, "_STATIC_BR_PENDING", OrderedDict())
     return server, asset
 
 
@@ -86,6 +88,20 @@ def test_startup_queues_the_page_scripts(tmp_path, monkeypatch):
     (tmp_path / "index.html").write_text('<script src="/static/x.js"></script>'
                                          '<script src="/static/missing.js"></script>')
     queued = []
-    monkeypatch.setattr(server, "_static_br_schedule", lambda key, *a: queued.append(key))
+    monkeypatch.setattr(server, "_static_br_schedule", lambda key, *args, **kwargs: queued.append(key))
     server._static_br_schedule_page_assets()
     assert (server._static_file_encoding_key(asset.resolve(), asset.stat()), "br") in queued
+
+def test_dashboard_refresh_can_move_pending_encoding_ahead_of_background_assets(monkeypatch):
+    server = _server()
+    monkeypatch.setattr(server, "_STATIC_BR_PENDING", OrderedDict())
+    monkeypatch.setattr(server, "_STATIC_BR_FINAL", set())
+    monkeypatch.setattr(server, "_STATIC_BR_WORKER", [SimpleNamespace(is_alive=lambda: True)])
+
+    def queue(key, *, prioritize=False):
+        server._static_br_schedule(key, lambda: b"script", lambda: key, prioritize=prioritize)
+
+    queue("other")
+    queue("dashboard")
+    queue("dashboard", prioritize=True)
+    assert list(server._STATIC_BR_PENDING) == ["dashboard", "other"]

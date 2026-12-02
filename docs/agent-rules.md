@@ -355,6 +355,7 @@ An operator can place a trusted standalone esbuild executable at
 `~/.claude/command-center/tools/esbuild`, or set `CCC_STATIC_JS_COMPILER`
 before launching CCC. Enable it on the dashboard with a normal restart.
 The dashboard prepares smaller, independently versioned scripts in the
-background. It serves the original sources until the prepared scripts are
-available and whenever a source changes or the tool fails. The dashboard
-does not install the executable. Remove the opt-in and restart to turn it off.
+background. Edits to dashboard startup sources trigger fresh preparation.
+The dashboard serves the original sources while preparation is pending
+or if the tool fails. The dashboard does not install the executable. Remove
+the opt-in and restart to turn it off.

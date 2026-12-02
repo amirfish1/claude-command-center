@@ -36589,7 +36589,7 @@ def _warm_dashboard_controller():
 # on disk under its own key, so a restart reuses it instead of recompressing.
 _STATIC_BR_FINAL_QUALITY = 11
 _STATIC_BR_FINAL = set()      # encoding keys whose memory body is final
-_STATIC_BR_PENDING = {}       # encoding key -> (read_source, current_key)
+_STATIC_BR_PENDING = collections.OrderedDict()  # encoding key -> (read_source, current_key)
 _STATIC_BR_COND = threading.Condition()
 _STATIC_BR_WORKER = [None]
 
@@ -36598,14 +36598,20 @@ def _static_br_final_key(encoding_key):
     return (encoding_key, "q%d" % _STATIC_BR_FINAL_QUALITY)
 
 
-def _static_br_schedule(encoding_key, read_source, current_key):
+def _static_br_schedule(encoding_key, read_source, current_key, prioritize=False):
     """Queue a final re-encode of one asset version; cheap and idempotent."""
     if encoding_key in _STATIC_BR_FINAL:
         return
     with _STATIC_BR_COND:
-        if encoding_key in _STATIC_BR_FINAL or encoding_key in _STATIC_BR_PENDING:
+        if encoding_key in _STATIC_BR_FINAL:
+            return
+        if encoding_key in _STATIC_BR_PENDING:
+            if prioritize:
+                _STATIC_BR_PENDING.move_to_end(encoding_key, last=False)
             return
         _STATIC_BR_PENDING[encoding_key] = (read_source, current_key)
+        if prioritize:
+            _STATIC_BR_PENDING.move_to_end(encoding_key, last=False)
         worker = _STATIC_BR_WORKER[0]
         if worker is None or not worker.is_alive():
             worker = threading.Thread(target=_static_br_worker, name="ccc-static-br-final", daemon=True)
@@ -36673,7 +36679,8 @@ def _static_br_schedule_page_assets():
     bundle = _static_asset_bundle(DASHBOARD_SCRIPT)
     try:
         key = bundle.metadata()[1]
-        _static_br_schedule((key, "br"), bundle.read_bytes, lambda b=bundle: b.metadata()[1])
+        _static_br_schedule((key, "br"), bundle.read_bytes,
+                            lambda b=bundle: b.metadata()[1], prioritize=True)
     except OSError:
         pass
     for key, body in prepared:
@@ -36703,6 +36710,27 @@ def _warm_browser_assets():
         warm_brotli_cache(STATIC_DIR, _STATIC_ENCODING_DISK_CACHE)
     _warm_dashboard_controller()
     _static_br_schedule_page_assets()
+
+
+def _maintain_browser_assets():
+    """Refresh the compact startup bundle after live edits to its sources."""
+    if not _COMPACT_SCRIPTS.compiler:
+        _warm_browser_assets()
+        return
+    from ccc_server.asset_versions import STATIC_ASSET_VERSIONS
+    from ccc_server.conversation_assets import DASHBOARD_SOURCES
+
+    sources = ("index.html", *DASHBOARD_SOURCES)
+    versions = STATIC_ASSET_VERSIONS.read(STATIC_DIR, sources)
+    _warm_browser_assets()
+    while True:
+        time.sleep(1)
+        current = STATIC_ASSET_VERSIONS.read(STATIC_DIR, sources)
+        if current != versions:
+            # Remember the identities before preparation so an edit during a
+            # compile is picked up on the next pass.
+            versions = current
+            _static_br_schedule_page_assets()
 
 
 def _annotate_engine_not_installed(data, path):
@@ -54891,7 +54919,7 @@ def main():
     migrate_state_dir()
     # Prepare the critical script and optional app bundles while the dashboard
     # starts its readers. Requests can still encode on demand.
-    threading.Thread(target=_warm_browser_assets, name="ccc-app-asset-warmup", daemon=True).start()
+    threading.Thread(target=_maintain_browser_assets, name="ccc-app-asset-warmup", daemon=True).start()
     _seed_model_policy_once()
     _install_python_stack_dump_handler()
     # Conversation opens get their own process (and GIL) so background work

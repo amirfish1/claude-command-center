@@ -1,5 +1,8 @@
 import gzip
 import sys
+from types import SimpleNamespace
+
+import pytest
 
 from ccc_server.js_delivery import CompactScripts
 from tests.test_static_asset_caching import _get, _server, _static_dir
@@ -38,6 +41,66 @@ def test_compact_scripts_are_independently_versioned_and_revalidated(tmp_path, m
     assert status == 200 and body == asset.read_bytes()
     assert "no-cache" in headers["cache-control"]
     assert url not in server._load_index_html()
+
+
+def test_dashboard_reprepares_compact_startup_bundle_after_an_edit(tmp_path, monkeypatch):
+    from ccc_server.conversation_assets import DASHBOARD_SCRIPT, DASHBOARD_SOURCES
+
+    server = _server()
+    _static_dir(server, tmp_path, monkeypatch)
+    source = tmp_path / "index.html"
+    source.write_text("\n".join(
+        f'<script src="/static/{name}"></script>' for name in DASHBOARD_SOURCES
+    ))
+    for name in DASHBOARD_SOURCES:
+        (tmp_path / name).write_bytes(b"// unchanged\n")
+    asset = tmp_path / "app.js"
+
+    def write_source(version):
+        asset.write_bytes(b"// " + b"." * 2048 + b"\n" + version)
+
+    original = b"window.readyVersion=1;"
+    updated = b"window.readyVersion=2;"
+    write_source(original)
+    delivery = CompactScripts(sys.executable)
+    compiled = []
+    queued = []
+    monkeypatch.setattr(server, "_INDEX_HTML_PATH", source)
+    monkeypatch.setattr(server, "_COMPACT_SCRIPTS", delivery)
+    monkeypatch.setattr(server, "_static_br_schedule", lambda key, *args, **kwargs: queued.append(key))
+
+    def compile_script(script):
+        compiled.append(script.name)
+        return script.read_bytes().splitlines()[-1] + b"\n"
+
+    monkeypatch.setattr(delivery, "_compile", compile_script)
+    urls = []
+
+    class EndRefresh(Exception):
+        pass
+
+    def tick(_):
+        url = server._static_asset_url(DASHBOARD_SCRIPT)
+        assert url in server._load_index_html()
+        status, headers, body = _get(server, url)
+        assert status == 200 and "immutable" in headers["cache-control"]
+        assert b"." * 40 not in body
+        assert (server._static_asset_bundle(DASHBOARD_SCRIPT).metadata()[1], "br") in queued
+        urls.append(url)
+        if len(urls) == 1:
+            assert original in body
+            write_source(updated)
+        elif len(urls) == 2:
+            assert updated in body and original not in body
+        else:
+            raise EndRefresh
+
+    monkeypatch.setattr(server, "time", SimpleNamespace(**vars(server.time)))
+    monkeypatch.setattr(server.time, "sleep", tick)
+    with pytest.raises(EndRefresh):
+        server._maintain_browser_assets()
+    assert urls[0] != urls[1] == urls[2]
+    assert compiled == ["app.js", "app.js"]
 
 
 def test_compiler_failure_keeps_source_urls(tmp_path, monkeypatch):
