@@ -98,7 +98,9 @@ test('a boot list ready before the app started reports that wait as dash_boot, n
     _archiveBootstrapUrl:'/api/conversations/list?window=7d&stale_ok=1&initial=1',
     _archiveBootstrapFetchPromise:Promise.resolve(response),ARCHIVE_ALL_FETCH_TIMEOUT_MS:45000};
   let now=1000;
-  const context={sharedState:state,window:{__cccPerfRow(){}},performance:{now:()=>now+=100},
+  const win={__cccPerfRow(){}};
+  win.top=win;
+  const context={sharedState:state,window:win,performance:{now:()=>now+=100},
     URLSearchParams,AbortController,setTimeout:()=>0,clearTimeout(){},
     _archiveWindow:()=> '7d',_clientLog(){},
     _perfActiveElapsed:(a,b)=>b-a,_perfLongTaskMs:()=>0,_convResourceTiming:()=>null,
@@ -160,10 +162,19 @@ test('dash_boot names the slow phase and the client (CCC-718)',async()=>{
   assert.equal(d.sw_controlled,false); assert.equal(d.framed,undefined);
 });
 
-test('a reader-only popout sends no dash_boot: its first list call is a later user action (CCC-727)',async()=>{
-  const cases=[[{CONV_POPOUT_MODE:true},''],[{READER_ONLY_POPOUT:true},''],[{GROUPCHAT_POPOUT_MODE:true},''],
-    [{},'?ccc_popout=conversation&embed=app&conv=x'],[{},'?popout=groupchat'],[{},'?ccc_popout=flow']];
-  for(const [flags,search] of cases){
+test('dash_boot measures top-level dashboard and Flow startup, excluding readers and frames',async()=>{
+  const cases=[
+    {flags:{CONV_POPOUT_MODE:true}},
+    {flags:{READER_ONLY_POPOUT:true}},
+    {flags:{GROUPCHAT_POPOUT_MODE:true}},
+    {search:'?ccc_popout=conversation&embed=app&conv=x'},
+    {search:'?popout=groupchat'},
+    {search:'?ccc_popout=flow',boot:true,popout:'flow'},
+    {search:'?session=x',framed:true,initial:true},
+    {search:'?ccc_popout=flow',framed:true,initial:true},
+    {initial:true,boot:true},
+  ];
+  for(const {flags={},search='',framed=false,initial=false,boot=false,popout} of cases){
     const events=[];
     const response={ok:true,status:200,_cccArchiveTiming:{start:100,headers:200,parsed:300,parse_ms:40},
       headers:{get:()=>null},json:async()=>({conversations:[{id:'one'}]})};
@@ -171,7 +182,7 @@ test('a reader-only popout sends no dash_boot: its first list call is a later us
       _archiveAllDelta:new Map(),_archiveBootstrapConsumed:true,ARCHIVE_ALL_FETCH_TIMEOUT_MS:45000},flags);
     let now=130000;
     const win={__cccPerfRow(){},location:{search}};
-    win.top={};
+    win.top=framed?{}:win;
     const context={sharedState:state,window:win,
       performance:{now:()=>now+=100,getEntriesByType:()=>[]},
       URLSearchParams,AbortController,setTimeout:()=>0,clearTimeout(){},
@@ -180,15 +191,11 @@ test('a reader-only popout sends no dash_boot: its first list call is a later us
       _perfEvent:(kind,ms,extra)=>events.push({kind,ms,...extra}),
       backgroundApiFetch:async()=>response};
     vm.createContext(context); vm.runInContext(archiveLoader,context);
-    await context.loadArchiveAll({});
+    await context.loadArchiveAll({initial});
     await context.loadArchiveAll({});
     const boots=events.filter(e=>e.kind==='dash_boot');
-    if(search==='?ccc_popout=flow'){
-      // A flow popout loads its list at startup, so it is still measured.
-      assert.equal(boots.length,1); assert.equal(boots[0].detail.popout,'flow');
-    } else {
-      assert.equal(boots.length,0,JSON.stringify(flags)+search);
-    }
+    assert.equal(boots.length,boot?1:0,JSON.stringify({flags,search,framed,initial}));
+    if(boot) assert.equal(boots[0].detail.popout,popout);
     assert.equal(state._dashBootSent,true,'decided once per page');
   }
 });

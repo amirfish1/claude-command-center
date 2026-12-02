@@ -4842,6 +4842,9 @@
     try {
       if (sharedState._dashBootSent || typeof _perfEvent !== 'function') return;
       sharedState._dashBootSent = true;
+      // Match the startup prefetch boundary: framed pages have their own
+      // lifecycle even when they load the list without a named popout mode.
+      if (window.top !== window) return;
       // CCC-727: a reader-only popout (one conversation or group chat,
       // including an app's agent pane) never loads the session list while
       // it starts. Its first list call comes later from a user action, such
@@ -4894,7 +4897,6 @@
         detail.standalone = !!(navigator.standalone
           || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches));
         detail.sw_controlled = !!(navigator.serviceWorker && navigator.serviceWorker.controller);
-        if (window.top !== window) detail.framed = true;
       } catch (_) {}
       const visibleMs = Math.round(_perfActiveElapsed(0, callAt));
       // Hidden startup time is not a wait anyone saw; a boot spent wholly in
