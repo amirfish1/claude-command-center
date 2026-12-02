@@ -36665,17 +36665,21 @@ def _static_br_worker():
             _STATIC_BR_FINAL.add(encoding_key)
 
 
-def _static_br_schedule_page_assets():
+def _static_br_schedule_page_assets(*, warm_app_bundles=False):
     """Queue the dashboard page's own scripts and styles after a restart."""
-    from ccc_server.conversation_assets import BUNDLES, DASHBOARD_SCRIPT
+    from ccc_server.conversation_assets import BUNDLES, DASHBOARD_SCRIPT, SCRIPT_NAME
     try:
         names = dict.fromkeys(m.group(2) for m in _STATIC_URL_RE.finditer(
             (STATIC_DIR / "index.html").read_text(encoding="utf-8", errors="replace")))
     except OSError:
         return
+    names.update(dict.fromkeys(BUNDLES[SCRIPT_NAME]))
     prepared = []
     _COMPACT_SCRIPTS.prepare(STATIC_DIR, names, _STATIC_ENCODING_DISK_CACHE,
                              lambda key, body: prepared.append((key, body)))
+    if warm_app_bundles:
+        from ccc_server.conversation_assets import warm_brotli_cache
+        warm_brotli_cache(STATIC_DIR, _STATIC_ENCODING_DISK_CACHE, _COMPACT_SCRIPTS.assets)
     bundle = _static_asset_bundle(DASHBOARD_SCRIPT)
     try:
         key = bundle.metadata()[1]
@@ -36705,22 +36709,19 @@ def _static_br_schedule_page_assets():
 
 
 def _warm_browser_assets():
-    if USER_APPS_DIR.is_dir():
-        from ccc_server.conversation_assets import warm_brotli_cache
-        warm_brotli_cache(STATIC_DIR, _STATIC_ENCODING_DISK_CACHE)
     _warm_dashboard_controller()
-    _static_br_schedule_page_assets()
+    _static_br_schedule_page_assets(warm_app_bundles=USER_APPS_DIR.is_dir())
 
 
 def _maintain_browser_assets():
-    """Refresh the compact startup bundle after live edits to its sources."""
+    """Refresh the compact startup bundles after live edits to their sources."""
     if not _COMPACT_SCRIPTS.compiler:
         _warm_browser_assets()
         return
     from ccc_server.asset_versions import STATIC_ASSET_VERSIONS
-    from ccc_server.conversation_assets import DASHBOARD_SOURCES
+    from ccc_server.conversation_assets import DASHBOARD_SOURCES, SCRIPTS
 
-    sources = ("index.html", *DASHBOARD_SOURCES)
+    sources = ("index.html", *dict.fromkeys((*DASHBOARD_SOURCES, *SCRIPTS)))
     versions = STATIC_ASSET_VERSIONS.read(STATIC_DIR, sources)
     _warm_browser_assets()
     while True:

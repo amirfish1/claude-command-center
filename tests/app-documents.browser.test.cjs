@@ -41,7 +41,7 @@ with tempfile.TemporaryDirectory() as tmp:
     print(json.dumps(pages))
 `], {cwd:root,maxBuffer:8*1024*1024,encoding:'utf8'}));
 const bundles = JSON.parse(execFileSync('python3', ['-c',
-  'from pathlib import Path; from ccc_server.conversation_assets import BUNDLES, ConversationScript; import json; print(json.dumps({name:ConversationScript(Path("static"),name).read_bytes().decode() for name in BUNDLES}))'], {cwd:root,maxBuffer:8*1024*1024}));
+  'from pathlib import Path; from ccc_server.conversation_assets import BUNDLES, DASHBOARD_SCRIPT, ConversationScript; import json; print(json.dumps({name:ConversationScript(Path("static"),name).read_bytes().decode() for name in BUNDLES if name != DASHBOARD_SCRIPT}))'], {cwd:root,maxBuffer:8*1024*1024}));
 
 test('first response boots both canonical documents with URLs, controls and reload drafts intact', async () => {
   const requests=[],errors=[];

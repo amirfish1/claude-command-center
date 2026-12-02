@@ -124,7 +124,7 @@ class ConversationScript:
         self.static_dir = static_dir.resolve()
         self.name = name
         self.sources = BUNDLES[name]
-        self.compact_assets = compact_assets if name == DASHBOARD_SCRIPT else None
+        self.compact_assets = compact_assets if name in (DASHBOARD_SCRIPT, SCRIPT_NAME) else None
 
     def _prepared(self, versions):
         if not self.compact_assets:
@@ -190,14 +190,14 @@ def encoding_cache_keys(static_dir, compact_assets=None):
         yield ((key, "br"), "q11")  # server._static_br_final_key
 
 
-def warm_brotli_cache(static_dir, cache):
+def warm_brotli_cache(static_dir, cache, compact_assets=None):
     """Prepare the current app pane's bounded immutable responses off-request."""
     from .static_encoding import brotli
 
     for name in BUNDLES:
         if name == DASHBOARD_SCRIPT:
             continue
-        bundle = ConversationScript(static_dir, name)
+        bundle = ConversationScript(static_dir, name, compact_assets)
         try:
             _, key, _ = bundle.metadata()
             encoding_key = (key, "br")

@@ -43,8 +43,9 @@ def test_compact_scripts_are_independently_versioned_and_revalidated(tmp_path, m
     assert url not in server._load_index_html()
 
 
-def test_dashboard_reprepares_compact_startup_bundle_after_an_edit(tmp_path, monkeypatch):
-    from ccc_server.conversation_assets import DASHBOARD_SCRIPT, DASHBOARD_SOURCES
+@pytest.mark.parametrize("app_embed", [False, True])
+def test_reprepares_compact_startup_bundle_after_an_edit(tmp_path, monkeypatch, app_embed):
+    from ccc_server.conversation_assets import DASHBOARD_SCRIPT, DASHBOARD_SOURCES, SCRIPT_NAME, SCRIPTS
 
     server = _server()
     _static_dir(server, tmp_path, monkeypatch)
@@ -52,9 +53,11 @@ def test_dashboard_reprepares_compact_startup_bundle_after_an_edit(tmp_path, mon
     source.write_text("\n".join(
         f'<script src="/static/{name}"></script>' for name in DASHBOARD_SOURCES
     ))
-    for name in DASHBOARD_SOURCES:
+    # The app entry comes from the pane manifest, not from the HTML.
+    for name in {*DASHBOARD_SOURCES, *SCRIPTS}:
         (tmp_path / name).write_bytes(b"// unchanged\n")
-    asset = tmp_path / "app.js"
+    bundle = SCRIPT_NAME if app_embed else DASHBOARD_SCRIPT
+    asset = tmp_path / ("conversation-entry.js" if app_embed else "app.js")
 
     def write_source(version):
         asset.write_bytes(b"// " + b"." * 2048 + b"\n" + version)
@@ -80,12 +83,12 @@ def test_dashboard_reprepares_compact_startup_bundle_after_an_edit(tmp_path, mon
         pass
 
     def tick(_):
-        url = server._static_asset_url(DASHBOARD_SCRIPT)
-        assert url in server._load_index_html()
+        url = server._static_asset_url(bundle)
+        assert url in server._load_index_html(app_embed=app_embed)
         status, headers, body = _get(server, url)
         assert status == 200 and "immutable" in headers["cache-control"]
         assert b"." * 40 not in body
-        assert (server._static_asset_bundle(DASHBOARD_SCRIPT).metadata()[1], "br") in queued
+        assert (server._static_asset_bundle(bundle).metadata()[1], "br") in queued
         urls.append(url)
         if len(urls) == 1:
             assert original in body
@@ -100,7 +103,7 @@ def test_dashboard_reprepares_compact_startup_bundle_after_an_edit(tmp_path, mon
     with pytest.raises(EndRefresh):
         server._maintain_browser_assets()
     assert urls[0] != urls[1] == urls[2]
-    assert compiled == ["app.js", "app.js"]
+    assert compiled == [asset.name, asset.name]
 
 
 def test_compiler_failure_keeps_source_urls(tmp_path, monkeypatch):
