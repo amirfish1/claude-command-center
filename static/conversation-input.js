@@ -358,7 +358,7 @@
     const _activeInputBar = (typeof state.getConvInputBarForPane === 'function')
       ? ((0, state.getConvInputBarForPane)((0, state.activePaneId)()) || state.$convInputBar)
       : state.$convInputBar;
-    (0, helpers.syncConversationArchiveButton)(_activeInputBar);
+    (0, helpers.syncSessionStateCloseActions)(_activeInputBar.closest('.conv-pane'));
     const activeInputControls = inputControlsForBar(_activeInputBar);
     const activeInput = activeInputControls.input;
     const activeSendBtn = activeInputControls.sendBtn;

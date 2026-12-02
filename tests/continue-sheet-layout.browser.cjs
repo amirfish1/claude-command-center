@@ -45,7 +45,6 @@ const page = `<!doctype html><html><head><meta name="viewport" content="width=de
         </div></div></div>
         <button type="button">Send</button>
       </div></div>
-      <div class="conv-ready-archive-footer"><button type="button" class="conv-ready-archive-btn">Close</button></div>
     </div>
   </div>
 </div>

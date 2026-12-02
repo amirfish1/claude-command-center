@@ -33908,7 +33908,6 @@ body[data-conv-view="verbose"] .conv-view-seg > [data-conv-view="verbose"] {
 /* The toolbar row's narrow-width overflow guard would clip the open sheet. */
 .conv-input-bar .conv-input-row-bottom:has(.f2c-config) { overflow: visible !important; }
 body.has-f2c-config #pwaInstallBanner { display: none !important; }
-.conv-pane:has(.f2c-config) .conv-ready-archive-footer:not([hidden]) { display: none; }
 @media (max-width: 1200px) {
   /* Opens upward from the offer row, across its full width. Not in flow:
      the composer sits at the bottom of a pane that does not scroll, so an
@@ -35288,39 +35287,6 @@ html.ccc-mobile-list-view .sh-more-filters > * { max-width: 100%; }
     }
   }
   #convList#convList .conv-gap-separator { display: none; }
-}
-
-/* Archive for a finished session: anchored just above the composer card, on
-   the right, styled like the row's Archive chip. Only the button takes
-   clicks, so the transcript under the strip stays usable. */
-.conv-ready-archive-footer:not([hidden]) {
-  position: absolute;
-  bottom: 100%;
-  right: 20px;
-  z-index: 12;
-  display: flex;
-  justify-content: flex-end;
-  padding: 6px 0;
-  pointer-events: none;
-}
-.conv-ready-archive-footer .conv-ready-archive-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 32px;
-  padding: 5px 14px;
-  border: 1px solid var(--text-muted);
-  border-radius: 6px;
-  color: var(--text-muted);
-  background: var(--surface);
-  font: 400 13px/1.2 system-ui, sans-serif;
-  cursor: pointer;
-  pointer-events: auto;
-}
-.conv-ready-archive-footer .conv-ready-archive-btn:hover { color: var(--text); border-color: var(--text); }
-.conv-ready-archive-footer .conv-ready-archive-btn:disabled { opacity: 0.5; cursor: default; }
-@media (pointer: coarse) {
-  .conv-ready-archive-footer .conv-ready-archive-btn { min-height: 44px; padding: 8px 20px; }
 }
 
 /* Repository logos share a stable square footprint, with readable fallbacks. */

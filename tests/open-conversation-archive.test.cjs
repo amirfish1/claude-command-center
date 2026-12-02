@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const app = require('./legacy-dashboard-source.cjs');
+const { functions } = require('./conversation-source.cjs');
 // Slice each function by its own closing brace: neighbouring comments are
 // renamed and moved too often to anchor on (CCC-716).
 const declaration = name => {
@@ -154,10 +155,7 @@ test('archive and restore patch every returned group member but leave other idea
   }
 });
 
-const closeStart = app.indexOf('  async function closeReadyConversation(');
-const closeCode = app.slice(closeStart, app.indexOf("  document.addEventListener('click'", closeStart));
-const readinessStart = app.indexOf('  function sessionReadyToClose(');
-const readinessCode = app.slice(readinessStart, app.indexOf('  // Completion and explicit archiving', readinessStart));
+const closeCode = functions(['sessionReadyToClose', 'closeReadyConversation']);
 
 function closeFixture() {
   const row = { id: 'ready-session', state: 'idle', session_state: {
@@ -171,8 +169,9 @@ function closeFixture() {
   const context = { _openConversationRow: () => row, _applyLiveOverlayToRow: r => r,
     sessionIsOptimisticallySending: () => false, setActivePaneById: id => calls.push(id),
     _setOpenSessionLifecycle: async kind => calls.push(kind) };
+  context.sharedState = context;
   vm.createContext(context);
-  vm.runInContext(readinessCode + closeCode, context);
+  vm.runInContext(closeCode, context);
   return { row, pane, card, button, calls, context, close: () => context.closeReadyConversation(button) };
 }
 
