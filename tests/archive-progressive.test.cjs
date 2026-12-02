@@ -135,6 +135,22 @@ test('full failure retains usable rows and explicitly incomplete results', async
   assert.deepEqual(f.events, ['ccc:archive-settled'], 'failure also releases deferred startup work');
   assert.ok(f.releases.length);
 });
+
+test('a failed poll preserves complete rows and schedules recovery (CCC-794)', async () => {
+  const f = setup();
+  const rows = [{session_id:'recent'}, {session_id:'older'}];
+  f.state.archiveData = rows;
+  f.state.archiveDataWindow = '7d';
+  f.state.archiveLoaded = true;
+  f.context._setArchiveCompleteness('7d', true, rows.length);
+  const task = f.context.refreshArchiveData();
+  f.resolveFull(null);
+  assert.equal(await task, rows);
+  assert.equal(f.notice.hidden, true);
+  assert.equal(f.context.window.__cccArchiveProgress.complete, true);
+  assert.equal(f.state._archiveRefreshPromise, null);
+  assert.equal(f.context.retryScheduled, true);
+});
 test('obsolete full response cannot replace a newly selected window', async () => {
   const f = setup(), task = f.context.refreshArchiveData();
   await initialPaint(f);

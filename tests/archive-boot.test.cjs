@@ -7,15 +7,15 @@ const archiveLoader = functions(['_decodeArchiveRowLayouts', '_perfListDirect', 
 const boot = fs.readFileSync(require.resolve('../static/archive-boot.js'), 'utf8');
 const defaults = fs.readFileSync(require.resolve('../static/conversation-defaults.js'), 'utf8');
 
-function start({search='', framed=false, fail=false, saved=null}={}) {
+function start({search='', framed=false, fail=false, saved=null, clock}={}) {
   const reads=[], timers=[], cleared=[];
   const window={}; window.self=window; window.top=framed?{}:window;
   const response={ok:true};
   window.fetch=(url, init)=>{reads.push({url,init});if(window.__fetchImpl)return window.__fetchImpl(url,init);return fail?Promise.reject(Error('offline')):Promise.resolve(response);};
   let now=10;
-  vm.runInNewContext(boot, {window, location:{search}, URLSearchParams, AbortController, Response, Date,
+  vm.runInNewContext(boot, {window, location:{search}, URLSearchParams, AbortController, DOMException, Response, Date,
     localStorage:{getItem:()=>saved}, performance:{now:()=>now+=10},
-    setTimeout:fn=>(timers.push(fn),timers.length), clearTimeout:id=>cleared.push(id)});
+    setTimeout:fn=>(timers.push(fn),timers.length), clearTimeout:id=>cleared.push(id), ...clock});
   return {window, reads, timers, cleared, response};
 }
 
@@ -465,6 +465,73 @@ test('a live reader whose read makes no progress is hedged after the hedge limit
   assert.equal(settled._cccDirectLeg.winner,'dashboard');
   assert.equal(settled._cccDirectLeg.ping_fails,0);
   assert.ok(settled._cccDirectLeg.pings>=2);
+});
+
+test('conditional background polls release a dual header stall at 3 s (CCC-794)', async () => {
+  const setup = () => {
+    let now = 0;
+    const scheduled = new Map(), signals = [];
+    const wait = (init) => {
+      signals.push(init.signal);
+      return new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason)));
+    };
+    const run = start({search:'?ccc_app=demo', clock: {
+      performance: {now: () => now},
+      setTimeout(fn, ms) {
+        const key = Symbol();
+        scheduled.set(key, {at: now + ms, fn});
+        return key;
+      },
+      clearTimeout: key => scheduled.delete(key),
+    }});
+    run.window.location = {protocol:'https:', hostname:'box.example', origin:'https://box.example'};
+    run.window.__CCC_LIST_READER_PORT__ = 18091;
+    run.window.__fetchImpl = (_, init) => wait(init);
+    const advance = async (target) => {
+      for (;;) {
+        const [key, next] = [...scheduled].sort((a, b) => a[1].at - b[1].at)[0] || [];
+        if (!next || next.at > target) break;
+        now = next.at;
+        scheduled.delete(key);
+        next.fn();
+        await new Promise(setImmediate);
+      }
+      now = target;
+    };
+    return {run, wait, advance, signals};
+  };
+  const url = '/api/conversations/list?window=1d&stale_ok=1';
+  const init = {headers: {'If-None-Match': '"sidebar"'}};
+  const stalled = setup();
+  const result = stalled.run.window.__cccListFetch(url, init, (_, options) => stalled.wait(options), true);
+  const rejected = assert.rejects(result, err => {
+    assert.equal(err.name, 'ArchivePollTimeout');
+    assert.equal(err._cccDirectLeg.hedge_ms, 1500);
+    assert.equal(err._cccDirectLeg.ms, 3000);
+    return true;
+  });
+  await stalled.advance(2999);
+  assert.deepEqual(stalled.signals.map(signal => signal.aborted), [false, false]);
+  await stalled.advance(3000);
+  assert.deepEqual(stalled.signals.map(signal => signal.aborted), [true, true]);
+  await rejected;
+  stalled.run.window.__fetchImpl = () => Promise.resolve(new Response(null, {status:304}));
+  assert.equal((await stalled.run.window.__cccListFetch(url, init, null, true)).status, 304);
+
+  // The dashboard may already be downloading its body when the deadline
+  // arrives. Its header callback lets that useful response finish.
+  const downloading = setup();
+  let onHeaders, finish;
+  const body = downloading.run.window.__cccListFetch(url, init, (_, options) => {
+    onHeaders = options.cccOnHeaders;
+    return new Promise(resolve => { finish = resolve; });
+  }, true);
+  await downloading.advance(2800);
+  const response = new Response('{"conversations":[]}', {status:200});
+  onHeaders(response);
+  await downloading.advance(4000);
+  finish(response);
+  assert.deepEqual(await (await body).json(), {conversations:[]});
 });
 
 test('dash_boot sets aside time an app covered the dashboard (CCC-751)',async()=>{

@@ -403,7 +403,10 @@
     }
     sharedState._backgroundApiReadActive += 1;
     const { input, options } = task;
-    (0, sharedState._backgroundApiBaseFetch)(input, options).then(_bufferBackgroundApiResponse).then(task.resolve, task.reject).finally(() => {
+    (0, sharedState._backgroundApiBaseFetch)(input, options).then(response => {
+      task.onHeaders?.(response);
+      return _bufferBackgroundApiResponse(response);
+    }).then(task.resolve, task.reject).finally(() => {
       sharedState._backgroundApiReadActive -= 1;
       task.cleanup();
       _drainBackgroundApiReads();
@@ -440,6 +443,8 @@
       });
     }
     const options = Object.assign({}, init || {});
+    const onHeaders = options.cccOnHeaders;
+    delete options.cccOnHeaders;
     const controller = new AbortController();
     const upstreamSignal = options.signal;
     const forwardAbort = () => {
@@ -456,7 +461,7 @@
         sharedState._backgroundApiReadControllers.delete(controller);
         if (upstreamSignal) upstreamSignal.removeEventListener('abort', forwardAbort);
       };
-      const task = { input, options, resolve, reject, cleanup };
+      const task = { input, options, resolve, reject, cleanup, onHeaders };
       if (_backgroundApiReadSkipsQueue(input)) {
         _startBackgroundApiRead(task);
         return;

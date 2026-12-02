@@ -5124,8 +5124,9 @@
             if (requestedOrder) {
               _perfFetchUrl += '&saved_order=' + requestedOrder;
             }
+            const conditionalPoll = _perfKind === 'list_poll' && !!(prevEtag || deltaToken);
             r = await (window.__cccListFetch
-              ? window.__cccListFetch(_perfFetchUrl, init, backgroundApiFetch)
+              ? window.__cccListFetch(_perfFetchUrl, init, backgroundApiFetch, conditionalPoll)
               : backgroundApiFetch(_perfFetchUrl, init));
             // A reader-served response has the reader's absolute URL.
             if (r && r.url) _perfFetchUrl = r.url;
@@ -5327,7 +5328,12 @@
           _perfListLog(0, 'superseded');
           return null;
         }
-        _perfListLog(0, 'threw');
+        if (e?.name === 'ArchivePollTimeout') {
+          _perfDirectLeg = e._cccDirectLeg;
+          _perfListLog(0, 'poll_timeout');
+        } else {
+          _perfListLog(0, 'threw');
+        }
         _clientLog('[ARCHIVE-DIAG] conversations/list threw: ' + ((e && e.name) || '?') + ' ' + String((e && e.message) || '').slice(0, 120));
         return null;
       }
@@ -5614,7 +5620,11 @@
       }
       archiveSettled = true;
       if (!Array.isArray(convs)) {
-        _setArchiveCompleteness(requestedWindow, false, sharedState.archiveData.length, true);
+        // A failed refresh leaves the last complete coverage available.
+        const progress = window.__cccArchiveProgress;
+        if (progress?.window !== requestedWindow || !progress.complete) {
+          _setArchiveCompleteness(requestedWindow, false, sharedState.archiveData.length, true);
+        }
         _scheduleArchiveStaleRetry();
         _clientLog('[ARCHIVE-DIAG] refreshArchiveData keeping previous rows='
           + (Array.isArray(sharedState.archiveData) ? sharedState.archiveData.length : -1)

@@ -165,6 +165,7 @@
   // past the 5-9 s cold builds, waiting longer only adds to the stall.
   const DIRECT_PATIENCE_MS = 2000, DIRECT_PING_MS = 1500, DIRECT_HEDGE_MS = 8000,
     DIRECT_MAX_WAIT_MS = 20000;
+  const POLL_HEDGE_MS = 1500, POLL_HEADERS_TIMEOUT_MS = 3000;
   async function directAlive(base) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), DIRECT_PING_MS);
@@ -225,7 +226,7 @@
     if (!query) return {url, init};
     return {url: url + query, init: Object.assign({}, init, {headers: kept, cache: 'no-store'})};
   }
-  window.__cccListFetch = function (url, init, viaDashboard) {
+  window.__cccListFetch = function (url, init, viaDashboard, conditionalPoll = false) {
     const dashboard = (dashInit = init) => (viaDashboard || window.fetch)(url, dashInit);
     const base = typeof url === 'string' && url.startsWith('/api/conversations/list?') ? listDirectBase() : null;
     if (!base) return dashboard();
@@ -242,6 +243,7 @@
     const t0 = performance.now();
     const leg = {ms: 0, headers_ms: null, bytes: 0, pings: 0, ping_fails: 0,
       hedge_ms: null, end: '', winner: 'direct'};
+    if (conditionalPoll) leg.conditional_poll = true;
     const finishLeg = (response, end, winner) => {
       leg.ms = Math.round(performance.now() - t0);
       leg.end = end;
@@ -251,7 +253,10 @@
       }
       return response;
     };
-    let hedge = null, hedgeController = null;
+    let hedge = null, hedgeController = null, headerTimer, directFailure;
+    const noteHeaders = response => {
+      if (response && (response.ok || response.status === 304)) clearTimeout(headerTimer);
+    };
     const startHedge = () => {
       if (hedge) return;
       leg.hedge_ms = Math.round(performance.now() - t0);
@@ -259,9 +264,11 @@
       const relayHedge = () => hedgeController.abort(outer.reason);
       if (outer) outer.addEventListener('abort', relayHedge, {once: true});
       const hedgeInit = Object.assign({}, init || {}, {signal: hedgeController.signal});
+      if (conditionalPoll) hedgeInit.cccOnHeaders = noteHeaders;
       hedge = (async () => {
         try {
           const response = await dashboard(hedgeInit);
+          if (conditionalPoll) noteHeaders(response);
           // Compare complete reads: buffer an ordinary dashboard body too.
           if (response && response.ok && response.status !== 304 && response.body
               && typeof response.arrayBuffer === 'function') {
@@ -281,19 +288,29 @@
           return;
         }
         if (settled) return;
-        settled = true;
-        clearTimeout(timer);
+        settle();
         attempt.abort();
         hedgeWon(response);
       }, () => { hedgeFailed = true; });
     };
     // Progress watchdog: headers or a body chunk reset it.
     let timer, settled = false, lastProgress = performance.now(), hedgeWon, hedgeFailed = false;
+    const settle = () => {
+      settled = true;
+      clearTimeout(timer);
+      if (conditionalPoll) clearTimeout(headerTimer);
+    };
     const watch = () => {
       clearTimeout(timer);
       if (settled) return;
+      const silentPoll = conditionalPoll && leg.headers_ms === null && !hedge;
       timer = setTimeout(async () => {
         if (settled) return;
+        if (silentPoll) {
+          startHedge();
+          watch();
+          return;
+        }
         const waited = performance.now() - lastProgress;
         if (hedge) {
           // Already hedged: no more pings. Only a failed hedge with a
@@ -312,7 +329,7 @@
         }
         if (!alive) startHedge();
         watch();
-      }, DIRECT_PATIENCE_MS);
+      }, silentPoll ? POLL_HEDGE_MS : DIRECT_PATIENCE_MS);
     };
     const progress = bytes => {
       lastProgress = performance.now();
@@ -327,6 +344,7 @@
         watch();
         const response = await nativeFetch(base + simple.url, options);
         if (response.ok || response.status === 304) {
+          if (conditionalPoll) noteHeaders(response);
           const headersAt = performance.now();
           leg.headers_ms = Math.round(headersAt - t0);
           if (response.status === 304 || !response.body) {
@@ -351,29 +369,53 @@
       return {retryMs, end};
     })();
     return new Promise((resolve, reject) => {
+      // Validated sidebar rows are already visible. Bound a poll whose two
+      // routes both fail to produce headers, and let the caller retry.
+      // A usable response has its ordinary body/progress budget.
+      if (conditionalPoll) {
+        headerTimer = setTimeout(() => {
+          settle();
+          const error = new DOMException('Sidebar refresh returned no headers', 'ArchivePollTimeout');
+          attempt.abort(error);
+          hedgeController?.abort(error);
+          reject(finishLeg(error, 'poll-timeout', 'none'));
+        }, POLL_HEADERS_TIMEOUT_MS);
+      }
       hedgeWon = response => {
-        listDirect.downUntil = Date.now() + 60000;
-        resolve(finishLeg(response, 'hedged', 'dashboard'));
+        listDirect.downUntil = Date.now() + (directFailure?.retryMs ?? 60000);
+        resolve(finishLeg(response, directFailure?.end ?? 'hedged', 'dashboard'));
       };
       direct.then(result => {
         if (settled) return;
         if (result.response) {
-          settled = true;
-          clearTimeout(timer);
+          settle();
           if (hedgeController) hedgeController.abort();
           resolve(finishLeg(result.response, 'ok', 'direct'));
           return;
         }
         // The direct read failed or was declined: the dashboard serves it.
-        settled = true;
-        clearTimeout(timer);
         listDirect.downUntil = Date.now() + result.retryMs;
+        if (conditionalPoll) {
+          // Keep the headers deadline armed while the remaining route waits.
+          directFailure = result;
+          startHedge();
+          hedge.then(response => {
+            if (settled) return;
+            settle();
+            resolve(finishLeg(response, result.end, 'dashboard'));
+          }, err => {
+            if (settled) return;
+            settle();
+            reject(err);
+          });
+          return;
+        }
+        settle();
         (hedge || dashboard()).then(
           response => resolve(finishLeg(response, result.end, 'dashboard')), reject);
       }, err => {
         if (settled) return;
-        settled = true;
-        clearTimeout(timer);
+        settle();
         if (hedgeController) hedgeController.abort();
         reject(err);
       });
