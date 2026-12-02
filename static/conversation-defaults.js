@@ -3243,7 +3243,7 @@
     'continued_from_session_id', 'hermes_parent_session_id', 'hermes_continued_from',
     'hermes_source', 'hermes_profile', 'hermes_chat_type', 'spawned_via',
     'model', 'runtime', 'git_branch', 'effective_branch', 'effective_kind',
-    'worktree_label', 'explicitly_archived', 'spawned_kind', 'codex_cloud',
+    'worktree_label', 'explicitly_archived', 'spawned_kind', 'spawned_lane', 'codex_cloud',
   ];
         return ARCHIVE_SIDEBAR_CACHE_FIELDS;
       },

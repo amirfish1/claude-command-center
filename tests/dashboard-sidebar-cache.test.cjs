@@ -61,6 +61,17 @@ test('bounded cache preserves identity and lifecycle without transcript or live 
   }
 });
 
+test('cache keeps typed spawn markers so ccc run rows stay in Other on reload', () => {
+  const { context: c } = harness();
+  c.write([{ session_id: 'headless-1', engine: 'claude', folder_path: '/tmp/example',
+    display_name: 'example-1a', first_message: '', spawned_lane: 'other',
+    spawned_kind: 'headless', spawned_via: 'ccc-run' }], '7d');
+  const [row] = c.read('7d');
+  assert.equal(row.spawned_lane, 'other');
+  assert.equal(row.spawned_kind, 'headless');
+  assert.equal(row.spawned_via, 'ccc-run');
+});
+
 test('bad, expired, future, oversized and wrong-window caches are ignored', () => {
   const { context: c, storage } = harness();
   const good = { version: 1, window: '7d', savedAt: Date.now(), rows: [{ id: 'one' }] };

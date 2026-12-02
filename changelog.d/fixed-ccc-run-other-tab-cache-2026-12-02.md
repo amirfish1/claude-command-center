@@ -1,0 +1,1 @@
+- Headless `ccc run` sessions (such as automated posting jobs) stay in the Other tab after a page reload instead of briefly showing up in the main tabs as empty rows.
