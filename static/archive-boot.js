@@ -226,20 +226,37 @@
     if (!query) return {url, init};
     return {url: url + query, init: Object.assign({}, init, {headers: kept, cache: 'no-store'})};
   }
+  function pollTimeoutError() {
+    return new DOMException('Sidebar refresh returned no headers', 'ArchivePollTimeout');
+  }
+  async function fetchDashboardPoll(dashboard, init, finishLeg) {
+    const outer = init?.signal;
+    if (outer?.aborted) throw outer.reason;
+    const controller = new AbortController();
+    const relay = () => controller.abort(outer.reason);
+    outer?.addEventListener('abort', relay, {once: true});
+    const timer = setTimeout(() => {
+      controller.abort(finishLeg(pollTimeoutError(), 'poll-timeout', 'none'));
+    }, POLL_HEADERS_TIMEOUT_MS);
+    try {
+      const response = await dashboard({...init, signal: controller.signal, cccOnHeaders: response => {
+        if (response && (response.ok || response.status === 304)) clearTimeout(timer);
+      }});
+      return finishLeg(response, 'dashboard-only', 'dashboard');
+    } catch (error) {
+      // Fetch can reject with a generic abort error, so surface our own reason.
+      if (controller.signal.reason?.name === 'ArchivePollTimeout') throw controller.signal.reason;
+      throw error;
+    } finally {
+      clearTimeout(timer);
+      outer?.removeEventListener('abort', relay);
+    }
+  }
   window.__cccListFetch = function (url, init, viaDashboard, conditionalPoll = false) {
     const dashboard = (dashInit = init) => (viaDashboard || window.fetch)(url, dashInit);
     const base = typeof url === 'string' && url.startsWith('/api/conversations/list?') ? listDirectBase() : null;
-    if (!base) return dashboard();
-    const outer = init && init.signal;
-    const attempt = new AbortController();
-    const relay = () => attempt.abort(outer.reason);
-    if (outer) {
-      if (outer.aborted) attempt.abort(outer.reason);
-      else outer.addEventListener('abort', relay, {once: true});
-    }
-    // Direct-leg timeline for the list_read beacon (CCC-694): when headers
-    // and bytes arrived, how many pings went unanswered, whether and when
-    // the dashboard hedge started and which read won.
+    if (!base && !conditionalPoll) return dashboard();
+    // Route timeline for list telemetry, including polls during reader cooldown.
     const t0 = performance.now();
     const leg = {ms: 0, headers_ms: null, bytes: 0, pings: 0, ping_fails: 0,
       hedge_ms: null, end: '', winner: 'direct'};
@@ -253,6 +270,14 @@
       }
       return response;
     };
+    if (!base) return fetchDashboardPoll(dashboard, init, finishLeg);
+    const outer = init && init.signal;
+    const attempt = new AbortController();
+    const relay = () => attempt.abort(outer.reason);
+    if (outer) {
+      if (outer.aborted) attempt.abort(outer.reason);
+      else outer.addEventListener('abort', relay, {once: true});
+    }
     let hedge = null, hedgeController = null, headerTimer, directFailure;
     const noteHeaders = response => {
       if (response && (response.ok || response.status === 304)) clearTimeout(headerTimer);
@@ -375,7 +400,7 @@
       if (conditionalPoll) {
         headerTimer = setTimeout(() => {
           settle();
-          const error = new DOMException('Sidebar refresh returned no headers', 'ArchivePollTimeout');
+          const error = pollTimeoutError();
           attempt.abort(error);
           hedgeController?.abort(error);
           reject(finishLeg(error, 'poll-timeout', 'none'));
