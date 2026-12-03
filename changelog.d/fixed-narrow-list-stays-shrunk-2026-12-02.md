@@ -1,0 +1,1 @@
+- On narrow desktop windows the shrunk session list stays narrow when the right-hand panel hides (automatically or with X); it grows back only as the window widens.

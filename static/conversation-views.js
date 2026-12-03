@@ -2280,8 +2280,9 @@ onDashboardDocumentReady(() => {
     // Narrow desktop windows: the conversation gets the room. When the
     // conversation column would drop below CONV_KEEP, first shrink the
     // sidebar (down to its 240px drag floor) with the rail still open; only
-    // when that is not enough to keep RAIL_AUTO_HIDE_CONV_MIN, hide the rail
-    // and let the sidebar grow back. Neither change is saved as the user's
+    // when that is not enough to keep RAIL_AUTO_HIDE_CONV_MIN, hide the rail.
+    // Hiding the rail does not grow the sidebar back; it grows only as the
+    // window widens. Neither change is saved as the user's
     // choice; both undo themselves once there is room again. Reopening the
     // rail by hand while narrow wins, and dragging the sidebar adopts the
     // dragged width as the new natural width.
@@ -2341,14 +2342,25 @@ onDashboardDocumentReady(() => {
         && !document.body.classList.contains('status-rail-collapsed') && $statusRail;
       const railWidth = railOpen ? $statusRail.getBoundingClientRect().width : 0;
       const delta = _sidebarShrinkDelta();
-      const naturalPx = sidebarAuto ? sidebarAuto.naturalPx : el.getBoundingClientRect().width;
-      const convAtNatural = paneWidth + delta - railWidth;
-      const shortBy = CONV_KEEP - convAtNatural;
-      const target = shortBy > 0 ? Math.max(SIDEBAR_AUTO_MIN, Math.floor(naturalPx - shortBy)) : naturalPx;
+      const currentPx = el.getBoundingClientRect().width;
+      const naturalPx = sidebarAuto ? sidebarAuto.naturalPx : currentPx;
+      const fitFor = (rail) => {
+        const shortBy = CONV_KEEP - (paneWidth + delta - rail);
+        return shortBy > 0 ? Math.max(SIDEBAR_AUTO_MIN, Math.floor(naturalPx - shortBy)) : naturalPx;
+      };
+      let target = fitFor(railWidth);
+      // Hiding the rail (auto or by hand) while the sidebar is shrunk must
+      // not grow the sidebar back: it stays put and only grows as the window
+      // widens, sized as if the rail were still open.
+      if (sidebarAuto && !railOpen && document.body.classList.contains('status-pos-right')) {
+        if (sidebarAuto.railWasOpen) target = Math.min(target, Math.max(currentPx, fitFor(_savedStatusRailWidth())));
+      } else if (sidebarAuto) {
+        sidebarAuto.railWasOpen = !!railOpen;
+      }
       if (target >= naturalPx - 1) { _releaseSidebarAuto(true); return; }
       const applied = target + 'px';
       if (sidebarAuto && el.style.width === applied) return;
-      if (!sidebarAuto) sidebarAuto = { naturalWidth: el.style.width, naturalPx, applied };
+      if (!sidebarAuto) sidebarAuto = { naturalWidth: el.style.width, naturalPx, applied, railWasOpen: !!railOpen };
       sidebarAuto.applied = applied;
       _preserveReadersAcross(() => { el.style.width = applied; });
     };
@@ -2385,13 +2397,50 @@ onDashboardDocumentReady(() => {
     }
     if ($statusRail) {
       let fitFrame = 0;
+      // Never fight a drag in progress: the sidebar drag sets body.resizing,
+      // the rail drag sets .dragging on its resizer.
+      const dragging = () => document.body.classList.contains('resizing')
+        || !!($statusRailResizer && $statusRailResizer.classList.contains('dragging'));
       const scheduleFit = () => {
         if (fitFrame) return;
-        fitFrame = requestAnimationFrame(() => { fitFrame = 0; _fitStatusRailToWindow(); });
+        fitFrame = requestAnimationFrame(() => {
+          fitFrame = 0;
+          if (!dragging()) _fitStatusRailToWindow();
+        });
       };
       window.addEventListener('resize', scheduleFit);
-      const $main = document.querySelector('.main');
-      if ($main && typeof ResizeObserver === 'function') new ResizeObserver(scheduleFit).observe($main);
+      if (typeof ResizeObserver === 'function') {
+        const ro = new ResizeObserver(scheduleFit);
+        const $main = document.querySelector('.main');
+        if ($main) ro.observe($main);
+        // Closing, reopening or resizing the rail does not change .main's
+        // size, so watch the rail itself too.
+        ro.observe($statusRail);
+      }
+      if ($statusRailResizer) {
+        // A rail width the user drags to is their choice: keep the rail
+        // open even if it leaves a narrow conversation, and let the
+        // sidebar refit around it.
+        const railDragEnd = () => setTimeout(() => {
+          const convWidth = _convWidthWithRail();
+          if (convWidth != null && convWidth < RAIL_AUTO_HIDE_CONV_MIN
+              && !document.body.classList.contains('status-rail-collapsed')) {
+            railUserOpenedNarrow = true;
+            railAutoHidden = false;
+          }
+          scheduleFit();
+        }, 0);
+        $statusRailResizer.addEventListener('pointerup', railDragEnd);
+        $statusRailResizer.addEventListener('pointercancel', railDragEnd);
+      }
+      // After a sidebar drag, refit around the dragged width (it becomes the
+      // new natural width; the conversation still keeps CONV_KEEP).
+      const $sidebarResizer = document.getElementById('sidebarResizer');
+      if ($sidebarResizer) {
+        $sidebarResizer.addEventListener('mousedown', () => {
+          document.addEventListener('mouseup', () => setTimeout(scheduleFit, 0), { once: true });
+        });
+      }
       scheduleFit();
     }
     if ($statusRail && $statusRailResizer) {
