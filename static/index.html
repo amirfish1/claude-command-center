@@ -1954,11 +1954,11 @@
         <div class="conv-model-picker-strip" id="convModelPickerStrip" style="display:none;" aria-label="Quick model picker">
           <section class="ns-advisor" id="nsComposerAdvisor" aria-label="Session thinking" hidden></section>
           <details class="ns-model-overrides" id="nsModelOverrides">
-            <summary><span id="nsSelectedModel" aria-live="polite"></span><span class="ns-model-change">Change</span></summary>
+            <summary><span id="nsSelectedModel" aria-live="polite"></span><span class="ns-model-change">Change</span><button type="button" class="ns-usage-open" id="nsUsageOpenBtn" aria-controls="nsModelPanel" aria-expanded="false" title="Ranked models with how much of each allowance is left">Optimize usage</button></summary>
             <!-- Engine/model/effort sit inline right under the selection line; the
                  ranked list floats above as a popover. -->
             <div class="ns-model-override-selects" id="nsModelOverrideSelects"></div>
-            <!-- One floating panel: ranked models with their allowance, then manual overrides. -->
+            <!-- "Optimize usage" opens this floating popup: ranked models with their allowance. -->
             <div class="ns-model-panel" id="nsModelPanel">
             <div class="ns-model-panel-head" id="nsModelPanelHead"></div>
             <div class="conv-model-picker-inner">

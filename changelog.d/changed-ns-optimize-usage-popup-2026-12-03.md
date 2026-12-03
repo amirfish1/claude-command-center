@@ -1,0 +1,1 @@
+- New-session "Change" now only reveals the engine, model and effort controls; the ranked allowance list opens from a separate "Optimize usage" button as a popup.

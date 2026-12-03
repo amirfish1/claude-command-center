@@ -32794,6 +32794,10 @@ body.mobile-ask-open .mobile-bottom-nav { z-index: 950; }
 .ns-selection-mode { color: var(--accent); font-size: 10px; font-weight: 600; }
 .ns-selection-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ns-model-change { text-decoration: underline; text-underline-offset: 3px; }
+.ns-usage-open { font: inherit; color: var(--accent, #58a6ff); background: none; border: 1px solid color-mix(in srgb, var(--accent, #58a6ff) 45%, transparent); border-radius: 6px; padding: 1px 8px; cursor: pointer; }
+.ns-usage-open:hover, .ns-usage-open[aria-expanded="true"] { background: color-mix(in srgb, var(--accent, #58a6ff) 14%, transparent); }
+.ns-usage-open:focus-visible { outline: 2px solid var(--accent, #58a6ff); outline-offset: 1px; }
+.ns-model-overrides.is-legacy .ns-usage-open { display: none; }
 .ns-model-overrides .conv-model-picker-inner { margin-top: 8px; }
 /* Detailed overrides follow ranked shortcuts; account choice belongs to
    the selected engine inside this disclosure. */
@@ -37017,9 +37021,11 @@ body.mobile-home-measuring .mobile-home-quick { transition: none !important; }
   padding-top: 0;
   scroll-padding-top: 0;
 }
-/* Model panel. "Change" opens one floating panel above the composer strip, so
-   opening it never moves the Routine/Deep row or the selection line. Each
-   ranked model is a row carrying the allowance that ranked it. */
+/* Model panel. "Change" shows engine/model/effort inline under the selection
+   line; "Optimize usage" opens the ranked allowance list as a floating popup
+   above the composer strip. Each ranked model is a row carrying the allowance
+   that ranked it. */
+#nsModelOverrides:not(.is-legacy):not(.is-usage-open) > .ns-model-panel { display: none; }
 .conv-model-picker-strip.has-depth-control { position: relative; }
 #nsComposerAdvisor .ns-advisor-why > summary { display: none; }
 #nsComposerAdvisor .ns-advisor-why.is-inline .ns-advisor-explanation { position: static; width: auto; max-width: 460px; box-shadow: none; padding: 6px 10px; margin: 0; }

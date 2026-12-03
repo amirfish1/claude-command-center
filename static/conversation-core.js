@@ -23113,10 +23113,25 @@
       if (overrides) {
         sharedState.nsAdvisor.overridesListener = true;
         overrides.addEventListener('toggle', syncNsModelOverrideSelects);
-        // The panel floats over the page, so it dismisses like a popover.
-        const dismiss = () => { if (overrides.open && !overrides.classList.contains('is-legacy')) overrides.open = false; };
-        document.addEventListener('pointerdown', event => { if (!event.target.closest?.('#convModelPickerStrip')) dismiss(); });
-        document.addEventListener('keydown', event => { if (event.key === 'Escape' && overrides.open && !sharedState.nsAdvisor.dragging) dismiss(); });
+        // "Optimize usage" opens the ranked list as a popup; the inline
+        // engine/model/effort controls stay put until Collapse.
+        const usageBtn = document.getElementById('nsUsageOpenBtn');
+        const setUsageOpen = open => {
+          overrides.classList.toggle('is-usage-open', open);
+          usageBtn?.setAttribute('aria-expanded', String(open));
+          if (open && !overrides.open) overrides.open = true;
+          syncNsModelOverrideSelects();
+        };
+        usageBtn?.addEventListener('click', event => {
+          event.preventDefault();
+          event.stopPropagation();
+          setUsageOpen(!overrides.classList.contains('is-usage-open'));
+        });
+        overrides.addEventListener('toggle', () => { if (!overrides.open && overrides.classList.contains('is-usage-open')) setUsageOpen(false); });
+        // The popup floats over the page, so it dismisses like a popover.
+        const dismiss = () => { if (overrides.classList.contains('is-usage-open')) setUsageOpen(false); };
+        document.addEventListener('pointerdown', event => { if (!event.target.closest?.('#nsModelPanel, #nsUsageOpenBtn')) dismiss(); });
+        document.addEventListener('keydown', event => { if (event.key === 'Escape' && !sharedState.nsAdvisor.dragging) dismiss(); });
       }
     }
     if (!sharedState.nsAdvisor.runtimeListener) {
@@ -23130,7 +23145,7 @@
       sharedState.nsAdvisor.editing = false;
       sharedState._nsModelComparisonOpen = false;
       const overrides = document.getElementById('nsModelOverrides');
-      if (overrides) overrides.open = false;
+      if (overrides) { overrides.open = false; overrides.classList.remove('is-usage-open'); }
       sharedState.nsAdvisor.whyTab = 'allowances';
     }
     ++sharedState.newSessionComposerRevision;
