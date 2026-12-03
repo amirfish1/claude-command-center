@@ -1,1 +1,0 @@
-- Sidebar rows no longer grow extra lines for small chips: the lifetime token count moved into the context badge's tooltip, the turn timer replaces "now" in the time slot, the live tool chip sits on the step line, and the branch chip hides when it is just `main`/`master` on the shared clone.

@@ -1,1 +1,0 @@
-- When a narrow desktop window would squeeze the conversation below 510px, the session list shrinks instead (down to its 240px minimum). It returns to your width when there is room again; your saved width is unchanged.

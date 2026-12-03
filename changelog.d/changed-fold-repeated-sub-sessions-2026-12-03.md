@@ -1,1 +1,0 @@
-- Repeated sub-sessions under a parent (the same small task spawned many times) now fold into one row with a ×N count, and a parent's earlier sessions collapse to a single "Earlier sessions (N)" line so its sub-sessions stay in view.

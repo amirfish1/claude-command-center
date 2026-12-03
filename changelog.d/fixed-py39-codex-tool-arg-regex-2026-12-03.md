@@ -1,1 +1,0 @@
-- Sessions no longer vanish from the sidebar on Python 3.9 and 3.10 once a Codex rollout contains a custom-tool call: a regex that needed Python 3.11 crashed the archive refresh (#239).

@@ -1,1 +1,0 @@
-- Engine, model, and effort pickers now use an engine badge dropdown plus stepped model and effort sliders with a price pill, in the new-session panel and in Settings.

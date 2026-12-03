@@ -1,1 +1,0 @@
-- On narrow desktop windows the session list now shrinks first (down to 240px) while the right-hand panel stays open; the panel hides only when that is not enough.

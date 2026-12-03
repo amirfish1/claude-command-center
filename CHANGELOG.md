@@ -7,6 +7,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [7.3.0] - 2026-12-03
+
+### Added
+- `ccc pane open <url>` lets an agent show a web page in the dashboard's right-hand preview pane, so "open this site" works without you clicking a link.
+
+### Changed
+- `ccc brief` now shows the session's first request (its overall goal), and for sessions started with Continue in a new session it shows the user's request instead of the continuation boilerplate.
+- `ccc brief` now keeps the latest user request in full and lists the session's open items (pending user steps and remaining work from its last reply), so a session continued with Continue in a new session no longer misses unsent drafts, deferred steps or the conditions attached to them.
+- The first-run "What would you like to set up?" page is redesigned: styled from the first moment in light and dark themes, with icons and a highlighted first choice, and after "Open All" it tells you your sessions are listed on the left.
+- Repeated sub-sessions under a parent (the same small task spawned many times) now fold into one row with a ×N count, and a parent's earlier sessions collapse to a single "Earlier sessions (N)" line so its sub-sessions stay in view.
+- Engine, model, and effort pickers now use an engine badge dropdown plus stepped model and effort sliders with a price pill, in the new-session panel and in Settings.
+- Narrow desktop windows keep the desktop layout down to 700px. The phone layout now applies to touch devices up to 1200px wide (phones and tablets) or to any window narrower than 700px; before, every window 1200px or narrower switched to the phone layout.
+- On narrow desktop windows the right-hand panel hides itself when the conversation would get too narrow (under 480px), and comes back once there is room. Reopening it by hand keeps it open. The auto-hide is not saved as your preference.
+- On narrow desktop windows the session list now shrinks first (down to 240px) while the right-hand panel stays open; the panel hides only when that is not enough.
+- When a narrow desktop window would squeeze the conversation below 510px, the session list shrinks instead (down to its 240px minimum). It returns to your width when there is room again; your saved width is unchanged.
+- "Optimize usage" now opens the ranked allowance list as a centered pop-up over a dimmed page, with a close button.
+- New-session "Change" now only reveals the engine, model and effort controls; the ranked allowance list opens from a separate "Optimize usage" button as a popup.
+- The new-session engine, model and effort controls now appear directly under the selected-model line instead of inside the floating ranked list.
+- Sub-sessions idle for more than a day no longer show a clipped "Update: …" line, so the row shows the sub-session's full name.
+- The Web Browser preview pane now streams frames as the page repaints (Chrome screencast with a long-poll) instead of polling screenshots, cutting input-to-screen lag from about half a second to tens of milliseconds; scrolling and mouse movement are batched per animation frame, and **Open** turns `localhost`/`127.0.0.1` links into the dashboard's own hostname so they work from another machine.
+- On desktop, an off AUTO toggle under a sidebar row's avatar now appears on hover, so those rows shrink to their text instead of reserving a 76px minimum height.
+
+### Fixed
+- A new install now sees all its recent sessions in All: until you file an idea ticket every session shows there, and the 50-session cutoff counts only the selected time window instead of your whole history.
+- Reuse the cached conversation renderer when reloading an app, including when the dashboard delegates its page to the reader.
+- Keep app startup responsive when the conversation reader is busy and avoid loading unrelated session metadata to resolve the app agent.
+- `ccc run` helper sessions no longer show briefly under Coding in the All tab before moving to Other; peers now receive the same lane markers.
+- Continue in a new session now names the earlier session's real engine (for example Antigravity or Devin) and gives a search command for it, instead of calling it a Claude session and pointing at the Claude projects folder.
+- Continue in a new session no longer tells the new agent to read the whole earlier transcript when CCC does not know its size; it now retrieves context selectively, as it does for long sessions.
+- The Lane map groups lanes that landed more than an hour ago under a collapsed disclosure.
+- Use the Launchpad tab switch under Settings → Advanced to show the sidebar tab and phone Apps shortcut. The switch keeps your saved Applications rail preference.
+- On narrow desktop windows the shrunk session list stays narrow when the right-hand panel hides (automatically or with X); it grows back only as the window widens.
+- Keep model and effort sliders compact in the new-session picker, and let ranked models and their usage details wrap without overlapping.
+- Corrected the On-call fix handoff, engine support matrix, and file-open rules in the public docs.
+- Sessions no longer vanish from the sidebar on Python 3.9 and 3.10 once a Codex rollout contains a custom-tool call: a regex that needed Python 3.11 crashed the archive refresh (#239).
+- The ‹ Queues button has its own row, so the selected queue name has more room in narrow panels.
+- Keep context usage inline in session rows and reveal earlier sessions and sub-sessions with one triangle.
+- Retry a stalled background sidebar refresh after three seconds without headers, including when the dashboard is the only available route.
+- Show new headless Claude sessions in the sidebar as soon as their transcripts arrive, including while the archive snapshot is catching up.
+- The session sidebar now picks up newly saved snapshots without repeatedly reloading older archive variants.
+- Sidebar rows no longer grow extra lines for small chips: the lifetime token count moved into the context badge's tooltip, the turn timer replaces "now" in the time slot, the live tool chip sits on the step line, and the branch chip hides when it is just `main`/`master` on the shared clone.
+- Open files listed after an output directory in a conversation reply, including individual images in a numbered range.
+- What's New now lists every release automatically: releases newer than the last hand-written card get a card built from CHANGELOG.md, so the modal no longer stops at an old release.
+- Keep the opening progress message visible alongside the latest update when conversation activity is collapsed.
+
 ## [7.2.0] - 2026-12-02
 
 ### Added
@@ -6130,7 +6175,8 @@ Initial public release.
 - `/api/repo/switch` validates targets against the picker allow-list.
 - See [`SECURITY.md`](SECURITY.md) for the full threat model.
 
-[Unreleased]: https://github.com/amirfish1/claude-command-center/compare/v7.2.0...HEAD
+[Unreleased]: https://github.com/amirfish1/claude-command-center/compare/v7.3.0...HEAD
+[7.3.0]: https://github.com/amirfish1/claude-command-center/releases/tag/v7.3.0
 [7.2.0]: https://github.com/amirfish1/claude-command-center/releases/tag/v7.2.0
 [7.1.0]: https://github.com/amirfish1/claude-command-center/releases/tag/v7.1.0
 [7.0.0]: https://github.com/amirfish1/claude-command-center/releases/tag/v7.0.0

@@ -1,1 +1,0 @@
-- `ccc brief` now keeps the latest user request in full and lists the session's open items (pending user steps and remaining work from its last reply), so a session continued with Continue in a new session no longer misses unsent drafts, deferred steps or the conditions attached to them.

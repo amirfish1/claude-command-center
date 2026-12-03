@@ -1,1 +1,0 @@
-- "Optimize usage" now opens the ranked allowance list as a centered pop-up over a dimmed page, with a close button.
