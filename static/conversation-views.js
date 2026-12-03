@@ -2277,39 +2277,96 @@ onDashboardDocumentReady(() => {
         (0, sharedState._applyStatusRailLayout)();
       });
     }
-    // Narrow desktop windows: the conversation gets the room, not the rail.
-    // When the conversation column would drop below a readable width, hide
-    // the rail without saving that as the user's choice, and bring it back
-    // once there is room again. Reopening it by hand while narrow wins.
+    // Narrow desktop windows: the conversation gets the room. When the
+    // conversation column would drop below a readable width, first hide the
+    // rail, then shrink the sidebar (down to its 240px drag floor) to keep
+    // the conversation at CONV_KEEP. Neither change is saved as the user's
+    // choice; both undo themselves once there is room again. Reopening the
+    // rail by hand while narrow wins, and dragging the sidebar adopts the
+    // dragged width as the new natural width.
     const RAIL_AUTO_HIDE_CONV_MIN = 480;
     const RAIL_AUTO_SHOW_SLACK = 40;
+    const CONV_KEEP = 510;
+    const SIDEBAR_AUTO_MIN = 240;
     let railAutoHidden = false;
     let railUserOpenedNarrow = false;
+    // { naturalWidth: '' | 'Npx', naturalPx, applied: 'Npx' } while shrunk.
+    let sidebarAuto = null;
+    const _layoutSidebar = () => {
+      const el = document.querySelector('.sidebar');
+      if (!el || document.body.classList.contains('conv-list-collapsed')) return null;
+      return el;
+    };
+    const _releaseSidebarAuto = (restore) => {
+      const auto = sidebarAuto;
+      sidebarAuto = null;
+      const el = document.querySelector('.sidebar');
+      if (!restore || !auto || !el || el.style.width !== auto.applied) return;
+      _preserveReadersAcross(() => { el.style.width = auto.naturalWidth; });
+    };
+    // How much wider the conversation pane would be if the sidebar were at
+    // its natural (user-chosen) width instead of its current one; <= 0.
+    const _sidebarShrinkDelta = () => {
+      const el = _layoutSidebar();
+      if (!el || !sidebarAuto) return 0;
+      if (el.style.width !== sidebarAuto.applied) { sidebarAuto = null; return 0; }
+      return el.getBoundingClientRect().width - sidebarAuto.naturalPx;
+    };
+    const _railPaneWidth = () => {
+      if (!$statusRail) return 0;
+      const pane = $statusRail.closest('.conv-pane');
+      return pane ? pane.getBoundingClientRect().width : 0;
+    };
+    // Conversation width with the rail open and the sidebar at its natural width.
     const _convWidthWithRail = () => {
       if (!$statusRail || !document.body.classList.contains('status-pos-right')) return null;
-      const pane = $statusRail.closest('.conv-pane');
-      const paneWidth = pane ? pane.getBoundingClientRect().width : 0;
+      const paneWidth = _railPaneWidth();
       if (!paneWidth) return null;
       const collapsed = document.body.classList.contains('status-rail-collapsed');
       const railWidth = (!collapsed && $statusRail.getBoundingClientRect().width) || _savedStatusRailWidth();
-      return paneWidth - railWidth;
+      return paneWidth + _sidebarShrinkDelta() - railWidth;
+    };
+    const _fitSidebarToConversation = () => {
+      const el = _layoutSidebar();
+      if (!el) { _releaseSidebarAuto(true); return; }
+      const paneWidth = _railPaneWidth() || (document.querySelector('.conv-pane') || el).getBoundingClientRect().width;
+      if (!paneWidth) return;
+      const railOpen = document.body.classList.contains('status-pos-right')
+        && !document.body.classList.contains('status-rail-collapsed') && $statusRail;
+      const railWidth = railOpen ? $statusRail.getBoundingClientRect().width : 0;
+      const delta = _sidebarShrinkDelta();
+      const naturalPx = sidebarAuto ? sidebarAuto.naturalPx : el.getBoundingClientRect().width;
+      const convAtNatural = paneWidth + delta - railWidth;
+      const shortBy = CONV_KEEP - convAtNatural;
+      const target = shortBy > 0 ? Math.max(SIDEBAR_AUTO_MIN, Math.floor(naturalPx - shortBy)) : naturalPx;
+      if (target >= naturalPx - 1) { _releaseSidebarAuto(true); return; }
+      const applied = target + 'px';
+      if (sidebarAuto && el.style.width === applied) return;
+      if (!sidebarAuto) sidebarAuto = { naturalWidth: el.style.width, naturalPx, applied };
+      sidebarAuto.applied = applied;
+      _preserveReadersAcross(() => { el.style.width = applied; });
     };
     const _fitStatusRailToWindow = () => {
       if (fileViewerPreviousRailWidth != null) return;
-      if (window.matchMedia && window.matchMedia('(max-width: 1200px) and (pointer: coarse), (max-width: 700px)').matches) return;
-      const convWidth = _convWidthWithRail();
-      if (convWidth == null) return;
-      const collapsed = document.body.classList.contains('status-rail-collapsed');
-      if (convWidth < RAIL_AUTO_HIDE_CONV_MIN) {
-        if (!collapsed && !railUserOpenedNarrow) {
-          railAutoHidden = true;
-          _setStatusRailCollapsed(true, false);
-        }
-      } else if (convWidth >= RAIL_AUTO_HIDE_CONV_MIN + RAIL_AUTO_SHOW_SLACK) {
-        railUserOpenedNarrow = false;
-        if (railAutoHidden && collapsed) _setStatusRailCollapsed(false, false);
-        railAutoHidden = false;
+      if (window.matchMedia && window.matchMedia('(max-width: 1200px) and (pointer: coarse), (max-width: 700px)').matches) {
+        _releaseSidebarAuto(true);
+        return;
       }
+      const convWidth = _convWidthWithRail();
+      if (convWidth != null) {
+        const collapsed = document.body.classList.contains('status-rail-collapsed');
+        if (convWidth < RAIL_AUTO_HIDE_CONV_MIN) {
+          if (!collapsed && !railUserOpenedNarrow) {
+            railAutoHidden = true;
+            _setStatusRailCollapsed(true, false);
+          }
+        } else if (convWidth >= RAIL_AUTO_HIDE_CONV_MIN + RAIL_AUTO_SHOW_SLACK) {
+          railUserOpenedNarrow = false;
+          if (railAutoHidden && collapsed) _setStatusRailCollapsed(false, false);
+          railAutoHidden = false;
+        }
+      }
+      _fitSidebarToConversation();
     };
     window._cccFitStatusRailToWindow = _fitStatusRailToWindow;
     if ($statusRailClose) $statusRailClose.addEventListener('click', () => { railAutoHidden = false; railUserOpenedNarrow = false; });
