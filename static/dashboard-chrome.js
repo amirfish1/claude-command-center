@@ -3,7 +3,7 @@
   const sidebar = document.querySelector('.sidebar');
   const title = sidebar?.querySelector('.sh-title-row');
   if (!sidebar || !title) return;
-  const query = matchMedia('(max-width: 1200px)');
+  const query = matchMedia('(max-width: 1200px) and (pointer: coarse), (max-width: 700px)');
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   let folds = [];
   let progress = 0;
@@ -299,7 +299,7 @@
 // slides back in over the last stretch above the latest message (and at the
 // very top), always 1:1 with the content.
 (function initMobileReaderScrollaway() {
-  const query = matchMedia('(max-width: 1200px)');
+  const query = matchMedia('(max-width: 1200px) and (pointer: coarse), (max-width: 700px)');
   const body = document.body;
   const STICKY = ['conv-sticky-header', 'conv-live-tool-strip', 'conv-cache-preview'];
   const tracked = new Set();
@@ -402,7 +402,7 @@
   line.className = 'mobile-home-status';
   line.setAttribute('aria-label', 'CI, engine usage and savings');
   line.tabIndex = 0;
-  const query = matchMedia('(max-width: 1200px)');
+  const query = matchMedia('(max-width: 1200px) and (pointer: coarse), (max-width: 700px)');
   const sync = () => {
     // One status line at every width; only phones have the Simple header.
     const simpleHeader = query.matches && document.body.classList.contains('ccc-simple-mode') && document.getElementById('mobileSimpleHeader');
@@ -758,7 +758,7 @@
         const placePopup = () => {
           const box = host.closest('.mobile-home-status').getBoundingClientRect();
           popup.style.top = box.bottom + 'px';
-          if (matchMedia('(min-width: 1201px)').matches) Object.assign(popup.style, {left:box.left + 'px', right:'auto', width:box.width + 'px'});
+          if (matchMedia('(min-width: 1201px), (min-width: 701px) and (pointer: fine), (min-width: 701px) and (pointer: none)').matches) Object.assign(popup.style, {left:box.left + 'px', right:'auto', width:box.width + 'px'});
         };
         toggle.addEventListener('click', () => {
           toggle.setAttribute('aria-expanded', String(host.classList.toggle('is-expanded')));

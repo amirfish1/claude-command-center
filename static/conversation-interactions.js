@@ -4579,7 +4579,7 @@ document.addEventListener('keydown', (ev) => {
     // dies underneath it (worst with the keyboard open, where the card can
     // be panned out of the visible frame and block invisibly). The Settings
     // "Take the tour" button (force=true) still works everywhere.
-    if (window.matchMedia && window.matchMedia('(max-width: 1200px)').matches) return;
+    if (window.matchMedia && window.matchMedia('(max-width: 1200px) and (pointer: coarse), (max-width: 700px)').matches) return;
     // The engines screen comes first; finishing it re-invokes this.
     if (window.__cccEnginesFirstRun) return;
     // Defer while any modal is open so the guide is not covered.

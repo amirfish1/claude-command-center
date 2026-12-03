@@ -12,7 +12,7 @@
 #settingsChanges :is(button,summary):focus-visible,.settings-changes-return:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 @media(max-width:600px) { #settingsChanges dl { grid-template-columns:1fr; gap:4px; } #settingsChanges dd { margin-bottom:8px; } #settingsChanges button,#settingsChanges summary,.settings-changes-return { min-height:44px; box-sizing:border-box; } }
 
-@media(max-width:1200px) { [data-context-preferences] button.settings-changes-return { min-height:44px; max-width:calc(100% - 16px); box-sizing:border-box; white-space:normal; } }
+@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) { [data-context-preferences] button.settings-changes-return { min-height:44px; max-width:calc(100% - 16px); box-sizing:border-box; white-space:normal; } }
 
 /* Condensed: one row per setting (name, where, now, default, Edit); no prose. */
 #settingsChanges > p:not([role="status"]), #settingsChanges li > p, #settingsChanges > details,

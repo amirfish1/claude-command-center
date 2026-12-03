@@ -198,7 +198,7 @@
     "  border: 1px solid #333a44; border-radius: 7px; background: #1c2027; color: #cfd4db; font-size: 12px;",
     "}",
     ".ccc-account-pop .sidebar-footer-tool:hover { background: #23272e; color: #e6e9ee; }",
-    "@media (min-width: 1201px) {",
+    "@media (min-width: 1201px), (min-width: 701px) and (pointer: fine), (min-width: 701px) and (pointer: none) {",
     "  html:not(.ccc-focus) body.ccc-rail-settings #settingsBtn { display: none; }",
     "}",
     // Keep app actions in the account menu. Launchpad owns the app grid
@@ -426,7 +426,7 @@
    * shown as grey/amber and described honestly, never faked green. */
   var ACCOUNT_CACHE_KEY = "ccc-rail-account-v1";
   var ACCOUNT_POLL_MS = 30000;
-  var desktopSettings = window.matchMedia("(min-width: 1201px)");
+  var desktopSettings = window.matchMedia("(min-width: 1201px), (min-width: 701px) and (pointer: fine), (min-width: 701px) and (pointer: none)");
   var footerSettings = document.querySelector(".sidebar-footer #settingsBtn");
   var NETWORK_HANDOFF_PARAM = "open_network";
   // Static icon for the signed-out avatar; identity text never goes through

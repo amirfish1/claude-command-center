@@ -73,7 +73,7 @@ const fixture = `
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     for (const width of [375, 390, 430, 700, 701, 1440]) {
-      await page.setViewport({width, height:900, isMobile:width<=700, hasTouch:width<=700});
+      await page.setViewport({width, height:900, isMobile:width<=1200, hasTouch:width<=1200});
       await page.goto(base + '/', {waitUntil:'domcontentloaded'});
       await page.waitForSelector('.conv-scroll-end-btn');
       await page.waitForFunction(() => !!document.querySelector('.ccc-side-nav'));

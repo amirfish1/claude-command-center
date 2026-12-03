@@ -10,7 +10,7 @@
   line.tabIndex = 0;
   const icon = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M1 8h3l2-5 4 10 2-5h3"/></svg>';
   let snapshot = null, busy = false, failed = false;
-  const query = matchMedia('(max-width: 1200px)');
+  const query = matchMedia('(max-width: 1200px) and (pointer: coarse), (max-width: 700px)');
   function mount() {
     const simple = query.matches && document.body.classList.contains('ccc-simple-mode')
       && document.getElementById('mobileSimpleHeader');

@@ -653,7 +653,7 @@
     cursor: pointer;
   }
   .weekly-actions button:hover { border-color: var(--accent); color: var(--accent); }
-  @media (max-width: 1200px) {
+  @media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
     .weekly-banner { grid-template-columns: minmax(0, 1fr) auto; }
     .weekly-meters { grid-column: 1 / -1; }
   }

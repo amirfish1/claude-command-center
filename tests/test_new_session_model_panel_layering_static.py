@@ -61,7 +61,7 @@ class TestNewSessionModelPanelLayering(unittest.TestCase):
 
     def test_ranked_rows_stack_at_mid_widths(self):
         block = re.search(
-            r"ranked rows must stay a stacked.*?@media \(max-width: 1200px\) \{(.*?)\n\}",
+            r"ranked rows must stay a stacked.*?@media \(max-width: 1200px\) and \(pointer: coarse\), \(max-width: 700px\) \{(.*?)\n\}",
             self.css,
             re.S,
         )

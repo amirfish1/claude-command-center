@@ -2144,7 +2144,7 @@ onDashboardDocumentReady(() => {
         try { fileViewerPreviousRailStoredWidth = localStorage.getItem('ccc-status-rail-width'); } catch (_) { fileViewerPreviousRailStoredWidth = null; }
       }
       const $sidebar = document.querySelector('.sidebar');
-      const desktop = !window.matchMedia || window.matchMedia('(min-width: 1201px)').matches;
+      const desktop = !window.matchMedia || window.matchMedia('(min-width: 1201px), (min-width: 701px) and (pointer: fine), (min-width: 701px) and (pointer: none)').matches;
       if (!document.body.classList.contains('conv-list-collapsed')) {
         if (desktop && $sidebar) {
           if (!alreadyExpanded && $sidebar.getBoundingClientRect().width > FILE_VIEWER_SIDEBAR_NARROW_PX) {

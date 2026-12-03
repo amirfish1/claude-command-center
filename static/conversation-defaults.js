@@ -1379,7 +1379,7 @@
         return savedKanbanWidth;
       },
       _mobileMQ() {
-        const _mobileMQ = window.matchMedia('(max-width: 1200px)');
+        const _mobileMQ = window.matchMedia('(max-width: 1200px) and (pointer: coarse), (max-width: 700px)');
         return _mobileMQ;
       },
       _coarsePointerMQ() {

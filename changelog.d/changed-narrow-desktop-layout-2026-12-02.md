@@ -1,0 +1,1 @@
+- Narrow desktop windows keep the desktop layout down to 700px. The phone layout now applies to touch devices up to 1200px wide (phones and tablets) or to any window narrower than 700px; before, every window 1200px or narrower switched to the phone layout.

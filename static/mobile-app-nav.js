@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   if (window.self !== window.top) return;
-  const mobile = () => matchMedia('(max-width: 1200px)').matches || new URLSearchParams(location.search).get('mobile') === '1';
+  const mobile = () => matchMedia('(max-width: 1200px) and (pointer: coarse), (max-width: 700px)').matches || new URLSearchParams(location.search).get('mobile') === '1';
   let apps = window.cccRailApps || [], active = '', frame;
   const dashboard = !!document.getElementById('mobileBottomNav');
   // A URL-scoped trial applies to one app in this dashboard window.

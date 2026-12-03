@@ -176,7 +176,7 @@
     transition: background 0.15s, color 0.15s, border-color 0.15s;
   }
   .conv-list-restore:hover { background: var(--surface-2, rgba(255,255,255,0.06)); color: var(--text); border-color: var(--accent); }
-  @media (min-width: 1201px) {
+  @media (min-width: 1201px), (min-width: 701px) and (pointer: fine), (min-width: 701px) and (pointer: none) {
     body.conv-list-collapsed .sidebar,
     body.conv-list-collapsed .sidebar-resizer { display: none !important; }
     body.conv-list-collapsed .conv-list-restore { display: inline-flex; }
@@ -188,7 +188,7 @@
      the block above) land in a width range where the restore button was
      ALSO force-hidden by this block, with no affordance left to reopen it
      (CCC-918). */
-  @media (max-width: 1200px) {
+  @media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
     .conv-list-collapse-btn, .conv-list-restore { display: none !important; }
   }
   .sidebar-header {
@@ -599,7 +599,7 @@
   /* Threshold matches the JS _mobileMQ (950px) — covers every phone
      in portrait AND landscape so the back button is reachable from
      the conv pane on any phone orientation. */
-  @media (max-width: 1200px) {
+  @media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
     .mobile-back-btn,
     #mobileBackBtn { display: inline-flex !important; }
   }
@@ -3366,7 +3366,7 @@
   .conv-pane-session-id.copied { color: var(--green); }
   /* CCC-129: desktop headers lead with the session name, like the phone
      toolbar title. */
-  @media (min-width: 1201px) {
+  @media (min-width: 1201px), (min-width: 701px) and (pointer: fine), (min-width: 701px) and (pointer: none) {
     .conv-pane-titlebar { flex: 1 1 auto; }
     .conv-pane-titlebar :is(.conv-pane-title, .conv-pane-title-wrap) {
       font-size: 15px;
@@ -3379,7 +3379,7 @@
      Split panes and popouts keep the engine/repo chip and latest message
      so side-by-side panes stay distinguishable. */
   .conv-pane-avatar { display: none; }
-  @media (min-width: 1201px) {
+  @media (min-width: 1201px), (min-width: 701px) and (pointer: fine), (min-width: 701px) and (pointer: none) {
     body:not(.conversation-popout) .conv-split:not([data-orientation="vertical"]):not([data-orientation="horizontal"]) .conv-pane-header {
       min-height: 52px;
       padding: 7px 10px 7px 14px;
@@ -3474,7 +3474,7 @@
   /* CCC-154: session ⋮ menu, desktop single-pane header only (phones use
      the toolbar ⋮ menu; split panes/popouts keep their compact header). */
   .conv-pane-session-wrap { display: none; position: relative; flex: 0 0 auto; }
-  @media (min-width: 1201px) {
+  @media (min-width: 1201px), (min-width: 701px) and (pointer: fine), (min-width: 701px) and (pointer: none) {
     body:not(.conversation-popout) .conv-split:not([data-orientation="vertical"]):not([data-orientation="horizontal"]) .conv-pane-session-wrap {
       display: inline-flex;
     }
@@ -3527,10 +3527,10 @@
   }
   .conv-pane-session-menu .conv-pane-more-item { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .conv-pane-session-meta { color: var(--text-muted); font-size: 11px; margin-left: 4px; }
-  @media (min-width: 1201px) {
+  @media (min-width: 1201px), (min-width: 701px) and (pointer: fine), (min-width: 701px) and (pointer: none) {
     .conversations-view .conv-sticky-header { display: none !important; }
   }
-  @media (max-width: 1200px) {
+  @media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
     body:not(.conversation-popout) .conv-pane.has-last-user-message > .conv-pane-header {
       display: none;
     }
@@ -3542,7 +3542,7 @@
      the toolbar breadcrumb, and show it only at the widths where the per-pane
      copy is gone, so desktop does not render the same pill twice. */
   #cccBreadcrumb .ccc-breadcrumb-proc { display: none; }
-  @media (max-width: 1200px) {
+  @media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
     #cccBreadcrumb .ccc-breadcrumb-proc:not(:empty) {
       display: inline-flex;
       align-items: center;
@@ -10167,7 +10167,7 @@
      report a fine pointer even on a phone, so key this safeguard to either
      touch input OR the same narrow viewport used by the mobile layout.
      Desktop keeps the denser 15px composer at full width. */
-  @media (pointer: coarse), (max-width: 1200px) {
+  @media (pointer: coarse), (max-width: 700px) {
     .conv-input-bar input,
     .conv-input-bar textarea,
     #cpInput {
@@ -10283,7 +10283,7 @@
      target — it sat second-to-last (left of Submit+) and was the same 32px as
      every secondary icon, easy to miss/mis-tap with a thumb. order pushes it
      past Submit+; no DOM reorder so desktop and send logic are untouched. */
-  @media (max-width: 1200px) {
+  @media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
     .conv-input-bar .conv-input-buttons .send-btn {
       order: 99;
       width: 44px; height: 44px;
@@ -10292,7 +10292,7 @@
   }
   /* Mobile space reclaim in the conversation header (CCC mobile screenshot).
      The conv view wasted ~half the viewport on header chrome. */
-  @media (max-width: 1200px) {
+  @media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
     /* #3 — agent/subagent tabs scroll on ONE horizontal line instead of
        stacking into a tall vertical pile (each tab was claiming its own row). */
     .conv-tab-strip {
@@ -10377,7 +10377,7 @@
      stream always starts below it, never behind it. Tighten padding/font to
      reclaim more of the viewport for actual content. Collapsed default;
      the user can still tap the chevron to expand to 50vh. */
-  @media (max-width: 1200px) {
+  @media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
     .conv-sticky-header {
       padding: 8px 12px 8px;
       margin-bottom: 6px;
@@ -10406,7 +10406,7 @@
      the composer. On a phone it spent a full row on a label-heavy strip.
      Tighten padding/font and let it sit on one compact scrollable row.
      The composer buttons (send/mic/etc.) are untouched here. */
-  @media (max-width: 1200px) {
+  @media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
     .conv-input-context {
       gap: 6px 8px;
       padding: 4px 10px;
@@ -10481,7 +10481,7 @@
   /* New session on a phone: engine / model / effort were squeezed to ~70px
      each beside the send cluster and unreadable. Give them their own
      full-width row above the buttons, each select sharing the width. */
-  @media (max-width: 1200px) {
+  @media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
     .conv-input-bar.is-new-session-launch .conv-input-row-bottom {
       flex-wrap: wrap;
       overflow: visible;
@@ -10570,7 +10570,7 @@
 
   /* ── Goal #5: tighten message + status row vertical rhythm ────────────────
      More message fits per screen once the inter-event margins shrink. */
-  @media (max-width: 1200px) {
+  @media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
     .conversations-view .event {
       margin-bottom: 2px;
       padding: 4px 10px;
@@ -10611,7 +10611,7 @@
      size, and the HH:MM:SS time. Back keeps only its arrow. id-specificity
      (#cccBreadcrumb…) overrides the earlier full-width title rule so the title
      shares the row and ellipsizes. Mobile-only — no base/desktop rule touched. */
-  @media (max-width: 1200px) {
+  @media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
     #convToolbar { flex-wrap: nowrap; align-items: center; }
     #convToolbar .font-size-controls { display: none !important; }
     #convToolbar .mobile-back-btn {
@@ -10666,7 +10666,7 @@
      applying it unconditionally means every mobile composer state behaves
      the same way instead of two divergent layouts.
      TTS returned to inline position — the FAB overlapped the goal strip × (CCC mobile). */
-  @media (max-width: 1200px) {
+  @media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
     .conv-input-bar { position: relative; }
     .conv-input-bar.visible {
       flex-direction: column;
@@ -10750,7 +10750,7 @@
   /* Keep core session details on narrow screens too. The container
      rules above reflow workspace and usage into separate rows instead of
      hiding the path, context count, or model. */
-  @media (max-width: 1200px) {
+  @media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
     .conv-input-context .wp-quality-pill { display: none; }
   }
 
@@ -10770,7 +10770,7 @@
      Reorder visually (not in the DOM, so desktop keeps health leading) so
      models + throughput are the pills visible without swiping; health and
      the trigger toggle become the swipeable overflow instead. */
-  @media (max-width: 1200px) {
+  @media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
     #pollerWrap {
       overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
       flex-wrap: nowrap;
@@ -10787,7 +10787,7 @@
      .conv-sticky-header is position:sticky; its default semi-transparent
      background lets scrolled message content bleed through on small screens,
      creating an "overlay" illusion. Solid bg on mobile. */
-  @media (max-width: 1200px) {
+  @media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
     .conv-sticky-header {
       background: var(--bg, #0d1117) !important;
     }
@@ -10796,7 +10796,7 @@
   /* ── Mobile: larger tap target on subagent tab × ─────────────────────────
      The close × on a background-task tab is ~12px × 20px — too small on a
      phone. Expand to a comfortable 28px square without changing the glyph. */
-  @media (max-width: 1200px) {
+  @media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
     .conv-tab-close {
       min-width: 28px;
       min-height: 28px;
@@ -11052,7 +11052,7 @@
      the .tts-btn/.mic-btn mobile block earlier in this file, which this
      would otherwise lose to under equal-specificity/later-wins cascade
      ordering) so it actually applies at narrow widths. */
-  @media (max-width: 1200px) {
+  @media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
     .conv-input-bar .attach-btn {
       width: 40px; height: 40px;
     }
@@ -13868,7 +13868,7 @@
   .voice-button-options .upd-btn { width: 100%; min-height: 44px; }
   .voice-button-options p { margin: 8px 0 0; font-size: 12px; line-height: 1.5; }
   body.hide-voice-mobile-btn .voice-mobile-btn:not(.live) { display: none !important; }
-  @media (max-width: 1200px) {
+  @media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
     .voice-mobile-btn {
       position: fixed; right: max(16px, env(safe-area-inset-right, 0px));
       bottom: calc(160px + env(safe-area-inset-bottom, 0px)); z-index: 9400;
@@ -18379,9 +18379,10 @@
   .conv-nya-toggle .grouping-opt.is-active { color: var(--accent); }
   /* Mobile / narrow-tablet layout: sidebar fills the viewport, main
      pane is a slide-in overlay toggled by tapping a conv row → back
-     button. 1200px threshold matches the JS _mobileMQ (temp breakpoint for testing) so iPhone
-     landscape (up to ~932px) also gets the single-column treatment. */
-  @media (max-width: 1200px) {
+     button. Matches the JS _mobileMQ: touch devices up to 1200px (so iPhone
+     landscape and tablets get the single-column treatment) or any window
+     under 700px; mouse-driven desktop windows keep the desktop layout. */
+  @media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
     body {
       padding-top: env(safe-area-inset-top);
       padding-bottom: env(safe-area-inset-bottom);
@@ -22729,7 +22730,7 @@ body.status-pos-right #convToolbar {
 }
 /* On mobile the right-rail doesn't exist; restore #convToolbar so the mobile
    back button (which lives there when there are no subagent tabs) is visible. */
-@media (max-width: 1200px) {
+@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
   body.status-pos-right #convToolbar {
     display: flex !important;
   }
@@ -29806,7 +29807,7 @@ a.settings-row:focus-visible .settings-launcher-btn { text-decoration: underline
    an explicit min-width it refuses to shrink and forces the whole button row
    past the viewport edge. Let the pill and its label/model chip compress, and
    allow the button cluster itself to shrink rather than staying flex-shrink:0. */
-@media (max-width: 1200px) {
+@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
   .conv-input-buttons { flex: 0 1 auto; min-width: 0; }
   .conv-input-buttons .route {
     min-width: 0;
@@ -29825,7 +29826,7 @@ a.settings-row:focus-visible .settings-launcher-btn { text-decoration: underline
 /* The desktop status rail becomes the top status layout on mobile. Its
    content is re-parented by _applyStatusRailLayout when the breakpoint
    changes, so the rail never consumes phone-width conversation space. */
-@media (max-width: 1200px) {
+@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
   body.status-pos-right:not(.popout-rail-forced) .conv-pane.has-status-rail,
   body.status-pos-right.status-rail-collapsed:not(.popout-rail-forced) .conv-pane.has-status-rail {
     grid-template-columns: minmax(0, 1fr);
@@ -29934,7 +29935,7 @@ a.settings-row:focus-visible .settings-launcher-btn { text-decoration: underline
 /* CCC-404: narrow mode keeps the status row (branch, context, model, TS)
    directly BELOW the composer, as in wide mode. New-session panes keep it
    above: that strip holds the folder and model pickers. */
-@media (max-width: 1200px) {
+@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
   body.status-pos-right:not(.popout-rail-forced) .conv-pane.has-status-rail:not(.has-new-session-context),
   body.status-pos-right.status-rail-collapsed:not(.popout-rail-forced) .conv-pane.has-status-rail:not(.has-new-session-context) {
     grid-template-areas:
@@ -29952,7 +29953,7 @@ a.settings-row:focus-visible .settings-launcher-btn { text-decoration: underline
   }
 }
 
-@media (max-width: 1200px) {
+@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
   body.status-pos-right:not(.popout-rail-forced) .conv-pane.has-status-rail:not(.has-new-session-context):has(> .conv-input-bar.actions-in-menu),
   body.status-pos-right.status-rail-collapsed:not(.popout-rail-forced) .conv-pane.has-status-rail:not(.has-new-session-context):has(> .conv-input-bar.actions-in-menu) {
     grid-template-areas:
@@ -30212,7 +30213,7 @@ body.ccc-mobile-redesign .conv-item .mobile-details-panel .conv-goal-icon-only {
 /* Core-app frame: q2 overlays the dashboard without unloading #convList.
    Sits under the Applications rail (z-index 1000) and, on phones, above
    the bottom Sessions/Queues bar. */
-@media (min-width: 1201px) {
+@media (min-width: 1201px), (min-width: 701px) and (pointer: fine), (min-width: 701px) and (pointer: none) {
   :root { --ccc-app-left: calc(var(--ccc-rail-w, 76px) + var(--ccc-app-sidebar-w, 0px)); }
 }
 .ccc-core-app-frame {
@@ -30428,7 +30429,7 @@ body.has-mobile-bottom-nav #convList {
    of the frame, unless the viewport has maximum-scale=1 — index.html adds
    that on iOS (pinch-zoom still works there), so the composer can use a
    smaller phone size. #cpInput keeps the 16px floor. */
-@media (pointer: coarse), (max-width: 1200px) {
+@media (pointer: coarse), (max-width: 700px) {
   #cpInput {
     font-size: 16px !important;
   }
@@ -30441,7 +30442,7 @@ body.has-mobile-bottom-nav #convList {
    floating a large sticky card over the transcript. The disclosure is one
    ellipsized row by default and expands in place only when requested. */
 .mobile-original-ask { display: none; }
-@media (max-width: 1200px) {
+@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
   body .conversations-view .conv-sticky-header {
     display: none !important;
   }
@@ -32376,7 +32377,7 @@ body.mobile-ask-open .mobile-bottom-nav { z-index: 950; }
 }
 /* Keep identity readable regardless of repository art or model cost. */
 .conv-avatar-engine, .conv-avatar-engine svg { display: block; width: 14px; height: 14px; }
-@media (max-width: 1200px) {
+@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
   #convList .conv-item > .wa-row:has(.conv-idea-avatar) { gap: 10px; }
   .wa-av.conv-idea-avatar { align-self: flex-start; margin-top: 8px; }
 }
@@ -32386,7 +32387,7 @@ body.mobile-ask-open .mobile-bottom-nav { z-index: 950; }
 .conv-family-link { text-align: start; white-space: normal; padding: 5px 7px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--text); cursor: pointer; font: inherit; }
 .conv-family-link:hover { border-color: var(--accent); }
 .conv-family-panel .conv-family-link:disabled { cursor: default; color: var(--text-muted); }
-@media (max-width: 1200px) {
+@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
   .conv-family-panel .conv-family-link { min-height: 44px; box-sizing: border-box; }
 }
 
@@ -32788,7 +32789,7 @@ body.mobile-ask-open .mobile-bottom-nav { z-index: 950; }
 .conv-pane:has(.conv-model-picker-strip.has-auto-selection) .ns-model-comparison:not(.is-manual-expanded) { display: none; }
 .conv-pane.has-new-session-context:has(.has-auto-selection):not(:has(#nsModelOverrides[open])) :is(#convInputEngineSelect, #convInputModelSelect, #convInputEffortSelect) { display: none !important; }
 #nsComposerAdvisor.is-editing { padding: 12px; border: 1px solid var(--border); border-radius: 8px; max-height: 50vh; overflow-y: auto; }
-@media (max-width: 1200px) {
+@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
   #nsComposerAdvisor .ns-advisor-depth button { min-height: 36px; padding: 5px 20px; }
   .ns-model-overrides > summary { min-height: 32px; }
   .ns-model-overrides[open] .conv-model-picker-chips { flex-wrap: wrap !important; overflow: visible; }
@@ -33787,7 +33788,7 @@ body[data-conv-view="verbose"] .conv-view-seg > [data-conv-view="verbose"] {
    screen); below it ⋯ sits at the left and every icon button (Esc, speaker,
    mic, ⚡, Send) is grouped at the right. `display: contents` flattens the
    button cluster so they all share the one row. */
-@media (max-width: 1200px) {
+@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
   .conv-input-bar .conv-input-row-top textarea {
     min-width: 0;
     width: 100%;
@@ -33873,7 +33874,7 @@ body[data-conv-view="verbose"] .conv-view-seg > [data-conv-view="verbose"] {
 /* The toolbar row's narrow-width overflow guard would clip the open sheet. */
 .conv-input-bar .conv-input-row-bottom:has(.f2c-config) { overflow: visible !important; }
 body.has-f2c-config #pwaInstallBanner { display: none !important; }
-@media (max-width: 1200px) {
+@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
   /* Opens upward from the offer row, across its full width. Not in flow:
      the composer sits at the bottom of a pane that does not scroll, so an
      in-flow sheet pushed Continue below the screen. Not position:fixed
@@ -33964,7 +33965,7 @@ body.has-img-lightbox-open .ffv-overlay { visibility: hidden; }
    tappable is at least 44px. Simple mode keeps its own header (simple.css),
    so the toolbar rules are scoped to body:not(.ccc-simple-mode). */
 .mobile-conv-title { display: none; }
-@media (max-width: 1200px) {
+@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
   body:not(.ccc-simple-mode) #convToolbar {
     flex-wrap: nowrap;
     align-items: center;
@@ -34087,7 +34088,7 @@ body.has-img-lightbox-open .ffv-overlay { visibility: hidden; }
    section menus, and the in-row chips (lanes, ticket refs, context %) were
    16-30px tall. Standalone controls get a 44px target; in-row chips get 36px
    so a row doesn't balloon. */
-@media (max-width: 1200px) {
+@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
   .sidebar .sh-share-btn,
   .sidebar .sh-discord-btn,
   .sidebar .sidebar-footer-btn {
@@ -34141,7 +34142,7 @@ body.has-img-lightbox-open .ffv-overlay { visibility: hidden; }
 @media (max-width: 600px) {
   .sidebar .sh-title-link { display: none; }
 }
-@media (max-width: 1200px) {
+@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
   /* In-row chips. Size only: no display override, so chips the phone layout
      hides (context %, summary toggle) stay hidden. */
   .sidebar .conv-subagent-collapse-btn,
@@ -34177,7 +34178,7 @@ body.has-img-lightbox-open .ffv-overlay { visibility: hidden; }
    stale LAST WRITTEN line and transcript navigation are hidden here.
    Folder and model become one swipeable row of chips each; the folder path
    input, worktree toggle, group labels and the Free pill are dropped. */
-@media (max-width: 1200px) {
+@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
   .conv-pane.has-new-session-context .ns-hero-quiet > :not(.ns-advisor, .ns-model-comparison.is-manual-expanded, .ns-new-project-details[open]),
   .conv-pane.has-new-session-context .conv-last-written,
   .conv-pane.has-new-session-context .conv-transcript-nav:not([hidden]),
@@ -34274,7 +34275,7 @@ body.has-img-lightbox-open .ffv-overlay { visibility: hidden; }
    (+ menu on the left, Send/mic slot on the right). Prefixed with
    html body .conv-split so it outranks conversation themes' !important
    rules (e.g. Stitch's square corners and monospace) on touch or narrow screens. */
-@media (pointer: coarse), (max-width: 1200px) {
+@media (pointer: coarse), (max-width: 700px) {
   html body .conv-split .conv-pane .conv-input-bar.visible {
     background: color-mix(in srgb, var(--text, #e5e2e3) 8%, var(--bg, #0a0a0b)) !important;
     border: 1px solid color-mix(in srgb, var(--text, #e5e2e3) 14%, transparent) !important;
@@ -34343,7 +34344,7 @@ body.has-img-lightbox-open .ffv-overlay { visibility: hidden; }
 }
 .new-session-caret-menu[hidden] { display: none; }
 .new-session-caret-menu .sh-more-item { display: block; width: 100%; min-height: 48px; font-size: 16px; text-align: left; }
-@media (max-width: 1200px) {
+@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
   .sidebar #sidebarNewTicketBtn { display: inline-flex; min-height: 44px; }
   .sidebar .new-session-primary-row { flex: 1 1 auto; }
   .sidebar #sidebarNewBtn { min-height: 44px; }
@@ -34371,7 +34372,7 @@ body.has-img-lightbox-open .ffv-overlay { visibility: hidden; }
 
 /* Compact composer on touch and narrow screens: text, + and Send share
    one line initially; the textarea still grows naturally with the draft. */
-@media (pointer: coarse), (max-width: 1200px) {
+@media (pointer: coarse), (max-width: 700px) {
   html body .conv-split .conv-pane .conv-input-bar.visible {
     display: flex !important;
     flex-direction: row;
@@ -34450,7 +34451,7 @@ body.has-img-lightbox-open .ffv-overlay { visibility: hidden; }
    hidden so every row has one shape and one height. Child sessions render
    as indented rows with a thread line, collapsible from the parent's ↳ N. */
 .wa-row { display: none; }
-@media (max-width: 1200px) {
+@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
   /* Doubled id: outranks the Workers dense-table and row-style presets
      (#convList.workers-dense .conv-item …), which also use !important. */
   #convList#convList .conv-item {
@@ -34616,7 +34617,7 @@ body.has-img-lightbox-open .ffv-overlay { visibility: hidden; }
    desktop); on phones the toolbar originals are hidden instead. */
 .is-phone-menu-only { display: none !important; }
 body.ccc-hide-other-machines .fed-peer-section { display: none !important; }
-@media (max-width: 1200px) {
+@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
   #convList .conv-archived-overflow-menu .is-phone-menu-only { display: inline-flex !important; }
   #convList .conv-archived-tools-right > [data-role="archived-window-toggle"],
   #convList .conv-archived-tools-right > [data-role="archived-engine-filter"] { display: none !important; }
@@ -34668,7 +34669,7 @@ body.ccc-hide-other-machines .fed-peer-section { display: none !important; }
 /* Session avatars (phone chat rows): a project-themed character on a
    per-session gradient, with a kind-of-work badge in the corner and the
    engine as a small mark beside the time. */
-@media (max-width: 1200px) {
+@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
   .wa-av {
     position: relative;
     flex: 0 0 46px;
@@ -34728,7 +34729,7 @@ html.ccc-mobile-list-view .sh-more-filters > * { max-width: 100%; }
 .sh-more-item.sh-more-switch[hidden] { display: none; }
 .sh-more-switch[aria-checked="true"] .settings-toggle-track { background: var(--accent); }
 .sh-more-switch[aria-checked="true"] .settings-toggle-thumb { background: var(--accent-contrast); transform: translateX(14px); }
-@media (max-width: 1200px) {
+@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
   #sidebarMoreMenu .sh-more-desktop-only,
   #sidebarMoreMenu .sh-more-divider { display: none !important; }
   #convList .conv-archived-tools:not(:has(.conv-archived-tools-left)) { display: none !important; }
@@ -34958,7 +34959,7 @@ html.ccc-mobile-list-view .sh-more-filters > * { max-width: 100%; }
   }
 }
 /* Session rows open in place on phones; a separate window adds no value. */
-@media (max-width: 1200px) {
+@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
   #convList .conv-row-popout { display: none; }
 }
 #convList#convList .conv-item .conv-main-row.has-inline-step > .conv-outcome.is-inline:has(.conv-row-popout) {
@@ -35004,7 +35005,7 @@ html.ccc-mobile-list-view .sh-more-filters > * { max-width: 100%; }
 }
 .conv-sidebar-session-id-chip code { font: 11px/1.2 ui-monospace, monospace; }
 .conv-item .wa-row-footer { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-@media (max-width: 1200px) {
+@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
   .conv-item .wa-body { height: auto; min-height: 96px; }
   /* The preview and its controls determine this line's height. A zero flex
      basis clips them when a two-line title and the session footer share it. */
@@ -35023,7 +35024,7 @@ html.ccc-mobile-list-view .sh-more-filters > * { max-width: 100%; }
 
 /* Desktop session rows use the phone list's tight avatar/title/preview
    structure, retaining question chips, lane controls and hover actions. */
-@media (min-width: 1201px) {
+@media (min-width: 1201px), (min-width: 701px) and (pointer: fine), (min-width: 701px) and (pointer: none) {
   #convList#convList .conv-item:has(.conv-main-row.has-inline-step) {
     display: block;
     --conv-content-left: calc(var(--conv-icon-left) + 56px);
@@ -35591,7 +35592,7 @@ body.ccc-spawn-cwd-collapsed .conv-input-context.visible.is-new-session { grid-t
 /* Share the action row when a usable search field fits; otherwise wrap it. */
 .sidebar:has(.conv-tab-bar) .search-wrap { order: 10; flex: 1 1 120px; }
 .sidebar:has(.conv-tab-bar) .conv-search-input { border-radius: 7px; min-height: 36px; font-size: 13px; }
-@media (max-width: 1200px) {
+@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
   #convList#convList.session-workspace .conv-item .wa-body { min-height: 0; padding-block: 4px; }
   #convList#convList.session-workspace .conv-item:not(.is-current-child-row) { padding-block: 6px !important; }
   #convList#convList.session-workspace .conv-item:not(.is-current-child-row) .wa-row > .conv-idea-avatar:not(.is-child-mini) { position: relative; top: auto; flex: 0 0 40px; }
@@ -35632,7 +35633,7 @@ body.has-mobile-bottom-nav .pwa-install-banner {
 }
 /* Phone search shares the New session row, expanding the existing field. */
 .sidebar-search-btn { display: none; }
-@media (max-width: 1200px) {
+@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
   .sidebar .new-session-primary-row { flex-wrap: wrap; }
   .sidebar .sidebar-search-btn {
     display: inline-flex;
@@ -35652,7 +35653,7 @@ body.has-mobile-bottom-nav .pwa-install-banner {
 }
 
 /* Keep the sidebar toggle beside its divider, outside the wrapping actions. */
-@media (min-width: 1201px) {
+@media (min-width: 1201px), (min-width: 701px) and (pointer: fine), (min-width: 701px) and (pointer: none) {
   .sidebar > .new-session-panel:has(> .conv-list-collapse-btn) { padding-right: 4px; }
 }
 
@@ -35830,7 +35831,7 @@ body.has-settings-modal-open #cccNotifyStack { z-index: 9998; }
   .conv-action-confirm [data-confirm-accept] { color: var(--red); }
   .conv-report-error { margin: 8px 0 0; color: var(--red); }
   .wa-line1 > .conv-decision-report-btn { flex-basis: 32px; width: 32px; height: 32px; margin-block: -4px; }
-  @media (max-width: 1200px), (pointer: coarse) {
+  @media (pointer: coarse), (max-width: 700px) {
     .wa-line1 > .conv-decision-report-btn { flex-basis: 44px; width: 44px; height: 44px; }
   }
 
@@ -35847,7 +35848,7 @@ body.has-settings-modal-open #cccNotifyStack { z-index: 9998; }
   }
 
   /* A row with a pop-out also needs room for the kebab beside the report. */
-  @media (min-width: 1201px) {
+  @media (min-width: 1201px), (min-width: 701px) and (pointer: fine), (min-width: 701px) and (pointer: none) {
     #convList#convList .conv-item .conv-main-row > .conv-row-end:has(> .conv-decision-report-btn):has(> .conv-row-popout) {
       --row-end-width: 110px;
     }
@@ -35985,7 +35986,7 @@ body.has-settings-modal-open #cccNotifyStack { z-index: 9998; }
   body.ccc-spawn-cwd-collapsed .conv-input-context.visible.is-new-session:has(> .codex-account-row:not([hidden])) {
     grid-template-areas: "cwd worktree" "account account";
   }
-  @media (max-width: 1200px) {
+  @media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
     body.ccc-spawn-cwd-collapsed .conv-input-context.visible.is-new-session:has(> .codex-account-row:not([hidden])) {
       grid-template-columns: minmax(0, 1fr);
       grid-template-areas: "chips" "account";
@@ -36187,7 +36188,7 @@ body.conv-compact .conversations-view .cc-run-open .cc-run-thumbs { display: non
    Lift the nav above the pane, start it after the rail, and shorten the pane
    so the composer sits above it (CCC-385). Phones (<=700px) keep the
    full-screen pane with the Back button. */
-@media (min-width: 701px) and (max-width: 1200px) {
+@media (min-width: 701px) and (max-width: 1200px) and (pointer: coarse) {
   body.has-mobile-bottom-nav:not(.kanban-split) .mobile-bottom-nav {
     left: var(--ccc-rail-w, 76px);
     z-index: 850;
@@ -36206,7 +36207,7 @@ body.conv-compact .conversations-view .cc-run-open .cc-run-thumbs { display: non
 
 /* Narrow layout (bottom nav present): the hamburger menu already lists every
    app, so the left app rail is dropped and everything offset by it collapses. */
-@media (max-width: 1200px) {
+@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
   html.has-mobile-bottom-nav { --ccc-rail-w: 0px !important; }
   body.has-mobile-bottom-nav { padding-left: 0 !important; }
   body.has-mobile-bottom-nav :is(.ccc-side-nav, .ccc-rail-resizer, .ccc-report-flag,
@@ -36335,7 +36336,7 @@ a.local-ci-job:hover { color: var(--accent); }
 .local-ci-group[data-outcome="neutral"] { --ci-color: var(--text-muted); }
 .local-ci-summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 4px; }
 .local-ci-checks { padding: 3px 0 6px 10px; }
-@media (max-width: 1200px) { .local-ci-summary { min-height: 44px; font-size: 12px; } }
+@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) { .local-ci-summary { min-height: 44px; font-size: 12px; } }
 
 #ciRunnerSetupStatus ul { padding-inline-start: 20px; line-height: 1.6; }
 
@@ -36375,7 +36376,7 @@ a.local-ci-job:hover { color: var(--accent); }
 .local-ci-mobile-toggle[aria-expanded="true"]::before { transform: rotate(45deg); }
 .local-ci-mobile-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .local-ci-mobile:not(.is-expanded) > :not(.local-ci-mobile-toggle) { display: none !important; }
-@media (max-width: 1200px) {
+@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
   body .sidebar > #localCiMobileList:not([hidden]),
   body .main > #localCiMobileReader:not([hidden]),
   body.ccc-mobile-redesign.ccc-simple-mode .sidebar > #localCiMobileList:not([hidden]) {
@@ -36571,7 +36572,7 @@ body.ccc-app-embed.conversation-popout .main > .toolbar {
 .sidebar #headroomBars .hb-top { flex-wrap: nowrap; justify-content: flex-start; gap: 4px; }
 .sidebar #headroomBars .hb-grid > .ccc-sav-ticker:not([hidden]) { display: inline-flex !important; padding: 0; border: 0; border-radius: 0; background: none; font-size: 11px; }
 .sidebar #headroomBars .ccc-sav-ticker-spark { display: none; }
-@media (max-width: 1200px) {
+@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
   .sidebar .sidebar-header { display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: 8px 12px 0; }
   .sidebar .sidebar-header > .sidebar-header-brand { display: flex; order: -2; min-height: 44px; margin: 0; flex: 0 0 auto; }
   .sidebar .sidebar-header-brand .sh-title-row { gap: 8px; }
@@ -36594,7 +36595,7 @@ body.ccc-app-embed.conversation-popout .main > .toolbar {
 }
 
 /* Swipes track directly, then settle; vertical scrolling retains ownership. */
-@media (max-width: 1200px), (pointer: coarse) {
+@media (pointer: coarse), (max-width: 700px) {
   :is(.conv-item, .simple-task-card[data-session-id]) { touch-action: pan-y; }
   :is(.conv-item, .simple-task-card).is-swipe-committed {
     position: relative; overflow: visible; z-index: 2;
@@ -36680,7 +36681,7 @@ body.ccc-app-embed.conversation-popout .main > .toolbar {
 .local-ci-inline-run[data-outcome="active"] { color: var(--blue, #79a9dc); }
 .local-ci-inline-run[data-outcome="success"] { color: var(--green); }
 .mobile-home-quick { display: none; }
-@media (max-width: 1200px) {
+@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
   body.mobile-home-collapsed .sidebar .mobile-home-status:not(.mobile-home-folding),
   body.mobile-home-collapsed .sidebar > .new-session-panel:not(.mobile-home-folding) {
     display: none !important;
@@ -36710,7 +36711,7 @@ body.ccc-app-embed.conversation-popout .main > .toolbar {
 /* Phone main list: the header bands sit pinned over a spacer at the top of
    #convList and slide away with it (initMobileHomeCollapse). The list never
    moves or resizes while scrolling, which keeps iOS momentum native. */
-@media (max-width: 1200px) {
+@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
   body.mobile-home-scrollaway .sidebar .sidebar-header .mobile-home-status,
   body.mobile-home-scrollaway .sidebar .sidebar-header .worker-activity-line,
   body.mobile-home-scrollaway .sidebar > .new-session-panel {
@@ -36738,7 +36739,7 @@ body.ccc-app-embed.conversation-popout .main > .toolbar {
     visibility: visible; opacity: 1; transition: opacity .15s;
   }
 }
-@media (max-width: 1200px) and (prefers-reduced-motion: reduce) {
+@media (max-width: 1200px) and (pointer: coarse) and (prefers-reduced-motion: reduce), (max-width: 700px) and (prefers-reduced-motion: reduce) {
   body.mobile-home-scrollaway .mobile-home-quick { transition: none; }
 }
 /* A remeasure rebuilds the pinned layout in one task; it must not replay the
@@ -36749,7 +36750,7 @@ body.mobile-home-measuring .mobile-home-quick { transition: none !important; }
 .simple-card-archive-btn:disabled { opacity: .45; cursor: wait; }
 
 .simple-card-archive-btn { border: 0; background: transparent; color: var(--text-muted); padding: 6px; border-radius: 6px; }
-@media (max-width: 1200px) {
+@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
   body.ccc-mobile-redesign.ccc-simple-mode .msh-wordmark {
     font-size: 15px; font-weight: 750; color: transparent; -webkit-text-fill-color: transparent;
     background-image: linear-gradient(90deg, #f0f6fc 0%, #58a6ff 42%, #bc8cff 74%, #3fb950 100%);
@@ -36771,7 +36772,7 @@ body.mobile-home-measuring .mobile-home-quick { transition: none !important; }
 .worker-activity-muted { color: var(--text-muted); }
 .worker-activity-repo { color: var(--blue, var(--accent)); }
 .worker-activity-line:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-@media (max-width: 1200px) {
+@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
   .sidebar .worker-activity-line { flex: 0 0 auto; min-height: 30px; font-size: 12px; order: -1; }
   .sidebar #mobileSimpleHeader .worker-activity-line { width: calc(100% - 24px); margin-inline: 12px; }
   body.mobile-home-collapsed .sidebar .worker-activity-line:not(.mobile-home-folding) { display: none !important; }
@@ -36869,7 +36870,7 @@ body.mobile-home-measuring .mobile-home-quick { transition: none !important; }
 .conv-pane-driver>.conv-driver, #cccBreadcrumb>.conv-driver {white-space:normal}
 #mobileConvTitle>.conv-driver, #simpleConvTitle>.conv-driver {display:block;margin-top:3px;font-size:12px;line-height:1.35;white-space:normal}
 .mobile-conv-name {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@media(max-width:1200px) {.conv-pane-driver {flex-basis:180px}}
+@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {.conv-pane-driver {flex-basis:180px}}
 
 /* Recorded session inputs in ticket detail. */
 .uxq-session-activity summary { cursor: pointer; }
@@ -37074,7 +37075,7 @@ body.mobile-home-measuring .mobile-home-quick { transition: none !important; }
 /* <=1200px every new-session chip becomes a one-line horizontal scroller with
    the selected chip first; ranked rows must stay a stacked, rank-ordered list
    at every width (CCC-734: at 761-1200px the panel showed #3 then a cut-off #1). */
-@media (max-width: 1200px) {
+@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
   .conv-model-picker-strip.is-new-session #nsModelPickerPills.is-depth-ranked { flex-wrap: wrap !important; overflow: visible !important; }
   .conv-model-picker-strip.is-new-session .is-depth-ranked > .ns-pick-row { flex: 1 0 100%; max-width: 100%; min-height: 38px; padding: 4px 10px 4px 8px; font-size: 12.5px; white-space: normal; order: 0; }
   .conv-model-picker-strip.is-new-session .is-depth-ranked > .orch-tier-chip.is-selected:not(.ns-pick-row) { order: 1; }

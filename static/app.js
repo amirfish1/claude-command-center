@@ -10158,9 +10158,9 @@
 
   // Shared conversation-views.js: setConvPanelOpen.
   // ── Mobile overlay helpers ──
-  // 1200px breakpoint (temporarily lowered from 950px for manual testing).
-  // Originally 950px covers every phone in portrait AND landscape (iPhone Pro Max
-  // landscape = 932px). The earlier 768 threshold missed every iPhone
+  // Phone layout = touch device up to 1200px (every phone in portrait AND
+  // landscape, plus tablets) or any window under 700px. Mouse-driven desktop
+  // windows keep the desktop layout down to 700px. The earlier 768 threshold missed every iPhone
   // landscape orientation — user reported tapping a conv row didn't
   // open the conv because mobileShowForCurrentMode no-op'd whenever
   // !isMobile().
@@ -10322,13 +10322,13 @@
 
   // ── Mobile REDESIGN gate ──
   // Separate from isMobile()/_mobileMQ above, which only controls pane
-  // navigation (single-column + back button) at 1200px. This gate controls
+  // navigation (single-column + back button) on phones. This gate controls
   // whether cards/topbar/session-id/view-mode actually render the
   // simplified mobile UI (one status line, labeled copy chip, plain-language
   // view buttons, collapsed "More" menu). Keep it aligned with _mobileMQ so
   // tablets, narrow windows, and phone landscape get the same non-technical
   // chrome as the single-column pane layout.
-  const _mobileRedesignMQ = window.matchMedia('(max-width: 1200px)');
+  const _mobileRedesignMQ = window.matchMedia('(max-width: 1200px) and (pointer: coarse), (max-width: 700px)');
   const _mobileRedesignForcedByUrl = (function () {
     try { return new URLSearchParams(window.location.search || '').get('mobile') === '1'; }
     catch (_) { return false; }
@@ -12897,7 +12897,7 @@
   const $sidebarMoreBtn = document.getElementById('sidebarMoreBtn');
   // Application actions remain in More on desktop and mobile. The CCC icon
   // still opens Settings on phones; preferences do not contain service actions.
-  const _phoneMenusMQ = window.matchMedia('(max-width: 1200px)');
+  const _phoneMenusMQ = window.matchMedia('(max-width: 1200px) and (pointer: coarse), (max-width: 700px)');
   (function _phoneSidebarMenus() {
     if (!_phoneMenusMQ.matches) return;
     const icon = document.querySelector('.sidebar .sh-app-icon');

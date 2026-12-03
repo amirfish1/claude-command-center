@@ -73,7 +73,7 @@
     frame.dataset.appUrl = url.pathname + url.search + url.hash;
     frame.dataset.early = '1';
     frame.dataset.waitFrom = '0';
-    frame.style.cssText = matchMedia('(max-width: 1200px)').matches
+    frame.style.cssText = matchMedia('(max-width: 1200px) and (pointer: coarse), (max-width: 700px)').matches
       ? 'position:fixed;top:0;left:0;width:100%;height:calc(100% - 70px);border:0;z-index:900;background:var(--bg,#0f1115)'
       : 'position:fixed;top:0;left:0;width:100%;height:100%;border:0;z-index:900;background:var(--bg,#0f1115)';
     window.addEventListener('message', function ready(event) {

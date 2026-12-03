@@ -15,7 +15,7 @@
     .decisions-host { flex:1 1 auto; min-height:0; }
     .ccc-decision-frame { position:fixed; border:0; z-index:2; background:var(--bg,#0f1115); }
     .ccc-decision-frame[hidden] { display:none; }
-    @media(max-width:1200px){body.ccc-core-app-open .ccc-decision-frame, body.ccc-mobile-app-open .ccc-decision-frame { display:none; }}
+    @media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {body.ccc-core-app-open .ccc-decision-frame, body.ccc-mobile-app-open .ccc-decision-frame { display:none; }}
   `;
   document.head.append(style);
   const resize = new ResizeObserver(position);

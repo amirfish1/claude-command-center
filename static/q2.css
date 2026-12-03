@@ -1923,7 +1923,7 @@ h1.q2-detail-title[data-q2-title-open]:hover { background: var(--bg-hover, rgba(
 
 /* Narrow windows: give the ticket column its space back before the queues
    column, which is the least information-dense of the three. */
-@media (max-width: 1200px) {
+@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
   :root { --q2-queues-w: 200px; --q2-tickets-w: 360px; }
 }
 
@@ -2010,7 +2010,7 @@ html:not(.ccc-framed) .q2-topbar { padding-top: env(safe-area-inset-top, 0px); }
 html.ccc-framed .q2-mobile-bottom-nav { display: none !important; }
 html.ccc-framed .q2-shell { padding-bottom: 0; }
 .q2-mobile-bottom-nav { display: none; }
-@media (max-width: 1200px) {
+@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
   .q2-mobile-bottom-nav {
     position: fixed;
     left: 0; right: 0; bottom: 0;

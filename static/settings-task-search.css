@@ -7,4 +7,4 @@
 #settingsTaskResults button,.settings-task-back {white-space:normal;max-width:100%;overflow-wrap:anywhere;text-align:left}
 .settings-task-queues {display:flex;flex-wrap:wrap;gap:8px;max-height:260px;overflow:auto;padding:4px}
 .settings-task-back {margin:8px 0;flex-basis:100%}
-@media(max-width:1200px){#settingsTaskResults button,.settings-task-back,#settingsModal .settings-task-back,[data-context-preferences] .settings-task-back {min-height:44px}}
+@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {#settingsTaskResults button,.settings-task-back,#settingsModal .settings-task-back,[data-context-preferences] .settings-task-back {min-height:44px}}

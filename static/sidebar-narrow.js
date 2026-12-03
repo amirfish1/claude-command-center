@@ -5,7 +5,7 @@
 (function (root) {
   'use strict';
   var NARROW_PX = 320;
-  var DESKTOP_QUERY = '(min-width: 1201px)';
+  var DESKTOP_QUERY = '(min-width: 1201px), (min-width: 701px) and (pointer: fine), (min-width: 701px) and (pointer: none)';
 
   function isNarrow(width, desktop) {
     return !!desktop && width > 0 && width < NARROW_PX;

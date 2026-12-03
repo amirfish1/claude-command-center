@@ -99,7 +99,7 @@
     await navigation;
     // Mobile retains its existing canonical bottom-nav initialization. A
     // desktop window resized to mobile also adopts that same controller.
-    const mobile = matchMedia('(max-width: 1200px)');
+    const mobile = matchMedia('(max-width: 1200px) and (pointer: coarse), (max-width: 700px)');
     let sidebarExpanded = false;
     try { sidebarExpanded = localStorage.getItem('ccc-conv-list-collapsed') === '0'; } catch (_) {}
     if (!document.getElementById('cccMobileAppFrame') || sidebarExpanded || mobile.matches

@@ -7,7 +7,7 @@
   const get = id => document.getElementById(id);
   const make = (tag, text) => { const el = document.createElement(tag); if (text) el.textContent = text; return el; };
   let hooks, list, advanced, branding, reader, queue, parking, mounted = false, brandingOpened = false, brandingTarget, borrowed = false;
-  const phone = () => matchMedia('(max-width:1200px)').matches || document.documentElement.classList.contains('ccc-mobile-list-view');
+  const phone = () => matchMedia('(max-width: 1200px) and (pointer: coarse), (max-width: 700px)').matches || document.documentElement.classList.contains('ccc-mobile-list-view');
   const routes = {
     'list-presentation': 'list', 'folder-chips': 'list', 'chips': 'list',
     'settingsGhIssuesToggle': 'list', 'settingsSeparateTabsToggle': 'list', 'ccc-view-gh': 'list', 'ccc-separate-tabs': 'list',
@@ -151,7 +151,7 @@
       body #convInputContext.visible.is-new-session:has(> #contextRepoPreferences) {grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"object object" "chips chips" "cwd worktree" "branding branding"}
       #convInputContext > #contextRepoPreferences {grid-area:branding}
       body #convInputContext:has(> #contextRepoPreferences) .spawn-cwd-row {grid-area:cwd}
-      @media(max-width:1200px) {
+      @media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
         body #convInputContext.visible.is-new-session:has(> #contextRepoPreferences) {grid-template-columns:minmax(0,1fr);grid-template-areas:"object" "chips" "cwd" "worktree" "branding"}
       }
       #contextRepoPreferences > summary {cursor:pointer;font-size:13px;font-weight:600;color:var(--text)}
@@ -173,7 +173,7 @@
       #settingsPane .settings-context-home > [data-context-preferences] {width:100%;padding:0;margin:0;border:0;background:none;font-size:13px}
       #settingsPane .settings-context-home [data-context-preferences] .settings-row:last-of-type {border-bottom:0}
       #settingsPane .settings-context-home h3, #settingsPane .settings-context-home > [data-context-preferences] > p, #settingsPane #contextRepoPreferences > summary {font-size:13px;font-weight:500;margin:0 0 4px;list-style:none;cursor:default}
-      @media(max-width:1200px) {
+      @media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
         [data-context-preferences] button {min-height:36px}
         #settingsModalFontSlot .font-size-btn {min-width:44px;min-height:44px}
         #settingsPane [data-settings-context] {min-height:44px}

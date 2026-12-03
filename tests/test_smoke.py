@@ -4824,9 +4824,9 @@ class TestServerImports(unittest.TestCase):
         index_html = pathlib.Path(PROJECT_ROOT, "static", "index.html").read_text(encoding="utf-8")
         app_js = conversation_source()
         app_css = pathlib.Path(PROJECT_ROOT, "static", "app.css").read_text(encoding="utf-8")
-        self.assertIn("matchMedia('(max-width: 1200px)')", app_js)
+        self.assertIn("matchMedia('(max-width: 1200px) and (pointer: coarse), (max-width: 700px)')", app_js)
         # CSS for the back-button visibility + main-overlay must match.
-        self.assertIn("@media (max-width: 1200px)", app_css)
+        self.assertIn("@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px)", app_css)
         self.assertIn('id="mobileBackBtn"', index_html)
         self.assertNotIn('data-role="pane-mobile-back"', index_html)
         self.assertNotIn("mobile-show-main .conv-split[data-orientation=\"\"] .conv-pane > .conv-pane-header", app_css)
@@ -4839,7 +4839,7 @@ class TestServerImports(unittest.TestCase):
         app_css = pathlib.Path(PROJECT_ROOT, "static", "app.css").read_text(encoding="utf-8")
         index_html = pathlib.Path(PROJECT_ROOT, "static", "index.html").read_text(encoding="utf-8")
 
-        self.assertIn("const _mobileRedesignMQ = window.matchMedia('(max-width: 1200px)')", app_js)
+        self.assertIn("const _mobileRedesignMQ = window.matchMedia('(max-width: 1200px) and (pointer: coarse), (max-width: 700px)')", app_js)
         self.assertNotIn("const _mobileRedesignMQ = window.matchMedia('(max-width: 768px)')", app_js)
         # A saved mode wins; otherwise mobile starts with Simple Home.
         self.assertIn("function isSimpleMode() { return getUiMode() === 'simple'; }", app_js)
@@ -5041,7 +5041,7 @@ class TestServerImports(unittest.TestCase):
         )
         self.assertIn("top: calc(var(--app-vv-top, 0px) + env(safe-area-inset-top, 0px)); right: 0; bottom: auto; left: 0;", app_css)
         self.assertIn("height: var(--app-vh, 100vh);", app_css)
-        self.assertIn("@media (pointer: coarse), (max-width: 1200px)", app_css)
+        self.assertIn("@media (pointer: coarse), (max-width: 700px)", app_css)
         self.assertIn("#cpInput {\n    font-size: 16px !important;", app_css)
         # The phone composer runs under 16px; iOS focus zoom is stopped by
         # maximum-scale=1, which index.html adds on iOS only.
@@ -5488,7 +5488,7 @@ class TestServerImports(unittest.TestCase):
         the existing single-column layout before CSS/JS can activate it."""
         macapp = pathlib.Path(PROJECT_ROOT, "scripts", "macapp", "main.swift").read_text(encoding="utf-8")
         app_js = conversation_source()
-        self.assertIn("matchMedia('(max-width: 1200px)')", app_js)
+        self.assertIn("matchMedia('(max-width: 1200px) and (pointer: coarse), (max-width: 700px)')", app_js)
         self.assertIn("let CCC_MAIN_MIN_WIDTH: CGFloat = 420", macapp)
         self.assertIn("let CCC_MAIN_MIN_HEIGHT: CGFloat = 600", macapp)
         self.assertIn(
