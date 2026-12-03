@@ -17070,10 +17070,10 @@
      substituted because none of the palette below matches an existing
      token exactly (the handoff forbids "close" substitutions). */
   .files-queue-panel { position: relative; }
-  /* Field row: QUEUE label + trigger + add/more + ALL/OPEN. No wrap — the
-     trigger truncates, not the controls. */
+  .files-queue-panel .fq-back-row { padding-inline: 14px; }
+  /* Keep the queue picker and its actions on the same row. */
   .files-queue-panel .fq-field-row {
-    flex-wrap: nowrap; gap: 8px; padding: 11px 14px 10px;
+    flex-wrap: nowrap; gap: 8px; padding: 4px 14px 10px;
     align-items: center;
   }
   .fq-field-label {
@@ -17086,7 +17086,7 @@
   .fq-back-to-list {
     font-family: 'JetBrains Mono', ui-monospace, monospace;
     font-size: 10.5px; font-weight: 500; color: var(--text-muted, #6e7681);
-    letter-spacing: 0.06em; flex: 0 0 auto; white-space: nowrap;
+    letter-spacing: 0.06em; min-height: 24px; white-space: nowrap;
     background: transparent; border: 0; padding: 2px 4px; margin-left: -4px;
     border-radius: 4px; cursor: pointer;
   }
@@ -17578,7 +17578,7 @@
      Trigger becomes a two-line 44pt tap target; WORKING NOW collapses to
      a header-only summary; picker becomes a bottom sheet. Triggered by
      the fq-mobile class on #queuePanel (set by _uxqPickerSyncMobile). */
-  #queuePanel.fq-mobile .fq-field-row { padding: 6px 14px 12px; flex-wrap: nowrap; }
+  #queuePanel.fq-mobile .fq-field-row { padding: 4px 14px 12px; flex-wrap: nowrap; }
   #queuePanel.fq-mobile .fq-trigger {
     min-height: 44px; box-sizing: border-box; padding: 8px 12px;
     border-radius: 9px; gap: 9px; flex-wrap: wrap; align-content: center;
@@ -17589,6 +17589,7 @@
   }
   #queuePanel.fq-mobile .fq-qp-trig-name {
     font-size: 14px; font-weight: 600;
+    max-width: calc(100% - 16px); /* reserve 7px for the live dot and 9px for the gap */
   }
   /* Mobile trigger second line: gh chip + repo + drain + counts, all on
      one row that truncates via min-width:0 + ellipsis. */
@@ -17722,6 +17723,7 @@
        height: drop the redundant "Queue" label, tighten paddings, and keep
        the status strip's chips on one horizontally-scrollable line. */
     #queuePanel.fq-mobile .fq-field-label { display: none; }
+    #queuePanel.fq-mobile .fq-back-row { padding-inline: 10px; }
     #queuePanel.fq-mobile .fq-field-row { padding: 4px 10px 6px; }
     #queuePanel.fq-mobile .fq-ticket-filter-row { gap: 5px; padding: 4px 10px; }
     #queuePanel.fq-mobile .fq-ticket-filter-row .fq-filter-btn { padding: 4px 9px; }

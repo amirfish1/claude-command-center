@@ -9,13 +9,7 @@ PROJECT_ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 class TestQueueHeaderLayout(unittest.TestCase):
     def test_queue_search_shares_the_header_row_and_scope_is_prominent(self):
-        """The queue trigger and search stay visible without a third toolbar row.
-
-        The native <select> is gone (replaced by #queueScopeTrigger pill). The
-        trigger lives in the field row (.fq-field-row); the search input moved
-        to the ticket-filter row below the WORKING NOW strip. Both are visible
-        without a third toolbar row.
-        """
+        """The back button has its own row and search shares the filter row."""
         index_html = (PROJECT_ROOT / "static" / "index.html").read_text(encoding="utf-8")
         app_css = (PROJECT_ROOT / "static" / "app.css").read_text(encoding="utf-8")
 
@@ -23,6 +17,11 @@ class TestQueueHeaderLayout(unittest.TestCase):
         header_start = index_html.index('class="files-header fq-field-row"', queue_start)
         header_end = index_html.index('<div class="files-queue-list"', header_start)
         header = index_html[header_start:header_end]
+
+        back_row_start = index_html.index('<div class="fq-back-row">', queue_start)
+        back_row_end = index_html.index('</div>', back_row_start)
+        self.assertLess(back_row_end, header_start)
+        self.assertIn('id="queueBackToList"', index_html[back_row_start:back_row_end])
 
         # The trigger replaced the native <select>.
         self.assertIn('id="queueScopeTrigger"', header)
