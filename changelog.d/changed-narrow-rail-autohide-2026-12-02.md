@@ -1,0 +1,1 @@
+- On narrow desktop windows the right-hand panel hides itself when the conversation would get too narrow (under 480px), and comes back once there is room. Reopening it by hand keeps it open. The auto-hide is not saved as your preference.

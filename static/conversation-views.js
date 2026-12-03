@@ -2277,6 +2277,60 @@ onDashboardDocumentReady(() => {
         (0, sharedState._applyStatusRailLayout)();
       });
     }
+    // Narrow desktop windows: the conversation gets the room, not the rail.
+    // When the conversation column would drop below a readable width, hide
+    // the rail without saving that as the user's choice, and bring it back
+    // once there is room again. Reopening it by hand while narrow wins.
+    const RAIL_AUTO_HIDE_CONV_MIN = 480;
+    const RAIL_AUTO_SHOW_SLACK = 40;
+    let railAutoHidden = false;
+    let railUserOpenedNarrow = false;
+    const _convWidthWithRail = () => {
+      if (!$statusRail || !document.body.classList.contains('status-pos-right')) return null;
+      const pane = $statusRail.closest('.conv-pane');
+      const paneWidth = pane ? pane.getBoundingClientRect().width : 0;
+      if (!paneWidth) return null;
+      const collapsed = document.body.classList.contains('status-rail-collapsed');
+      const railWidth = (!collapsed && $statusRail.getBoundingClientRect().width) || _savedStatusRailWidth();
+      return paneWidth - railWidth;
+    };
+    const _fitStatusRailToWindow = () => {
+      if (fileViewerPreviousRailWidth != null) return;
+      if (window.matchMedia && window.matchMedia('(max-width: 1200px) and (pointer: coarse), (max-width: 700px)').matches) return;
+      const convWidth = _convWidthWithRail();
+      if (convWidth == null) return;
+      const collapsed = document.body.classList.contains('status-rail-collapsed');
+      if (convWidth < RAIL_AUTO_HIDE_CONV_MIN) {
+        if (!collapsed && !railUserOpenedNarrow) {
+          railAutoHidden = true;
+          _setStatusRailCollapsed(true, false);
+        }
+      } else if (convWidth >= RAIL_AUTO_HIDE_CONV_MIN + RAIL_AUTO_SHOW_SLACK) {
+        railUserOpenedNarrow = false;
+        if (railAutoHidden && collapsed) _setStatusRailCollapsed(false, false);
+        railAutoHidden = false;
+      }
+    };
+    window._cccFitStatusRailToWindow = _fitStatusRailToWindow;
+    if ($statusRailClose) $statusRailClose.addEventListener('click', () => { railAutoHidden = false; railUserOpenedNarrow = false; });
+    if ($statusRailRestore) {
+      $statusRailRestore.addEventListener('click', () => {
+        railAutoHidden = false;
+        const convWidth = _convWidthWithRail();
+        railUserOpenedNarrow = convWidth != null && convWidth < RAIL_AUTO_HIDE_CONV_MIN;
+      });
+    }
+    if ($statusRail) {
+      let fitFrame = 0;
+      const scheduleFit = () => {
+        if (fitFrame) return;
+        fitFrame = requestAnimationFrame(() => { fitFrame = 0; _fitStatusRailToWindow(); });
+      };
+      window.addEventListener('resize', scheduleFit);
+      const $main = document.querySelector('.main');
+      if ($main && typeof ResizeObserver === 'function') new ResizeObserver(scheduleFit).observe($main);
+      scheduleFit();
+    }
     if ($statusRail && $statusRailResizer) {
       const orderKey = 'ccc-workspace-conversation-side';
       const swap = document.createElement('button');
