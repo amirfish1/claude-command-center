@@ -111,3 +111,34 @@ def test_non_eve_ids_are_not_eve(tmp_path, monkeypatch):
     assert not server._is_eve_session("not-a-uuid")
     assert not server._is_eve_session(SID)
     assert server.find_eve_conversations(repo_only=False) == []
+
+
+def test_eve_changes_refresh_only_eve_archive_rows(tmp_path, monkeypatch):
+    """The sidebar list is an archive snapshot gated by a corpus signature.
+    eve exports must move that signature (a new file and an in-place rewrite)
+    and resolve to an eve-only refresh, never a full rebuild."""
+    server = _fresh_server()
+    monkeypatch.setattr(server, "EVE_SESSIONS_DIR", tmp_path)
+    monkeypatch.setattr(server, "_ARCHIVE_SIG_TTL", 0)
+    path = _write_session(tmp_path)
+    first = server._archive_corpus_signature()
+    assert str(path) in server._ARCHIVE_STATMAP_BY_SIG[first][1]
+
+    stat = path.stat()
+    with path.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps({"type": "assistant", "message": {"role": "assistant",
+                 "content": [{"type": "text", "text": "One more reply."}]}}) + "\n")
+    import os
+    os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 5_000_000_000))
+    second = server._archive_corpus_signature()
+    assert second != first
+    delta = server._archive_signature_delta(first, second)
+    assert delta is not None, "an eve rewrite must not force a full rebuild"
+    assert "eve" in delta[2]
+
+    merged = server._archive_merge_engine_rows(
+        [{"engine": "claude", "session_id": "keep"}, {"engine": "eve", "session_id": "gone"}],
+        "eve", server.find_eve_conversations(include_old=True, repo_only=False),
+    )
+    assert [r["session_id"] for r in merged] == ["keep", SID]
+    assert merged[1]["last_assistant_text"] == "One more reply."

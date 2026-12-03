@@ -18,6 +18,7 @@ that changed.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import threading
 import time
@@ -40,6 +41,18 @@ def _eve_session_path(session_id):
     except (ValueError, TypeError, AttributeError):
         return None
     return _eve_sessions_dir() / f"{sid}.jsonl"
+
+
+def _eve_transcript_paths():
+    """Every exported transcript, for the archive corpus signature.
+
+    The exporter rewrites a file after each agent turn, so the archive needs
+    file granularity here (a directory mtime misses in-place rewrites)."""
+    try:
+        with os.scandir(_eve_sessions_dir()) as it:
+            return [Path(e.path) for e in it if e.name.endswith(".jsonl")]
+    except OSError:
+        return []
 
 
 def _is_eve_session(session_id):

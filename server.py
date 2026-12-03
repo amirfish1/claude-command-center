@@ -17770,6 +17770,16 @@ def _archive_signature_delta(old_sig, new_sig):
         if antigravity_keys:
             isolated |= antigravity_keys
             refresh_engines.add("antigravity")
+        # eve exports are rewritten after every agent turn; rebuilding only
+        # eve rows is a cached per-file stat, never a full archive rebuild.
+        eve_root = Path(EVE_SESSIONS_DIR)
+        eve_keys = {
+            key for key in changed_extras
+            if Path(key) == eve_root or Path(key).parent == eve_root
+        }
+        if eve_keys:
+            isolated |= eve_keys
+            refresh_engines.add("eve")
         if changed_extras - isolated:
             return None
     changed = [p for p, st in new_files.items() if old_files.get(p) != st]
@@ -18007,6 +18017,10 @@ def _archive_corpus_signature_parts():
         ANTIGRAVITY_CLI_BRAIN,
         *_antigravity_transcript_paths(),
         _ARCHIVE_HERMES_EXTRA_PATH,
+        # eve exports: the dir for adds/removes, each file for the per-turn
+        # in-place rewrite. A change refreshes only eve rows.
+        EVE_SESSIONS_DIR,
+        *_eve_transcript_paths(),
         # Kimi sessions dir — NOT session_index.jsonl: that file's mtime
         # flips on per-turn updates, which forced a full O(all-rows) archive
         # rebuild every poll while a kimi session ran. The dir mtime only
@@ -23450,6 +23464,12 @@ def _archive_compute_rows(key, cache_options, serve_generation=None, progress_st
                                     resolve_pr_states=cache_options.get("resolve_pr_states", False),
                                     resolve_worktree_dirty=cache_options.get("resolve_worktree_dirty", False),
                                 ),
+                            )
+                        if "eve" in refresh_engines:
+                            merged = _archive_merge_engine_rows(
+                                merged,
+                                "eve",
+                                find_eve_conversations(include_old=True, repo_only=False),
                             )
                         if "antigravity" in refresh_engines:
                             merged = _archive_merge_engine_rows(
