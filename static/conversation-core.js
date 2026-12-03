@@ -22262,6 +22262,8 @@
   }
 
   function showNsManualModelCatalog() {
+    // The catalog opens in the page, behind the Optimize usage modal.
+    document.getElementById('nsUsageCloseBtn')?.click();
     sharedState._nsModelComparisonOpen = true;
     renderNsModelComparison();
     const host = (0, sharedState.getConvView)()?.querySelector('.ns-model-comparison');
@@ -23128,6 +23130,7 @@
           setUsageOpen(!overrides.classList.contains('is-usage-open'));
         });
         overrides.addEventListener('toggle', () => { if (!overrides.open && overrides.classList.contains('is-usage-open')) setUsageOpen(false); });
+        document.getElementById('nsUsageCloseBtn')?.addEventListener('click', event => { event.preventDefault(); setUsageOpen(false); });
         // The popup floats over the page, so it dismisses like a popover.
         const dismiss = () => { if (overrides.classList.contains('is-usage-open')) setUsageOpen(false); };
         document.addEventListener('pointerdown', event => { if (!event.target.closest?.('#nsModelPanel, #nsUsageOpenBtn')) dismiss(); });

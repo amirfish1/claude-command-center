@@ -32804,7 +32804,19 @@ body.mobile-ask-open .mobile-bottom-nav { z-index: 950; }
 .ns-usage-open { font: inherit; color: var(--accent, #58a6ff); background: none; border: 1px solid color-mix(in srgb, var(--accent, #58a6ff) 45%, transparent); border-radius: 6px; padding: 1px 8px; cursor: pointer; }
 .ns-usage-open:hover, .ns-usage-open[aria-expanded="true"] { background: color-mix(in srgb, var(--accent, #58a6ff) 14%, transparent); }
 .ns-usage-open:focus-visible { outline: 2px solid var(--accent, #58a6ff); outline-offset: 1px; }
-.ns-model-overrides.is-legacy .ns-usage-open { display: none; }
+.ns-model-overrides.is-legacy :is(.ns-usage-open, .ns-usage-title) { display: none; }
+/* Optimize usage is a centered modal over a dimmed page, above page notices
+   (settings layer is 9999). */
+#nsModelOverrides.is-usage-open:not(.is-legacy) > .ns-model-panel,
+#nsModelOverrides.is-usage-open:not(.is-legacy) > .ns-model-panel[id] {
+  position: fixed; left: 50%; top: 50%; right: auto; bottom: auto; transform: translate(-50%, -50%);
+  width: min(780px, calc(100vw - 32px)); max-width: none; max-height: min(84vh, 760px); z-index: 10000;
+  box-shadow: 0 0 0 100vmax color-mix(in srgb, #000 50%, transparent), 0 20px 50px color-mix(in srgb, #000 40%, transparent);
+}
+#nsModelPanel > .ns-usage-title { order: -1; display: flex; align-items: center; justify-content: space-between; margin: 0 0 10px; font-size: 14px; }
+.ns-usage-close { font: inherit; font-size: 20px; line-height: 1; color: var(--text-muted); background: none; border: 0; padding: 2px 6px; border-radius: 6px; cursor: pointer; }
+.ns-usage-close:hover { color: var(--text); background: color-mix(in srgb, var(--text-muted) 15%, transparent); }
+.ns-usage-close:focus-visible { outline: 2px solid var(--accent, #58a6ff); }
 .ns-model-overrides .conv-model-picker-inner { margin-top: 8px; }
 /* Detailed overrides follow ranked shortcuts; account choice belongs to
    the selected engine inside this disclosure. */
