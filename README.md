@@ -44,7 +44,7 @@ The same bug with On-call turned on. Two messages reach you. You type three word
 
 <sub>An illustration of the thread on your phone. The message text is what CCC sends. Example data.</sub>
 
-**1. Bugs come in by themselves.** Reports arrive from GitHub issues, a support mailbox, Sentry, PostHog exceptions, a URL uptime check, any command you already run (a test suite, a health script), or `ccc oncall report "..."`. Each becomes one ticket in a [WatchTower](https://github.com/amirfish1/watchtower) queue, deduplicated, and a worker agent picks it up. Agents fix bugs in the repo you point them at. They open the change the way your queue is set up to (a commit or a pull request). You decide what deploys.
+**1. Bugs come in by themselves.** Reports arrive from GitHub issues, a support mailbox, Sentry, PostHog exceptions, a URL uptime check, any command you already run (a test suite, a health script), or `ccc oncall report "..."`. Each becomes one ticket in a [WatchTower](https://github.com/amirfish1/watchtower) queue, deduplicated, and a worker agent picks it up. Agents fix bugs in the repo you point them at and record the fix commit on the ticket. You decide what deploys.
 
 **2. You hear when an agent stops or needs you.** You get one numbered message when an agent asks a question it cannot decide, an agent session dies mid-task, a queue stops moving, or a bug is fixed (optional). It works with no browser open. CCC must be running on a machine that stays on: your Mac, a Linux box or a small VM. Nothing is hosted for you.
 
@@ -143,7 +143,7 @@ No channel needs a public URL or a webhook. CCC polls from the machine it runs o
 - Public posts.
 - Anything that cannot be undone.
 - Mail from someone not on your customer list. It waits for your go-ahead before an agent works on it.
-- What deploys. Agents open a commit or a pull request. You decide what ships.
+- What deploys. Review the worker's fix commit and decide what ships.
 
 ## When you want detail
 
@@ -274,7 +274,7 @@ CCC includes [question numbering and tagging guidance](docs/user-question-tags.m
 
 ## Engine support
 
-All nine engines can start sessions from CCC. Follow-up and model controls vary; Kilo Code has no resume, and Cursor IDE sync is metadata-only. **GitHub Copilot CLI** and **VS Code Copilot Chat** are read-only, as are Devin cloud sessions. [Full engine support matrix](docs/engine-support.md).
+CCC can start sessions with 13 engines, including Gemini CLI through a dedicated API. Pi can be detected but cannot start a session. Follow-up and model controls vary by engine. [Full engine support matrix](docs/engine-support.md).
 
 ## Share your fleet
 

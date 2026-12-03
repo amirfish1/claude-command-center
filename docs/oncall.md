@@ -427,8 +427,8 @@ reply releases it.
   a fake approval or change that policy to manufacture one.
 - Session alerts cover every agent session on the machine, not only the
   On-call queue.
-- Agents fix bugs in the code folder you point them at, the way your queue is
-  set up to (a commit or a pull request). You decide what deploys.
+- Agents fix bugs in the code folder you point them at and record the fix
+  commit on the ticket. You decide what deploys.
 - The local agent proof covers automatic WatchTower dispatch with the default
   Codex transport, on Linux, for one small seeded bug. It does not cover
   worker recovery, a watcher restart, or other agents.

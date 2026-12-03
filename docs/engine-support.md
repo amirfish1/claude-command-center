@@ -2,8 +2,9 @@
 
 [Back to the README](../README.md#engine-support) · [CLI and model catalog](cli.md)
 
-CCC began with Claude Code. Nine engines now support spawns from the
-dashboard, but follow-up, transcript detail, and model controls vary.
+CCC can start sessions with 13 engines. Gemini CLI uses a dedicated spawn
+endpoint. The engine detector also recognizes Pi, whose adapter currently
+reports that spawning is unavailable.
 
 | Engine | Spawn | Resume / follow-up | Transcript reading | Model and effort controls |
 |---|---|---|---|---|
@@ -11,11 +12,19 @@ dashboard, but follow-up, transcript detail, and model controls vary.
 | Codex | Headless from UI | Terminal inject and headless resume | JSONL; connected app-server streams tools, diffs, images, and approvals into the shared view | Per-session model, default `CCC_CODEX_MODEL`; `low`, `medium`, `high`, `xhigh`, no `max` |
 | Cursor | `cursor-agent` | `cursor-agent --resume` | Partial agent transcripts from `~/.cursor/projects/` | Model only; default `CCC_CURSOR_MODEL` |
 | Antigravity | `agy` print mode | AGY CLI or running app language-server RPC | JSONL from `~/.gemini/antigravity/brain/` | Model detected from transcript metadata; no effort ladder |
+| Gemini CLI | `POST /api/sessions/spawn-gemini` | `gemini --resume` | Gemini CLI chat JSON | Model via `CCC_GEMINI_MODEL` |
 | Kilo Code | `kilo run --auto` | No resume; fire-and-forget | Kilo SQLite store at `~/.local/share/kilo/kilo.db`, including external sessions | Model only; default `CCC_KILO_MODEL` |
 | Kimi Code | ACP via `kimi acp`, token-level streaming | Live ACP steering and inline permission answers; TUI attach | `~/.kimi-code/sessions/`, live list and archive | Model, default `CCC_KIMI_MODEL`; effort from `config.toml` `support_efforts` |
 | Grok | ACP via `grok agent stdio` | Live ACP steering; per-session always-approve | `~/.grok/sessions/` (`updates.jsonl` replay) | Model, default `CCC_GROK_MODEL` (Grok 4.7) |
 | OpenCode | `opencode run --auto` | `opencode run --session <id> --auto` | External opencode.ai sessions | Model only; default `CCC_OPENCODE_MODEL` |
 | Devin | Local CLI `devin -p` | Local CLI resume; cloud sessions stay read-only | Local `devincli-` sessions from SQLite `message_nodes`; cloud `devin-` sessions when `DEVIN_API_KEY` is set | Consult the live catalog for available controls |
+| Aider | One-shot `aider --message` | New one-shot turns in the same CCC session | CCC-managed JSONL | Model selection; free router when set up |
+| Hermes | `hermes chat --query` | `hermes chat --resume` | SQLite `state.db` across Hermes profiles | Uses the active Hermes configuration |
+| Factory Droid | `droid exec` | No CCC resume | Captured spawn output | Model and model-specific reasoning effort |
+| Pi | Detection only (`pi` on PATH or `CCC_PI_BIN`) | Unavailable | Unavailable | Unavailable |
+
+For Gemini CLI, use the dedicated endpoint above. The engine value `gemini`
+in the general spawn API is an alias for Antigravity.
 
 ## Read-only engines
 

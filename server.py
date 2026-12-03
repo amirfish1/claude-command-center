@@ -55409,8 +55409,8 @@ def main():
     # that used to run alongside this was retired 2026-09-28. See
     # docs/telemetry.md#anonymous-open-beacon.
     threading.Thread(target=_telemetry_open_beacon_loop, daemon=True, name="ccc-telemetry-open").start()
-    # Idle auto-update to the newest release tag (managed installs only,
-    # opt-in via CCC_AUTO_UPDATE=1 for now; see _auto_update_enabled).
+    # Managed installs on the release channel auto-update while idle by default.
+    # Set CCC_AUTO_UPDATE=0 to opt out.
     _start_auto_update_thread()
     # Perf-event breach-pattern self-filer — checks the last 24h of
     # archive_load/conv_open beacons every CCC_PERF_TICKET_CHECK_INTERVAL_S
