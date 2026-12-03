@@ -142,3 +142,51 @@ def test_eve_changes_refresh_only_eve_archive_rows(tmp_path, monkeypatch):
     )
     assert [r["session_id"] for r in merged] == ["keep", SID]
     assert merged[1]["last_assistant_text"] == "One more reply."
+
+
+def _serve(server):
+    import threading
+    httpd = server.http.server.ThreadingHTTPServer(("127.0.0.1", 0), server.CommandCenterHandler)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    return httpd, thread, f"http://127.0.0.1:{httpd.server_address[1]}"
+
+
+def test_eve_write_endpoints_refuse_and_stream_tails(tmp_path, monkeypatch):
+    """A send never reaches resume (no repo_required), and the SSE stream
+    serves the transcript instead of a 404."""
+    import urllib.error
+    import urllib.request
+
+    server = _fresh_server()
+    folder = tmp_path / "eve-sessions"
+    monkeypatch.setattr(server, "EVE_SESSIONS_DIR", folder)
+    _write_session(folder)
+    httpd, thread, base = _serve(server)
+    try:
+        for path, body in (
+            ("/api/inject-input", {"session_id": SID, "text": "hi"}),
+            ("/api/inject-esc", {"session_id": SID}),
+            (f"/api/session/{SID}/force-restart", {}),
+        ):
+            req = urllib.request.Request(
+                base + path, data=json.dumps(body).encode(), method="POST",
+                headers={"Content-Type": "application/json"},
+            )
+            try:
+                urllib.request.urlopen(req, timeout=5)
+                raise AssertionError(f"{path} accepted a write to an eve session")
+            except urllib.error.HTTPError as exc:
+                assert exc.code == 400, path
+                data = json.loads(exc.read().decode())
+                assert data["read_only"] is True and "repo_required" not in json.dumps(data), path
+
+        with urllib.request.urlopen(base + f"/api/conversations/{SID}/stream?after=0", timeout=5) as resp:
+            assert resp.status == 200
+            first = resp.readline().decode()
+        assert first.startswith("data: ")
+        assert "example.dev looks available." in first
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+        thread.join(timeout=2)

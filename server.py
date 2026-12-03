@@ -50375,6 +50375,11 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
             announced_from, announced_from_error = _normalize_announced_from(payload)
             if not sid or (not text and not presentation_bootstrap and verb != "abort"):
                 self.send_json({"ok": False, "error": "missing session_id or text"})
+            elif _is_eve_session(sid):
+                # eve sessions are exported transcripts; CCC has no way to
+                # send into the eve deployment, and a resume attempt would
+                # only fail with repo_required.
+                self.send_json(_EVE_READ_ONLY_ERROR, 400)
             elif is_cloud_thread_id(sid):
                 # Codex cloud (dot/aeon) threads are read-only in CCC: the
                 # transcript lives in OpenAI's cloud and the backend protocol
@@ -50722,6 +50727,8 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
             sid = payload.get("session_id", "")
             if not sid:
                 self.send_json({"ok": False, "error": "missing session_id"})
+            elif _is_eve_session(sid):
+                self.send_json(_EVE_READ_ONLY_ERROR, 400)
             elif is_cloud_thread_id(sid):
                 self.send_json({"ok": False,
                                 "error": "cloud thread, read-only in CCC",
@@ -50739,7 +50746,9 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
             # CCC-27: manual escape hatch for a live session that will not
             # take input (Stop only interrupts a running turn).
             sid = path.split("/")[3]
-            if is_cloud_thread_id(sid):
+            if _is_eve_session(sid):
+                self.send_json(_EVE_READ_ONLY_ERROR, 400)
+            elif is_cloud_thread_id(sid):
                 self.send_json({"ok": False,
                                 "error": "cloud thread, read-only in CCC",
                                 "cloud_readonly": True}, 400)
@@ -50808,7 +50817,9 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                 for c in (payload.get("post_slash_commands") or [])
                 if str(c or "").strip().startswith("/")
             ]
-            if is_cloud_thread_id(sid):
+            if _is_eve_session(sid):
+                self.send_json(_EVE_READ_ONLY_ERROR, 400)
+            elif is_cloud_thread_id(sid):
                 # Cloud threads have no local rollout to `codex resume`.
                 self.send_json({"ok": False,
                                 "error": "cloud thread, read-only in CCC",

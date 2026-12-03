@@ -28,6 +28,15 @@ from ccc_server import core as _core
 
 
 _EVE_ROW_CACHE = {}  # path -> ((mtime_ns, size), row)
+
+# Returned by every write endpoint (send, Esc, force-restart, open terminal)
+# for an eve session, so a stale or scripted client gets a clear refusal
+# instead of a resume attempt that fails with repo_required.
+_EVE_READ_ONLY_ERROR = {
+    "ok": False,
+    "error": "eve session, read-only in CCC",
+    "read_only": True,
+}
 _EVE_ROW_CACHE_LOCK = threading.Lock()
 
 
