@@ -10548,6 +10548,7 @@
     }
   }
   window.cccOpenLaunchpad = function () {
+    if (normalizeSidebarTabKey('launchpad') !== 'launchpad') return false;
     if (isSimpleMode()) {
       _simpleScreen = null;
       _simpleHideHome();
@@ -10569,7 +10570,10 @@
     if (!show || isSimpleMode()) _setMobileAskOpen(false);
     if (!show) return;
     let tab = 'inprogress';
-    try { tab = window.CCCNavigation.getTab() || 'inprogress'; } catch (_) {}
+    try {
+      tab = window.CCCNavigation.getTab() || 'inprogress';
+      if (tab === 'launchpad') tab = normalizeSidebarTabKey(tab);
+    } catch (_) {}
     let activeNavKey = tab === 'launchpad' ? 'launchpad' : tab === 'archived' ? 'tasks' : tab === 'queues' ? 'automations' : 'home';
     // Simple Home open → the Home nav item is the current surface regardless
     // of which sidebar tab is selected underneath. A depth-3 simple screen
@@ -10606,6 +10610,10 @@
     nav.querySelectorAll('[data-mobile-nav="ask"]').forEach(btn => {
       btn.style.display = ff('mazkir') ? '' : 'none';
     });
+    const launchpadBtn = nav.querySelector('[data-mobile-nav="launchpad"]');
+    if (launchpadBtn) {
+      launchpadBtn.style.display = normalizeSidebarTabKey('launchpad') === 'launchpad' ? '' : 'none';
+    }
     const _codingNavBtn = nav.querySelector('[data-mobile-nav="coding"]');
     if (_codingNavBtn) _codingNavBtn.style.display = _ticketNav ? 'none' : '';
     if (_codingNavBtn) {
@@ -10732,6 +10740,7 @@
   }
   window.addEventListener('ccc:apps', () => {
     if ($convList.querySelector('.conv-tab-bar')) renderArchiveList(_archiveQuery(), { force: true });
+    _syncMobileBottomNav();
   });
   document.querySelector('.sidebar')?.addEventListener('click', ev => {
     if (!document.body.matches('.ccc-mobile-app-open, .ccc-core-app-open')) return;
@@ -28337,7 +28346,7 @@
       _tabDefs.splice(_jobsIdx >= 0 ? _jobsIdx + 1 : _tabDefs.length, 0, [window.cccDecisionTabKey(), 'Decisions', 0]);
     }
     const apps = window.cccRailApps || [];
-    if (apps.length) _tabDefs.unshift(['launchpad', 'Launchpad', 0]);
+    if (ff('app_rail') && apps.length) _tabDefs.unshift(['launchpad', 'Launchpad', 0]);
     const _tabBarHtml = '<div class="conv-tab-bar" data-role="conv-tab-bar">'
       + _tabDefs.map(([k, label, n]) =>
         '<button type="button" class="conv-tab' + (k === _sidebarTab ? ' is-active' : '') + '" data-conv-tab="' + k + '"'
@@ -53782,9 +53791,7 @@
   window.addEventListener('ccc:flags', renderExperimentalFlags);
   renderExperimentalFlags();
 
-  // Progressive-disclosure flags apply live where a reload isn't required:
-  // the rail decides at page load (app_rail keeps the "reload to apply"
-  // note), but the sidebar tabs, rail tabs and mobile nav re-evaluate now.
+  // Apply progressive-disclosure flags to the open dashboard.
   function _applyFeatureFlagVisibility() {
     try {
       const rail = document.getElementById('statusRail');
@@ -53793,8 +53800,11 @@
       const row = window.currentSession;
       if (row?.source === 'codex') fetchCodexDiagnostics(row.session_id || row.id, activePaneId());
     } catch (_) {}
+    if (!ff('app_rail') && window.CCCNavigation?.getTab() === 'launchpad') {
+      window.CCCNavigation.setTab(normalizeSidebarTabKey('launchpad'));
+    }
     if (typeof conversationsData !== 'undefined' && typeof renderSidebar === 'function') {
-      try { renderSidebar(conversationsData); } catch (_) {}
+      try { renderSidebar(conversationsData, { force: true }); } catch (_) {}
     }
     try { _syncMobileBottomNav(); } catch (_) {}
   }

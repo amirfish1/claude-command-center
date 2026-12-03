@@ -2539,7 +2539,7 @@
   }
 
   function normalizeSidebarTabKey(t) {
-    if (t === 'launchpad' && window.cccRailApps?.length) return t;
+    if (t === 'launchpad' && (0, sharedState.ff)('app_rail') && window.cccRailApps?.length) return t;
     // Progressive-disclosure flags: a stored tab for a surface that is off
     // falls back to the branch default instead of rendering an orphaned pane.
     if (!(0, sharedState.ff)('decisions_tab') && (t === 'decisions' || t === 'decisions2')) t = '';

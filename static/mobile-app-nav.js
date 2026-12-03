@@ -131,7 +131,7 @@
     const app = apps.find(a => a.id === id), url = app && appURL(app);
     if (!app || !url) return false;
     setMenu(false);
-    if (id === 'apps' && dashboard && window.cccOpenLaunchpad) {
+    if (id === 'apps' && dashboard && window.cccFF?.('app_rail') && window.cccOpenLaunchpad) {
       if (mobile() || !push) close(false);
       if (!push && frame?.dataset.early && !active) {
         frame.hidden = true;

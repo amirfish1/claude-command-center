@@ -340,9 +340,8 @@ _PREVIEW_FLAGS = {
     # owner opts in, so a first-run dashboard shows only the essentials.
     "app_rail": {
         "default": False,
-        "label": "Applications rail",
-        "desc": "Show the left-edge rail of app icons (Sessions, Queues, and "
-                "your own apps) on every CCC page.",
+        "label": "Launchpad tab",
+        "desc": "Show Launchpad in the session sidebar and its Apps shortcut on phones.",
     },
     "jobs_tab": {
         "default": False,

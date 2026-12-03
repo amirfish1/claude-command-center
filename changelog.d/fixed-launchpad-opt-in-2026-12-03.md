@@ -1,0 +1,1 @@
+- Use the Launchpad tab switch under Settings → Advanced to show the sidebar tab and phone Apps shortcut. The switch keeps your saved Applications rail preference.

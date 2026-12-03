@@ -58,6 +58,20 @@ test('rail layout and tabs follow their opt-in flags', async () => {
     assert.equal(mobilePadding, '0px');
 
     await page.addScriptTag({ path: require.resolve('../static/conversation-services.js') });
+    const launchpadTabs = await page.evaluate(() => {
+      const { normalizeSidebarTabKey } = window.CCCConversationServices.createController({
+        state: { ff: key => Boolean(window.__CCC_FLAGS__[key]), ideaTicketsOn: () => false },
+        helpers: {},
+      });
+      // Turning Launchpad off must retire the selected tab even while
+      // the previously loaded catalog is still available.
+      const enabled = normalizeSidebarTabKey('launchpad');
+      window.__CCC_FLAGS__.app_rail = false;
+      window.dispatchEvent(new CustomEvent('ccc:flags'));
+      return [enabled, normalizeSidebarTabKey('launchpad')];
+    });
+    assert.deepEqual(launchpadTabs, ['launchpad', 'coding']);
+
     for (const [tab, flag] of [['ask', 'mazkir'], ['log', 'rail_log']]) {
       for (const enabled of [false, true]) {
         const state = await page.evaluate(({ tab, flag, enabled }) => {

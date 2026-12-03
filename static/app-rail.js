@@ -203,7 +203,7 @@
     "}",
     // Keep app actions in the account menu. Launchpad owns the app grid
     // whenever the desktop sidebar is visible.
-    "body.app-sidebar-visible .ccc-account-pop .ccc-side-nav a[data-app-id] { display:none; }",
+    "body.app-sidebar-visible.ccc-launchpad-enabled .ccc-account-pop .ccc-side-nav a[data-app-id] { display:none; }",
     ".ccc-account-wrap:not(.ccc-account-footer) { left:8px; width:auto; }",
     ".ccc-account-wrap:not(.ccc-account-footer) button { width:auto; background:#14171d; }",
     ".ccc-account-pop:not(.ccc-account-footer-pop) { left:8px; bottom:68px; max-height:calc(100% - 84px); overflow:auto; }",
@@ -1349,19 +1349,13 @@
     document.body.appendChild(scrim);
   }
 
-  // Progressive disclosure: the rail is off by default (Settings >
-  // Experimental > "Applications rail"), and the "See CCC as a new user"
-  // debug toggle hides it even where that flag is on. Flag state lives in
-  // window.__CCC_FLAGS__, which index.html fills asynchronously from
-  // /api/features; standalone pages that include this script never fire
-  // ccc:flags, so we fetch the same endpoint ourselves as a fallback.
-  // Until the answer lands the flag reads as off — no rail flash.
+  // The Launchpad switch reuses the saved app_rail opt-in. Wait to load
+  // the app catalog until enabled, including when Settings enables it live.
   function newUserPreview() {
     try { return localStorage.getItem("ccc-new-user-preview") === "1"; }
     catch (_) { return false; }
   }
-  function railFlagOn() {
-    var flags = window.__CCC_FLAGS__ || {};
+  function launchpadFlagOn(flags) {
     if (flags.app_rail) return true;
     try {
       var forced = new URLSearchParams(window.location.search || "").getAll("ff");
@@ -1373,16 +1367,19 @@
     if (window.__CCC_CONVERSATION_POPOUT__) return;
     if (footerSettings) placeAccount();
     if (newUserPreview()) return;
-    if (window.__CCC_FLAGS__) {
-      if (railFlagOn()) mount();
-      return;
+    var mounted = false;
+    function applyFlags(flags) {
+      var enabled = launchpadFlagOn(flags);
+      document.body.classList.toggle("ccc-launchpad-enabled", enabled);
+      if (enabled && !mounted) { mounted = true; mount(); }
     }
-    var settled = false;
     window.addEventListener("ccc:flags", function () {
-      if (!settled && railFlagOn()) { settled = true; mount(); }
-    }, { once: true });
-    fetch("/api/features").then(function (r) { return r.json(); }).then(function (f) {
-      if (!settled && f && f.preview && f.preview.app_rail) { settled = true; mount(); }
+      applyFlags(window.__CCC_FLAGS__ || {});
+    });
+    if (window.__CCC_FLAGS__) applyFlags(window.__CCC_FLAGS__);
+    // Standalone app pages don't bootstrap the dashboard flag registry.
+    else fetch("/api/features").then(function (r) { return r.json(); }).then(function (f) {
+      if (!window.__CCC_FLAGS__) applyFlags(f && f.preview || {});
     }).catch(function () {});
   }
 

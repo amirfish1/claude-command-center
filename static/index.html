@@ -230,7 +230,7 @@
        Queues / Ask) / Coding / Workers.
        Hidden everywhere else via inline style. -->
   <nav id="mobileBottomNav" class="mobile-bottom-nav" style="display:none;" aria-label="Main">
-    <button type="button" class="mobile-nav-btn" data-mobile-nav="launchpad" aria-label="Apps launchpad">
+    <button type="button" class="mobile-nav-btn" data-mobile-nav="launchpad" aria-label="Apps launchpad" style="display:none">
       <span class="mobile-nav-icon" aria-hidden="true">🚀</span>
       <span class="mobile-nav-label">Apps</span>
     </button>
@@ -714,10 +714,7 @@
 })();
   </script>
 
-  <!-- Applications rail. Replaces the old Queues/Sessions chip toggle that
-       used to sit at the top of the sidebar: navigation between surfaces is
-       now the fixed 52px column on the left edge, shared with q2.html and
-       /view/<app> pages. See static/app-rail.js. -->
+  <!-- App catalog and account controls shared with q2.html and /view/<app> pages. -->
   <script src="/static/app-rail.js" defer></script>
   <!-- Limit-hit failover approval card: self-contained poller + stack,
        inert on servers without /api/free-failover/status. -->
@@ -3762,7 +3759,7 @@
 
           <section class="settings-section" id="settingsSection-experimental" data-section-id="experimental" role="tabpanel" aria-labelledby="settingsRailTab-experimental" hidden>
             <div class="settings-section-eyebrow">Experimental</div>
-            <div class="settings-section-note">Preview features shipped but off by default. Enabling one affects only this machine. Reload to apply.</div>
+            <div class="settings-section-note">These settings apply to this machine.</div>
             <!-- Rows rendered from /api/features preview_meta by
                  renderExperimentalFlags() in app.js. Each row carries
                  data-keywords for settings search. -->

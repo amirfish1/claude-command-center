@@ -1,7 +1,8 @@
 # Applications
 
-Open **Launchpad** in the left sidebar to switch between built-in and custom
-apps. Opening an app keeps the expanded desktop sidebar available. With
+Enable **Launchpad tab** in **Settings → Advanced → Preview features** to switch between
+built-in and custom apps from the left sidebar or the **Apps** shortcut on
+phones. Opening an app keeps the expanded desktop sidebar available. With
 the sidebar collapsed, the account menu also lists your apps.
 
 Built-ins are Sessions (`/`) and Queues (`/q2.html`). Everything else is yours.
