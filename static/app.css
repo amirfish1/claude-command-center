@@ -37291,3 +37291,61 @@ select.ccc-slider-source {
 #nsModelPanel > .conv-model-picker-inner:not(:has(.is-depth-ranked)) { display: flex !important; align-items: center; gap: 10px; }
 #nsModelPanel > .conv-model-picker-inner:not(:has(.is-depth-ranked)) > .conv-model-picker-label { display: inline !important; flex: 0 0 auto; }
 #nsModelPanel .conv-model-picker-chips { flex-wrap: wrap !important; overflow: visible !important; }
+
+/* First-run setup choices, shown while no conversation is open. Lives in
+   app.css (not the deferred issue-flow.css) so it is styled at first paint. */
+.ccc-start-view {
+  width: min(680px, calc(100% - 48px));
+  margin: clamp(40px, 10vh, 112px) auto 32px;
+  color: var(--text);
+  font-family: var(--font-ui);
+}
+body.has-start-view #popoutSidePanelBtn { display: none; }
+.ccc-start-eyebrow {
+  margin: 0 0 8px; font-size: 12px; font-weight: 600; letter-spacing: .06em;
+  text-transform: uppercase; color: var(--accent);
+}
+.ccc-start-view h1 {
+  margin: 0 0 8px; font-size: clamp(24px, 3vw, 30px); font-weight: 650;
+  line-height: 1.2; letter-spacing: -0.01em; text-wrap: balance; color: var(--text);
+}
+.ccc-start-intro { margin: 0 0 24px; color: var(--text-muted); font-size: 14px; line-height: 1.5; }
+.ccc-start-options { display: grid; gap: 10px; }
+.ccc-start-card {
+  display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 14px;
+  padding: 16px 18px; border: 1px solid var(--border); border-radius: 12px;
+  background: var(--surface); transition: border-color .15s ease, background-color .15s ease;
+}
+.ccc-start-card:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.ccc-start-card.is-primary {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+}
+.ccc-start-icon {
+  width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center;
+  color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.ccc-start-icon svg { width: 20px; height: 20px; }
+.ccc-start-text { min-width: 0; }
+.ccc-start-text strong { display: block; font-size: 14.5px; font-weight: 600; line-height: 1.35; color: var(--text); }
+.ccc-start-text span { display: block; margin-top: 3px; font-size: 13px; line-height: 1.45; color: var(--text-muted); }
+.ccc-start-btn {
+  min-height: 36px; padding: 0 16px; border-radius: 8px; cursor: pointer; white-space: nowrap;
+  border: 1px solid var(--border); background: var(--bg); color: var(--text);
+  font: 600 13px var(--font-ui); transition: border-color .15s ease, filter .15s ease;
+}
+.ccc-start-btn:hover { border-color: var(--accent); }
+.ccc-start-card.is-primary .ccc-start-btn {
+  border-color: transparent; background: var(--accent); color: var(--accent-contrast);
+}
+.ccc-start-card.is-primary .ccc-start-btn:hover { filter: brightness(1.08); }
+.ccc-start-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.ccc-start-btn:disabled { opacity: .65; cursor: wait; }
+.ccc-start-card.is-done .ccc-start-icon { color: var(--green); background: color-mix(in srgb, var(--green) 14%, transparent); }
+.ccc-start-card.is-done .ccc-start-btn { display: none; }
+@media (max-width: 560px) {
+  .ccc-start-view { width: calc(100% - 32px); margin-top: 24px; }
+  .ccc-start-card { grid-template-columns: 40px minmax(0, 1fr); }
+  .ccc-start-btn { grid-column: 1 / -1; width: 100%; min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) { .ccc-start-card, .ccc-start-btn { transition: none; } }

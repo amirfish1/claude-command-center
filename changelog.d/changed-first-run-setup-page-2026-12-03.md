@@ -1,0 +1,1 @@
+- The first-run "What would you like to set up?" page is redesigned: styled from the first moment in light and dark themes, with icons and a highlighted first choice, and after "Open All" it tells you your sessions are listed on the left.

@@ -1576,19 +1576,25 @@
         </div>
         <div class="conversations-view" id="conversationsView">
           <section class="ccc-start-view" id="cccStartView" aria-labelledby="cccStartTitle">
+            <p class="ccc-start-eyebrow">Get started</p>
             <h1 id="cccStartTitle">What would you like to set up?</h1>
             <p class="ccc-start-intro">Choose where to start. You can come back to the other options later.</p>
-            <div class="iflow-starter">
-              <span class="iflow-starter-text"><strong>Work with agents on your machine</strong><span>See all your sessions in one place. Connect an engine if you haven’t set one up yet.</span></span>
-              <button type="button" class="iflow-starter-btn" data-start-action="agents">Open All</button>
-            </div>
-            <div class="iflow-starter" id="iflowStarter">
-              <span class="iflow-starter-text"><strong>Auto-fix issues from production</strong><span>Your product opens a GitHub issue. An agent fixes it and closes it.</span></span>
-              <button type="button" class="iflow-starter-btn" data-issue-flow-open>Set it up</button>
-            </div>
-            <div class="iflow-starter">
-              <span class="iflow-starter-text"><strong>Use CCC from your phone</strong><span>Set up private access to this machine so you can check in while you’re away.</span></span>
-              <button type="button" class="iflow-starter-btn" data-start-action="phone">Set up access</button>
+            <div class="ccc-start-options">
+              <div class="ccc-start-card is-primary">
+                <span class="ccc-start-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9h18M8 13h8M8 16.5h5"/></svg></span>
+                <span class="ccc-start-text"><strong>Work with agents on your machine</strong><span data-start-desc>See all your sessions in one place. Connect an engine if you haven’t set one up yet.</span></span>
+                <button type="button" class="ccc-start-btn" data-start-action="agents">Open All</button>
+              </div>
+              <div class="ccc-start-card" id="iflowStarter">
+                <span class="ccc-start-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4.5 13.5H12L11 22l8.5-11.5H12L13 2Z"/></svg></span>
+                <span class="ccc-start-text"><strong>Auto-fix issues from production</strong><span>Your product opens a GitHub issue. An agent fixes it and closes it.</span></span>
+                <button type="button" class="ccc-start-btn" data-issue-flow-open>Set it up</button>
+              </div>
+              <div class="ccc-start-card">
+                <span class="ccc-start-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M11 18h2"/></svg></span>
+                <span class="ccc-start-text"><strong>Use CCC from your phone</strong><span>Set up private access to this machine so you can check in while you’re away.</span></span>
+                <button type="button" class="ccc-start-btn" data-start-action="phone">Set up access</button>
+              </div>
             </div>
           </section>
         </div>

@@ -12861,7 +12861,15 @@
       const ready = Object.entries(data.engines || {}).some(([engine, status]) =>
         SPAWN_DEFAULT_ENGINES.includes(engine) && !disabled.has(engine)
         && status.cli_present && status.auth_present !== false);
-      if (ready) return;
+      if (ready) {
+        // Say where the sessions went instead of leaving the choice as if
+        // nothing happened; the start view stays until a session opens.
+        const card = button.closest('.ccc-start-card');
+        const desc = card?.querySelector('[data-start-desc]');
+        card?.classList.add('is-done');
+        if (desc) desc.textContent = 'Your sessions are listed on the left. Pick one to open it.';
+        return;
+      }
     } catch (_) {
       showOpToast('Could not check engines. Review engine setup to continue.', 'error');
     } finally {

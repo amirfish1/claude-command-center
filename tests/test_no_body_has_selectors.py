@@ -72,7 +72,7 @@ class NoBodyHasSelectorsTest(unittest.TestCase):
             "has-f2c-config": "static/app.css",
             "has-img-lightbox-open": "static/app.css",
             "has-settings-modal-open": "static/app.css",
-            "has-start-view": "static/issue-flow.css",
+            "has-start-view": "static/app.css",
             "has-upd-overlay-open": "static/mobile-ticket-record.js",
             "has-mobile-nav-menu-open": "static/mobile-app-nav.js",
             "has-new-session-composer": "static/free-runtime.js",
