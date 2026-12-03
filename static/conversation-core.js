@@ -3928,6 +3928,7 @@
     if (values.includes('grok')) return 'grok';
     if (values.includes('devin') || values.includes('devin-cli')) return 'devin';
     if (values.includes('opencode')) return 'opencode';
+    if (values.includes('eve')) return 'eve';
     return 'claude';
   }
 
@@ -11409,6 +11410,7 @@
     if (source === 'grok') return 'grok';
     if (source === 'devin' || source === 'devin-cli') return 'devin';
     if (source === 'opencode') return 'opencode';
+    if (source === 'eve') return 'eve';
     if (source === 'pkood') return 'pkood';
     if (source === 'backlog') return row && row.issue_number ? 'issue' : 'backlog';
     if (source === 'github_pr') return 'pull request';
@@ -11433,6 +11435,7 @@
       kimi: 'Kimi', copilot: 'Copilot', grok: 'Grok', copilotchat: 'Copilot Chat',
       devin: 'Devin',
       opencode: 'OpenCode',
+      eve: 'eve',
     };
     const key = sourceLabelForPane(row);
     const label = named[key];
@@ -14516,6 +14519,13 @@
       return '<svg class="conv-session-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
         + '<path d="m5 7 5 5-5 5" />'
         + '<path d="M12 19h7" />'
+        + '</svg>';
+    }
+    if (engine === 'eve') {
+      // A chat bubble: eve sessions are agent conversations, shown read-only.
+      return '<svg class="conv-session-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+        + '<path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H11l-4.5 3.5V16.5H5A1.5 1.5 0 0 1 3.5 15V7A1.5 1.5 0 0 1 5 5.5Z" />'
+        + '<path d="M8 11h.01M12 11h.01M16 11h.01" stroke-width="2.4" />'
         + '</svg>';
     }
     return '<svg class="conv-session-svg" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd">'

@@ -1,0 +1,113 @@
+"""Read-only eve session adapter: exported JSONL transcripts list and render."""
+
+from __future__ import annotations
+
+import importlib
+import json
+from pathlib import Path
+import sys
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PROJECT_ROOT))
+
+SID = "58f2ed54-f4b9-5833-8683-0d75a8af8e3c"
+
+
+def _fresh_server():
+    for name in ("server", "morning", "morning_store"):
+        sys.modules.pop(name, None)
+    return importlib.import_module("server")
+
+
+def _write_session(folder: Path, sid=SID, cwd=None):
+    meta = {"type": "eve_session_meta", "session_id": sid, "name": "Jimmy · Test Co",
+            "model": "openai/gpt-test", "folder_label": "Jimmy chats"}
+    if cwd:
+        meta["cwd"] = cwd
+    records = [
+        meta,
+        {"type": "user", "timestamp": "2026-12-03T20:48:01Z",
+         "message": {"role": "user", "content": [{"type": "text", "text": "Owner: is example.dev free?"}]}},
+        {"type": "assistant", "timestamp": "2026-12-03T20:48:03Z",
+         "message": {"role": "assistant", "model": "openai/gpt-test",
+                     "content": [{"type": "tool_use", "id": "call_1", "name": "check_domains",
+                                  "input": {"domains": ["example.dev"]}}]}},
+        {"type": "user", "timestamp": "2026-12-03T20:48:04Z",
+         "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "call_1",
+                                                  "content": "[{\"status\": \"available\"}]"}]}},
+        {"type": "assistant", "timestamp": "2026-12-03T20:48:05Z",
+         "message": {"role": "assistant", "model": "openai/gpt-test",
+                     "content": [{"type": "text", "text": "example.dev looks available."}]}},
+    ]
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{sid}.jsonl"
+    path.write_text("\n".join(json.dumps(r) for r in records) + "\n", encoding="utf-8")
+    return path
+
+
+def test_eve_session_lists_detects_and_parses(tmp_path, monkeypatch):
+    server = _fresh_server()
+    folder = tmp_path / "eve-sessions"
+    monkeypatch.setattr(server, "EVE_SESSIONS_DIR", folder)
+    monkeypatch.setattr(server, "resolve_repo_path", lambda p=None: p)
+    _write_session(folder)
+
+    assert server._is_eve_session(SID)
+    assert server._detect_session_engine_uncached(SID) == "eve"
+
+    rows = server.find_eve_conversations(repo_path=str(tmp_path), repo_only=True)
+    assert len(rows) == 1, "a session without cwd lists in every repo"
+    row = rows[0]
+    assert row["engine"] == "eve" and row["source"] == "eve"
+    assert row["display_name"] == "Jimmy · Test Co"
+    assert row["model"] == "openai/gpt-test"
+    assert row["last_assistant_text"] == "example.dev looks available."
+    assert row["read_only"] is True
+
+    events = server._parse_eve_conversation(SID)["events"]
+    kinds = [e.get("type") for e in events]
+    assert "user_text" in kinds and "assistant" in kinds
+    assert any(b.get("kind") == "tool_use" or b.get("name") == "check_domains"
+               for e in events for b in (e.get("blocks") or []))
+
+
+def test_eve_session_with_cwd_is_repo_scoped(tmp_path, monkeypatch):
+    server = _fresh_server()
+    folder = tmp_path / "eve-sessions"
+    monkeypatch.setattr(server, "EVE_SESSIONS_DIR", folder)
+    monkeypatch.setattr(server, "resolve_repo_path", lambda p=None: p)
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    other = tmp_path / "other"
+    other.mkdir()
+    _write_session(folder, cwd=str(repo))
+    assert len(server.find_eve_conversations(repo_path=str(repo), repo_only=True)) == 1
+    assert server.find_eve_conversations(repo_path=str(other), repo_only=True) == []
+
+
+def test_eve_scan_rereads_only_changed_files(tmp_path, monkeypatch):
+    """Perf gate: a scan stats every file but parses only files whose (mtime, size) changed."""
+    server = _fresh_server()
+    import ccc_server.eve as eve
+    folder = tmp_path / "eve-sessions"
+    monkeypatch.setattr(server, "EVE_SESSIONS_DIR", folder)
+    path = _write_session(folder)
+    calls = []
+    real = eve._eve_build_row
+    monkeypatch.setattr(eve, "_eve_build_row", lambda p, s: calls.append(p) or real(p, s))
+    server.find_eve_conversations(repo_only=False)
+    server.find_eve_conversations(repo_only=False)
+    assert len(calls) == 1
+    with path.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps({"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "more"}]}}) + "\n")
+    rows = server.find_eve_conversations(repo_only=False)
+    assert len(calls) == 2 and rows[0]["last_assistant_text"] == "more"
+
+
+def test_non_eve_ids_are_not_eve(tmp_path, monkeypatch):
+    server = _fresh_server()
+    monkeypatch.setattr(server, "EVE_SESSIONS_DIR", tmp_path / "missing")
+    assert not server._is_eve_session("not-a-uuid")
+    assert not server._is_eve_session(SID)
+    assert server.find_eve_conversations(repo_only=False) == []

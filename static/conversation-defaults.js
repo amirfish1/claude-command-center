@@ -2318,7 +2318,7 @@
         return _scheduledStreamTextEls;
       },
       _ENGINE_SVG_KEYS() {
-        const _ENGINE_SVG_KEYS = ['claude', 'codex', 'hermes', 'cursor', 'kimi', 'copilot', 'grok', 'copilotchat', 'devin', 'opencode'];
+        const _ENGINE_SVG_KEYS = ['claude', 'codex', 'hermes', 'cursor', 'kimi', 'copilot', 'grok', 'copilotchat', 'devin', 'opencode', 'eve'];
         return _ENGINE_SVG_KEYS;
       },
       _engineSvgSpriteReady() {

@@ -835,6 +835,7 @@ def test_repo_sessions_gate_liveness_by_candidates(monkeypatch, tmp_path):
         "find_antigravity_conversations",
         "find_kilo_conversations",
         "find_hermes_conversations",
+        "find_eve_conversations",
     ):
         monkeypatch.setattr(server, name, lambda *a, **k: [])
     monkeypatch.setattr(server, "_find_remote_sessions", lambda *a, **k: [])

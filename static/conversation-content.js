@@ -109,6 +109,7 @@
     copilot: 'Copilot', grok: 'Grok', copilotchat: 'Copilot Chat',
     devin: 'Devin', 'devin-cli': 'Devin',
     opencode: 'OpenCode',
+    eve: 'eve',
     // sessionIconEngine never returns these two, but the pending-spawn card
     // looks labels up by raw source and they are real spawn targets.
     kilo: 'Kilo', pkood: 'pkood',

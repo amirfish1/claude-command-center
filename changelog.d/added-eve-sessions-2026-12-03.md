@@ -1,0 +1,1 @@
+- eve agent sessions now show in CCC as read-only conversations, including tool calls, when an eve deployment exports them to `~/.claude/command-center/eve-sessions/`.

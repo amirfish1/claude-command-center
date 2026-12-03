@@ -7876,6 +7876,8 @@ def _detect_session_engine_uncached(session_id):
         return "devin"
     if _is_copilotchat_session(session_id):
         return "copilotchat"
+    if _is_eve_session(session_id):
+        return "eve"
     return "claude"
 
 
@@ -17032,6 +17034,14 @@ def find_all_conversations(
             limit=limit_per_folder,
             resolve_pr_states=resolve_pr_states,
             resolve_worktree_dirty=resolve_worktree_dirty,
+        ))
+    except Exception:
+        pass
+    try:
+        out.extend(find_eve_conversations(
+            include_old=True,
+            repo_only=False,
+            limit=limit_per_folder,
         ))
     except Exception:
         pass
@@ -31929,6 +31939,19 @@ def find_all_sessions(repo_path, progress=None, include_old=True):
             progress("aider", state="error", detail=f"Aider session scan failed: {exc}")
 
     if progress:
+        progress("eve", state="running", detail="Reading eve sessions.")
+    try:
+        conversations.extend(find_eve_conversations(
+            repo_path=repo_path,
+            include_old=include_old,
+            repo_only=True,
+            progress=progress,
+        ))
+    except Exception as exc:
+        if progress:
+            progress("eve", state="error", detail=f"eve session scan failed: {exc}")
+
+    if progress:
         progress("hermes", state="running", detail="Reading Hermes sessions.")
     try:
         conversations.extend(find_hermes_conversations(
@@ -32417,6 +32440,9 @@ def conversation_transcript_path(conversation_id, repo_path=None):
             return str(path) if path and path.is_file() else ""
         if engine == "aider":
             path = _aider_session_path(session_id)
+            return str(path) if path and path.is_file() else ""
+        if engine == "eve":
+            path = _eve_session_path(session_id)
             return str(path) if path and path.is_file() else ""
         if engine == "copilot":
             path = _copilot_events_path(session_id)
@@ -33243,6 +33269,10 @@ def parse_conversation(conversation_id, after_line=0, repo_path=None, use_cache=
         return _finish_full_parse_conversation(conversation_id, result, tail=tail, before=before)
     if engine == "aider":
         result = _parse_aider_conversation(conversation_id, after_line=after_line)
+        _conv_parse_cache_put(conversation_id, after_line, repo_path, result)
+        return _finish_full_parse_conversation(conversation_id, result, tail=tail, before=before)
+    if engine == "eve":
+        result = _parse_eve_conversation(conversation_id, after_line=after_line)
         _conv_parse_cache_put(conversation_id, after_line, repo_path, result)
         return _finish_full_parse_conversation(conversation_id, result, tail=tail, before=before)
     if engine == "hermes":
@@ -35848,6 +35878,11 @@ _adopt_ccc_module("opencode")
 # Aider's mutable project-level history file, which has no session identity.
 AIDER_SESSIONS_DIR = COMMAND_CENTER_STATE_DIR / "aider-sessions"
 _adopt_ccc_module("aider")
+
+# Read-only eve agent sessions, exported by the eve deployment as JSONL (see
+# ccc_server/eve.py for the format). CCC only reads this directory.
+EVE_SESSIONS_DIR = Path(os.environ.get("CCC_EVE_SESSIONS_DIR") or (COMMAND_CENTER_STATE_DIR / "eve-sessions")).expanduser()
+_adopt_ccc_module("eve")
 
 _adopt_ccc_module("copilot_cli")
 
