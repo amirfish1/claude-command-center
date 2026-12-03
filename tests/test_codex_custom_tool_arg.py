@@ -6,9 +6,13 @@ that never closes (Codex truncates long tool-call previews mid-string in the
 rollout) sent re.search into exponential backtracking. In production that
 pinned a /api/codex/stuck-summary request thread at 100% CPU and made the
 whole server unresponsive. The fix keeps the branches disjoint
-(`\\.` vs `[^"\\]`) with possessive quantifiers, so matching is linear.
+(`\\.` vs `[^"\\]`); the body is now scanned by hand rather than with a
+possessive quantifier (`*+`), which needs Python 3.11 and crashed the archive
+refresh on Python 3.9/3.10 (GH-239).
 """
 
+import pathlib
+import re
 import time
 import unittest
 
@@ -59,6 +63,38 @@ class CodexCustomToolArgTests(unittest.TestCase):
         elapsed = time.monotonic() - start
         self.assertEqual(result, "")
         self.assertLess(elapsed, 1.0, "regex backtracking regression: %.3fs" % elapsed)
+
+    def test_skips_unclosed_occurrence_and_finds_later_one(self):
+        # re.search retried later start positions; the scanner must too.
+        src = "cmd: 'never closed " + 'then {"cmd":"real"}'
+        self.assertEqual(server._codex_custom_tool_arg(src, "cmd"), "real")
+
+    def test_trailing_lone_backslash_is_unclosed(self):
+        self.assertEqual(server._codex_custom_tool_arg('({"cmd":"abc\\', "cmd"), "")
+
+    def test_identifier_prefix_does_not_match(self):
+        src = 'tools.x({ subcmd: "no", cmd: "yes" })'
+        self.assertEqual(server._codex_custom_tool_arg(src, "cmd"), "yes")
+
+
+class Python39RegexSyntaxTests(unittest.TestCase):
+    """pyproject says requires-python >= 3.9. Possessive quantifiers and
+    atomic groups only exist from Python 3.11, and re compiles lazily, so a
+    3.9 boot test does not catch them (GH-239). Scan the source instead."""
+
+    def test_no_python311_only_regex_syntax_in_runtime_code(self):
+        root = pathlib.Path(__file__).resolve().parent.parent
+        files = [root / "server.py"] + sorted((root / "ccc_server").rglob("*.py"))
+        offenders = []
+        literal = re.compile(r"""\b[rR][bB]?(\"\"\"|'\'\'|"|')(.*?)\1""", re.S)
+        for path in files:
+            text = path.read_text(encoding="utf-8", errors="replace")
+            for m in literal.finditer(text):
+                body = m.group(2)
+                if "*+" in body or "++" in body or "?+" in body or "(?>" in body:
+                    line = text.count("\n", 0, m.start()) + 1
+                    offenders.append("%s:%d" % (path.relative_to(root), line))
+        self.assertEqual(offenders, [], "Python 3.11+ regex syntax found")
 
 
 if __name__ == "__main__":

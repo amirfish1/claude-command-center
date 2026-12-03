@@ -10195,31 +10195,52 @@ def _codex_js_string_literal_value(literal):
         return literal.strip("\"'")
 
 
+_CODEX_ARG_STOP_DQ = re.compile(r'["\\]')
+_CODEX_ARG_STOP_SQ = re.compile(r"['\\]")
+
+
 def _codex_custom_tool_arg(source, key):
     if not isinstance(source, str) or not source or not key:
         return ""
     # Handles the current Codex custom-tool JS body:
     #   tools.exec_command({ cmd: "...", sandbox_permissions: "..." })
     # It is intentionally small and best-effort; rollout remains authoritative.
-    # Per-quote alternatives with disjoint branches (`\\.` vs `[^"\\]`) and
-    # possessive quantifiers: a backslash can only ever start an escape pair,
-    # so the engine never backtracks. The old tempered-dot form
-    # `(?:\\.|(?!(?P=quote)).)*` was ambiguous on backslashes and went
-    # exponential on escape-heavy unclosed strings (real Codex rollouts
-    # pinned a request thread at 100% CPU for minutes).
-    pattern = (
+    # Find each `key:` prefix with a regex, then scan the string body by hand.
+    # The scan jumps from one backslash-or-quote to the next and treats a
+    # backslash as always starting a two-character escape, so it is linear
+    # and can never backtrack. The old tempered-dot regex
+    # `(?:\\.|(?!(?P=quote)).)*` went exponential on escape-heavy unclosed
+    # strings (real Codex rollouts pinned a request thread at 100% CPU), and
+    # its possessive-quantifier replacement (`*+`) needs Python 3.11, which
+    # broke the archive refresh on Python 3.9/3.10 (GH-239).
+    prefix = re.compile(
         r"(?<![A-Za-z0-9_$])(?:" + re.escape(key)
         + r'|"' + re.escape(key) + r'"|\'' + re.escape(key) + r"')"
-        + r"\s*:\s*(?:\"(?P<dbody>(?:\\.|[^\"\\])*+)\""
-        + r"|'(?P<sbody>(?:\\.|[^'\\])*+)')"
+        + r"\s*:\s*([\"'])"
     )
-    match = re.search(pattern, source, re.DOTALL)
-    if not match:
-        return ""
-    if match.group("dbody") is not None:
-        quote, body = '"', match.group("dbody")
-    else:
-        quote, body = "'", match.group("sbody")
+    pos = 0
+    while True:
+        match = prefix.search(source, pos)
+        if not match:
+            return ""
+        quote = match.group(1)
+        stop = _CODEX_ARG_STOP_DQ if quote == '"' else _CODEX_ARG_STOP_SQ
+        i = match.end()
+        closed_at = -1
+        while True:
+            hit = stop.search(source, i)
+            if not hit:
+                break
+            if hit.group() == quote:
+                closed_at = hit.start()
+                break
+            i = hit.start() + 2  # skip the escaped character
+            if i > len(source):
+                break
+        if closed_at >= 0:
+            body = source[match.end():closed_at]
+            break
+        pos = match.start() + 1
     return _codex_js_string_literal_value(quote + body + quote)
 
 
