@@ -51679,6 +51679,44 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
             except (BrokenPipeError, ConnectionResetError, OSError):
                 pass
             return
+        if _is_eve_session(conversation_id):
+            # eve: the exporter rewrites one JSONL per session after each
+            # agent turn. Poll its (mtime, size) and push new events, so an
+            # open read-only pane follows the chat without a reload.
+            eve_path = _eve_session_path(conversation_id)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Connection", "keep-alive")
+            self.end_headers()
+            last_key = None
+            last_keepalive = time.time()
+            try:
+                while True:
+                    try:
+                        st = eve_path.stat()
+                        cur_key = (st.st_mtime_ns, st.st_size)
+                    except OSError:
+                        cur_key = None
+                    if cur_key is not None and cur_key != last_key:
+                        last_key = cur_key
+                        result = _parse_eve_conversation(conversation_id, after_line=after_line)
+                        events = result.get("events") or []
+                        if events:
+                            after_line = result.get("last_line") or after_line
+                            payload = {"events": events, "last_line": after_line}
+                            self.wfile.write(f"data: {json.dumps(payload)}\n\n".encode())
+                            self.wfile.flush()
+                            last_keepalive = time.time()
+                    now = time.time()
+                    if now - last_keepalive >= 5:
+                        self.wfile.write(b"event: keepalive\ndata: {}\n\n")
+                        self.wfile.flush()
+                        last_keepalive = now
+                    time.sleep(1.0)
+            except (BrokenPipeError, ConnectionResetError, OSError):
+                pass
+            return
         if _is_devin_session(conversation_id) and not _is_devin_cli_session(conversation_id):
             # Cloud Devin: transcripts arrive via the REST API with TTL-based
             # disk caching (see _devin_session_detail). No file to tail, so the

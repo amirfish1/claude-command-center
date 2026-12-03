@@ -386,6 +386,9 @@
     const isKimi = state.currentSession.source === 'kimi';
     const isOpencode = state.currentSession.source === 'opencode';
     const isDevin = state.currentSession.source === 'devin';
+    // eve sessions are exported transcripts: CCC can read them but has no
+    // way to send into the eve deployment.
+    const isEve = state.currentSession.source === 'eve';
     const isDevinCli = state.currentSession.source === 'devin-cli';
     // A foreign host (Devin Desktop / Next, a sibling CCC) holds this
     // devin-cli session's lock: sends still queue and drain on release, but
@@ -455,6 +458,9 @@
       } else if (isCodexCloud) {
         activeInputControls.ttyLabel.textContent = 'cloud';
         if (activeInput) activeInput.placeholder = 'Codex cloud thread, read-only in CCC - reply in the Codex app…';
+      } else if (isEve) {
+        activeInputControls.ttyLabel.textContent = 'eve';
+        if (activeInput) activeInput.placeholder = 'eve session, read-only in CCC - the agent replies in its own chat…';
       } else if (isCodex) {
         activeInputControls.ttyLabel.textContent = live ? (state.liveStatus.tty || 'codex') : 'codex';
         if (activeInput) activeInput.placeholder = live ? 'Send to Codex terminal...' : 'Resume Codex and send...';
@@ -511,7 +517,7 @@
       // order. Previously we readOnly'd the input when both
       // can_headless_resume and can_app_resume were false, leaving the
       // user with a dead input bar and no way to type a follow-up.
-      const canSend = !isDevin && !isCodexCloud && (!isAntigravity || antigravityCanSendNow);
+      const canSend = !isDevin && !isCodexCloud && !isEve && (!isAntigravity || antigravityCanSendNow);
       if (activeInput) {
         const blockTyping = !canSend && !isAntigravity;
         activeInput.readOnly = blockTyping;
@@ -523,6 +529,8 @@
         activeSendBtn.title = blockSend
           ? (isCodexCloud
               ? 'Codex cloud thread, read-only in CCC'
+              : isEve
+              ? 'eve session, read-only in CCC'
               : isDevin
               ? 'Devin cloud sessions are read-only in CCC'
               : 'Open Antigravity to continue this app session')
@@ -875,6 +883,7 @@
     // Not gated on source: popout rows can carry 'interactive'.
     const isCodexCloud = !!state.currentSession.codex_cloud;
     const isGemini = state.currentSession.source === 'gemini';
+    const isEve = state.currentSession.source === 'eve';
     const isCursor = state.currentSession.source === 'cursor';
     const isAntigravity = state.currentSession.source === 'antigravity';
     const isHermes = state.currentSession.source === 'hermes';
@@ -888,10 +897,11 @@
     const hasSession = !!state.currentSession.id;
     if (hasSession && state.kanbanView) {
       state.$convPanelInput.classList.add('visible');
-      if (state.$cpTtyLabel) state.$cpTtyLabel.textContent = isPkood ? 'pkood' : (isCodexCloud ? 'cloud' : (isCodex ? (ls.tty || 'codex') : (isGemini ? (ls.tty || 'gemini') : (isCursor ? (ls.tty || 'cursor') : (isAntigravity ? (ls.tty || 'antigravity') : (isHermes ? 'hermes' : (isOpencode ? 'opencode' : (isKimi ? 'kimi' : (ls.tty || (live ? '' : 'offline'))))))))));
+      if (state.$cpTtyLabel) state.$cpTtyLabel.textContent = isPkood ? 'pkood' : (isCodexCloud ? 'cloud' : isEve ? 'eve' : (isCodex ? (ls.tty || 'codex') : (isGemini ? (ls.tty || 'gemini') : (isCursor ? (ls.tty || 'cursor') : (isAntigravity ? (ls.tty || 'antigravity') : (isHermes ? 'hermes' : (isOpencode ? 'opencode' : (isKimi ? 'kimi' : (ls.tty || (live ? '' : 'offline'))))))))));
       if (state.$cpInput) {
         if (isPkood) state.$cpInput.placeholder = 'Send to pkood agent...';
         else if (isCodexCloud) state.$cpInput.placeholder = 'Codex cloud thread, read-only in CCC - reply in the Codex app…';
+        else if (isEve) state.$cpInput.placeholder = 'eve session, read-only in CCC - the agent replies in its own chat…';
         else if (isCodex) state.$cpInput.placeholder = live ? 'Send to Codex terminal...' : 'Resume Codex and send...';
         else if (isGemini) state.$cpInput.placeholder = live ? 'Send to Gemini terminal...' : 'Resume Gemini and send...';
         else if (isCursor) state.$cpInput.placeholder = live ? 'Send to Cursor terminal...' : 'Resume Cursor and send...';
@@ -901,7 +911,7 @@
         else if (isKimi) state.$cpInput.placeholder = ls.live ? 'Send to Kimi session…' : 'Resume Kimi and send…';
         else if (live) state.$cpInput.placeholder = 'Send to terminal...';
         else state.$cpInput.placeholder = 'Send to terminal (offline)...';
-        const readOnly = isCodexCloud || (isAntigravity && !antigravityCanSendNow);
+        const readOnly = isCodexCloud || isEve || (isAntigravity && !antigravityCanSendNow);
         state.$cpInput.readOnly = readOnly;
         state.$cpInput.classList.toggle('is-readonly', readOnly);
       }

@@ -1997,11 +1997,11 @@
         return _FFV_ICON;
       },
       COMPACT_UNSUPPORTED_SOURCES() {
-        const COMPACT_UNSUPPORTED_SOURCES = new Set(['cursor', 'gemini', 'pkood', 'kimi']);
+        const COMPACT_UNSUPPORTED_SOURCES = new Set(['cursor', 'gemini', 'pkood', 'kimi', 'eve']);
         return COMPACT_UNSUPPORTED_SOURCES;
       },
       NON_CLAUDE_SOURCES() {
-        const NON_CLAUDE_SOURCES = new Set(['codex', 'gemini', 'cursor', 'antigravity', 'pkood', 'kimi', 'grok']);
+        const NON_CLAUDE_SOURCES = new Set(['codex', 'gemini', 'cursor', 'antigravity', 'pkood', 'kimi', 'grok', 'eve']);
         return NON_CLAUDE_SOURCES;
       },
       _convListRenderSig() {

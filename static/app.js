@@ -23007,6 +23007,8 @@
       if (spawnedLane) return spawnedLane;
       if (c && (c.spawned_via === 'ccc-ask' || c.spawned_kind === 'assistant')) return 'other';
       if (c && c.codex_cloud === true) return 'other';
+      // eve sessions are an agent's chats with people, read-only here.
+      if (c && (c.source === 'eve' || c.engine === 'eve')) return 'messages';
       if (_isHermesWorkerRow(c) || _isWatchTowerWorkerRow(c) || _isExternalSpawnRow(c)
         || _isAppRoutinePromptRow(c)) return 'workers';
       if (_isHermesMessageRow(c)) return 'messages';

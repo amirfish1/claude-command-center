@@ -9543,9 +9543,24 @@
       + '<span class="conv-avatar-engine" aria-hidden="true">' + getEngineSvg(presentation.engine) + '</span></span>';
   }
 
+  // eve sessions have no repo; the plain engine glyph is hidden at normal
+  // sidebar widths, so give them the same portrait with their export label
+  // ("Jimmy chats" -> JC) and the eve model mark.
+  function _eveSessionAvatarHtml(c, mobile = false) {
+    if (!c || (c.source !== 'eve' && c.engine !== 'eve')) return '';
+    const presentation = sessionIconPresentation(c, false);
+    const label = String(c.folder_label_chip || c.folder_label || 'eve');
+    return '<span class="conv-idea-avatar conv-repo-portrait' + (mobile ? ' wa-avatar wa-av' : ' conv-session-icon')
+      + (presentation.working ? ' is-working' : ' is-not-working') + '" style="--avatar-hue:' + (_hashHue(label) | 0) + '" role="img"'
+      + ' title="' + (0, sharedState.escapeAttr)(presentation.title) + '" aria-label="' + (0, sharedState.escapeAttr)(presentation.title) + '">'
+      + '<span class="conv-avatar-project">' + (0, sharedState.escapeHtml)(repoInitials('', label, 2)) + '</span>'
+      + _avatarModelBadgeHtml(presentation)
+      + '<span class="session-activity-dot" aria-hidden="true"></span></span>';
+  }
+
   function _repoSessionAvatarHtml(c, mobile = false) {
     const repoPath = sessionRepoAvatarPath(c);
-    if (!repoPath) return '';
+    if (!repoPath) return _eveSessionAvatarHtml(c, mobile);
     const presentation = sessionIconPresentation(c, false);
     const repo = String(c.folder_label || c.folder_label_chip || repoPath);
     const hue = Number.isFinite(c.folder_chip_hue) ? c.folder_chip_hue : _hashHue(repo);
