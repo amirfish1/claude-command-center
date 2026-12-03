@@ -1,0 +1,1 @@
+- eve sessions can now be written to from CCC when the export opts in with a loopback `send` target: the composer sends each message to the deployment (for example as a private note to the agent). Sessions without one stay read-only.

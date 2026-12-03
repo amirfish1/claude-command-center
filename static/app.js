@@ -44013,6 +44013,8 @@
         // tooltip. Same allowlist trap as goal below -- unnamed fields are
         // silently dropped by this shaping.
         codex_cloud: !!c.codex_cloud,
+        // eve export with a send target: the composer sends a note to the agent.
+        eve_writable: !!c.eve_writable,
         cloud: !!c.cloud,
         dot_name: c.dot_name || '',
         dot_root_id: c.dot_root_id || '',

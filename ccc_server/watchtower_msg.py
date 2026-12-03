@@ -1996,6 +1996,11 @@ def _inject_text_into_session_router(
     # before engine detection so a Kimi nudge cannot fall through to a Claude
     # resume and fail with an unrelated ``repo_required`` error.
     session_id = _core._canonical_kimi_session_id(session_id)
+    if _core._is_eve_session(session_id):
+        # eve exports: a writable one (send target in its header) takes the
+        # message through the deployment; the rest are read-only. Never a
+        # resume, which has no repo to run in.
+        return _core._eve_send_message(session_id, text)
     compact_in_flight = _core._compact_request_in_flight(session_id)
     is_codex = _core._is_codex_session(session_id)
     codex_send_options = {"idempotency_key": idempotency_key} if idempotency_key else {}

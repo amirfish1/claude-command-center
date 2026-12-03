@@ -19628,6 +19628,8 @@ _ARCHIVE_LIST_FIELDS = (
     # Codex cloud (dot/aeon) markers — additive; absent on local rows.
     "codex_cloud", "cloud", "cloud_degraded", "cloud_status",
     "dot_name", "dot_root_id",
+    # eve export with a send target (ccc_server/eve.py) — additive.
+    "eve_writable",
     "hermes_source", "hermes_origin", "hermes_profile", "hermes_chat_type",
     "hermes_tool_calls", "folder_label", "folder_path", "slug", "pinned_repo",
     "session_cwd", "session_cwd_exists", "session_cwd_is_worktree", "mtime",
@@ -50375,10 +50377,11 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
             announced_from, announced_from_error = _normalize_announced_from(payload)
             if not sid or (not text and not presentation_bootstrap and verb != "abort"):
                 self.send_json({"ok": False, "error": "missing session_id or text"})
-            elif _is_eve_session(sid):
-                # eve sessions are exported transcripts; CCC has no way to
-                # send into the eve deployment, and a resume attempt would
-                # only fail with repo_required.
+            elif _is_eve_session(sid) and (verb == "abort" or _eve_send_target(sid) is None):
+                # eve sessions are exported transcripts. Without a send target
+                # in the export CCC has no way into the deployment, and a
+                # resume attempt would only fail with repo_required. A
+                # writable one is routed by _inject_text_into_session.
                 self.send_json(_EVE_READ_ONLY_ERROR, 400)
             elif is_cloud_thread_id(sid):
                 # Codex cloud (dot/aeon) threads are read-only in CCC: the

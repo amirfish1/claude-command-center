@@ -73,6 +73,8 @@
       // Codex cloud (dot/aeon) thread: transcript renders read-only; the
       // composer is disabled because the cloud backend is never written to.
       codex_cloud: !!(row && row.codex_cloud === true),
+      // eve export with a send target in its header (see ccc_server/eve.py).
+      eve_writable: !!(row && row.eve_writable === true),
     };
     // Leaving new-session mode (sid set) drops the .is-new-session class
     // so the spawn-cwd picker hides and the workspace pill returns. The
@@ -386,9 +388,10 @@
     const isKimi = state.currentSession.source === 'kimi';
     const isOpencode = state.currentSession.source === 'opencode';
     const isDevin = state.currentSession.source === 'devin';
-    // eve sessions are exported transcripts: CCC can read them but has no
-    // way to send into the eve deployment.
-    const isEve = state.currentSession.source === 'eve';
+    // eve sessions are exported transcripts. CCC sends into one only when its
+    // export names a send target (eve_writable); the rest are read-only.
+    const isEve = state.currentSession.source === 'eve' && !state.currentSession.eve_writable;
+    const isEveWritable = state.currentSession.source === 'eve' && !!state.currentSession.eve_writable;
     const isDevinCli = state.currentSession.source === 'devin-cli';
     // A foreign host (Devin Desktop / Next, a sibling CCC) holds this
     // devin-cli session's lock: sends still queue and drain on release, but
@@ -461,6 +464,9 @@
       } else if (isEve) {
         activeInputControls.ttyLabel.textContent = 'eve';
         if (activeInput) activeInput.placeholder = 'eve session, read-only in CCC - the agent replies in its own chat…';
+      } else if (isEveWritable) {
+        activeInputControls.ttyLabel.textContent = 'eve';
+        if (activeInput) activeInput.placeholder = 'Private note to the agent - the chat does not see it…';
       } else if (isCodex) {
         activeInputControls.ttyLabel.textContent = live ? (state.liveStatus.tty || 'codex') : 'codex';
         if (activeInput) activeInput.placeholder = live ? 'Send to Codex terminal...' : 'Resume Codex and send...';
@@ -883,7 +889,8 @@
     // Not gated on source: popout rows can carry 'interactive'.
     const isCodexCloud = !!state.currentSession.codex_cloud;
     const isGemini = state.currentSession.source === 'gemini';
-    const isEve = state.currentSession.source === 'eve';
+    const isEve = state.currentSession.source === 'eve' && !state.currentSession.eve_writable;
+    const isEveWritable = state.currentSession.source === 'eve' && !!state.currentSession.eve_writable;
     const isCursor = state.currentSession.source === 'cursor';
     const isAntigravity = state.currentSession.source === 'antigravity';
     const isHermes = state.currentSession.source === 'hermes';
@@ -897,11 +904,12 @@
     const hasSession = !!state.currentSession.id;
     if (hasSession && state.kanbanView) {
       state.$convPanelInput.classList.add('visible');
-      if (state.$cpTtyLabel) state.$cpTtyLabel.textContent = isPkood ? 'pkood' : (isCodexCloud ? 'cloud' : isEve ? 'eve' : (isCodex ? (ls.tty || 'codex') : (isGemini ? (ls.tty || 'gemini') : (isCursor ? (ls.tty || 'cursor') : (isAntigravity ? (ls.tty || 'antigravity') : (isHermes ? 'hermes' : (isOpencode ? 'opencode' : (isKimi ? 'kimi' : (ls.tty || (live ? '' : 'offline'))))))))));
+      if (state.$cpTtyLabel) state.$cpTtyLabel.textContent = isPkood ? 'pkood' : (isCodexCloud ? 'cloud' : (isEve || isEveWritable) ? 'eve' : (isCodex ? (ls.tty || 'codex') : (isGemini ? (ls.tty || 'gemini') : (isCursor ? (ls.tty || 'cursor') : (isAntigravity ? (ls.tty || 'antigravity') : (isHermes ? 'hermes' : (isOpencode ? 'opencode' : (isKimi ? 'kimi' : (ls.tty || (live ? '' : 'offline'))))))))));
       if (state.$cpInput) {
         if (isPkood) state.$cpInput.placeholder = 'Send to pkood agent...';
         else if (isCodexCloud) state.$cpInput.placeholder = 'Codex cloud thread, read-only in CCC - reply in the Codex app…';
         else if (isEve) state.$cpInput.placeholder = 'eve session, read-only in CCC - the agent replies in its own chat…';
+        else if (isEveWritable) state.$cpInput.placeholder = 'Private note to the agent - the chat does not see it…';
         else if (isCodex) state.$cpInput.placeholder = live ? 'Send to Codex terminal...' : 'Resume Codex and send...';
         else if (isGemini) state.$cpInput.placeholder = live ? 'Send to Gemini terminal...' : 'Resume Gemini and send...';
         else if (isCursor) state.$cpInput.placeholder = live ? 'Send to Cursor terminal...' : 'Resume Cursor and send...';

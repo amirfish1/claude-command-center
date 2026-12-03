@@ -3247,6 +3247,7 @@
     'hermes_source', 'hermes_profile', 'hermes_chat_type', 'spawned_via',
     'model', 'runtime', 'git_branch', 'effective_branch', 'effective_kind',
     'worktree_label', 'explicitly_archived', 'spawned_kind', 'spawned_lane', 'codex_cloud',
+    'eve_writable',
   ];
         return ARCHIVE_SIDEBAR_CACHE_FIELDS;
       },

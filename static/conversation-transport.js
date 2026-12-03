@@ -383,6 +383,14 @@
         state.currentSession.codex_cloud = true;
         try { updateInputBar(); } catch (_) {}
       }
+      // eve: the transcript payload says whether the export takes messages;
+      // the sidebar's startup rows may not carry the flag yet.
+      if (data && typeof data.eve_writable === 'boolean' && state.currentSession
+          && state.currentSession.id === id
+          && !!state.currentSession.eve_writable !== data.eve_writable) {
+        state.currentSession.eve_writable = data.eve_writable;
+        try { updateInputBar(); } catch (_) {}
+      }
       // Re-anchor activeIndex to fetchPaneId — the user may have clicked
       // another conv (in either pane) while this fetch was in-flight, shifting
       // splitState.activeIndex away. Mirror the savedIdx/try/finally pattern

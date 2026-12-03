@@ -20,11 +20,13 @@ def _fresh_server():
     return importlib.import_module("server")
 
 
-def _write_session(folder: Path, sid=SID, cwd=None):
+def _write_session(folder: Path, sid=SID, cwd=None, send=None):
     meta = {"type": "eve_session_meta", "session_id": sid, "name": "Jimmy · Test Co",
             "model": "openai/gpt-test", "folder_label": "Jimmy chats"}
     if cwd:
         meta["cwd"] = cwd
+    if send:
+        meta["send"] = send
     records = [
         meta,
         {"type": "user", "timestamp": "2026-12-03T20:48:01Z",
@@ -190,3 +192,99 @@ def test_eve_write_endpoints_refuse_and_stream_tails(tmp_path, monkeypatch):
         httpd.shutdown()
         httpd.server_close()
         thread.join(timeout=2)
+
+
+def test_eve_send_block_only_accepts_loopback(tmp_path):
+    server = _fresh_server()
+    secret = str(tmp_path / "secret")
+    ok = {"url": "http://127.0.0.1:3211/ccc/send", "chat": "chat-1", "secret_file": secret}
+    assert server._eve_send_block({"send": ok})["port"] == 3211
+    for bad in (
+        dict(ok, url="http://example.com/ccc/send"),
+        dict(ok, url="https://127.0.0.1/ccc/send"),
+        dict(ok, url="http://127.0.0.1.example.com/x"),
+        dict(ok, secret_file="relative/secret"),
+        dict(ok, chat=""),
+    ):
+        assert server._eve_send_block({"send": bad}) is None, bad
+    assert server._eve_send_block({}) is None
+
+
+def test_writable_eve_session_sends_note_to_its_gateway(tmp_path, monkeypatch):
+    """With a send target the composer's message reaches the deployment as
+    {chat, text} with the secret header; other write endpoints stay refused."""
+    import http.server
+    import threading
+    import urllib.error
+    import urllib.request
+
+    received = []
+
+    class Gateway(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+            received.append((self.path, self.headers.get("x-pilot-gateway-secret"), json.loads(body)))
+            out = json.dumps({"ok": True, "status": "completed", "private": True, "posted": False}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(out)))
+            self.end_headers()
+            self.wfile.write(out)
+
+        def log_message(self, *args):
+            pass
+
+    gateway = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Gateway)
+    gw_thread = threading.Thread(target=gateway.serve_forever, daemon=True)
+    gw_thread.start()
+
+    server = _fresh_server()
+    folder = tmp_path / "eve-sessions"
+    monkeypatch.setattr(server, "EVE_SESSIONS_DIR", folder)
+    secret_file = tmp_path / "gateway-secret"
+    secret_file.write_text("sk-ant-test-XXXX\n")
+    _write_session(folder, send={
+        "url": f"http://127.0.0.1:{gateway.server_address[1]}/ccc/send",
+        "chat": "chat-1", "secret_file": str(secret_file),
+    })
+    row = server.find_eve_conversations(include_old=True, repo_only=False)[0]
+    assert row["eve_writable"] is True and row["read_only"] is False
+    assert "eve_writable" in server._ARCHIVE_LIST_FIELDS, "the sidebar list must carry the flag"
+
+    httpd, thread, base = _serve(server)
+    try:
+        def post(path, body):
+            req = urllib.request.Request(base + path, data=json.dumps(body).encode(), method="POST",
+                                         headers={"Content-Type": "application/json"})
+            try:
+                with urllib.request.urlopen(req, timeout=10) as resp:
+                    return resp.status, json.loads(resp.read().decode())
+            except urllib.error.HTTPError as exc:
+                return exc.code, json.loads(exc.read().decode())
+
+        status, data = post("/api/inject-input", {"session_id": SID, "text": "What did they ask for?"})
+        assert status == 200 and data["ok"] is True, data
+        assert data.get("via") == "eve"
+        assert received == [("/ccc/send", "sk-ant-test-XXXX", {"chat": "chat-1", "text": "What did they ask for?"})]
+
+        for path, body in (("/api/inject-esc", {"session_id": SID}), (f"/api/session/{SID}/force-restart", {})):
+            status, data = post(path, body)
+            assert status == 400 and data["read_only"] is True, path
+        assert len(received) == 1
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+        thread.join(timeout=2)
+        gateway.shutdown()
+        gateway.server_close()
+        gw_thread.join(timeout=2)
+
+
+def test_writable_eve_send_reports_gateway_refusal(tmp_path, monkeypatch):
+    server = _fresh_server()
+    folder = tmp_path / "eve-sessions"
+    monkeypatch.setattr(server, "EVE_SESSIONS_DIR", folder)
+    _write_session(folder, send={"url": "http://127.0.0.1:9/ccc/send", "chat": "chat-1",
+                                 "secret_file": str(tmp_path / "missing-secret")})
+    result = server._eve_send_message(SID, "hello")
+    assert result["ok"] is False and "secret" in result["error"]

@@ -33,13 +33,22 @@ appear with their transcripts, but cannot be spawned or steered from CCC yet.
 Devin cloud API sessions are also read-only; local Devin CLI sessions are
 spawnable.
 
-**eve** agent sessions are read-only too. eve keeps sessions in its own
+**eve** agent sessions are read-only unless the export opts in. eve keeps sessions in its own
 server, so an eve deployment exports each session as a JSONL transcript into
 `~/.claude/command-center/eve-sessions/<uuid>.jsonl` (or `CCC_EVE_SESSIONS_DIR`):
 a first `eve_session_meta` record (`session_id`, `name`, `model`, optional
 `cwd`), then Claude-style `user` / `assistant` records with text, `tool_use` and
 `tool_result` blocks. Sessions without `cwd` list in every repo. The format is
 documented in `ccc_server/eve.py`.
+
+An export makes a session writable by adding a `send` block to its header:
+`{"url": "http://127.0.0.1:<port>/<path>", "chat": "<id>", "secret_file": "<absolute path>"}`.
+The composer then POSTs each message to that URL as `{"chat", "text"}` with the
+file's contents in the `x-pilot-gateway-secret` header. Only loopback `http`
+URLs are accepted, redirects aren't followed, and the secret is read at send
+time and never logged. The deployment decides what a message means (for
+example a private note to the agent) and rewrites the export afterwards. Esc,
+force-restart and open-terminal stay refused for every eve session.
 
 ## Models and reasoning effort
 

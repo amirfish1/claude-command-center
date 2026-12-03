@@ -10,15 +10,28 @@ Claude-style ``user``/``assistant`` records with text, ``tool_use`` and
      "model": "...", "eve_session_id": "...", "cwd": "/optional/repo"}
 
 Without ``cwd`` a session isn't tied to a repo and lists in every repo, like
-Hermes chats. CCC never writes these files and can't send into the session.
+Hermes chats. CCC never writes these files. A session is read-only unless its
+header carries a send target::
+
+    "send": {"url": "http://127.0.0.1:<port>/<path>", "chat": "<chat id>",
+             "secret_file": "/path/to/secret"}
+
+Then a message typed in CCC is POSTed there as ``{"chat", "text"}`` with the
+secret (read at send time, never logged) in ``x-pilot-gateway-secret``. Only
+loopback URLs are accepted, and redirects are not followed. What the
+deployment does with the message (for example a private note to the agent) is
+up to it; it rewrites the export afterwards, and CCC shows the result.
 Rows are cached by each file's (mtime, size), so a scan only re-reads files
 that changed.
 """
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
+import threading as _threading_mod
+from urllib.parse import urlsplit
 from pathlib import Path
 import threading
 import time
@@ -30,8 +43,9 @@ from ccc_server import core as _core
 _EVE_ROW_CACHE = {}  # path -> ((mtime_ns, size), row)
 
 # Returned by every write endpoint (send, Esc, force-restart, open terminal)
-# for an eve session, so a stale or scripted client gets a clear refusal
-# instead of a resume attempt that fails with repo_required.
+# for an eve session (and by send when its export has no send target), so a
+# stale or scripted client gets a clear refusal instead of a resume attempt
+# that fails with repo_required.
 _EVE_READ_ONLY_ERROR = {
     "ok": False,
     "error": "eve session, read-only in CCC",
@@ -92,6 +106,103 @@ def _eve_metadata(records):
     return {}
 
 
+_EVE_LOOPBACK_HOSTS = {"127.0.0.1", "::1", "localhost"}
+_EVE_SECRET_MAX_BYTES = 4096
+_EVE_SEND_FAST_FAIL_S = 4.0
+_EVE_SEND_TIMEOUT_S = 600
+
+
+def _eve_send_block(meta):
+    """The validated send target from a session header, or None (read-only)."""
+    send = meta.get("send") if isinstance(meta, dict) else None
+    if not isinstance(send, dict):
+        return None
+    url = str(send.get("url") or "")
+    chat = str(send.get("chat") or "")
+    secret_file = str(send.get("secret_file") or "")
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError:
+        return None
+    if parts.scheme != "http" or (parts.hostname or "") not in _EVE_LOOPBACK_HOSTS:
+        return None
+    if not chat or not secret_file or not Path(secret_file).is_absolute():
+        return None
+    return {"host": parts.hostname, "port": port or 80, "path": parts.path or "/",
+            "chat": chat, "secret_file": secret_file}
+
+
+def _eve_send_target(session_id):
+    path = _eve_session_path(session_id)
+    if path is None or not path.is_file():
+        return None
+    return _eve_send_block(_eve_metadata(_eve_read_records(path)))
+
+
+def _eve_post(target, text):
+    """POST one message to the deployment. Returns a result dict."""
+    try:
+        with open(target["secret_file"], "rb") as fh:
+            secret = fh.read(_EVE_SECRET_MAX_BYTES + 1).decode("utf-8", "replace").strip()
+    except OSError:
+        return {"ok": False, "error": "eve send secret unreadable"}
+    if not secret or len(secret) > _EVE_SECRET_MAX_BYTES:
+        return {"ok": False, "error": "eve send secret unreadable"}
+    body = json.dumps({"chat": target["chat"], "text": text}).encode("utf-8")
+    conn = http.client.HTTPConnection(target["host"], target["port"], timeout=_EVE_SEND_TIMEOUT_S)
+    try:
+        conn.request("POST", target["path"], body=body, headers={
+            "content-type": "application/json",
+            "x-pilot-gateway-secret": secret,
+        })
+        resp = conn.getresponse()
+        raw = resp.read(65536)
+        status = resp.status
+    except (OSError, http.client.HTTPException) as exc:
+        return {"ok": False, "error": f"eve gateway unreachable: {exc.__class__.__name__}"}
+    finally:
+        conn.close()
+    try:
+        data = json.loads(raw.decode("utf-8", "replace") or "{}")
+    except ValueError:
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    if 200 <= status < 300 and data.get("ok", True):
+        return {"ok": True, "status": data.get("status"), "posted": bool(data.get("posted"))}
+    return {"ok": False, "error": f"eve gateway refused ({status} {data.get('code') or data.get('error') or ''})".strip()}
+
+
+def _eve_send_message(session_id, text):
+    """Send a typed message to a writable eve session.
+
+    The deployment answers only after the agent's turn, which can take a
+    minute, so the POST runs on a thread. Fast failures (gateway down, bad
+    secret, unknown chat) come back to the composer; a turn still running
+    after a few seconds is reported as delivered and finishes on its own.
+    """
+    target = _eve_send_target(session_id)
+    if target is None:
+        return dict(_EVE_READ_ONLY_ERROR)
+    outcome = {}
+
+    def run():
+        outcome.update(_eve_post(target, text))
+        if outcome.get("ok"):
+            _core._log_activity("inject", "EVE_SENT", f"{session_id} posted_to_chat={outcome.get('posted')}")
+        else:
+            _core._log_activity("inject", "EVE_SEND_FAILED", f"{session_id} {outcome.get('error')}")
+
+    worker = _threading_mod.Thread(target=run, name=f"eve-send-{session_id[:8]}", daemon=True)
+    worker.start()
+    worker.join(_EVE_SEND_FAST_FAIL_S)
+    if outcome and not outcome.get("ok"):
+        return {"ok": False, "error": outcome.get("error") or "eve send failed", "via": "eve"}
+    return {"ok": True, "via": "eve", "delivered": True, "effect": "delivered",
+            "turn_finished": bool(outcome)}
+
+
 def _eve_session_cwd(session_id):
     path = _eve_session_path(session_id)
     if path is None:
@@ -116,8 +227,12 @@ def _parse_eve_conversation(session_id, after_line=0):
     path = _eve_session_path(session_id)
     if path is None or not path.is_file():
         return {"events": [], "last_line": 0}
-    events, last = _eve_events(_eve_read_records(path), after_line)
-    return {"events": events, "last_line": last}
+    records = _eve_read_records(path)
+    events, last = _eve_events(records, after_line)
+    # Authoritative composer mode for the open pane (the sidebar's startup
+    # projections don't carry it).
+    writable = _eve_send_block(_eve_metadata(records)) is not None
+    return {"events": events, "last_line": last, "eve_writable": writable}
 
 
 def _eve_text(record):
@@ -159,7 +274,8 @@ def _eve_build_row(path, stat):
         "archived": False, "trashed": False, "verified": False, "pinned_repo": False,
         "last_interacted": None, "is_live": False, "spawn_pid": None,
         "parent_session_id": "", "needs_approval": False, "needs_approval_message": "",
-        "model": meta.get("model") or "", "reasoning_effort": "", "read_only": True,
+        "model": meta.get("model") or "", "reasoning_effort": "",
+        "read_only": _eve_send_block(meta) is None, "eve_writable": _eve_send_block(meta) is not None,
     }
 
 
