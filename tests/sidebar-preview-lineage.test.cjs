@@ -67,10 +67,29 @@ test('the rendered desktop outcome includes the loading message without a footer
     _childLaneRow: true, isBacklogRow: false, isGithubPrRow: false,
     escapeHtml: String, escapeAttr: String,
     rowHandoff: () => null, sessionAttentionStep: () => null, attentionChipsHtml: () => '',
+    _nowSec: Math.floor(Date.now() / 1000),
   });
   assert.match(html, /data-label="Loading"/);
   assert.match(html, /Loading session status…/);
   assert.doesNotMatch(html, /conv-ready-close|conv-quick-action/);
+});
+
+test('a lane idle over a day drops its Update text so the full title shows', () => {
+  const start = app.indexOf('      // Outcome line (GOAL-1)');
+  const end = app.indexOf('      const _outcomeInline =', start);
+  const now = Math.floor(Date.now() / 1000);
+  const render = (modified, childLane) => {
+    const row = { id: 'lane', modified, session_state: { did: 'Answered the question.' } };
+    return vm.runInNewContext('(function () {' + app.slice(start, end) + '\nreturn outcomeHtml; })()', {
+      c: row, _outView: loadRowOutcomeView()(row), _readyToCloseRow: false,
+      _childLaneRow: childLane, isBacklogRow: false, isGithubPrRow: false,
+      escapeHtml: String, escapeAttr: String, _nowSec: now,
+      rowHandoff: () => null, sessionAttentionStep: () => null, attentionChipsHtml: () => '',
+    });
+  };
+  assert.match(render(now - 3600, true), /data-label="Update"/, 'a recent lane keeps its update');
+  assert.equal(render(now - 2 * 86400, true), '', 'a day-old lane shows only its title');
+  assert.match(render(now - 2 * 86400, false), /data-label="Update"/, 'top-level rows are unchanged');
 });
 
 test('a standalone lane has parent navigation on desktop and phone', () => {

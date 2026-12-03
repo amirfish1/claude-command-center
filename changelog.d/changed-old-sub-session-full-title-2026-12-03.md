@@ -1,0 +1,1 @@
+- Sub-sessions idle for more than a day no longer show a clipped "Update: …" line, so the row shows the sub-session's full name.

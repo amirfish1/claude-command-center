@@ -25124,7 +25124,14 @@
           + (_latest ? ((_did || _hasNext) ? '\n' : '') + 'Last reply: ' + _latest : '') + _assessmentTip;
         // A finished row's label is its Close button, after the text.
         const _closeBtn = _readyToCloseRow && _outView.offerClose;
-        outcomeHtml = _stepText
+        // A sub-session idle for over a day is history: its truncated
+        // "Update: ..." squeezes the title and says nothing at that width.
+        // Drop it so the lane shows its full name; opening the lane shows the
+        // reply. Working, Next and Close states still show.
+        const _staleChildUpdate = _childLaneRow && _kind === 'update' && _label === 'Update'
+          && !_closeBtn && !c._statusLoading
+          && (c.modified || c.last_interacted || 0) < _nowSec - 86400;
+        outcomeHtml = _staleChildUpdate ? '' : _stepText
           ? '<div class="conv-outcome is-next-step is-inline is-' + _kind + (_closeBtn ? ' has-close-btn' : '') + '" title="' + escapeAttr(_outTip) + '">'
             + '<span class="conv-outcome-step" data-label="' + escapeAttr(_label) + '">' + escapeHtml(_stepText) + '</span>'
             + (_closeBtn ? readyToCloseArchiveHtml() : '')
