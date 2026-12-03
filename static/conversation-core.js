@@ -7679,7 +7679,7 @@
   }
 
   function loadRowDecisionReply(row) {
-    if (typeof window !== 'undefined' && window.matchMedia && !window.matchMedia('(max-width: 1200px) and (pointer: coarse), (max-width: 700px)').matches) return;
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function' || !window.matchMedia('(max-width: 1200px) and (pointer: coarse), (max-width: 700px)').matches) return;
     const host = row.querySelector('.wa-decision-reply');
     if (!host) return;
     const sid = row.dataset.sessionId;
@@ -7889,7 +7889,7 @@
         const check = candidate && sharedState._rowInvestigationChecks.get(candidate.sid);
         if (check && check.key === candidate.key && (check.pending || check.until > Date.now())) candidate = null;
       }
-      const needsReply = matchMedia('(max-width: 1200px) and (pointer: coarse), (max-width: 700px)').matches && !!row.querySelector('.wa-decision-reply');
+      const needsReply = typeof matchMedia === 'function' && matchMedia('(max-width: 1200px) and (pointer: coarse), (max-width: 700px)').matches && !!row.querySelector('.wa-decision-reply');
       return { candidate, needsReply, rect: visibilityOnly && (needsReply || candidate?.investigation) ? row.getBoundingClientRect() : null };
     });
     rows.forEach((row, rowIndex) => {
