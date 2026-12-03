@@ -1,0 +1,1 @@
+- On desktop, an off AUTO toggle under a sidebar row's avatar now appears on hover, so those rows shrink to their text instead of reserving a 76px minimum height.

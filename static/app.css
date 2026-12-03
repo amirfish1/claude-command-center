@@ -35396,6 +35396,13 @@ body.ccc-spawn-cwd-collapsed .conv-input-context.visible.is-new-session { grid-t
   transition: opacity 0.12s ease;
 }
 #convList .conv-item .conv-main-row.has-inline-step > .conv-auto-switch { top: 58px; left: calc(var(--conv-icon-left) + 7px); }
+/* An off AUTO toggle carries no information, yet reserving room for it under
+   the avatar made every row 76px tall. With a pointer, show it on hover only
+   and let the row shrink to its text. */
+@media (hover: hover), (min-width: 1201px) {
+  #convList .conv-item .conv-main-row.has-inline-step:has(> .conv-auto-switch.is-off):not(:has(> .conv-avatar-stack > .conv-avatar-ticket)) { min-height: 0; }
+  #convList .conv-item:not(:hover):not(:focus-within) .conv-main-row.has-inline-step > .conv-auto-switch.is-off { visibility: hidden; }
+}
 #convList .conv-item .wa-av-col > .conv-auto-switch { position: static; flex: 0 0 auto; opacity: 0.7; }
 #convList .conv-item:hover .conv-main-row > .conv-auto-switch.is-off { opacity: 0.85; }
 #convList .conv-item .conv-main-row > .conv-auto-switch.is-on,
