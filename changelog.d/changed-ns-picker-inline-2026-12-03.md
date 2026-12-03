@@ -1,0 +1,1 @@
+- The new-session engine, model and effort controls now appear directly under the selected-model line instead of inside the floating ranked list.

@@ -1955,6 +1955,9 @@
           <section class="ns-advisor" id="nsComposerAdvisor" aria-label="Session thinking" hidden></section>
           <details class="ns-model-overrides" id="nsModelOverrides">
             <summary><span id="nsSelectedModel" aria-live="polite"></span><span class="ns-model-change">Change</span></summary>
+            <!-- Engine/model/effort sit inline right under the selection line; the
+                 ranked list floats above as a popover. -->
+            <div class="ns-model-override-selects" id="nsModelOverrideSelects"></div>
             <!-- One floating panel: ranked models with their allowance, then manual overrides. -->
             <div class="ns-model-panel" id="nsModelPanel">
             <div class="ns-model-panel-head" id="nsModelPanelHead"></div>
@@ -1962,8 +1965,6 @@
               <span class="conv-model-picker-label">Model</span>
               <div class="conv-model-picker-chips" id="nsModelPickerPills"></div>
             </div>
-            <!-- Detailed engine/model/effort choices follow the ranked shortcuts. -->
-            <div class="ns-model-override-selects" id="nsModelOverrideSelects"></div>
             <div class="ns-model-account-options">
                 <span id="codexAccountRow" class="codex-account-row" hidden>
                   <label for="codexAccountSelect">Codex account</label>

@@ -37033,7 +37033,7 @@ body.mobile-home-measuring .mobile-home-quick { transition: none !important; }
 #nsModelPanel .ns-rank-top .ns-advisor-depth button { border: 0; border-radius: 0; padding: 3px 12px; font-size: 12px; color: var(--text-muted); }
 #nsModelPanel .ns-rank-top .ns-advisor-depth button[aria-pressed="true"] { color: var(--accent, #58a6ff); background: color-mix(in srgb, var(--accent, #58a6ff) 15%, var(--bg)); }
 #nsModelPanel .ns-advisor-error:empty { display: none; }
-#nsModelOverrides #nsModelPanel.is-ordering > :is(.conv-model-picker-inner, .ns-model-override-selects, .ns-model-account-options) { display: none; }
+#nsModelOverrides #nsModelPanel.is-ordering > :is(.conv-model-picker-inner, .ns-model-account-options) { display: none; }
 #nsModelOverrides:not(.is-legacy) .conv-model-picker-inner { display: block; margin: 0; padding: 0; border: 0; }
 #nsModelOverrides:not(.is-legacy) > .ns-model-panel > * { flex: 0 0 auto; }
 #nsModelOverrides:not(.is-legacy) > .ns-model-panel > .conv-model-picker-inner { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
@@ -37042,7 +37042,7 @@ body.mobile-home-measuring .mobile-home-quick { transition: none !important; }
    open nothing is being typed (tapping the composer dismisses it). */
 .conv-model-picker-strip:has(> #nsModelOverrides[open]:not(.is-legacy)) { overflow: visible !important; }
 #nsModelOverrides:not(.is-legacy) .conv-model-picker-label { display: none; }
-#nsModelOverrides:not(.is-legacy) .ns-model-override-selects { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+#nsModelOverrides:not(.is-legacy) > .ns-model-override-selects { margin: 4px 0 2px; }
 .conv-model-picker-chips.is-depth-ranked { width: 100%; min-width: 0; gap: 4px 6px; container-type: inline-size; }
 .is-depth-ranked > .ns-pick-row {
   order: 0; flex: 1 0 100%; box-sizing: border-box; display: grid; align-items: center; gap: 4px 8px;
@@ -37274,7 +37274,6 @@ select.ccc-slider-source {
 }
 /* New-session panel order: picks row first, then suggested shortcuts under a rule. */
 #nsModelPanel > .ns-model-panel-head { order: 0; }
-#nsModelPanel > .ns-model-override-selects { order: 1; margin-top: 10px; }
 #nsModelPanel > .ns-model-account-options { order: 2; }
 #nsModelPanel > .conv-model-picker-inner { order: 3; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
 #nsModelPanel > .conv-model-picker-inner > .conv-model-picker-label { text-transform: none; letter-spacing: 0; font-size: 12px; color: var(--text-muted); }
