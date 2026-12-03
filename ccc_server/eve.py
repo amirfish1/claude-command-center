@@ -30,6 +30,7 @@ from __future__ import annotations
 import http.client
 import json
 import os
+import re
 import threading as _threading_mod
 from urllib.parse import urlsplit
 from pathlib import Path
@@ -210,15 +211,82 @@ def _eve_session_cwd(session_id):
     return _eve_metadata(_eve_read_records(path)).get("cwd") or None
 
 
+_EVE_TICKET_VERB_RE = re.compile(r"^[a-z][a-z0-9-]{0,23}$")
+_EVE_TICKET_REF_RE = re.compile(r"^[A-Z][A-Z0-9_]*-[A-Za-z0-9]{1,24}$")
+_EVE_TICKET_REF_KEYS = ("ref", "id", "requestId", "request_id", "ticket")
+
+
+def _eve_ticket_tools(meta):
+    """Tool name -> WatchTower verb, from the export's opt-in mapping."""
+    raw = meta.get("ticket_tools")
+    if not isinstance(raw, dict):
+        return {}
+    return {str(k): v for k, v in raw.items()
+            if isinstance(k, str) and isinstance(v, str) and _EVE_TICKET_VERB_RE.match(v)}
+
+
+def _eve_ticket_ref(value):
+    """A ticket ref from a tool input dict or a JSON tool result, or None."""
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except (TypeError, ValueError):
+            return None
+    if not isinstance(value, dict):
+        return None
+    for key in _EVE_TICKET_REF_KEYS:
+        ref = value.get(key)
+        if isinstance(ref, str) and _EVE_TICKET_REF_RE.match(ref):
+            return ref
+    return None
+
+
+def _eve_result_text(block):
+    content = block.get("content")
+    if isinstance(content, list):
+        return "".join(b.get("text", "") for b in content if isinstance(b, dict))
+    return content if isinstance(content, str) else ""
+
+
+def _eve_ticket_labels(records, tools):
+    """tool_use id -> chip label like "wt add · REQ-1", for mapped tools."""
+    if not tools:
+        return {}
+    uses, results = {}, {}
+    for record in records:
+        content = (record.get("message") or {}).get("content")
+        for block in content if isinstance(content, list) else []:
+            if not isinstance(block, dict):
+                continue
+            if block.get("type") == "tool_use" and block.get("name") in tools and block.get("id"):
+                uses[block["id"]] = block
+            elif block.get("type") == "tool_result" and block.get("tool_use_id"):
+                results[block["tool_use_id"]] = block
+    labels = {}
+    for use_id, block in uses.items():
+        result = results.get(use_id)
+        ref = None
+        if result is not None and not result.get("is_error"):
+            ref = _eve_ticket_ref(_eve_result_text(result))
+        ref = ref or _eve_ticket_ref(block.get("input"))
+        labels[use_id] = "wt " + tools[block["name"]] + (" · " + ref if ref else "")
+    return labels
+
+
 def _eve_events(records, after_line=0):
     events = []
     line = 0
+    labels = _eve_ticket_labels(records, _eve_ticket_tools(_eve_metadata(records)))
     for record in records:
         if record.get("type") == "eve_session_meta":
             continue
         line += 1
         parsed = _core._parse_conversation_event(record, line)
         if parsed:
+            for block in parsed.get("blocks") or ():
+                label = labels.get(block.get("id")) if block.get("kind") == "tool_use" else None
+                if label:
+                    block["cc_orch"] = [label]
             events.append(parsed)
     return [e for e in events if e["line"] > after_line], line
 

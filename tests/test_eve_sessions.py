@@ -288,3 +288,55 @@ def test_writable_eve_send_reports_gateway_refusal(tmp_path, monkeypatch):
                                  "secret_file": str(tmp_path / "missing-secret")})
     result = server._eve_send_message(SID, "hello")
     assert result["ok"] is False and "secret" in result["error"]
+
+
+def test_eve_ticket_tools_become_watchtower_chip_labels(tmp_path, monkeypatch):
+    server = _fresh_server()
+    folder = tmp_path / "eve-sessions"
+    monkeypatch.setattr(server, "EVE_SESSIONS_DIR", folder)
+
+    def use(cid, name, inp):
+        return {"type": "assistant", "message": {"role": "assistant", "content": [
+            {"type": "tool_use", "id": cid, "name": name, "input": inp}]}}
+
+    def result(cid, text, error=False):
+        return {"type": "user", "message": {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": cid, "content": text, "is_error": error}]}}
+
+    def write(meta_extra):
+        meta = {"type": "eve_session_meta", "session_id": SID, "name": "Jimmy · Test Co", **meta_extra}
+        records = [
+            meta,
+            use("c1", "file_request", {"title": "Mentions REQ-999 in prose"}),
+            result("c1", json.dumps({"filed": True, "id": "REQ-b06b26", "status": "open"})),
+            use("c2", "add_to_request", {"requestId": "REQ-b06b26", "note": "more"}),
+            result("c2", json.dumps({"added": True, "requestId": "REQ-b06b26"})),
+            use("c3", "list_my_requests", {}),
+            result("c3", json.dumps([{"id": "REQ-b06b26"}, {"id": "REQ-cbb940"}])),
+            use("c4", "file_request", {"title": "failed"}),
+            result("c4", "boom", error=True),
+            use("c5", "check_domains", {"id": "REQ-1"}),
+        ]
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"{SID}.jsonl").write_text("\n".join(json.dumps(r) for r in records) + "\n")
+
+    def labels():
+        out = {}
+        for e in server._parse_eve_conversation(SID)["events"]:
+            for b in e.get("blocks") or []:
+                if b.get("kind") == "tool_use":
+                    out[b["id"]] = b.get("cc_orch")
+        return out
+
+    write({"ticket_tools": {"file_request": "add", "add_to_request": "note",
+                            "list_my_requests": "list", "check_domains": "Bad Verb!"}})
+    assert labels() == {
+        "c1": ["wt add · REQ-b06b26"],   # ref from the result, not the prose input
+        "c2": ["wt note · REQ-b06b26"],
+        "c3": ["wt list"],               # a list result names no single ticket
+        "c4": ["wt add"],                # failed call: no ref
+        "c5": None,                      # invalid verb is ignored
+    }
+
+    write({})
+    assert set(labels().values()) == {None}, "sessions without the mapping are unchanged"

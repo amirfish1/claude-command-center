@@ -50,6 +50,13 @@ time and never logged. The deployment decides what a message means (for
 example a private note to the agent) and rewrites the export afterwards. Esc,
 force-restart and open-terminal stay refused for every eve session.
 
+An export can also map its ticket tools to WatchTower verbs with
+`"ticket_tools": {"<tool name>": "<verb>"}` (for example
+`{"file_request": "add", "add_to_request": "note"}`). Compact view then shows
+each mapped call as the purple WatchTower chip, `wt add · REQ-1`. The ref comes
+from the tool result's `ref`, `id` or `requestId` field, else the same field in
+the tool input. Unmapped tools and sessions without the mapping are unchanged.
+
 ## Models and reasoning effort
 
 Where an engine has no effort ladder, CCC hides the control. An API

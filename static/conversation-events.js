@@ -1366,7 +1366,7 @@
             // A permission prompt must never collapse into the "Ran N commands"
             // group — the option buttons are the only way to answer it.
             if (b.approval_required) hasNonTool = true;
-            blockParts.push('<div class="tool-call' + toolClass + detail.className + commandClass + acpPermClass + toolStatusClass + '" data-tool-detail="' + escapeAttr(detail.full) + '" data-cc-orch="' + escapeAttr(Array.from(_ccOrchScan(b.command || detail.full)).join('|')) + '" data-tool-source="' + escapeAttr(source) + '" data-tool-use-id="' + escapeAttr(toolUseId) + '">'
+            blockParts.push('<div class="tool-call' + toolClass + detail.className + commandClass + acpPermClass + toolStatusClass + '" data-tool-detail="' + escapeAttr(detail.full) + '" data-cc-orch="' + escapeAttr(Array.from(_ccOrchScan(b.command || detail.full, new Set(Array.isArray(b.cc_orch) ? b.cc_orch.map(String) : []))).join('|')) + '" data-tool-source="' + escapeAttr(source) + '" data-tool-use-id="' + escapeAttr(toolUseId) + '">'
               + '<span class="arrow">-></span> '
               + sourceHtml
               + '<span class="tool-name" data-tool-name="' + escapeAttr(b.name || '') + '">' + escapeHtml(displayName) + '</span>'
