@@ -37018,7 +37018,7 @@ body.mobile-home-measuring .mobile-home-quick { transition: none !important; }
   box-shadow: 0 12px 34px color-mix(in srgb, #000 24%, transparent);
 }
 #nsModelPanel .ns-model-panel-head:empty { display: none; }
-#nsModelPanel .ns-advisor-result { display: flex; flex-direction: column; gap: 1px; padding: 8px 11px; border-radius: 9px; background: color-mix(in srgb, var(--green) 14%, transparent); }
+#nsModelPanel .ns-advisor-result { display: flex; flex-direction: column; gap: 1px; margin: 0; padding: 8px 11px; border-radius: 9px; background: color-mix(in srgb, var(--green) 14%, transparent); }
 #nsModelPanel .ns-advisor-result > strong { font-size: 13px; }
 #nsModelPanel .ns-advisor-result > span, #nsModelPanel .ns-panel-note { color: var(--text-muted); font-size: 11.5px; line-height: 1.4; margin: 0; }
 #nsModelPanel .ns-panel-bar { display: flex; align-items: center; gap: 12px; margin: 10px 0 6px; }
@@ -37043,18 +37043,19 @@ body.mobile-home-measuring .mobile-home-quick { transition: none !important; }
 .conv-model-picker-strip:has(> #nsModelOverrides[open]:not(.is-legacy)) { overflow: visible !important; }
 #nsModelOverrides:not(.is-legacy) .conv-model-picker-label { display: none; }
 #nsModelOverrides:not(.is-legacy) .ns-model-override-selects { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
-.conv-model-picker-chips.is-depth-ranked { gap: 4px 6px; }
+.conv-model-picker-chips.is-depth-ranked { width: 100%; min-width: 0; gap: 4px 6px; container-type: inline-size; }
 .is-depth-ranked > .ns-pick-row {
-  order: 0; flex: 1 0 100%; box-sizing: border-box; display: grid; align-items: center; column-gap: 9px;
-  grid-template-columns: 26px 18px minmax(0, 1fr) 132px 74px 150px;
+  order: 0; flex: 1 0 100%; box-sizing: border-box; display: grid; align-items: center; gap: 4px 8px;
+  grid-template-columns: 20px 18px minmax(0, 1fr) 17% 58px 142px;
   height: auto; min-height: 38px; padding: 4px 10px 4px 8px; border-radius: 9px;
   background: var(--bg); color: var(--text); font-size: 12.5px; font-weight: 500; text-align: left; white-space: normal;
 }
 .is-depth-ranked > .ns-pick-row.is-unavailable { opacity: .5; border: 1px dashed var(--border); cursor: default; }
 .is-depth-ranked > .ns-pick-row.is-selected { background: color-mix(in srgb, #a371f7 13%, var(--bg)); }
 .is-depth-ranked > .ns-pick-row .ns-model-rank { font-weight: 700; font-variant-numeric: tabular-nums; }
-.ns-pick-name { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
-.ns-pick-name > b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ns-pick-name { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; overflow-wrap: anywhere; }
+.ns-pick-name > b { font-weight: 600; }
+.ns-pick-row.is-unavailable > .ns-pick-name { grid-column: 3 / -1; }
 .ns-pick-name > small { display: flex; align-items: center; flex-wrap: wrap; gap: 0 6px; font-size: 10.5px; font-weight: 400; color: var(--text-muted); }
 .ns-pick-name .ns-pace-token { font-style: normal; font-size: 10px; padding: 0 5px; border-radius: 5px; font-weight: 600; color: var(--accent, #58a6ff); background: color-mix(in srgb, var(--accent, #58a6ff) 13%, transparent); }
 .ns-pick-name .ns-pace-token.is-warn { color: var(--orange); background: color-mix(in srgb, var(--orange) 15%, transparent); }
@@ -37067,11 +37068,18 @@ body.mobile-home-measuring .mobile-home-quick { transition: none !important; }
 .ns-pick-mark { top: -4px !important; bottom: -4px !important; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--text); }
 .ns-pick-nums { font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--text); }
 .ns-pick-nums > i { font-style: normal; font-weight: 400; color: var(--text-muted); }
-.ns-pick-row > .ns-pace-verdict { justify-self: end; font-size: 10.5px; }
+.ns-pick-row > .ns-pace-verdict { justify-self: end; font-size: 10.5px; text-align: right; white-space: normal; overflow-wrap: anywhere; }
 .ns-pick-divider { order: 0; flex: 1 0 100%; display: flex; align-items: center; gap: 8px; margin: 2px 0; font-size: 10px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--orange); }
 .ns-pick-divider::before, .ns-pick-divider::after { content: ""; flex: 1; border-top: 1px dashed var(--orange); }
 .is-depth-ranked > .orch-tier-chip:not(.ns-pick-row), .is-depth-ranked > .ccc-free-pill { order: 1; margin-top: 6px; }
 .is-depth-ranked > .ns-model-manual { order: 2; margin-top: 6px; }
+/* The composer column can be narrow in a wide desktop window. At that
+   width, put the allowance on its own line and give the model the full row. */
+@container (max-width: 520px) {
+  .is-depth-ranked > .ns-pick-row { grid-template-columns: 20px 18px minmax(0, 1fr) auto minmax(0, 40%); }
+  .ns-pick-row > .ns-pick-name { grid-column: 3 / -1; }
+  .ns-pick-row > .ns-pick-meter { grid-column: 1 / 4; }
+}
 /* <=1200px every new-session chip becomes a one-line horizontal scroller with
    the selected chip first; ranked rows must stay a stacked, rank-ordered list
    at every width (CCC-734: at 761-1200px the panel showed #3 then a cut-off #1). */
@@ -37083,8 +37091,14 @@ body.mobile-home-measuring .mobile-home-quick { transition: none !important; }
 @media (max-width: 760px) {
   #nsModelOverrides:not(.is-legacy) > .ns-model-panel { position: fixed; left: 8px; right: 8px; width: auto; max-width: none; bottom: var(--ns-panel-bottom, 220px); max-height: min(62vh, calc(100vh - var(--ns-panel-bottom, 220px) - 12px)); padding: 10px; }
   .conv-model-picker-strip.is-new-session #nsModelPickerPills.is-depth-ranked { flex-wrap: wrap !important; overflow: visible !important; }
-  .conv-model-picker-strip.is-new-session .is-depth-ranked > .ns-pick-row { flex: 1 0 100%; max-width: 100%; grid-template-columns: 24px 18px minmax(0, 1fr) 56px auto; font-size: 13px; padding: 4px 8px; min-height: 44px; white-space: normal; order: 0; }
-  .is-depth-ranked > .ns-pick-row .ns-pick-nums, #nsModelPanel .ns-panel-key { display: none; }
+  .conv-model-picker-strip.is-new-session .is-depth-ranked > .ns-pick-row { min-height: 44px; }
+  #nsModelPanel .ns-panel-bar { flex-wrap: wrap; justify-content: space-between; }
+  #nsModelPanel .ns-panel-key { order: 1; flex-basis: 100%; margin-left: 0; white-space: normal; }
+}
+/* On short screens the header and controls can consume the available height.
+   Let the whole panel scroll so the first and last ranked choices remain reachable. */
+@media (max-height: 720px) {
+  #nsModelOverrides:not(.is-legacy) > .ns-model-panel > .conv-model-picker-inner { flex: 0 0 auto; overflow: visible; }
 }
 
 /* Per-message on-device translation, swapped in place (data-translate-assistant-message).
@@ -37250,6 +37264,14 @@ select.ccc-slider-source {
 .ccc-slider-price[hidden] { display: none; }
 .ns-model-override-selects { align-items: flex-start !important; gap: 14px !important; }
 .ns-model-override-selects > select.ccc-engine-pick { flex: 0 0 auto; }
+/* Keep both ladders compact in the floating picker, with room for the
+   price and custom-model link to wrap on small screens. */
+#nsModelOverrideSelects > .ccc-slider { flex: 0 1 auto; min-width: 0; max-width: 100%; flex-wrap: wrap; gap: 4px 8px; }
+#nsModelOverrideSelects .ccc-slider-track { flex: 0 1 220px; width: 220px; max-width: 100%; box-sizing: border-box; }
+#nsModelOverrideSelects .ccc-slider-label {
+  max-width: calc(100% / var(--ccc-slider-intervals, 1) - 2px);
+  overflow: hidden; text-overflow: ellipsis;
+}
 /* New-session panel order: picks row first, then suggested shortcuts under a rule. */
 #nsModelPanel > .ns-model-panel-head { order: 0; }
 #nsModelPanel > .ns-model-override-selects { order: 1; margin-top: 10px; }
@@ -37257,7 +37279,7 @@ select.ccc-slider-source {
 #nsModelPanel > .conv-model-picker-inner { order: 3; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
 #nsModelPanel > .conv-model-picker-inner > .conv-model-picker-label { text-transform: none; letter-spacing: 0; font-size: 12px; color: var(--text-muted); }
 #nsModelPanel > .conv-model-picker-inner { border-left: 0; padding-left: 0; }
-#nsModelPanel .conv-model-picker-chips .orch-tier-chip { height: 26px; padding: 0 11px 0 4px; font-size: 12px; font-weight: 500; color: var(--text); }
+#nsModelPanel .conv-model-picker-chips .orch-tier-chip:not(.ns-pick-row) { height: 26px; padding: 0 11px 0 4px; font-size: 12px; font-weight: 500; color: var(--text); }
 #nsModelPanel .conv-model-picker-chips .orch-tier-chip .orch-glyph { width: 18px; height: 18px; border-radius: 9px; }
 #nsModelPanel .orch-tier-chip[data-engine="claude"] { border-color: color-mix(in srgb, #a371f7 60%, var(--border)); background: color-mix(in srgb, #a371f7 10%, var(--surface)); }
 #nsModelPanel .orch-tier-chip[data-engine="codex"] { border-color: color-mix(in srgb, #10a37f 60%, var(--border)); background: color-mix(in srgb, #10a37f 10%, var(--surface)); }
@@ -37266,6 +37288,6 @@ select.ccc-slider-source {
 .ccc-slider-other:hover { color: var(--text); }
 .ccc-slider-other[hidden] { display: none; }
 .ccc-slider-model { flex: 1.3 1 300px; min-width: 280px; }
-#nsModelPanel > .conv-model-picker-inner { display: flex !important; align-items: center; gap: 10px; }
-#nsModelPanel > .conv-model-picker-inner > .conv-model-picker-label { display: inline !important; flex: 0 0 auto; }
+#nsModelPanel > .conv-model-picker-inner:not(:has(.is-depth-ranked)) { display: flex !important; align-items: center; gap: 10px; }
+#nsModelPanel > .conv-model-picker-inner:not(:has(.is-depth-ranked)) > .conv-model-picker-label { display: inline !important; flex: 0 0 auto; }
 #nsModelPanel .conv-model-picker-chips { flex-wrap: wrap !important; overflow: visible !important; }

@@ -218,6 +218,7 @@
       state.stops = stops;
       state.ticks.querySelectorAll('i').forEach(node => node.remove());
       state.labels.innerHTML = '';
+      state.labels.style.setProperty('--ccc-slider-intervals', String(stops.length - 1));
       stops.forEach((s, i) => {
         const tick = el('i');
         tick.style.setProperty('--p', frac(i, stops.length));
