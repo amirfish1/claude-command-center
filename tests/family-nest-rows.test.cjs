@@ -68,6 +68,7 @@ test('lanes start collapsed regardless of family size or attention; saved expans
     _subagentExpandedParents: expanded,
     _subagentCollapsedParents: collapsed,
     _renderRow: () => { built++; return '<div class="conv-item"></div>'; },
+    _renderChildRowsWithRepeatGroups: items => items.map(() => { built++; return '<div class="conv-item"></div>'; }).join(''),
     escapeAttr: String,
   });
   const cluster = (total, attention) => ({ total, attention, active: total,

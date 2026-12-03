@@ -19681,6 +19681,7 @@
     '.conv-session-origin-chip[data-parent-sid]',
     '.conv-chain-badge[data-parent-sid]',
     '.conv-family-panel',
+    '.conv-family-earlier',
     '.conv-family-link[data-parent-sid]',
     '.qtag-chip',
   ].join(',');
@@ -23865,12 +23866,30 @@
       if (!_sessionChildrenById.has(pid)) _sessionChildrenById.set(pid, []);
       _sessionChildrenById.get(pid).push(row);
     });
-    const _sessionFamilyListHtml = (label, rows) => rows.length
-      ? '<div class="conv-family-list" role="group" aria-label="' + escapeAttr(label) + '">' + rows.map(row => {
-          const sid = row.session_id || row.id;
-          return '<button type="button" class="conv-family-link" data-parent-sid="' + escapeAttr(sid) + '">'
-            + escapeHtml(_sessionProvenanceTitle(row, sid)) + '</button>';
-        }).join('') + '</div>'
+    // Same-title links (one small task spawned many times) collapse to one
+    // link to the newest copy with a "x N" count.
+    const _sessionFamilyListHtml = (label, rows) => {
+      if (!rows.length) return '';
+      const groups = new Map();
+      rows.forEach(row => {
+        const sid = row.session_id || row.id;
+        const title = _sessionProvenanceTitle(row, sid);
+        const g = groups.get(title);
+        const ts = row.modified || row.last_interacted || 0;
+        if (!g) groups.set(title, { sid, ts, n: 1 });
+        else { g.n++; if (ts > g.ts) { g.sid = sid; g.ts = ts; } }
+      });
+      return '<div class="conv-family-list" role="group" aria-label="' + escapeAttr(label) + '">'
+        + [...groups].map(([title, g]) => '<button type="button" class="conv-family-link" data-parent-sid="' + escapeAttr(g.sid) + '">'
+          + escapeHtml(title)
+          + (g.n > 1 ? ' <span class="conv-family-link-count">\u00d7' + g.n + '</span>' : '')
+          + '</button>').join('') + '</div>';
+    };
+    // Earlier sessions are history, not live work: keep them behind a
+    // one-line disclosure so the sub-sessions below stay in view.
+    const _sessionEarlierListHtml = (rows) => rows.length
+      ? '<details class="conv-family-earlier"><summary>Earlier sessions (' + rows.length + ')</summary>'
+        + _sessionFamilyListHtml('Earlier sessions', rows) + '</details>'
       : '';
     const _sessionEarlierRows = (c) => {
       const rows = [], seen = new Set([String(c.session_id || c.id)]);
@@ -24788,8 +24807,8 @@
       const familySid = subagentClusterMeta ? subagentClusterMeta.parentId : (c.session_id || c.id);
       const familyExpanded = subagentClusterMeta ? subagentClusterMeta.expanded
         : _subagentExpandedParents.has(familySid) && !_subagentCollapsedParents.has(familySid);
-      const familyListsHtml = _sessionFamilyListHtml('Earlier sessions', earlierRows)
-        + _sessionFamilyListHtml('Sub-sessions', childRows);
+      const familyListsHtml = _sessionFamilyListHtml('Sub-sessions', childRows)
+        + _sessionEarlierListHtml(earlierRows);
       const hasSessionFamily = !!(subagentClusterMeta || familyListsHtml);
       const familyPanelHtml = familyListsHtml
         ? '<div class="conv-family-panel"' + (familyExpanded ? '' : ' hidden') + '>' + familyListsHtml + '</div>'
@@ -25397,7 +25416,9 @@
       const title = _repeatGroupTitle(first);
       // CCC-226: idea avatars are <button>s; nested in the toggle <button> the
       // parser hoists them out unpositioned and the repo logo fills the list.
-      const groupIconHtml = sessionEngineIconHtml(first, { context: 'sidebar' })
+      // Folds nested under a parent use the same small lane mark as the rows.
+      const groupIconHtml = (opts.repeatGroupNoActions && _ideaAvatarHtml(first, false, true)
+        || sessionEngineIconHtml(first, { context: 'sidebar' }))
         .replace(/^<button type="button"/, '<span aria-hidden="true"')
         .replace(/ data-role="idea-ticket"/, '')
         .replace(/<\/button>$/, '</span>');
@@ -25432,10 +25453,10 @@
           })();
       const keyAttr = escapeAttr(_repeatGroupStorageKey(key));
       const sessionIdsAttr = escapeAttr(JSON.stringify(cards.map(c => c.session_id || c.id).filter(Boolean)));
-      const groupArchiveAction = opts.lifecycleContext === 'active'
+      const groupArchiveAction = opts.lifecycleContext === 'active' && !opts.repeatGroupNoActions
         ? '<button type="button" class="conv-repeat-group-archive" data-role="repeat-row-group-archive" data-session-ids="' + sessionIdsAttr + '" title="Archive ' + cards.length + ' sessions">Archive</button>'
         : '';
-      const groupTrashAction = (opts.lifecycleContext === 'all-main' && !opts.hideTrash)
+      const groupTrashAction = (opts.lifecycleContext === 'all-main' && !opts.hideTrash && !opts.repeatGroupNoActions)
         ? '<button type="button" class="conv-repeat-group-trash" data-role="repeat-row-group-trash" data-session-ids="' + sessionIdsAttr + '" title="Move ' + cards.length + ' sessions to Trash">Trash</button>'
         : '';
       return '<div class="conv-repeat-group' + (expanded ? '' : ' is-collapsed') + '"'
@@ -25483,6 +25504,39 @@
       }
       flush();
       return chunks.join('');
+    };
+    // Sub-sessions are often one tiny task spawned many times ("Get Gmail
+    // thread message count" x40). Fold same-key sibling leaves (same parent,
+    // any order) into one expandable row at the first copy's position, so a
+    // parent's lanes read as distinct work instead of a wall of near-identical
+    // one-liners. Rows with their own children never fold, so no grandchild
+    // gets hidden.
+    const _renderChildRowsWithRepeatGroups = (items, opts = {}) => {
+      const rowOpts = (depth) => Object.assign({}, opts, { currentChildDepth: depth, subagentCompact: false });
+      const list = (items || []).filter(item => item && item.card);
+      const stack = [];
+      const groups = new Map();
+      const keys = list.map((item, i) => {
+        while (stack.length && list[stack[stack.length - 1]].depth >= item.depth) stack.pop();
+        const parentIdx = stack.length ? stack[stack.length - 1] : -1;
+        stack.push(i);
+        const next = list[i + 1];
+        const repeatKey = (!next || !(next.depth > item.depth)) ? _repeatGroupKey(item.card) : '';
+        if (!repeatKey) return '';
+        const key = parentIdx + '\n' + item.depth + '\n' + repeatKey;
+        if (!groups.has(key)) groups.set(key, { repeatKey, items: [] });
+        groups.get(key).items.push(item);
+        return key;
+      });
+      return list.map((item, i) => {
+        const group = keys[i] ? groups.get(keys[i]) : null;
+        if (!group || group.items.length < 2) return _renderRow(item.card, rowOpts(item.depth));
+        if (group.items[0] !== item) return '';
+        return '<div class="conv-child-repeat-group" style="--current-child-depth:' + item.depth + '">'
+          + _renderRepeatGroup(group.items.map(it => it.card),
+            Object.assign(rowOpts(item.depth), { repeatGroupNoActions: true }), 'child\n' + group.repeatKey)
+          + '</div>';
+      }).join('');
     };
     const _subagentRowId = (c) => String((c && (c.session_id || c.id)) || '').trim();
     const _subagentRowParentId = (c) => f2EffectiveParentSessionId(
@@ -25594,10 +25648,7 @@
       const renderDescendants = expanded;
       const deferredIds = expanded ? '' : escapeAttr(JSON.stringify(
         descendants.map(entry => String(_ultraFreshCurrent(entry.item.card).id))));
-      const descendantsHtml = (renderDescendants ? descendants : []).map(entry => _renderRow(entry.item.card, Object.assign({}, opts, {
-        currentChildDepth: entry.item.depth,
-        subagentCompact: false,
-      }))).join('');
+      const descendantsHtml = renderDescendants ? _renderChildRowsWithRepeatGroups(descendants.map(entry => entry.item), opts) : '';
       return '<div class="conv-subagent-cluster' + (expanded ? ' is-expanded' : '')
         + (cluster.familyNest ? ' is-family-nest' : '') + '"'
         + ' data-subagent-parent-sid="' + escapeAttr(parentId) + '">'
@@ -40721,10 +40772,14 @@
         left = ids.filter(id => !outside.has(id)).length;
         removed = ids.length - left;
       } else {
-        body.querySelectorAll(':scope > .conv-item[data-id]').forEach(el => {
+        const rowsSel = ':scope > .conv-item[data-id], :scope > .conv-child-repeat-group .conv-item[data-id]';
+        body.querySelectorAll(rowsSel).forEach(el => {
           if (outside.has(el.getAttribute('data-id'))) { el.remove(); removed++; }
         });
-        left = body.querySelectorAll(':scope > .conv-item[data-id]').length;
+        body.querySelectorAll(':scope > .conv-child-repeat-group').forEach(group => {
+          if (!group.querySelector('.conv-item[data-id]')) group.remove();
+        });
+        left = body.querySelectorAll(rowsSel).length;
       }
       if (!removed) return;
       if (!left) {
