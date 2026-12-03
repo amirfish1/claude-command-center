@@ -25,6 +25,8 @@ class TestF2CacheWarningThreshold(unittest.TestCase):
             };
             eval(pick('function _contextFieldsFromRow', '// ── F2 cold-session composer'));
             eval(pick('const F2_TOKEN_THRESHOLD', 'function f2ResolveSpawnCwd'));
+            const F2_ENGINE_ALIASES = { interactive: 'claude' };  // conversation-defaults.js
+            eval(require('./tests/conversation-source.cjs').functionSource('f2SourceEngine').replace(/\bsharedState\./g, ''));
             const liveStatus = {};
             const gate = f2ResumeGate({
               sid: 'stale-200k',

@@ -35399,7 +35399,7 @@ body.ccc-spawn-cwd-collapsed .conv-input-context.visible.is-new-session { grid-t
 /* An off AUTO toggle carries no information, yet reserving room for it under
    the avatar made every row 76px tall. With a pointer, show it on hover only
    and let the row shrink to its text. */
-@media (hover: hover), (min-width: 1201px) {
+@media (hover: hover) {
   #convList .conv-item .conv-main-row.has-inline-step:has(> .conv-auto-switch.is-off):not(:has(> .conv-avatar-stack > .conv-avatar-ticket)) { min-height: 0; }
   #convList .conv-item:not(:hover):not(:focus-within) .conv-main-row.has-inline-step > .conv-auto-switch.is-off { visibility: hidden; }
 }

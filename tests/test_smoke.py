@@ -2070,7 +2070,8 @@ class TestServerImports(unittest.TestCase):
         self.assertIn("item.card.pinned ? Math.min(best, _pinRankValue(item.card)) : best", app_js)
         self.assertIn("if (_ipSearchActive) {", app_js)
         self.assertIn("_arcRows = _allTabMainConvs.map(c => _renderRow(c, {", app_js)
-        self.assertIn("currentChildDepth: entry.item.depth", app_js)
+        self.assertIn("{ currentChildDepth: depth, subagentCompact: false }", app_js)
+        self.assertIn("_renderChildRowsWithRepeatGroups(descendants.map(entry => entry.item), opts)", app_js)
         self.assertIn(".conv-archived-list .conv-item.is-current-child-row", app_css)
 
     def test_subagent_clusters_collapse_active_rows_and_chip_completed_children(self):
