@@ -24165,7 +24165,10 @@
         : (isWorktree ? 'git worktree' : 'shared clone');
       const branchCls = isWorktree ? 'branch-badge is-worktree' : 'branch-badge';
       const branchIcon = isWorktree ? '🌿 ' : '';
-      const branch = branchValue
+      // The shared clone on its default branch says nothing; showing "main"
+      // on every selected row cost a whole meta line.
+      const branchIsDefault = !isWorktree && /^(main|master)$/.test(branchValue);
+      const branch = (branchValue && !branchIsDefault)
         ? '<span class="' + branchCls + '" title="' + branchTitleAttr + '">' + branchIcon + escapeHtml(branchValue) + '</span>'
         : '';
       // Live "what is the agent doing right now" pill — same data and
@@ -24607,7 +24610,10 @@
         // class (.gh-in-progress) instead of .activity-working.
         signals += '<span class="conv-signal gh-in-progress" title="Linked GitHub issue carries the claude-in-progress label">issue: in progress</span>';
       }
-      signals += wipAgeChipHtml(c);
+      // The turn timer lives in the right-edge time slot (see conv-rel below),
+      // which otherwise reads "now" while working; as a badge it wrapped onto
+      // its own line under the inline "Working:" step.
+      const _wipSinceSec = wipAgeChipHtml(c) ? Math.floor(Number(c.working_since)) : 0;
       const _showGitStateSignals = !_rowsCompactOn;
       if (c.source === 'pkood') {
         const ps = (c.pkood_status || '').toUpperCase();
@@ -24885,7 +24891,11 @@
         const pctLabel = ctxPct.pct + '%';
         const showCost = _rowBadgeShowsCost() && costKnown;
         const badgeLabel = showCost ? costLabel : pctLabel;
-        const tip = (costKnown ? costLabel + ' estimated subscription cost · ' : '') + ctxPct.source + ' ' + _fmtInt(ctxPct.displayTokens) + ' / ' + _fmtInt(ctxPct.limit) + ' tokens (' + ctxPct.pct + '%) - click to run /compact';
+        const tip = (costKnown ? costLabel + ' estimated subscription cost · ' : '') + ctxPct.source + ' ' + _fmtInt(ctxPct.displayTokens) + ' / ' + _fmtInt(ctxPct.limit) + ' tokens (' + ctxPct.pct + '%)'
+          // Lifetime tokens live here, not as a row chip: the chip wrapped
+          // onto a third line under the inline next step.
+          + (lifetimeTokens > 0 ? ' · ' + _formatTokens(lifetimeTokens) + ' lifetime tokens' : '')
+          + ' - click to run /compact';
         const pctLevel = ctxPct.pct > 60 ? ' is-danger' : (ctxPct.pct > 30 ? ' is-warn' : '');
         // data-pct stays the context %, not the label — the /compact confirm
         // dialog and the warn/danger threshold classing both key off it.
@@ -25268,7 +25278,6 @@
             // always-visible main row (not the hover row) — it's important enough
             // to read at a glance without hovering. (CCC-294, refines CCC-289)
             + (opts.evergreenAgent ? '' : (qcBadgeHtml || ''))
-            + (opts.evergreenAgent ? '' : (lifetimeTokensHtml || ''))
             + '</span>'
             + (_readyToCloseRow && !_outcomeInline && !_childLaneRow ? readyToCloseArchiveHtml() : '')
             + (opts.evergreenAgent ? '' : (pctBadgeHtml || ''))
@@ -25283,7 +25292,10 @@
             + '<div class="conv-row-end">'
             + (hasSessionFamily ? sidebarFamilyToggleHtml(familySid, familyExpanded, false) : '')
             + rowDecisionReportButton(c)
-            +   '<span class="conv-rel" data-role="rel" title="Last activity">' + escapeHtml(rel) + '</span>'
+            +   (_wipSinceSec
+                  ? '<span class="conv-rel is-working-age" data-role="rel" data-working-since="' + _wipSinceSec + '" title="This turn has been working for this long">'
+                    + escapeHtml(_optimisticAgeLabel(Date.now() - _wipSinceSec * 1000)) + '</span>'
+                  : '<span class="conv-rel" data-role="rel" title="Last activity">' + escapeHtml(rel) + '</span>')
             +   '<span class="conv-row-hover-slot">'
             +     quickTrashBtn
             +     '<button type="button" class="conv-kebab-btn" data-role="kebab" title="Actions" aria-label="Row actions" aria-expanded="false"><span class="conv-kebab-dot"></span><span class="conv-kebab-dot"></span><span class="conv-kebab-dot"></span></button>'

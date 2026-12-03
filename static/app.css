@@ -7271,6 +7271,13 @@
     flex: 0 0 auto;            /* override the column-width flex from the base rule */
     transition: opacity 0.06s ease;
   }
+  /* Turn timer replaces the "now" stamp while a turn runs (same yellow as
+     the old WIP age chip, which used to cost its own line). */
+  .conv-item .conv-row-end > .conv-rel.is-working-age {
+    color: #FBCA04;
+    font-variant-numeric: tabular-nums;
+  }
+  :root[data-theme="light"] .conv-item .conv-row-end > .conv-rel.is-working-age { color: var(--orange); }
   .conv-item:hover .conv-row-end > .conv-rel,
   .conv-item:focus-within .conv-row-end > .conv-rel,
   .conv-item.is-actions-open .conv-row-end > .conv-rel {
@@ -35126,6 +35133,21 @@ html.ccc-mobile-list-view .sh-more-filters > * { max-width: 100%; }
     grid-row: 3;
   }
   #convList#convList .conv-item .conv-main-row.has-inline-step > .conv-meta-col:empty { display: none; }
+  /* Badges (live tool, signals) share the step's line at the right edge and
+     clip, instead of taking a whole third line of their own. */
+  #convList#convList:not(.workers-dense) .conv-item:not(.is-current-child-row) .conv-main-row.has-inline-step:has(> .conv-meta-col:not(:empty)) > .conv-outcome.is-inline {
+    grid-column: 1;
+  }
+  #convList#convList:not(.workers-dense) .conv-item:not(.is-current-child-row) .conv-main-row.has-inline-step > .conv-meta-col:not(:empty) {
+    grid-column: 2 / -1;
+    grid-row: 2;
+    align-self: start;
+    justify-content: flex-end;
+    flex-wrap: nowrap;
+    max-width: 180px;
+    overflow: hidden;
+    margin-top: 1px;
+  }
   #convList#convList .conv-item .conv-main-row.has-inline-step > .conv-pct-badge { grid-column: 2; grid-row: 1; margin: 2px 0 0; }
   #convList#convList .conv-item .conv-main-row.has-inline-step > .conv-row-end { grid-column: 3; grid-row: 1; margin: 2px 0 0; min-width: 20px; }
   #convList#convList .conv-item .conv-main-row.has-inline-step > .conv-row-end > .conv-rel { position: static; transform: none; }
@@ -35156,6 +35178,7 @@ html.ccc-mobile-list-view .sh-more-filters > * { max-width: 100%; }
     z-index: 4;
   }
   #convList#convList .conv-item .conv-main-row.has-inline-step:has(> .conv-working-dot) > .conv-outcome.is-inline { margin-right: 18px; }
+  #convList#convList .conv-item .conv-main-row.has-inline-step:has(> .conv-working-dot) > .conv-meta-col:not(:empty) { margin-right: 18px; }
   #convList#convList .conv-item .conv-main-row.has-inline-step > .conv-working-dot::after { background: var(--green, #3fb950); }
   /* CCC-261: a child session is one line: smaller avatar, title, then the
      details in a smaller ellipsized font, then % and age. No preview lines. */
