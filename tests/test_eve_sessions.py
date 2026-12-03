@@ -310,7 +310,7 @@ def test_eve_ticket_tools_become_watchtower_chip_labels(tmp_path, monkeypatch):
             use("c1", "file_request", {"title": "Mentions REQ-999 in prose"}),
             result("c1", json.dumps({"filed": True, "id": "REQ-b06b26", "status": "open"})),
             use("c2", "add_to_request", {"requestId": "REQ-b06b26", "note": "more"}),
-            result("c2", json.dumps({"added": True, "requestId": "REQ-b06b26"})),
+            result("c2", json.dumps({"added": True, "requestId": "REQ-b06b26", "ticketRef": "SITE-T-2"})),
             use("c3", "list_my_requests", {}),
             result("c3", json.dumps([{"id": "REQ-b06b26"}, {"id": "REQ-cbb940"}])),
             use("c4", "file_request", {"title": "failed"}),
@@ -332,7 +332,7 @@ def test_eve_ticket_tools_become_watchtower_chip_labels(tmp_path, monkeypatch):
                             "list_my_requests": "list", "check_domains": "Bad Verb!"}})
     assert labels() == {
         "c1": ["wt add · REQ-b06b26"],   # ref from the result, not the prose input
-        "c2": ["wt note · REQ-b06b26"],
+        "c2": ["wt note · SITE-T-2"],    # the tracker ref wins over the request id
         "c3": ["wt list"],               # a list result names no single ticket
         "c4": ["wt add"],                # failed call: no ref
         "c5": None,                      # invalid verb is ignored

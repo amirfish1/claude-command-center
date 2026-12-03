@@ -212,8 +212,9 @@ def _eve_session_cwd(session_id):
 
 
 _EVE_TICKET_VERB_RE = re.compile(r"^[a-z][a-z0-9-]{0,23}$")
-_EVE_TICKET_REF_RE = re.compile(r"^[A-Z][A-Z0-9_]*-[A-Za-z0-9]{1,24}$")
-_EVE_TICKET_REF_KEYS = ("ref", "id", "requestId", "request_id", "ticket")
+_EVE_TICKET_REF_RE = re.compile(r"^(?=.{3,64}$)[A-Z][A-Z0-9_]*(?:-[A-Za-z0-9]+)+$")
+# The tracker ref (ticketRef) wins over the deployment's own request id.
+_EVE_TICKET_REF_KEYS = ("ticketRef", "ref", "id", "requestId", "request_id", "ticket")
 
 
 def _eve_ticket_tools(meta):

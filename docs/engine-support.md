@@ -54,7 +54,7 @@ An export can also map its ticket tools to WatchTower verbs with
 `"ticket_tools": {"<tool name>": "<verb>"}` (for example
 `{"file_request": "add", "add_to_request": "note"}`). Compact view then shows
 each mapped call as the purple WatchTower chip, `wt add · REQ-1`. The ref comes
-from the tool result's `ref`, `id` or `requestId` field, else the same field in
+from the tool result's `ticketRef`, `ref`, `id` or `requestId` field (first match), else the same field in
 the tool input. Unmapped tools and sessions without the mapping are unchanged.
 
 ## Models and reasoning effort
