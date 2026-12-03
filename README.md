@@ -236,6 +236,12 @@ Ten selected features were released in CCC before comparable implementations mer
 
 The timeline compares CCC public releases with named competitors’ code-merge dates. These are selected examples, not a claim of consistent or market-wide priority. In the research panel, **× means no equivalent established in the reviewed sources**, not proven absence. Research snapshot: 12 November 2026.
 
+## CCC and T3 Code
+
+![CCC and T3 Code compared row by row: working with agents yourself, fixing bugs without you, and the project. Green marks a strength on either side.](docs/images/ccc-vs-t3code-2026-12-03.png)
+
+From a read of both codebases on 3 December 2026. Both projects move fast, so check each one's current docs before relying on a row.
+
 ## Quickstart
 
 You need Git and Python 3.9+ to run CCC, plus curl for the install line above. On Ubuntu or Debian: `sudo apt-get install git python3 curl ca-certificates`. To launch agents, use an installed agent CLI or let the first-run wizard help set one up. `gh` is optional for GitHub features.
