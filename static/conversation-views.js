@@ -2278,9 +2278,10 @@ onDashboardDocumentReady(() => {
       });
     }
     // Narrow desktop windows: the conversation gets the room. When the
-    // conversation column would drop below a readable width, first hide the
-    // rail, then shrink the sidebar (down to its 240px drag floor) to keep
-    // the conversation at CONV_KEEP. Neither change is saved as the user's
+    // conversation column would drop below CONV_KEEP, first shrink the
+    // sidebar (down to its 240px drag floor) with the rail still open; only
+    // when that is not enough to keep RAIL_AUTO_HIDE_CONV_MIN, hide the rail
+    // and let the sidebar grow back. Neither change is saved as the user's
     // choice; both undo themselves once there is room again. Reopening the
     // rail by hand while narrow wins, and dragging the sidebar adopts the
     // dragged width as the new natural width.
@@ -2317,14 +2318,19 @@ onDashboardDocumentReady(() => {
       const pane = $statusRail.closest('.conv-pane');
       return pane ? pane.getBoundingClientRect().width : 0;
     };
-    // Conversation width with the rail open and the sidebar at its natural width.
+    // Best-case conversation width with the rail open: the sidebar shrunk
+    // to its floor. The rail only hides when even that is too narrow.
     const _convWidthWithRail = () => {
       if (!$statusRail || !document.body.classList.contains('status-pos-right')) return null;
       const paneWidth = _railPaneWidth();
       if (!paneWidth) return null;
       const collapsed = document.body.classList.contains('status-rail-collapsed');
       const railWidth = (!collapsed && $statusRail.getBoundingClientRect().width) || _savedStatusRailWidth();
-      return paneWidth + _sidebarShrinkDelta() - railWidth;
+      const delta = _sidebarShrinkDelta();
+      const el = _layoutSidebar();
+      const naturalPx = el ? (sidebarAuto ? sidebarAuto.naturalPx : el.getBoundingClientRect().width) : 0;
+      const sidebarSaving = el ? Math.max(0, naturalPx - SIDEBAR_AUTO_MIN) : 0;
+      return paneWidth + delta + sidebarSaving - railWidth;
     };
     const _fitSidebarToConversation = () => {
       const el = _layoutSidebar();
