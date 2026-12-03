@@ -1,0 +1,1 @@
+- A new install now sees all its recent sessions in All: until you file an idea ticket every session shows there, and the 50-session cutoff counts only the selected time window instead of your whole history.

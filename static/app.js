@@ -23076,8 +23076,19 @@
     };
     const codingCount = rows.filter(c => sessionAllowed(c) && !c.trashed
       && _archiveEngineAllowsRow(c, engineFilter) && laneFor(c) === 'coding').length;
-    // This threshold is a property of the full list, not the current page.
-    const ticketlessInAll = _ideaTicketsOn && codingCount <= 50;
+    // This threshold is a property of the full list, not the current page,
+    // but only of the selected time window: a new install with a long
+    // Claude Code history must still see its recent sessions in All. Until
+    // the install has filed any idea ticket, All has nothing else to show,
+    // so every ticketless session belongs there.
+    const hasIdeaTickets = _ideaTicketsOn && rows.some(c => {
+      const t = c && c.idea_ticket;
+      return !!(t && (t.ref || t.pending));
+    });
+    const codingInWindow = !_ideaTicketsOn || !hasIdeaTickets ? 0
+      : rows.filter(c => sessionAllowed(c) && !c.trashed && _archiveEngineAllowsRow(c, engineFilter)
+        && _archiveWindowAllowsRow(c, windowCutoff) && laneFor(c) === 'coding').length;
+    const ticketlessInAll = _ideaTicketsOn && (!hasIdeaTickets || codingInWindow <= 50);
     // On a large board a ticketless session still belongs in All while it
     // waits on the owner (approval, question, or an owner step with or
     // without reply chips) and while it is the open conversation (CCC-714).

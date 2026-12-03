@@ -149,12 +149,34 @@ test('live unticketed decisions reach All and Ticket view when routine terminal 
   const working = row('working', {state: 'working', session_state: terminal.fresh.session_state});
   const explicitOther = {...terminal, session_id: 'explicit', all_lane_override: 'other'};
   const ordinary = Array.from({length: 51}, (_, i) => row('ordinary-' + i));
-  const {model, page} = setup([...ordinary, terminal, working, explicitOther], {ticketView: true});
+  // An install that already files idea tickets (parked in Other here).
+  const filed = row('filed', {all_lane_override: 'other', idea_ticket: {ref: 'TEST-9'}});
+  const {model, page} = setup([...ordinary, terminal, working, explicitOther, filed], {ticketView: true});
   assert.deepEqual(Array.from(page('alltickets', 1).rows), [terminal]);
   assert.deepEqual(Array.from(page('workers', 1).rows), [terminal]);
   assert.equal(model.matches(terminal, 'archived', false), false);
   assert.equal(model.matches(working, 'archived', false), true);
   assert.equal(model.matches(explicitOther, 'archived', false), true);
+});
+
+test('a new install with no idea tickets sees every ticketless session in All', () => {
+  const ordinary = Array.from({length: 120}, (_, i) => row('ordinary-' + i));
+  const {model} = setup(ordinary);
+  assert.equal(model.ticketlessInAll, true);
+  assert.equal(model.matches(ordinary[100], 'alltickets', false), true);
+  assert.equal(model.matches(ordinary[100], 'archived', false), false);
+});
+
+test('the ticketless threshold counts only the selected time window', () => {
+  const old = Array.from({length: 200}, (_, i) => row('old-' + i, {modified: 10}));
+  const recent = Array.from({length: 30}, (_, i) => row('recent-' + i, {modified: 500}));
+  const filed = row('filed', {idea_ticket: {ref: 'TEST-1'}, modified: 500});
+  const windowed = setup([...old, ...recent, filed], {cutoff: 400});
+  assert.equal(windowed.model.ticketlessInAll, true, '30 in the window, 200 older');
+  assert.equal(windowed.model.matches(recent[0], 'alltickets', false), true);
+  assert.equal(windowed.model.matches(old[0], 'alltickets', false), false, 'outside the window');
+  const busy = Array.from({length: 51}, (_, i) => row('busy-' + i, {modified: 500}));
+  assert.equal(setup([...busy, filed], {cutoff: 400}).model.ticketlessInAll, false);
 });
 
 test('a chosen Other lane wins over attention and ticket routing and can be cleared', () => {
@@ -182,7 +204,8 @@ test('CCC-714: a ticketless session waiting on the owner without chips, or open,
   const approval = row('approval', {state: 'idle', needs_approval: true});
   const archived = row('archived-wait', {archived: true, session_state: waiting.session_state});
   const ordinary = Array.from({length: 51}, (_, i) => row('ordinary-' + i));
-  const rows = [...ordinary, waiting, done, approval, archived];
+  const filed = row('filed', {idea_ticket: {ref: 'TEST-9'}});
+  const rows = [...ordinary, waiting, done, approval, archived, filed];
   const {model, sectioned} = setup(rows, {open: 'ordinary-3'});
   assert.equal(model.ticketlessInAll, false);
   assert.equal(model.matches(waiting, 'alltickets', false), true);
