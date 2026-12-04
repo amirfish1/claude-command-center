@@ -1,0 +1,37 @@
+{
+  "name": "More than one machine",
+  "card": "Pair the CCCs on your machines. Start, steer and continue sessions across them from one list.",
+  "title": ["One task.", "More than one machine."],
+  "lede": "Run CCC on two or more machines and pair them. You get one session list across all of them, and you can start a session on another machine, send it a message, or continue a conversation there.",
+  "description": "Pair CCC across your own machines over SSH. See one session list, start and steer coding-agent sessions on another machine, and hand a conversation from one machine to another.",
+  "image": "/images/hero/peers.png",
+  "image_alt": "CCC Fleet and Network settings, including Nodes and peers.",
+  "image_caption": "Pair another machine and route work across it.",
+  "problem_title": "The laptop is closed. The work was on the laptop.",
+  "problem": [
+    "A long task runs better on the machine that stays on. A repository lives on one computer and you are at another. Each machine has its own sessions and no view of the rest.",
+    "Pairing gives you one place to see every machine's sessions and move work between them."
+  ],
+  "does": [
+    ["Shows one list across machines", "Sessions from every paired machine appear together. If a machine is unreachable, its rows are kept and marked stale."],
+    ["Starts work on another machine", "Start a session on a paired machine. The repository is found at its own path there, and the completion report comes back to you."],
+    ["Steers and asks across machines", "Send a message to a session on another machine, or ask it something and wait for the reply."],
+    ["Continues a conversation elsewhere", "Continue on… hands a conversation to another machine. The transcript is verified on arrival, and only one machine owns the conversation at a time."],
+    ["Searches every machine", "`ccc recall` and `ccc history` ask every paired machine by default. Nothing is copied between them."],
+    ["Cleans up everywhere", "A view of every repository on every machine shows worktrees and pull requests, and builds one cleanup plan for you to review and confirm."]
+  ],
+  "steps_title": "Pair two machines",
+  "steps": [
+    {"text": "**Run CCC on both machines.**"},
+    {"text": "**On the first,** open Settings, Nodes and peers, and click Add peer. Choose SSH and enter `user@host`."},
+    {"text": "**Check the repository mapping.** It is filled in automatically for repositories CCC already knows on each machine."}
+  ],
+  "notes": [
+    "Key-based SSH between the machines has to work already. Pairing opens no new network port.",
+    "A paired machine can run commands as you. Pair only machines you fully control.",
+    "Handing a conversation over does not copy repository files. Code travels through your Git remote, and uncommitted changes block the hand-off.",
+    "Opening another machine's session in the reader needs that machine to have a web address, for example through Phone access."
+  ],
+  "doc": "docs/federation.md",
+  "related": ["phone", "orchestration", "search-history"]
+}

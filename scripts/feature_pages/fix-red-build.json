@@ -1,0 +1,39 @@
+{
+  "name": "Fix a red build",
+  "card": "A failed CI run becomes a ticket for an agent. Nothing is called fixed until CI is green again.",
+  "title": ["The build went red.", "An agent is already on it."],
+  "lede": "CCC watches your CI. A new failure becomes a ticket with the last green commit, the failing commit, the first failing job and a log excerpt, and a worker agent picks it up.",
+  "description": "CCC On-call watches GitHub Actions, GitLab, Gitea and Forgejo CI. A new failed run becomes a ticket for a coding agent, and the fix is announced only after CI is observed green.",
+  "image": "/images/ccc-v5-45-ci.png",
+  "image_alt": "CCC showing CI runs above the session list: one running, one passed and one failed. Demo data.",
+  "image_caption": "CI runs sit above the session list. Demo data.",
+  "problem_title": "A red main blocks everyone until someone looks.",
+  "problem": [
+    "The failure is usually small: a test that no longer matches, a type error, a missed import. Finding the failing step and the commit that caused it takes longer than the fix.",
+    "CCC gathers that context when the run fails and hands it to an agent, so the investigation starts without you."
+  ],
+  "does": [
+    ["Files one ticket per failure", "One ticket per workflow, branch and failure episode. Consecutive red runs share the same ticket."],
+    ["Gives the agent what it needs", "The last observed green commit, the failing commit, the first failing job, failing steps when supplied, and a scrubbed log excerpt."],
+    ["Waits for green", "A committed fix is not announced as successful until CI is observed green."],
+    ["Sets ground rules", "Tickets forbid force-pushes, workflow changes made to pass CI, and disabling, deleting, skipping or weakening tests."],
+    ["Works with your CI", "GitHub Actions by default, plus Gitea, Forgejo and GitLab pipelines."],
+    ["Can watch pull requests too", "Optional, with an exact-author allow-list. Forks are excluded, and each ticket names the only branch the worker may push."]
+  ],
+  "steps_title": "Two commands from a GitHub checkout",
+  "steps": [
+    {"text": "**Set up On-call** from a checkout that has workflows and a saved `gh` login. Interactive setup offers CI monitoring with one yes or no.", "code": "ccc oncall setup"},
+    {"text": "**Or add the CI source yourself.**", "code": "ccc oncall source add ci"},
+    {"text": "**Use a stored token** instead of the `gh` login if you prefer.", "code": "ccc oncall source add ci --vault token=actions-read"},
+    {"text": "**Include pull requests** from authors you name.", "code": "ccc oncall source add ci --set pull_requests=yes --set pr_allowlist=dependency-bot"}
+  ],
+  "notes": [
+    "Runs that are already red when you set this up are left alone.",
+    "CCC polls your CI every 300 seconds by default. It does not use webhooks.",
+    "The ground rules are instructions to the agent, not a sandbox. Keep your branch protection.",
+    "CCC does not merge or close a pull request.",
+    "The checks passed on local Gitea and Forgejo servers with one seeded bug each. The GitLab adapter has not been run against a real GitLab server."
+  ],
+  "doc": "docs/guides/fix-red-build.md",
+  "related": ["on-call", "monitoring-errors", "github-issues"]
+}

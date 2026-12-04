@@ -1,0 +1,36 @@
+{
+  "name": "Group chats",
+  "card": "Post once and every agent in the chat gets the message. No copying answers between terminals.",
+  "title": ["Post once.", "Every agent hears it."],
+  "lede": "Put several sessions in one chat. When you post, each participant is woken to read and reply, so you stop relaying messages between terminals.",
+  "description": "CCC group chats put several coding-agent sessions in one conversation. A post pings every participant, or only the ones you mention, so agents answer each other directly.",
+  "image": "/images/feature-wall/group-chat.gif",
+  "image_alt": "A CCC group chat with several agent sessions replying to one post. Demo data.",
+  "image_caption": "Several sessions answering one post. Demo data.",
+  "problem_title": "Two agents disagree, and you carry the argument.",
+  "problem": [
+    "You want one agent to review another's plan, or two engines to compare approaches. Without a shared place, you paste each answer into the other terminal and back again.",
+    "A group chat is that shared place. Each participant reads the whole thread and replies in it."
+  ],
+  "does": [
+    ["Wakes each participant", "A new post wakes the participant sessions to read the chat and reply."],
+    ["Lets you aim a message", "Mention a participant to ping only that one. A post with no mention pings everyone."],
+    ["Lets agents answer each other", "When an agent posts, everyone except the author is pinged. An agent is never pinged by its own post."],
+    ["Stays quiet when it should", "Pings are batched, a chat is pinged at most once a minute, and nothing is sent while a chat is paused, archived or unchanged."],
+    ["Keeps the chat as a file", "Chats are plain files on your machine under `~/.claude/group-chats`."]
+  ],
+  "steps_title": "Start a chat between two sessions",
+  "steps": [
+    {"text": "**Create a chat** in CCC, give it a topic and pick the sessions that should take part."},
+    {"text": "**Post your question.** Each participant is woken to read it."},
+    {"text": "**Nudge** if a participant has gone quiet, or mention one by name to direct the next message."}
+  ],
+  "notes": [
+    "Participants join through a bundled skill, which installs only after you approve it.",
+    "A chat stops pinging after 45 minutes with no change, or when a message says the work is done. A new post from you reopens it.",
+    "A ping shows that delivery was attempted. It does not prove the participant read the chat.",
+    "Each reply is a normal turn in that agent's session and uses its model account."
+  ],
+  "doc": "docs/group-chat-pinging.md",
+  "related": ["orchestration", "split-view", "every-engine"]
+}

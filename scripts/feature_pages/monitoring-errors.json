@@ -1,0 +1,39 @@
+{
+  "name": "Errors from monitoring",
+  "card": "New Sentry issues, failed health checks and log errors become tickets that agents work.",
+  "title": ["Monitoring finds the error.", "An agent takes the ticket."],
+  "lede": "Connect Sentry, a health-check URL, a log file or a command you already run. A new error becomes one queue ticket with the error and its source link, and a worker agent starts on it.",
+  "description": "CCC On-call turns new Sentry issues, failed URL checks, log errors, Docker health and Alertmanager alerts into tickets for coding agents running on your own machine.",
+  "image": "/guides/img/sentry-errors.png",
+  "image_narrow": true,
+  "image_alt": "A phone notification from CCC On-call: an agent working a crash report asks whether the empty cart should show zero or hide the total.",
+  "image_caption": "The agent's question about a crash, on a phone. Captured from a local test.",
+  "problem_title": "Alerts tell you something broke. They do not fix it.",
+  "problem": [
+    "Monitoring is good at noticing. The step after that is still manual: read the alert, find the code, start an agent, paste the stack trace.",
+    "CCC does that step. Each new error is filed once, with its details, and goes to an agent that can read the code."
+  ],
+  "does": [
+    ["Reads the sources you have", "Sentry, PostHog, a URL check, a command, log files, journal units or containers, Docker health, and Alertmanager."],
+    ["Files each problem once", "Sentry issues are matched by issue ID, URL and command checks by outage, and log lines by a normalized error signature."],
+    ["Treats reports as data", "Text from a monitoring tool is passed to the agent as a quoted report, with a note that it is not instructions."],
+    ["Takes customer email too", "A report from a trusted address becomes a ticket. Unknown senders wait for your `go` or `no`."],
+    ["Needs no monitoring account for the basics", "URL checks, commands, logs, Docker health and Alertmanager work without one."]
+  ],
+  "steps_title": "Add the source you already use",
+  "steps": [
+    {"text": "**Set up On-call** first.", "code": "ccc oncall setup"},
+    {"text": "**Sentry:** save a read-only token in the CCC Vault, then add the source.", "code": "ccc oncall source add sentry --set org=example-org --set project=sample \\\n    --set base=https://sentry.io --vault token=guide-sentry"},
+    {"text": "**A health check,** with no account at all.", "code": "ccc oncall source add http --set url=http://localhost:8000/health"},
+    {"text": "**A log file** or a test command.", "code": "ccc oncall source add logs --path ./sample-app/error.log\nccc oncall source add command --set 'cmd=python3 -m unittest -v' --set cwd=./sample-app"}
+  ],
+  "notes": [
+    "On-call is a preview and is off until you turn it on.",
+    "Issues that already exist when you connect a source are skipped by default, so you do not get a flood on day one.",
+    "No source marks the monitoring issue resolved when an agent commits. You close it in your monitoring tool.",
+    "The checks ran against local servers with small seeded bugs. Hosted Sentry accounts were not exercised, and PostHog has contract tests only.",
+    "Matching an error does not guarantee a useful fix. You review what the agent did."
+  ],
+  "doc": "docs/guides/sentry-errors.md",
+  "related": ["on-call", "fix-red-build", "vault"]
+}

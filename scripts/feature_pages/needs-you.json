@@ -1,0 +1,37 @@
+{
+  "name": "Needs you",
+  "card": "See which session is waiting on you and what it asked. Answer from the list.",
+  "title": ["See the session", "that needs you."],
+  "lede": "The session list is sorted by what needs your attention first. A waiting session shows what the agent asked, and you can answer or approve without opening every conversation.",
+  "description": "CCC shows which coding-agent session is waiting on you, what it asked, and lets you answer questions and approve permission prompts from one list.",
+  "image": "/images/ccc-v5-41-question.png",
+  "image_alt": "The CCC session view with a session list on the left and, on the right, a Claude session asking how cancelled-stay refunds should work, with two options to pick from. Demo data.",
+  "image_caption": "The question, and the answers to pick from. Demo data.",
+  "problem_title": "An agent asked a question an hour ago. You were in another tab.",
+  "problem": [
+    "With several agents running, the one that is stuck looks the same as the ones that are working. You find out by clicking through terminals.",
+    "Agents also rarely use a formal prompt. They end a turn with a question in plain prose, which most tools do not notice."
+  ],
+  "does": [
+    ["Sorts by what needs you", "Waiting sessions rise to the top, with remaining context and cost tier on the row."],
+    ["Notices plain-prose questions", "CCC detects formal prompts and also a turn that ends with a question written as ordinary text."],
+    ["Lets you approve in place", "Answer Claude Code permission prompts inline. Codex and Kimi Code approvals appear in the same view."],
+    ["Offers the quoted reply", "When an agent asks you to say something specific, the card shows it as a chip. Tapping the chip sends that text."],
+    ["Clears when you answer", "The needs-you mark appears when a session asks and clears within seconds of your answer."],
+    ["Does not interrupt working agents", "A session that is still working, or has a sub-agent running, is not flagged."]
+  ],
+  "steps_title": "It works as soon as CCC is open",
+  "steps": [
+    {"text": "**Open CCC.** The session list is the default view, sorted by what needs you."},
+    {"text": "**Approve CCC's Claude Code hooks** when prompted. They power the waiting and approval marks.", "code": "ccc consent"},
+    {"text": "**Click a waiting session** and answer, or tap the reply chip on its card."}
+  ],
+  "notes": [
+    "Without the Claude Code hooks there are no approval marks and no in-place answers for Claude Code.",
+    "Spotting a prose question is a heuristic. It can miss an indirect request.",
+    "Answering a Claude Code permission prompt for a session running in your own terminal works on macOS only today.",
+    "To get the question as a phone message instead, use On-call, which is a preview and off by default."
+  ],
+  "doc": "docs/features.md",
+  "related": ["decision-inbox", "phone", "on-call"]
+}

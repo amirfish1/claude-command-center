@@ -1,0 +1,37 @@
+{
+  "name": "GitHub issues",
+  "card": "An issue becomes a session or a queue ticket. Your product can open the issue itself.",
+  "title": ["An issue is opened.", "An agent starts on it."],
+  "lede": "Start a session from a GitHub issue, or wire a whole repository to a queue so the issues your product opens are worked by agents. A guided setup does the wiring and runs one live test issue end to end.",
+  "description": "CCC starts coding-agent sessions from GitHub issues and can wire a repository to a queue so new issues are worked by agents on your machine. Includes a guided five-step setup.",
+  "image": "/images/feature-wall/issue-to-session.gif",
+  "image_alt": "A GitHub issue in CCC being turned into an agent session. Demo data.",
+  "image_caption": "From an issue to a working session. Demo data.",
+  "problem_title": "The issue list grows faster than you can hand it out.",
+  "problem": [
+    "Every issue an agent could handle still needs the same steps from you: open it, copy the body, start a session, label it, come back later to close it.",
+    "CCC links the issue and the session, and for a repository you choose it can do the whole hand-off without you."
+  ],
+  "does": [
+    ["Start from an issue", "Starting a session from an issue adds an in-progress label and assigns it to you. Issue bodies and comments render inside CCC."],
+    ["Close it with proof", "Verify closes the issue with a comment naming the commit. Archive closes it as not planned."],
+    ["Wire a repository to a queue", "The Auto-fix button opens a five-step setup: how it works, pick the repo, create the queue, connect your product, run a test."],
+    ["Choose which issues run", "Work only issues that carry a label, or every open issue after a grace period. You pick one to three agents at a time."],
+    ["Let your product file the issue", "Setup gives you the code that opens an issue from your app, so a bug report from a user goes straight into the queue."]
+  ],
+  "steps_title": "Run one test issue end to end",
+  "steps": [
+    {"text": "**Sign in to GitHub** on the machine that runs CCC.", "code": "gh auth login"},
+    {"text": "**Click Auto-fix** in the left rail and follow the five steps. The last one opens a real test issue and shows an agent working it."},
+    {"text": "**Or use On-call** to watch a repository for new issues.", "code": "ccc oncall setup\nccc oncall source add github --set repo=example-org/sample"}
+  ],
+  "notes": [
+    "The guided setup works only from the machine running CCC. Requests from a phone or a tunnel are refused.",
+    "On a public repository anyone can open an issue, and each one becomes instructions for an agent on your machine. Label mode limits this to people who can add labels.",
+    "Each agent uses your own model quota while it works. Start with one.",
+    "The On-call GitHub source does not close the issue itself, skips issues that already existed, and waits for your go-ahead on issues from outside authors.",
+    "The queue needs WatchTower running, which the installer starts for you."
+  ],
+  "doc": "docs/features.md",
+  "related": ["queues-and-workers", "on-call", "fix-red-build"]
+}

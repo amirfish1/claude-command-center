@@ -1,0 +1,1 @@
+- Site: 21 feature pages at /features/, one per main feature, each with the problem it solves, what it does, how to try it and its limits. Adds a sitemap.

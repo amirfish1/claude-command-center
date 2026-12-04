@@ -1,0 +1,38 @@
+{
+  "name": "Queues and workers",
+  "card": "File tickets into a queue. Worker agents drain it in parallel, and the queue outlives any one session.",
+  "title": ["File the work once.", "Workers drain the queue."],
+  "lede": "A queue is a to-do list that agents pull work from. File tickets, switch draining on, and worker agents pick them up in parallel. The queue survives even when a session does not.",
+  "description": "CCC queues hold work beyond one agent session. File tickets, turn on draining, and worker agents work them in parallel, each reading the queue's shared learnings first.",
+  "image": "/images/ccc-v5-33-workers.png",
+  "image_alt": "The CCC workers view listing queue tickets being worked now, recently worked tickets, and the worker agent bound to each queue. Demo data.",
+  "image_caption": "Tickets being worked now, and the worker on each queue. Demo data.",
+  "problem_title": "A session forgets the list. A queue does not.",
+  "problem": [
+    "Five things need doing. You can open five terminals and remember to check each one, or keep the list in one long session and lose it when the context fills up.",
+    "A queue turns 'I need to remember to ask five agents to do five things' into 'I filed five tickets, go drain the queue'."
+  ],
+  "does": [
+    ["Holds work as tickets", "Each ticket is one unit of work with a reference such as `BUGS-42`. It stays in the queue until a worker closes it with a summary."],
+    ["Runs workers in parallel", "Several agent sessions can drain the same queue. You set how many."],
+    ["Passes on what was learned", "Each worker reads the queue's shared learnings before starting and writes back at the end."],
+    ["Shows what needs you", "The queue inbox lists tickets waiting on a decision, with a short brief per queue. A ticket blocked on you waits for your answer and is not picked up again until you give it."],
+    ["Turns a plan into tickets", "Import a Markdown plan, preview the tickets in dependency order, and approve. Nothing is filed until you click File, and nothing starts until you click Drain."],
+    ["Shows every worker", "The Workers tab lists what is being worked right now, in three row densities."]
+  ],
+  "steps_title": "File a ticket and let a worker take it",
+  "steps": [
+    {"text": "**File a ticket** into a queue you name.", "code": "wt add -q QUEUE_NAME --title \"do the thing\" --note \"any detail a worker needs\""},
+    {"text": "**Turn draining on.** Workers start picking up tickets.", "code": "wt drain on QUEUE_NAME"},
+    {"text": "**Check progress** or wait for the queue to empty.", "code": "wt status -q QUEUE_NAME\nwt wait -q QUEUE_NAME"},
+    {"text": "**Add workers** when one is not enough.", "code": "wt config -q QUEUE_NAME --workers N"}
+  ],
+  "notes": [
+    "Queues are run by WatchTower (`wt`), a separate open-source tool that CCC installs and talks to. The installer starts it for you.",
+    "Workers only start while the WatchTower service is running. `wt drain off` keeps tickets as a backlog.",
+    "Each worker is a real agent session on your own model account.",
+    "Importing a plan uses one model call to preview and one to file, and accepts Markdown and text files."
+  ],
+  "doc": "docs/QUEUES.md",
+  "related": ["on-call", "orchestration", "github-issues"]
+}

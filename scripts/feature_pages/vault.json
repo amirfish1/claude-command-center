@@ -1,0 +1,38 @@
+{
+  "name": "Vault",
+  "card": "Agents use passwords and tokens without seeing them. The value never enters the conversation.",
+  "title": ["Secrets stay", "out of the chat."],
+  "lede": "When an agent needs a password or a token, you type it into a masked prompt outside the conversation. It is saved in the CCC Vault and the agent is told only its name.",
+  "description": "The CCC Vault lets coding agents use passwords, tokens and API keys without seeing them. You enter the value in a masked prompt, and it never reaches the agent or the transcript.",
+  "image": "/images/hero/vault.png",
+  "image_alt": "CCC Vault settings. Saved secret values are not shown.",
+  "image_caption": "Vault. A saved value is never shown again.",
+  "problem_title": "Pasting a key into a chat puts it in a transcript forever.",
+  "problem": [
+    "An agent needs a deploy token. The quick way is to paste it into the conversation, where it is written to a session file, may be sent to a model provider, and can turn up in a later search.",
+    "The Vault gives the agent a way to use the value without ever holding it."
+  ],
+  "does": [
+    ["Asks you outside the conversation", "The agent requests a secret by name. You enter it in a masked prompt on your computer or phone."],
+    ["Tells the agent only the name", "By default the value is saved to the Vault. It does not reach the agent, a file it can read, or the transcript."],
+    ["Runs commands with the secret", "`ccc vault exec` passes the value to one command as an environment variable and removes it from that command's output."],
+    ["Stores it properly", "On macOS the value lives in the system Keychain. On other systems it is kept in an encrypted file."],
+    ["Never shows it again", "Settings shows when a value was saved and its last four characters. No screen displays the full value."],
+    ["Holds your own API keys", "Save provider keys under named profiles such as work and personal, and choose one when you start a session."]
+  ],
+  "steps_title": "Use a secret without showing it",
+  "steps": [
+    {"text": "**Request a secret.** A masked prompt appears in CCC.", "code": "ccc secret request example-service --reason \"Sign in to the example service\""},
+    {"text": "**Run a command with it.**", "code": "ccc vault exec --env EXAMPLE_API_KEY=example-service -- ./deploy.sh"},
+    {"text": "**See what is saved,** by name only, or remove one.", "code": "ccc vault list\nccc secret forget example-service"}
+  ],
+  "notes": [
+    "This is a tool for one person on one machine, not a sandbox between agents. A program that receives a value can still leak it.",
+    "The name and reason of a request are visible in CCC. Keep secrets out of both.",
+    "CCC does not intercept sudo, SSH or Git password prompts. A program has to ask for the secret explicitly.",
+    "One-time codes can be entered but are not stored.",
+    "`ccc vault get --reveal` prints a value on purpose. Use it only in your own terminal."
+  ],
+  "doc": "docs/credential-broker.md",
+  "related": ["small-decisions", "free-models", "monitoring-errors"]
+}

@@ -1,0 +1,34 @@
+{
+  "name": "Split view",
+  "card": "Read two agents side by side. Each pane keeps its own input box.",
+  "title": ["Two agents,", "side by side."],
+  "lede": "Drag a session onto the edge of an open conversation to read two agents next to each other. Each pane keeps its own input box, so you can answer either one.",
+  "description": "CCC split view shows two coding-agent conversations side by side or stacked, each with its own input box. Drag a session onto the edge of an open conversation.",
+  "image": "/images/feature-wall/split-pane.gif",
+  "image_alt": "Two agent conversations side by side in CCC, each with its own input box. Demo data.",
+  "image_caption": "Two conversations in one window. Demo data.",
+  "problem_title": "Comparing two agents means flipping between two windows.",
+  "problem": [
+    "One agent writes the code and another reviews it. Or the same task runs on two engines and you want to compare. Either way you keep losing your place in one while reading the other.",
+    "Split view puts both in front of you."
+  ],
+  "does": [
+    ["Splits right or down", "Drag a session from the list to the right edge or the bottom edge of an open conversation."],
+    ["Keeps both live", "Each pane has its own input box. Reply to one without leaving the other."],
+    ["Splits from the header", "A button moves the current conversation into the right-hand pane and loads the next session from the list beside it."],
+    ["Closes in one click", "Go back to a single pane whenever you want."]
+  ],
+  "steps_title": "Drag and drop",
+  "steps": [
+    {"text": "**Open a conversation.**"},
+    {"text": "**Drag another session** from the list onto the right or bottom edge."},
+    {"text": "**Type in either pane.** Close one to return to a single conversation."}
+  ],
+  "notes": [
+    "On a window narrower than 900 pixels the view collapses to one pane.",
+    "Split view shows two conversations. For agents that should answer each other, use a group chat.",
+    "There is no command-line equivalent."
+  ],
+  "doc": "docs/features.md",
+  "related": ["group-chat", "flow-canvas", "every-engine"]
+}

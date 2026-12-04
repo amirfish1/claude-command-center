@@ -1,0 +1,38 @@
+{
+  "name": "Usage and cost",
+  "card": "See your pace against plan limits and what each session would have cost at API prices.",
+  "title": ["What your plan did,", "in dollars."],
+  "lede": "CCC tracks tokens and cost per session across Claude Code, Codex and Kimi Code, shows your pace against plan limits, and compares the API-priced work with the subscription you already pay for.",
+  "description": "CCC tracks token use and cost per coding-agent session, shows pace against plan limits, and compares API list-price value with your subscription fee. All data stays in a local database.",
+  "image": "/images/share-card-example.png",
+  "image_alt": "A CCC share card with tokens, agent hours and a daily activity heatmap.",
+  "image_caption": "A real share card. Totals only. No prompts or project names.",
+  "problem_title": "Is the subscription worth it? Is a second one?",
+  "problem": [
+    "A flat plan hides what the work costs. You find out you were near the limit when a session stops, and you cannot tell which sessions used the most.",
+    "CCC keeps a local record that answers the question directly: what did each provider cost me, and is a second subscription worth it?"
+  ],
+  "does": [
+    ["Shows pace against your limit", "See how fast you are using the current plan window before it runs out."],
+    ["Puts a cost on each session", "Each session has a cost card, priced at API list rates."],
+    ["Keeps the subscription separate", "What you pay for a plan is tracked as its own number and never blended into a per-token price. You see how many list-price dollars each paid dollar bought."],
+    ["Never guesses a price", "If a model has no known rate, its cost shows as unknown, not zero."],
+    ["Tracks more than one account", "The Allowances view keeps each account and plan separate and points to the one whose window closes first."],
+    ["Makes a card you can share", "A weekly card with totals and an activity heatmap. Session exports are redacted, and redaction cannot be turned off."]
+  ],
+  "steps_title": "Build the record, then read it",
+  "steps": [
+    {"text": "**Build the local database** from your session history.", "code": "scripts/throughput ingest"},
+    {"text": "**Read it** by month, or check the break-even against a plan fee.", "code": "scripts/throughput summary --by month\nscripts/throughput breakeven --fee 200"},
+    {"text": "**Make a share card** from the last week.", "code": "ccc share --stats"}
+  ],
+  "notes": [
+    "The record is a database on your own disk. Conversation text is never copied into it.",
+    "Costs are estimates at API list prices. They are not an invoice.",
+    "Some Codex sessions have unreliable running totals, and a few models have no price yet.",
+    "Read a session export before you post it. Redaction removes secrets and paths, but ordinary sentences stay readable.",
+    "Sharing the weekly card from the usage page through a social button uploads the card image to a public card service. Copying or downloading the image stays local."
+  ],
+  "doc": "docs/usage-db.md",
+  "related": ["free-models", "decision-inbox", "daily-summary"]
+}

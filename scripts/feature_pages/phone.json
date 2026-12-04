@@ -1,0 +1,39 @@
+{
+  "name": "On your phone",
+  "card": "Open CCC on your phone over your own private network. Read sessions, send messages, answer agents.",
+  "title": ["Answer from your phone.", "Same sessions."],
+  "lede": "CCC can put itself on your private Tailscale network and show a QR code. Scan it and your phone has the same session list: read what agents did, send a message, answer a question.",
+  "description": "Open CCC on your phone over your own Tailscale network: read coding-agent sessions, send messages and answer questions. Nothing goes through a CCC server or the public internet.",
+  "image": "/images/feature-wall/mobile.gif",
+  "image_narrow": true,
+  "image_alt": "The CCC session list on a phone. Demo data.",
+  "image_caption": "The same list, on your phone. Demo data.",
+  "problem_title": "The agent is waiting. You are not at your desk.",
+  "problem": [
+    "An agent stops on a question five minutes after you leave. It waits until you are back, and so does everything behind it.",
+    "Most ways of reaching a local tool from a phone mean opening a port or signing up for a relay. CCC uses the private network you control."
+  ],
+  "does": [
+    ["Sets itself up", "One button puts CCC on your Tailscale network. You do not need to know any networking."],
+    ["Shows a QR code", "Scan it with a phone signed in to the same Tailscale account."],
+    ["Tests the connection", "A Test button sends a real request through the phone address and reports a pass or the exact reason it failed."],
+    ["Stays off the public internet", "CCC keeps listening only on your own machine, and nothing goes through a CCC server or a new cloud service."],
+    ["Can ask for a PIN", "An optional PIN protects requests that come from another device."],
+    ["Keeps control on the computer", "The PIN and the exposure settings can be changed only from the computer, never from the phone."]
+  ],
+  "steps_title": "About a minute",
+  "steps": [
+    {"text": "**Turn it on** in Settings, under Experimental, Phone access."},
+    {"text": "**Open Phone access** in Settings and press the button to put CCC on your Tailscale network."},
+    {"text": "**On the phone,** install Tailscale, sign in with the same account, and scan the QR code."}
+  ],
+  "notes": [
+    "Phone access is experimental and off by default.",
+    "It needs Tailscale on both devices, with Serve, HTTPS certificates and MagicDNS enabled on your network.",
+    "Anyone on your Tailscale network who has the address can use CCC, and using CCC means running commands as you on that machine. Use it only on a network you trust.",
+    "The PIN is a speed bump on a trusted network, not a login built for the open internet.",
+    "To get agent questions as a message instead of opening CCC, use On-call."
+  ],
+  "doc": "docs/phone-access.md",
+  "related": ["needs-you", "on-call", "multi-machine"]
+}

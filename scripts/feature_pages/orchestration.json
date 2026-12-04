@@ -1,0 +1,38 @@
+{
+  "name": "Orchestration",
+  "card": "One session starts others, sends them work and waits for the reply, on any engine and model you pick.",
+  "title": ["One agent plans.", "Others do the work."],
+  "lede": "A session can start a sibling, send it input and wait for its reply. Choose the engine, model and effort for each one, so the planning and the building do not have to run on the same model.",
+  "description": "CCC lets one coding-agent session spawn, steer and query other sessions from the CLI or a local API, with a per-spawn choice of engine, model and reasoning effort.",
+  "image": "/images/ccc-v5-29-orchestration-final.png",
+  "image_alt": "A CCC session planning work and handing steps to other sessions on different models. Demo data.",
+  "image_caption": "One session planning, others building. Demo data.",
+  "problem_title": "You are the message bus between your agents.",
+  "problem": [
+    "One agent finishes a plan. You copy it into a second terminal for another agent to build, then carry the result back for review. Every hand-off goes through you.",
+    "With CCC the sessions talk to each other directly, and each child reports back to the session that started it."
+  ],
+  "does": [
+    ["Starts a sibling session", "`ccc spawn` starts a new session with the engine, model and effort you name. It appears nested under the session that started it."],
+    ["Reports back when done", "With `--report-to`, the child is told to post a completion report to its parent when it finishes."],
+    ["Sends without waiting", "`ccc send` delivers a message and returns. Add `--steer` to interrupt the current turn."],
+    ["Asks and waits", "`ccc ask` blocks until the other session replies, so one agent can use another's answer."],
+    ["Comes with ready workflows", "A pack of twelve skills builds on these calls, including pair-verify, second-opinion, standup, bug-race and release-audit. Each states how many sessions it starts."],
+    ["Isolates work in a worktree", "A spawn can start in a fresh git worktree on its own branch, so it cannot commit to main by accident."]
+  ],
+  "steps_title": "Three commands cover it",
+  "steps": [
+    {"text": "**See which models you can use.**", "code": "ccc models"},
+    {"text": "**Start a session** and have it report back.", "code": "ccc spawn \"fix the flaky login test\" --engine claude --model opus-5\nccc spawn \"drain the queue\" --report-to <your-session-id>"},
+    {"text": "**Send or ask.**", "code": "ccc send queue-drain \"also update the changelog\"\nccc ask queue-drain \"what's your status?\""}
+  ],
+  "notes": [
+    "CCC has to be running; the `ccc` command talks to the local server.",
+    "Every spawn is a real, billed session on your own account.",
+    "An effort value the engine does not support is dropped, so a successful spawn does not prove your effort setting was applied.",
+    "The bundled skills install only after you approve them. Each has a dry-run mode.",
+    "For a short subtask inside one session, the engine's own subtask tool is usually the better choice."
+  ],
+  "doc": "docs/orchestration.md",
+  "related": ["queues-and-workers", "group-chat", "every-engine"]
+}

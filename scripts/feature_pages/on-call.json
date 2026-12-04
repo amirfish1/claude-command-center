@@ -1,0 +1,39 @@
+{
+  "name": "On-call",
+  "card": "Bugs from customers and monitoring go to coding agents. You get a message only for a real decision.",
+  "title": ["Your agents are on call.", "You are not."],
+  "lede": "Bugs reported by your customers and your monitoring go to coding agents that fix them. CCC messages you only when an agent needs a real decision or has stopped, and your reply in the same thread is the agent's answer.",
+  "description": "CCC On-call sends bugs from email, GitHub issues, Sentry, CI and health checks to coding agents on your own machine, and messages you only when an agent needs a decision.",
+  "image": "/images/feature-wall/queues.gif",
+  "image_alt": "The CCC queue inbox with a ticket waiting on a decision. Demo data.",
+  "image_caption": "A ticket waiting on a decision. Demo data.",
+  "problem_title": "Agents can fix the bug. Someone still has to hand it to them.",
+  "problem": [
+    "A bug report lands in an inbox, an error shows up in monitoring, a build goes red. An agent could fix most of these, but only after you notice, open a terminal, paste the report and stay close enough to answer its questions.",
+    "On-call takes over that loop. Reports are filed once into a queue, a worker agent picks each one up, and you hear about it only when the agent needs you."
+  ],
+  "does": [
+    ["Takes reports from where they already arrive", "Your own report, customer email, SMS or WhatsApp, GitHub issues, Sentry, PostHog, a URL check, or any command you already run. Each problem is filed once."],
+    ["Messages you only when it matters", "You hear from CCC when an agent asks a question, waits for a tool permission, stops mid-work, when a queue stops moving, or when a bug is fixed."],
+    ["Your reply is the answer", "Reply in plain words from the same thread. With several questions waiting, start with the number, such as `4 keep it`."],
+    ["Uses the channel you already carry", "Telegram, email, ntfy, iMessage, SMS or WhatsApp. No channel needs a public URL or a webhook, because CCC polls from the machine it runs on."],
+    ["Respects your evening", "Quiet hours hold messages, and at most 12 messages go out per hour."],
+    ["You decide what ships", "Agents fix code in the folder you chose and record the commit on the ticket. Deploying stays with you."]
+  ],
+  "steps_title": "Try it in a minute, with no account",
+  "steps": [
+    {"text": "**Run the demo.** It uses a scripted worker and a sample repo, so nothing touches your own code. Type `zero` when asked, then `yes`.", "code": "ccc oncall demo"},
+    {"text": "**Set it up for real.** Setup asks three questions and you can press Enter for the defaults. ntfy is the first channel choice: a phone push with no account.", "code": "ccc oncall setup"},
+    {"text": "**Add a source of bugs.** Pick the one you already have.", "code": "ccc oncall source add github|sentry|posthog|http|command"},
+    {"text": "**Turn it off** whenever you want.", "code": "ccc oncall off"}
+  ],
+  "notes": [
+    "On-call is a preview and is off until you turn it on.",
+    "Nothing is hosted for you. CCC has to run on a machine that stays on, such as a Mac, a Linux box or a small VM.",
+    "A real fixing worker needs an installed, logged-in agent, and it uses your own model account.",
+    "A successful send means the server accepted the message. CCC cannot confirm that your phone displayed it.",
+    "WhatsApp and SMS need your own Twilio number, and iMessage needs a Mac."
+  ],
+  "doc": "docs/oncall.md",
+  "related": ["small-decisions", "fix-red-build", "queues-and-workers"]
+}

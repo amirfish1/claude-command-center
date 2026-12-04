@@ -1,0 +1,38 @@
+{
+  "name": "Your existing sessions",
+  "card": "Sessions you already started are in the list the first time CCC opens. Nothing to import or wrap.",
+  "title": ["Sessions you started", "are already here."],
+  "lede": "If you already use Claude Code or Codex, your existing sessions are in CCC's session list as soon as it opens, with no setup. CCC reads the files those agents already write.",
+  "description": "CCC reads the session files Claude Code and Codex already write, so your existing sessions appear the first time it opens. No import, no wrapper, and closing CCC does not stop your agents.",
+  "image": "/images/feature-wall/fleet-scan.gif",
+  "image_alt": "CCC gathering existing coding-agent sessions into one list. Demo data.",
+  "image_caption": "Sessions gathered from where you already started them. Demo data.",
+  "problem_title": "Most tools want you to start over inside them.",
+  "problem": [
+    "A new tool for agents usually means launching every session through it from now on. The work you already have, in terminals and in last week's history, stays outside.",
+    "CCC works the other way round. It attaches to the sessions you already have instead of owning them."
+  ],
+  "does": [
+    ["Finds your sessions on first open", "CCC scans the folders where Claude Code and Codex keep their transcripts and lists what it finds."],
+    ["Knows which are live", "A session running in a terminal is marked live. A finished one keeps the same row, marked dormant."],
+    ["Leaves your agents alone", "Closing CCC does not stop your agents. Resume a session by hand in a terminal and its row updates."],
+    ["Needs no per-session setup", "You do not configure anything for each session. There is no attach step."],
+    ["Installs on your machine", "macOS, Linux and Windows. The Mac app updates itself."]
+  ],
+  "steps_title": "Install and open it",
+  "steps": [
+    {"text": "**macOS or Linux:** one line installs CCC and opens it in your browser.", "code": "curl -fsSL https://raw.githubusercontent.com/amirfish1/claude-command-center/main/scripts/install.sh | CCC_FROM=landing bash"},
+    {"text": "**Windows PowerShell:**", "code": "irm https://raw.githubusercontent.com/amirfish1/claude-command-center/main/scripts/install.ps1 | iex"},
+    {"text": "**Homebrew**, if you prefer it.", "code": "brew install amirfish1/tap/ccc && ccc"},
+    {"text": "**Open** `http://localhost:8090`. Your sessions are in the list."}
+  ],
+  "notes": [
+    "CCC needs Git and Python 3.9 or newer.",
+    "Live tool status and waiting-for-input detection for Claude Code use hooks, which CCC adds only after you approve them.",
+    "CCC listens on your own machine only by default and has no multi-user login.",
+    "It sends one anonymous ping a day. Set `CCC_TELEMETRY_DISABLED=1` to turn that off.",
+    "On Windows and Linux a few Mac-only actions, such as jumping to the terminal window, are hidden."
+  ],
+  "doc": "docs/session-attach.md",
+  "related": ["every-engine", "needs-you", "search-history"]
+}

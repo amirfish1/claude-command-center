@@ -1,0 +1,38 @@
+{
+  "name": "Every engine, one list",
+  "card": "Claude Code, Codex, Cursor, Grok and the rest in one session list. Start a session on any of 13 engines.",
+  "title": ["One session list", "for every engine."],
+  "lede": "Claude Code, Codex, Cursor, Antigravity, Gemini CLI, Kimi Code, Grok, OpenCode and more appear in one list, with the same reader and the same input box. CCC can start sessions on 13 engines.",
+  "description": "CCC shows Claude Code, Codex, Cursor, Gemini CLI, Grok, Kimi Code, OpenCode, Devin, Aider and other coding-agent sessions in one local list, and can start sessions on 13 engines.",
+  "image": "/images/ccc-v5-43-hero.png",
+  "image_alt": "The CCC session list beside an open conversation. Demo data.",
+  "image_caption": "The session list and an open conversation. Demo data.",
+  "problem_title": "Each agent has its own window, and none of them knows about the others.",
+  "problem": [
+    "You use Claude Code for one thing and Codex for another, and try a third engine when a limit runs out. Each keeps its sessions in its own place with its own way to resume.",
+    "CCC reads each engine's own session files, so there is nothing to wrap or migrate. Every session lands in the same list."
+  ],
+  "does": [
+    ["Starts sessions on 13 engines", "Claude Code, Codex, Cursor, Antigravity, Gemini CLI, Kilo Code, Kimi Code, Grok, OpenCode, Devin, Aider, Hermes and Factory Droid."],
+    ["Reads sessions it did not start", "Sessions started in a terminal, headless, or from CCC all appear in the same list."],
+    ["Resumes on demand", "Send a message to a dormant Claude Code or Codex session and CCC resumes it for you."],
+    ["Shows read-only engines too", "GitHub Copilot CLI and VS Code Copilot Chat sessions appear with their transcripts."],
+    ["Offers only the controls an engine has", "Model and effort pickers follow each engine. Where an engine has no effort setting, the control is hidden."],
+    ["Lists every model", "`ccc models` prints each engine's models, effort levels and cost."]
+  ],
+  "steps_title": "See your sessions, then start one",
+  "steps": [
+    {"text": "**List what is running** across engines.", "code": "ccc sessions"},
+    {"text": "**See the models** each engine offers.", "code": "ccc models"},
+    {"text": "**Start a session** from the terminal, or click **New session** in CCC.", "code": "ccc spawn \"fix the flaky login test\" --engine claude --model opus-5"}
+  ],
+  "notes": [
+    "Each engine's own command-line tool has to be installed and signed in. CCC starts without any of them.",
+    "What you can do varies by engine. Kilo Code and Factory Droid sessions cannot be resumed from CCC, and Cursor transcripts are partial.",
+    "Copilot sessions and Devin cloud sessions are read-only: you can read them but not start or steer them.",
+    "Codex features depend on the Codex version you have installed.",
+    "The full table of what each engine supports is in the engine support guide."
+  ],
+  "doc": "docs/engine-support.md",
+  "related": ["existing-sessions", "needs-you", "orchestration"]
+}

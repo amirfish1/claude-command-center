@@ -1,0 +1,26 @@
+{
+  "hub": {
+    "page_title": "CCC features: one place for every coding agent",
+    "title": ["Everything CCC does,", "one page each."],
+    "lede": "CCC is a free, local app for the coding agents you already run. Each page below covers one thing it does: the problem, what you get, how to try it, and its limits.",
+    "description": "Every CCC feature on its own page: agents on call, one session list for Claude Code, Codex and other engines, queues and workers, free models, cost tracking, phone access and more."
+  },
+  "groups": [
+    {
+      "title": "Agents on call",
+      "slugs": ["on-call", "small-decisions", "fix-red-build", "monitoring-errors", "github-issues", "daily-summary"]
+    },
+    {
+      "title": "One place for every session",
+      "slugs": ["every-engine", "existing-sessions", "needs-you", "search-history", "split-view", "flow-canvas"]
+    },
+    {
+      "title": "Agents working together",
+      "slugs": ["queues-and-workers", "orchestration", "group-chat", "decision-inbox"]
+    },
+    {
+      "title": "Cost, access and safety",
+      "slugs": ["free-models", "usage-and-cost", "phone", "vault", "multi-machine"]
+    }
+  ]
+}

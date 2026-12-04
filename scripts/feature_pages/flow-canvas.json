@@ -1,0 +1,37 @@
+{
+  "name": "Flow and Project tree",
+  "card": "Group sessions by the work they belong to, on a canvas or in a tree you can collapse.",
+  "title": ["Group sessions", "by the work they belong to."],
+  "lede": "Once you have more than a handful of sessions, a flat list stops making sense. Put sessions under named objects that nest, and see them as a tree beside the list or as a canvas you arrange.",
+  "description": "CCC Flow groups coding-agent sessions under named, nestable objects. View them as a Project tree beside your current sessions or as a canvas you can arrange and auto-organize.",
+  "image": "/images/feature-wall/flow-canvas.gif",
+  "image_alt": "The CCC Flow canvas with sessions grouped under named objects. Demo data.",
+  "image_caption": "Sessions grouped by the work they belong to. Demo data.",
+  "problem_title": "Thirty sessions, six pieces of work, one flat list.",
+  "problem": [
+    "The list tells you what is running. It does not tell you which sessions belong to the billing rewrite and which to the release.",
+    "Flow gives each piece of work a name and keeps its sessions together."
+  ],
+  "does": [
+    ["Groups sessions under objects", "Create a named object and drag sessions into it. Objects nest under other objects."],
+    ["Shows a Project tree", "The By objects view keeps your current sessions, from the last five hours, above a tree of your projects. Collapse a branch and its whole subtree is hidden."],
+    ["Gives you a canvas", "Switch to Flow to see repositories, objects, sessions and group chats as connected nodes. Drag an edge to move a session to another parent."],
+    ["Tidies itself", "Organize arranges overlapping clusters into a clean layout. Running it again on a clean canvas moves nothing."],
+    ["Holds a session you have not started", "A draft node has an editable prompt. Press play to start the session."],
+    ["Opens in its own window", "Pop the canvas out, with an optional reader pane beside it."]
+  ],
+  "steps_title": "Make your first object",
+  "steps": [
+    {"text": "**Click + object** in the Current sessions header and give it a name."},
+    {"text": "**Drag sessions into it.**"},
+    {"text": "**Switch to Flow** and click **Organize** to arrange everything, then drag it into the shape you want."}
+  ],
+  "notes": [
+    "Canvas positions, zoom and collapsed branches are remembered in your browser.",
+    "A parent object's count shows the sessions directly inside it, not those in nested objects.",
+    "Clicking a repository or object node does not open a reader yet.",
+    "The list remains the main view. Flow is there when the list is not enough."
+  ],
+  "doc": "docs/features.md",
+  "related": ["split-view", "every-engine", "queues-and-workers"]
+}

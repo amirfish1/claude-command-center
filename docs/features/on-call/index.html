@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>On-call | CCC</title>
+<meta name="description" content="CCC On-call sends bugs from email, GitHub issues, Sentry, CI and health checks to coding agents on your own machine, and messages you only when an agent needs a decision.">
+<link rel="canonical" href="https://ccc.amirfish.ai/features/on-call/">
+<link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
+<meta property="og:title" content="On-call | CCC">
+<meta property="og:description" content="CCC On-call sends bugs from email, GitHub issues, Sentry, CI and health checks to coding agents on your own machine, and messages you only when an agent needs a decision.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://ccc.amirfish.ai/features/on-call/">
+<meta property="og:image" content="https://ccc.amirfish.ai/images/feature-wall/queues.gif">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://ccc.amirfish.ai/images/feature-wall/queues.gif">
+<style>
+  :root {
+    --bg: #0a0d11; --bg-2: #11151b; --bg-3: #161b22; --fg: #e6ebf2;
+    --fg-dim: #9aa3ad; --fg-mute: #7f8791; --line: #232830;
+    --line-strong: #2e343d; --orange: #f5a623;
+    --orange-soft: rgba(245, 166, 35, 0.12); --green: #6ee7b7;
+    --code-bg: #0a0c0f;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--fg); font-family: var(--sans); -webkit-font-smoothing: antialiased; }
+  body { line-height: 1.55; }
+  a { color: var(--fg); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+  a:hover { text-decoration-color: var(--orange); }
+  code, pre { font-family: var(--mono); font-size: 0.92em; }
+  code { background: var(--bg-3); padding: 1px 6px; border-radius: 4px; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+  header.nav { border-bottom: 1px solid var(--line); background: rgba(10, 13, 17, 0.85); backdrop-filter: blur(8px); position: sticky; top: 0; z-index: 10; }
+  .nav-inner { display: flex; align-items: center; justify-content: space-between; height: 56px; gap: 16px; }
+  .brand { font-family: var(--mono); font-size: 14px; display: flex; align-items: center; gap: 10px; white-space: nowrap; text-decoration: none; }
+  .brand .dot { width: 8px; height: 8px; background: var(--orange); border-radius: 50%; box-shadow: 0 0 12px var(--orange); }
+  .nav-links { display: flex; gap: 22px; font-size: 14px; align-items: center; }
+  .nav-links a { text-decoration: none; color: var(--fg-dim); }
+  .nav-links a:hover { color: var(--fg); }
+  .nav-links a.install { color: var(--orange); }
+  @media (max-width: 640px) { .nav-links a.extra { display: none; } .nav-links { gap: 16px; } }
+  .crumb { font-family: var(--mono); font-size: 12px; color: var(--fg-mute); margin: 36px 0 14px; }
+  .crumb a { color: var(--fg-mute); text-decoration: none; }
+  .crumb a:hover { color: var(--fg); }
+  h1 { font-size: clamp(34px, 6vw, 56px); line-height: 1.06; letter-spacing: -0.02em; margin: 0 0 18px; }
+  h1 .orange, h2 .orange { color: var(--orange); }
+  .lede { font-size: 19px; color: var(--fg-dim); max-width: 62ch; margin: 0 0 22px; }
+  .cta-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; padding: 13px 22px; border-radius: 8px; font-family: var(--mono); font-size: 14px; text-decoration: none; border: 1px solid var(--line-strong); background: var(--bg-2); color: var(--fg); cursor: pointer; transition: border-color 120ms, background 120ms; }
+  .btn:hover { border-color: var(--orange); }
+  .btn-primary { background: var(--orange); color: #0a0d11; border-color: var(--orange); font-weight: 600; }
+  .btn-primary:hover { background: #ffb930; }
+  .btn-soft { background: transparent; color: var(--fg-dim); }
+  .btn-soft:hover { color: var(--fg); }
+  @media (max-width: 560px) { .cta-row .btn { width: 100%; justify-content: center; } }
+  .cta-sub { font-size: 13px; color: var(--fg-mute); margin: 12px 0 0; }
+  figure.shot { margin: 40px 0 0; }
+  figure.shot img { display: block; width: 100%; height: auto; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--bg-2); }
+  figure.shot.narrow { max-width: 360px; }
+  figure.shot figcaption { font-size: 13px; color: var(--fg-mute); margin-top: 10px; }
+  section { padding: 44px 0 0; }
+  h2 { font-size: 26px; letter-spacing: -0.01em; margin: 0 0 14px; }
+  .eyebrow { font-family: var(--mono); font-size: 12px; color: var(--orange); letter-spacing: 0.08em; text-transform: uppercase; margin: 0 0 10px; }
+  .prose p { color: var(--fg-dim); max-width: 68ch; margin: 0 0 14px; font-size: 17px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin-top: 8px; }
+  .card { border: 1px solid var(--line); background: var(--bg-2); border-radius: 10px; padding: 18px 20px; }
+  .card h3 { font-size: 16px; margin: 0 0 6px; }
+  .card p { margin: 0; color: var(--fg-dim); font-size: 15px; }
+  a.card { text-decoration: none; display: block; }
+  a.card:hover { border-color: var(--orange); }
+  a.card .more { display: block; margin-top: 10px; font-family: var(--mono); font-size: 12px; color: var(--orange); }
+  ol.steps { margin: 0; padding: 0; list-style: none; counter-reset: step; max-width: 780px; }
+  ol.steps li { counter-increment: step; position: relative; padding: 0 0 18px 44px; color: var(--fg-dim); font-size: 16px; }
+  ol.steps li::before { content: counter(step); position: absolute; left: 0; top: 0; width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--orange); color: var(--orange); font-family: var(--mono); font-size: 13px; display: flex; align-items: center; justify-content: center; }
+  ol.steps li b { color: var(--fg); }
+  pre { background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; overflow-x: auto; color: var(--fg); margin: 10px 0 0; font-size: 13px; line-height: 1.6; }
+  ul.notes { margin: 0; padding-left: 20px; color: var(--fg-dim); max-width: 72ch; }
+  ul.notes li { margin-bottom: 8px; }
+  .install-box { border: 1px solid var(--line-strong); background: var(--bg-2); border-radius: 12px; padding: 26px; margin-top: 8px; }
+  .install-box p { color: var(--fg-dim); margin: 0 0 6px; }
+  .install-box .cta-row { margin-top: 16px; }
+  .copied { color: var(--green); font-family: var(--mono); font-size: 12px; min-height: 18px; margin-top: 10px; }
+  .hub-group { margin-top: 36px; }
+  .hub-group h2 { font-size: 20px; }
+  footer { padding: 64px 0 80px; color: var(--fg-mute); font-size: 14px; }
+  footer .foot-row { display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 28px; }
+  footer .links { display: flex; gap: 18px; flex-wrap: wrap; }
+  footer a { color: var(--fg-dim); text-decoration: none; }
+  footer a:hover { color: var(--fg); }
+</style>
+<script src="/analytics.js" defer></script>
+</head>
+<body>
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="/"><span class="dot"></span><span>claude command center</span></a>
+    <nav class="nav-links">
+      <a href="/features/">Features</a>
+      <a class="extra" href="/features/on-call/">On-call</a>
+      <a class="extra" href="/demo/">Demo</a>
+      <a class="extra" href="https://github.com/amirfish1/claude-command-center" rel="noopener">GitHub</a>
+      <a class="install" href="/#install" data-ccc-cta="install_options" data-ccc-placement="feature-nav">Install</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <p class="crumb"><a href="/">CCC</a> / <a href="/features/">Features</a> / On-call</p>
+  <h1>Your agents are on call.<br><span class="orange">You are not.</span></h1>
+  <p class="lede">Bugs reported by your customers and your monitoring go to coding agents that fix them. CCC messages you only when an agent needs a real decision or has stopped, and your reply in the same thread is the agent&#x27;s answer.</p>
+  <div class="cta-row">
+    <a class="btn btn-primary" href="#install" data-ccc-cta="install_options" data-ccc-placement="feature-on-call-top">Install CCC, free</a>
+    <a class="btn btn-soft" href="#try">How to try it</a>
+  </div>
+  <p class="cta-sub">Runs on your machine. Works with the Claude Code and Codex sessions you already have.</p>
+
+  <figure class="shot">
+    <img src="/images/feature-wall/queues.gif" alt="The CCC queue inbox with a ticket waiting on a decision. Demo data." loading="eager">
+    <figcaption>A ticket waiting on a decision. Demo data.</figcaption>
+  </figure>
+
+  <section class="prose">
+    <p class="eyebrow">The problem</p>
+    <h2>Agents can fix the bug. Someone still has to hand it to them.</h2>
+    <p>A bug report lands in an inbox, an error shows up in monitoring, a build goes red. An agent could fix most of these, but only after you notice, open a terminal, paste the report and stay close enough to answer its questions.</p><p>On-call takes over that loop. Reports are filed once into a queue, a worker agent picks each one up, and you hear about it only when the agent needs you.</p>
+  </section>
+
+  <section>
+    <p class="eyebrow">What it does</p>
+    <div class="grid"><div class="card"><h3>Takes reports from where they already arrive</h3><p>Your own report, customer email, SMS or WhatsApp, GitHub issues, Sentry, PostHog, a URL check, or any command you already run. Each problem is filed once.</p></div><div class="card"><h3>Messages you only when it matters</h3><p>You hear from CCC when an agent asks a question, waits for a tool permission, stops mid-work, when a queue stops moving, or when a bug is fixed.</p></div><div class="card"><h3>Your reply is the answer</h3><p>Reply in plain words from the same thread. With several questions waiting, start with the number, such as <code>4 keep it</code>.</p></div><div class="card"><h3>Uses the channel you already carry</h3><p>Telegram, email, ntfy, iMessage, SMS or WhatsApp. No channel needs a public URL or a webhook, because CCC polls from the machine it runs on.</p></div><div class="card"><h3>Respects your evening</h3><p>Quiet hours hold messages, and at most 12 messages go out per hour.</p></div><div class="card"><h3>You decide what ships</h3><p>Agents fix code in the folder you chose and record the commit on the ticket. Deploying stays with you.</p></div></div>
+  </section>
+
+  <section id="try">
+    <p class="eyebrow">Try it</p>
+    <h2>Try it in a minute, with no account</h2>
+    <ol class="steps"><li><b>Run the demo.</b> It uses a scripted worker and a sample repo, so nothing touches your own code. Type <code>zero</code> when asked, then <code>yes</code>.<pre>ccc oncall demo</pre></li><li><b>Set it up for real.</b> Setup asks three questions and you can press Enter for the defaults. ntfy is the first channel choice: a phone push with no account.<pre>ccc oncall setup</pre></li><li><b>Add a source of bugs.</b> Pick the one you already have.<pre>ccc oncall source add github|sentry|posthog|http|command</pre></li><li><b>Turn it off</b> whenever you want.<pre>ccc oncall off</pre></li></ol>
+  </section>
+
+  <section>
+    <p class="eyebrow">Good to know</p>
+    <ul class="notes"><li>On-call is a preview and is off until you turn it on.</li><li>Nothing is hosted for you. CCC has to run on a machine that stays on, such as a Mac, a Linux box or a small VM.</li><li>A real fixing worker needs an installed, logged-in agent, and it uses your own model account.</li><li>A successful send means the server accepted the message. CCC cannot confirm that your phone displayed it.</li><li>WhatsApp and SMS need your own Twilio number, and iMessage needs a Mac.</li></ul>
+    <p class="cta-sub"><a href="https://github.com/amirfish1/claude-command-center/blob/main/docs/oncall.md" rel="noopener">Full documentation: docs/oncall.md</a></p>
+  </section>
+
+  <section id="install">
+    <p class="eyebrow">Install</p>
+    <div class="install-box">
+      <h2>Free, local, and yours in one command.</h2>
+      <p>CCC runs on your machine and reads the sessions your agents already wrote. macOS, Linux and Windows.</p>
+      <pre id="installCmd" data-win="irm https://raw.githubusercontent.com/amirfish1/claude-command-center/main/scripts/install.ps1 | iex">curl -fsSL https://raw.githubusercontent.com/amirfish1/claude-command-center/main/scripts/install.sh | CCC_FROM=landing bash</pre>
+      <div class="cta-row">
+        <button type="button" class="btn btn-primary" id="copyInstall" data-ccc-cta="copy_install" data-ccc-placement="feature-on-call">Copy the install command</button>
+        <a class="btn btn-soft" href="/#install" data-ccc-cta="install_options" data-ccc-placement="feature-on-call">Mac app, Homebrew and more</a>
+        <a class="btn btn-soft" href="https://github.com/amirfish1/claude-command-center" rel="noopener" data-ccc-cta="star" data-ccc-placement="feature-on-call">&#9733; Star on GitHub</a>
+      </div>
+      <div class="copied" id="copyNote" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <section>
+    <p class="eyebrow">Related</p>
+    <div class="grid"><a class="card" href="/features/small-decisions/"><h3>Small decisions</h3><p>Agents decide small reversible things and keep going. Money, customers and anything permanent still come to you.</p><span class="more">Read more &rarr;</span></a><a class="card" href="/features/fix-red-build/"><h3>Fix a red build</h3><p>A failed CI run becomes a ticket for an agent. Nothing is called fixed until CI is green again.</p><span class="more">Read more &rarr;</span></a><a class="card" href="/features/queues-and-workers/"><h3>Queues and workers</h3><p>File tickets into a queue. Worker agents drain it in parallel, and the queue outlives any one session.</p><span class="more">Read more &rarr;</span></a></div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="foot-row">
+      <div>Claude Command Center. FSL-1.1-MIT &copy; 2026 Amir Fish. Not affiliated with Anthropic.</div>
+      <div class="links">
+        <a href="/">Home</a>
+        <a href="/features/">Features</a>
+        <a href="/watchtower/">WatchTower</a>
+        <a href="/demo/">Demo</a>
+        <a href="https://github.com/amirfish1/claude-command-center">GitHub</a>
+        <a href="https://github.com/amirfish1/claude-command-center/blob/main/SECURITY.md">Security</a>
+        <a href="https://github.com/amirfish1/claude-command-center/blob/main/docs/telemetry.md">Telemetry</a>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<script>
+  document.querySelectorAll("[data-ccc-cta]").forEach(function (el) {
+    el.addEventListener("click", function () {
+      if (window.cccTrackCta) window.cccTrackCta(el.dataset.cccCta, el.dataset.cccPlacement);
+    });
+  });
+  (function () {
+    var btn = document.getElementById("copyInstall");
+    var cmd = document.getElementById("installCmd");
+    var note = document.getElementById("copyNote");
+    if (!btn || !cmd) return;
+    var win = /Windows/i.test(navigator.userAgent);
+    if (win) cmd.textContent = cmd.dataset.win;
+    btn.addEventListener("click", function () {
+      var text = cmd.textContent;
+      var done = function () { note.textContent = "Copied. Paste it into " + (win ? "PowerShell." : "a terminal."); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { note.textContent = "Select the command above and copy it."; });
+      } else {
+        note.textContent = "Select the command above and copy it.";
+      }
+    });
+  })();
+</script>
+
+</body>
+</html>

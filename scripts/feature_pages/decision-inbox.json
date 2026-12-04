@@ -1,0 +1,38 @@
+{
+  "name": "Decision Inbox",
+  "card": "Stalled work and sessions burning tokens show up as cards, each with the choices it leaves you.",
+  "title": ["Stalled work finds you.", "You choose what happens."],
+  "lede": "CCC looks for work that has stopped moving and sessions that are spending tokens without progress. Each one becomes a card with a few clear choices, such as nudge, pause or stop.",
+  "description": "The CCC Decision Inbox flags stalled queue tickets, idle sessions with unfinished work and sessions wasting tokens, and offers a clear choice for each: nudge, pause or stop.",
+  "image": "/images/decision-inbox.png",
+  "image_alt": "The CCC decision inbox showing a stalled queue and the choices it leaves you.",
+  "image_caption": "Stalled work, and the choice it leaves you.",
+  "problem_title": "Nothing tells you when an agent quietly stops, or will not stop.",
+  "problem": [
+    "A ticket sits untouched for days. A session goes idle with work half done. Another keeps retrying the same failing command and spends tokens without editing a file.",
+    "None of these raise an error, so you find them late. The Decision Inbox looks for them on a schedule and puts each one in front of you."
+  ],
+  "does": [
+    ["Finds work that stopped", "Queue tickets older than a few days and live sessions idle for hours with unfinished work become cards."],
+    ["Flags token waste", "It flags repeated tool errors, 45 minutes of work without a file edit, or 85% context use with no compaction."],
+    ["Offers a clear choice", "For a flagged session choose Nudge, Pause or Kill."],
+    ["Keeps the list short", "At most five new cards per run, and nothing you decided or dismissed in the last week comes back."],
+    ["Remembers what you decided", "`ccc decisions` finds your earlier decisions by topic, so an agent can check before asking again."],
+    ["Accepts cards from your tools", "Other tools can file a card through a local API. Duplicates are merged."]
+  ],
+  "steps_title": "Open it and look",
+  "steps": [
+    {"text": "**Open Decisions** in the main navigation. The scan runs on its own every hour."},
+    {"text": "**Pick a choice** on a card, or dismiss it."},
+    {"text": "**Look up an earlier decision** from the terminal.", "code": "ccc decisions \"queue engine\""}
+  ],
+  "notes": [
+    "The scan is on by default. Set `CCC_DECISION_INBOX_DISABLED=1` to turn it off.",
+    "Thresholds live in `~/.claude/command-center/decision-inbox.json`: scan interval, cards per run, idle hours and ticket age.",
+    "Ordinary questions an agent asks in a session stay in that session. Only questions explicitly promoted for your attention appear here.",
+    "Scheduled scans may use a model to suggest cards, and the usage is recorded.",
+    "A remembered decision is a record of what you said then. It does not prove the decision still holds."
+  ],
+  "doc": "docs/decision-inbox.md",
+  "related": ["needs-you", "small-decisions", "usage-and-cost"]
+}

@@ -1,0 +1,39 @@
+{
+  "name": "Free models",
+  "card": "When a paid session hits its limit, continue it on a free model through a router on your machine.",
+  "title": ["The limit hits.", "The work keeps going."],
+  "lede": "When a paid Claude session reaches its usage limit, CCC offers to continue it on a free model instead of waiting for the reset. A small router on your own machine handles the free providers.",
+  "description": "CCC installs a local router for free LLM providers. Run sessions at $0, and when a paid Claude session hits its usage limit, continue it on a free model with one click.",
+  "image": "/images/feature-wall/limit-hit.gif",
+  "image_alt": "Claude usage almost gone in CCC, with sessions still running through the free router. Demo data.",
+  "image_caption": "Almost no plan left. The sessions are still running. Demo data.",
+  "problem_title": "The plan runs out on Wednesday. The work does not.",
+  "problem": [
+    "A usage limit stops every session at once, usually in the middle of something. The choices are to wait for the reset or to pay API prices for routine work.",
+    "A lot of that work, such as renames, test fixes and small refactors, does not need a top model. A free one can carry it until the reset."
+  ],
+  "does": [
+    ["Offers to continue free", "When a paid Claude session hits its limit, CCC asks whether to continue the session on a free model. One click resumes it."],
+    ["Runs a router on your machine", "CCC installs and manages a small open-source router that listens only on your own computer and forwards requests to the free providers you turn on."],
+    ["Switches provider when one is busy", "If a provider is rate-limited or down, the router moves to the next free model that is available."],
+    ["Routes one session at a time", "Only the session you choose is sent to the router. Your Claude Code settings file is never touched."],
+    ["Shows what you saved", "Free sessions carry a $0 badge, and finished runs show what they would have cost at API prices."],
+    ["Picks a model that can use tools", "CCC can benchmark the free models and prefer the best one that handles tool calls."]
+  ],
+  "steps_title": "Run a first task at $0",
+  "steps": [
+    {"text": "**On a fresh install,** the welcome tour installs the router and runs a first task in a practice folder at no cost."},
+    {"text": "**Otherwise** open Settings, Free models, and click Install."},
+    {"text": "**Add a provider:** pick one, open its signup page, and paste the key."},
+    {"text": "**Start a session** and choose **Free ($0)** as the runtime."}
+  ],
+  "notes": [
+    "Free models are not frontier models. They suit routine work.",
+    "Your prompts, file contents and outputs go to the third-party provider that serves the model. Do not paste secrets into free runs.",
+    "The one provider that needs no key logs prompts and outputs for training. It stays off until you consent.",
+    "Your Claude subscription login never goes through the router.",
+    "Continuing free is your choice each time. Provider rate limits apply, and free tiers change without notice."
+  ],
+  "doc": "docs/free-models.md",
+  "related": ["usage-and-cost", "every-engine", "vault"]
+}

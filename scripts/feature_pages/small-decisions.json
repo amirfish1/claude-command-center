@@ -1,0 +1,39 @@
+{
+  "name": "Small decisions",
+  "card": "Agents decide small reversible things and keep going. Money, customers and anything permanent still come to you.",
+  "title": ["Small decisions", "do not reach you."],
+  "lede": "With one switch on, an agent that hits a small, reversible choice states what it recommends and how to undo it, then carries on. The decisions that matter still wait for you.",
+  "description": "Let coding agents decide small reversible things themselves, with an undo step recorded for each one. Customer messages, money, production changes and public posts always wait for your approval.",
+  "image": "/guides/img/approval-boundaries.png",
+  "image_narrow": true,
+  "image_alt": "A phone notification from CCC On-call asking whether to approve a customer message before sending it.",
+  "image_caption": "A customer message waits for approval, whatever the switch says. Captured from a local test.",
+  "problem_title": "Most agent questions are not worth your attention.",
+  "problem": [
+    "An agent stops to ask whether to name the helper one thing or another, or whether to keep a fallback for one release. The work waits for an answer you would have given in a second.",
+    "A few questions are different: a message to a customer, a price, a production change. Those you want to see every time. This feature separates the two."
+  ],
+  "does": [
+    ["Decides and keeps going", "For a small reversible choice, the agent records what it chose and how to undo it, and continues the work."],
+    ["Keeps a list you can audit", "`ccc oncall decisions` lists each decision with its undo step, for example `Undo: git revert 4ff30e8de6`. Settings shows the same list under Decided without you."],
+    ["Never decides the big things", "Sending to customers, a production change, money or prices, ad spend or a public post, and anything that cannot be undone always come to you."],
+    ["Shows you customer messages first", "You see each draft and reply `yes`, `no`, or your own wording."],
+    ["Treats public comments as public", "GitHub comments always need approval because anyone can read them."]
+  ],
+  "steps_title": "Turn it on after On-call is set up",
+  "steps": [
+    {"text": "**Set up On-call** if you have not yet.", "code": "ccc oncall setup"},
+    {"text": "**Turn the switch on.** CCC confirms what agents may now decide and what still comes to you.", "code": "ccc oncall minor on"},
+    {"text": "**Review what was decided** at any time.", "code": "ccc oncall decisions"},
+    {"text": "**Turn it off** and the history stays.", "code": "ccc oncall minor off"}
+  ],
+  "notes": [
+    "The switch is off by default and is separate from On-call setup.",
+    "This is policy, not an operating-system sandbox. Agents keep the tool access you granted them.",
+    "Undo steps are instructions for you to run. Showing them does not run them, and there is no single undo command.",
+    "Production changes are never treated as small.",
+    "The On-call demo ends with a small decision and its undo step, so you can see one before turning anything on."
+  ],
+  "doc": "docs/guides/small-decisions.md",
+  "related": ["on-call", "needs-you", "decision-inbox"]
+}

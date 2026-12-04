@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Small decisions | CCC</title>
+<meta name="description" content="Let coding agents decide small reversible things themselves, with an undo step recorded for each one. Customer messages, money, production changes and public posts always wait for your approval.">
+<link rel="canonical" href="https://ccc.amirfish.ai/features/small-decisions/">
+<link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
+<meta property="og:title" content="Small decisions | CCC">
+<meta property="og:description" content="Let coding agents decide small reversible things themselves, with an undo step recorded for each one. Customer messages, money, production changes and public posts always wait for your approval.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://ccc.amirfish.ai/features/small-decisions/">
+<meta property="og:image" content="https://ccc.amirfish.ai/guides/img/approval-boundaries.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://ccc.amirfish.ai/guides/img/approval-boundaries.png">
+<style>
+  :root {
+    --bg: #0a0d11; --bg-2: #11151b; --bg-3: #161b22; --fg: #e6ebf2;
+    --fg-dim: #9aa3ad; --fg-mute: #7f8791; --line: #232830;
+    --line-strong: #2e343d; --orange: #f5a623;
+    --orange-soft: rgba(245, 166, 35, 0.12); --green: #6ee7b7;
+    --code-bg: #0a0c0f;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--fg); font-family: var(--sans); -webkit-font-smoothing: antialiased; }
+  body { line-height: 1.55; }
+  a { color: var(--fg); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+  a:hover { text-decoration-color: var(--orange); }
+  code, pre { font-family: var(--mono); font-size: 0.92em; }
+  code { background: var(--bg-3); padding: 1px 6px; border-radius: 4px; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+  header.nav { border-bottom: 1px solid var(--line); background: rgba(10, 13, 17, 0.85); backdrop-filter: blur(8px); position: sticky; top: 0; z-index: 10; }
+  .nav-inner { display: flex; align-items: center; justify-content: space-between; height: 56px; gap: 16px; }
+  .brand { font-family: var(--mono); font-size: 14px; display: flex; align-items: center; gap: 10px; white-space: nowrap; text-decoration: none; }
+  .brand .dot { width: 8px; height: 8px; background: var(--orange); border-radius: 50%; box-shadow: 0 0 12px var(--orange); }
+  .nav-links { display: flex; gap: 22px; font-size: 14px; align-items: center; }
+  .nav-links a { text-decoration: none; color: var(--fg-dim); }
+  .nav-links a:hover { color: var(--fg); }
+  .nav-links a.install { color: var(--orange); }
+  @media (max-width: 640px) { .nav-links a.extra { display: none; } .nav-links { gap: 16px; } }
+  .crumb { font-family: var(--mono); font-size: 12px; color: var(--fg-mute); margin: 36px 0 14px; }
+  .crumb a { color: var(--fg-mute); text-decoration: none; }
+  .crumb a:hover { color: var(--fg); }
+  h1 { font-size: clamp(34px, 6vw, 56px); line-height: 1.06; letter-spacing: -0.02em; margin: 0 0 18px; }
+  h1 .orange, h2 .orange { color: var(--orange); }
+  .lede { font-size: 19px; color: var(--fg-dim); max-width: 62ch; margin: 0 0 22px; }
+  .cta-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; padding: 13px 22px; border-radius: 8px; font-family: var(--mono); font-size: 14px; text-decoration: none; border: 1px solid var(--line-strong); background: var(--bg-2); color: var(--fg); cursor: pointer; transition: border-color 120ms, background 120ms; }
+  .btn:hover { border-color: var(--orange); }
+  .btn-primary { background: var(--orange); color: #0a0d11; border-color: var(--orange); font-weight: 600; }
+  .btn-primary:hover { background: #ffb930; }
+  .btn-soft { background: transparent; color: var(--fg-dim); }
+  .btn-soft:hover { color: var(--fg); }
+  @media (max-width: 560px) { .cta-row .btn { width: 100%; justify-content: center; } }
+  .cta-sub { font-size: 13px; color: var(--fg-mute); margin: 12px 0 0; }
+  figure.shot { margin: 40px 0 0; }
+  figure.shot img { display: block; width: 100%; height: auto; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--bg-2); }
+  figure.shot.narrow { max-width: 360px; }
+  figure.shot figcaption { font-size: 13px; color: var(--fg-mute); margin-top: 10px; }
+  section { padding: 44px 0 0; }
+  h2 { font-size: 26px; letter-spacing: -0.01em; margin: 0 0 14px; }
+  .eyebrow { font-family: var(--mono); font-size: 12px; color: var(--orange); letter-spacing: 0.08em; text-transform: uppercase; margin: 0 0 10px; }
+  .prose p { color: var(--fg-dim); max-width: 68ch; margin: 0 0 14px; font-size: 17px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin-top: 8px; }
+  .card { border: 1px solid var(--line); background: var(--bg-2); border-radius: 10px; padding: 18px 20px; }
+  .card h3 { font-size: 16px; margin: 0 0 6px; }
+  .card p { margin: 0; color: var(--fg-dim); font-size: 15px; }
+  a.card { text-decoration: none; display: block; }
+  a.card:hover { border-color: var(--orange); }
+  a.card .more { display: block; margin-top: 10px; font-family: var(--mono); font-size: 12px; color: var(--orange); }
+  ol.steps { margin: 0; padding: 0; list-style: none; counter-reset: step; max-width: 780px; }
+  ol.steps li { counter-increment: step; position: relative; padding: 0 0 18px 44px; color: var(--fg-dim); font-size: 16px; }
+  ol.steps li::before { content: counter(step); position: absolute; left: 0; top: 0; width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--orange); color: var(--orange); font-family: var(--mono); font-size: 13px; display: flex; align-items: center; justify-content: center; }
+  ol.steps li b { color: var(--fg); }
+  pre { background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; overflow-x: auto; color: var(--fg); margin: 10px 0 0; font-size: 13px; line-height: 1.6; }
+  ul.notes { margin: 0; padding-left: 20px; color: var(--fg-dim); max-width: 72ch; }
+  ul.notes li { margin-bottom: 8px; }
+  .install-box { border: 1px solid var(--line-strong); background: var(--bg-2); border-radius: 12px; padding: 26px; margin-top: 8px; }
+  .install-box p { color: var(--fg-dim); margin: 0 0 6px; }
+  .install-box .cta-row { margin-top: 16px; }
+  .copied { color: var(--green); font-family: var(--mono); font-size: 12px; min-height: 18px; margin-top: 10px; }
+  .hub-group { margin-top: 36px; }
+  .hub-group h2 { font-size: 20px; }
+  footer { padding: 64px 0 80px; color: var(--fg-mute); font-size: 14px; }
+  footer .foot-row { display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 28px; }
+  footer .links { display: flex; gap: 18px; flex-wrap: wrap; }
+  footer a { color: var(--fg-dim); text-decoration: none; }
+  footer a:hover { color: var(--fg); }
+</style>
+<script src="/analytics.js" defer></script>
+</head>
+<body>
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="/"><span class="dot"></span><span>claude command center</span></a>
+    <nav class="nav-links">
+      <a href="/features/">Features</a>
+      <a class="extra" href="/features/on-call/">On-call</a>
+      <a class="extra" href="/demo/">Demo</a>
+      <a class="extra" href="https://github.com/amirfish1/claude-command-center" rel="noopener">GitHub</a>
+      <a class="install" href="/#install" data-ccc-cta="install_options" data-ccc-placement="feature-nav">Install</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <p class="crumb"><a href="/">CCC</a> / <a href="/features/">Features</a> / Small decisions</p>
+  <h1>Small decisions<br><span class="orange">do not reach you.</span></h1>
+  <p class="lede">With one switch on, an agent that hits a small, reversible choice states what it recommends and how to undo it, then carries on. The decisions that matter still wait for you.</p>
+  <div class="cta-row">
+    <a class="btn btn-primary" href="#install" data-ccc-cta="install_options" data-ccc-placement="feature-small-decisions-top">Install CCC, free</a>
+    <a class="btn btn-soft" href="#try">How to try it</a>
+  </div>
+  <p class="cta-sub">Runs on your machine. Works with the Claude Code and Codex sessions you already have.</p>
+
+  <figure class="shot narrow">
+    <img src="/guides/img/approval-boundaries.png" alt="A phone notification from CCC On-call asking whether to approve a customer message before sending it." loading="eager">
+    <figcaption>A customer message waits for approval, whatever the switch says. Captured from a local test.</figcaption>
+  </figure>
+
+  <section class="prose">
+    <p class="eyebrow">The problem</p>
+    <h2>Most agent questions are not worth your attention.</h2>
+    <p>An agent stops to ask whether to name the helper one thing or another, or whether to keep a fallback for one release. The work waits for an answer you would have given in a second.</p><p>A few questions are different: a message to a customer, a price, a production change. Those you want to see every time. This feature separates the two.</p>
+  </section>
+
+  <section>
+    <p class="eyebrow">What it does</p>
+    <div class="grid"><div class="card"><h3>Decides and keeps going</h3><p>For a small reversible choice, the agent records what it chose and how to undo it, and continues the work.</p></div><div class="card"><h3>Keeps a list you can audit</h3><p><code>ccc oncall decisions</code> lists each decision with its undo step, for example <code>Undo: git revert 4ff30e8de6</code>. Settings shows the same list under Decided without you.</p></div><div class="card"><h3>Never decides the big things</h3><p>Sending to customers, a production change, money or prices, ad spend or a public post, and anything that cannot be undone always come to you.</p></div><div class="card"><h3>Shows you customer messages first</h3><p>You see each draft and reply <code>yes</code>, <code>no</code>, or your own wording.</p></div><div class="card"><h3>Treats public comments as public</h3><p>GitHub comments always need approval because anyone can read them.</p></div></div>
+  </section>
+
+  <section id="try">
+    <p class="eyebrow">Try it</p>
+    <h2>Turn it on after On-call is set up</h2>
+    <ol class="steps"><li><b>Set up On-call</b> if you have not yet.<pre>ccc oncall setup</pre></li><li><b>Turn the switch on.</b> CCC confirms what agents may now decide and what still comes to you.<pre>ccc oncall minor on</pre></li><li><b>Review what was decided</b> at any time.<pre>ccc oncall decisions</pre></li><li><b>Turn it off</b> and the history stays.<pre>ccc oncall minor off</pre></li></ol>
+  </section>
+
+  <section>
+    <p class="eyebrow">Good to know</p>
+    <ul class="notes"><li>The switch is off by default and is separate from On-call setup.</li><li>This is policy, not an operating-system sandbox. Agents keep the tool access you granted them.</li><li>Undo steps are instructions for you to run. Showing them does not run them, and there is no single undo command.</li><li>Production changes are never treated as small.</li><li>The On-call demo ends with a small decision and its undo step, so you can see one before turning anything on.</li></ul>
+    <p class="cta-sub"><a href="https://github.com/amirfish1/claude-command-center/blob/main/docs/guides/small-decisions.md" rel="noopener">Full documentation: docs/guides/small-decisions.md</a></p>
+  </section>
+
+  <section id="install">
+    <p class="eyebrow">Install</p>
+    <div class="install-box">
+      <h2>Free, local, and yours in one command.</h2>
+      <p>CCC runs on your machine and reads the sessions your agents already wrote. macOS, Linux and Windows.</p>
+      <pre id="installCmd" data-win="irm https://raw.githubusercontent.com/amirfish1/claude-command-center/main/scripts/install.ps1 | iex">curl -fsSL https://raw.githubusercontent.com/amirfish1/claude-command-center/main/scripts/install.sh | CCC_FROM=landing bash</pre>
+      <div class="cta-row">
+        <button type="button" class="btn btn-primary" id="copyInstall" data-ccc-cta="copy_install" data-ccc-placement="feature-small-decisions">Copy the install command</button>
+        <a class="btn btn-soft" href="/#install" data-ccc-cta="install_options" data-ccc-placement="feature-small-decisions">Mac app, Homebrew and more</a>
+        <a class="btn btn-soft" href="https://github.com/amirfish1/claude-command-center" rel="noopener" data-ccc-cta="star" data-ccc-placement="feature-small-decisions">&#9733; Star on GitHub</a>
+      </div>
+      <div class="copied" id="copyNote" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <section>
+    <p class="eyebrow">Related</p>
+    <div class="grid"><a class="card" href="/features/on-call/"><h3>On-call</h3><p>Bugs from customers and monitoring go to coding agents. You get a message only for a real decision.</p><span class="more">Read more &rarr;</span></a><a class="card" href="/features/needs-you/"><h3>Needs you</h3><p>See which session is waiting on you and what it asked. Answer from the list.</p><span class="more">Read more &rarr;</span></a><a class="card" href="/features/decision-inbox/"><h3>Decision Inbox</h3><p>Stalled work and sessions burning tokens show up as cards, each with the choices it leaves you.</p><span class="more">Read more &rarr;</span></a></div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="foot-row">
+      <div>Claude Command Center. FSL-1.1-MIT &copy; 2026 Amir Fish. Not affiliated with Anthropic.</div>
+      <div class="links">
+        <a href="/">Home</a>
+        <a href="/features/">Features</a>
+        <a href="/watchtower/">WatchTower</a>
+        <a href="/demo/">Demo</a>
+        <a href="https://github.com/amirfish1/claude-command-center">GitHub</a>
+        <a href="https://github.com/amirfish1/claude-command-center/blob/main/SECURITY.md">Security</a>
+        <a href="https://github.com/amirfish1/claude-command-center/blob/main/docs/telemetry.md">Telemetry</a>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<script>
+  document.querySelectorAll("[data-ccc-cta]").forEach(function (el) {
+    el.addEventListener("click", function () {
+      if (window.cccTrackCta) window.cccTrackCta(el.dataset.cccCta, el.dataset.cccPlacement);
+    });
+  });
+  (function () {
+    var btn = document.getElementById("copyInstall");
+    var cmd = document.getElementById("installCmd");
+    var note = document.getElementById("copyNote");
+    if (!btn || !cmd) return;
+    var win = /Windows/i.test(navigator.userAgent);
+    if (win) cmd.textContent = cmd.dataset.win;
+    btn.addEventListener("click", function () {
+      var text = cmd.textContent;
+      var done = function () { note.textContent = "Copied. Paste it into " + (win ? "PowerShell." : "a terminal."); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { note.textContent = "Select the command above and copy it."; });
+      } else {
+        note.textContent = "Select the command above and copy it.";
+      }
+    });
+  })();
+</script>
+
+</body>
+</html>

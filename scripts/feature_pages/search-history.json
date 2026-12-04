@@ -1,0 +1,38 @@
+{
+  "name": "Search your history",
+  "card": "Full-text search across past sessions, and an option to keep Claude Code history past 30 days.",
+  "title": ["Search the work,", "not the last 30 days."],
+  "lede": "Find what an agent said or did in a past session without scrolling through transcripts. Search works with no setup, and CCC can keep Claude Code from deleting conversations after 30 days.",
+  "description": "CCC gives you full-text search across Claude Code, Codex and other coding-agent session history on your own machine, with optional semantic search and longer history retention.",
+  "image": "/images/feature-wall/search.gif",
+  "image_alt": "Searching across CCC session history. Demo data.",
+  "image_caption": "Search across the history. Demo data.",
+  "problem_title": "The answer is in a session from last week. Which one?",
+  "problem": [
+    "An agent already worked out why the auth test was flaky. You remember that it did, not where. The transcript is one of dozens of files.",
+    "Claude Code also removes old conversations after 30 days by default, so the session may be gone before you look for it."
+  ],
+  "does": [
+    ["Searches without setup", "Type in the search box above the session list. Results come from an index on your own disk."],
+    ["Covers more than one engine", "Claude Code and Codex sessions, and since version 5.34 also Kimi Code, Gemini CLI and Cursor."],
+    ["Stays fast", "The index only re-reads a transcript when the file has changed."],
+    ["Finds by meaning, optionally", "A semantic mode helps when you cannot remember the exact words. It uses a local embedding model."],
+    ["Keeps history longer", "CCC offers to raise Claude Code's own retention setting so conversations are not removed after 30 days."],
+    ["Works from the terminal", "`ccc recall` searches the same history, and your agents can use it too."]
+  ],
+  "steps_title": "Search, then keep your history",
+  "steps": [
+    {"text": "**Type in the search box** above the session list."},
+    {"text": "**Choose Keep history** when CCC asks whether to keep conversation history longer. It raises Claude Code's `cleanupPeriodDays` and keeps a backup of the settings file."},
+    {"text": "**Search from the terminal.**", "code": "ccc recall \"that bug with the flaky test\""}
+  ],
+  "notes": [
+    "Search is local. There is no hosted index.",
+    "Semantic search is not enabled by default. It needs a local Ollama install with an embedding model that you set up yourself.",
+    "Longer retention is opt-in and applies to Claude Code. Codex does not remove sessions by age.",
+    "CCC does not copy or archive transcripts. Conversations Claude Code already deleted are not recovered.",
+    "The retention change never lowers a value you already set."
+  ],
+  "doc": "docs/features.md",
+  "related": ["existing-sessions", "every-engine", "multi-machine"]
+}

@@ -1,0 +1,36 @@
+{
+  "name": "Daily summary",
+  "card": "One message a day with what agents fixed, what they decided and what still waits for you.",
+  "title": ["What the agents did,", "in one message."],
+  "lede": "Once a day On-call sends yesterday's reports and fixes, decisions, pending questions and delivery counts. A weekly command compares the last seven days with the seven before.",
+  "description": "CCC On-call sends a daily summary of what your coding agents fixed, decided and still need from you, and `ccc oncall week` compares two consecutive weeks.",
+  "image": "/guides/img/daily-summary.png",
+  "image_narrow": true,
+  "image_alt": "A phone notification with the CCC On-call daily summary.",
+  "image_caption": "The daily summary on a phone. Captured from a local test.",
+  "problem_title": "Agents worked all day. What actually happened?",
+  "problem": [
+    "When agents work without you, the record is spread across tickets, commits and message threads. Reading all of it defeats the point of not watching.",
+    "The daily summary collects it into one message, and the weekly view shows whether things are getting better."
+  ],
+  "does": [
+    ["Sends one message a day", "At the time you choose: yesterday's reports and fixes, decisions, pending questions and delivery counts."],
+    ["Stays silent on empty days", "A day with nothing to report sends nothing."],
+    ["Compares week with week", "`ccc oncall week` shows two consecutive seven-day windows: reports, tickets filed and fixed, messages, replies, small decisions and fix times."],
+    ["Recaps an old session", "A session idle for a day or more that needs you offers a Recap: its goal, what it reported delivering, what you asked for and when it was last active."]
+  ],
+  "steps_title": "Turn it on in Settings",
+  "steps": [
+    {"text": "**Set up On-call** with a channel that reaches your phone.", "code": "ccc oncall setup"},
+    {"text": "**Turn on the daily summary** under Settings, On-call, and choose the time."},
+    {"text": "**See the week** from the terminal. This works even when On-call is off.", "code": "ccc oncall week"}
+  ],
+  "notes": [
+    "The daily summary needs On-call, which is a preview and off by default, plus a notification channel.",
+    "It does not catch up on missed days, and the schedule follows the clock of the machine running CCC, not your phone.",
+    "The counts do not prove deployment or correctness. They show what was reported and what agents committed.",
+    "Rechecking an old session's recap with a model is paid and off by default."
+  ],
+  "doc": "docs/guides/daily-summary.md",
+  "related": ["on-call", "usage-and-cost", "decision-inbox"]
+}
