@@ -80,5 +80,22 @@ class CancelRunningCommandTest(unittest.TestCase):
             tool_cancel.cancel_running_command(marker(), rows=[AGENT], now=NOW)["code"], "not_found")
 
 
+
+class CancelBackgroundWaitTest(unittest.TestCase):
+    def test_matches_by_recorded_command(self):
+        rows = [AGENT, shell(202, CMD, 119), shell(300, "python watch.py", 119)]
+        sent = []
+        wait = {"id": "b1", "command": CMD, "started_at": NOW - 118}
+        out = tool_cancel.cancel_background_wait(
+            wait, 100, rows=rows, kill=lambda p, s: sent.append(p), now=NOW)
+        self.assertTrue(out["ok"])
+        self.assertEqual(sent, [202])
+
+    def test_refusals(self):
+        self.assertEqual(tool_cancel.cancel_background_wait(None, 100)["code"], "no_wait")
+        self.assertEqual(tool_cancel.cancel_background_wait({"command": CMD}, None)["code"], "untracked")
+        self.assertEqual(tool_cancel.cancel_background_wait({"command": ""}, 100)["code"], "untracked")
+
+
 if __name__ == "__main__":
     unittest.main()

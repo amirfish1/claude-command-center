@@ -1284,6 +1284,11 @@
     color: var(--text-muted);
   }
   .conv-live-lane-strip .clls-go { flex: 0 0 auto; color: var(--text-muted); }
+  .conv-live-lane-strip .clls-cancel {
+    flex: 0 0 auto; padding: 0 6px; border-radius: 3px; font-size: 11px; line-height: 1.5;
+    border: 1px solid var(--border); color: var(--text-muted); cursor: pointer;
+  }
+  .conv-live-lane-strip .clls-cancel:hover { color: var(--text); border-color: var(--text-muted); }
   .conv-live-lane-strip .clls-panel {
     margin: 2px 0 4px 14px;
     padding: 6px 8px;
@@ -2486,6 +2491,8 @@
     color: var(--text); margin-bottom: 2px;
   }
   .activity-run-message { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
+  .activity-run-message:has(.activity-run-cancel) { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .activity-run-message .activity-run-cancel { align-self: center; }
   .activity-run-message:has(> .activity-run-note:empty),
   .activity-run.is-expanded > .activity-run-message:has(> .activity-run-note) { display: none; }
   .activity-run-timer {

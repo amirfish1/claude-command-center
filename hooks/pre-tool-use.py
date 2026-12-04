@@ -416,9 +416,22 @@ def main():
             "started_at": time.time(),
         }
         marker.update(question_payload)
+        apid = agent_pid()
         if tool_name == "Bash":
-            marker["agent_pid"] = agent_pid()
+            marker["agent_pid"] = apid
             marker["command"] = (tool_input.get("command") or "")[:4000]
+        # Outlives the in-flight marker so a background command or watch can
+        # still be cancelled after the turn ends (ccc_server/tool_cancel.py).
+        agent_path = os.path.join(LIVE_STATE_DIR, f"{session_id}_agent.json")
+        try:
+            with open(agent_path) as f:
+                known = json.load(f).get("pid")
+        except (OSError, ValueError, AttributeError):
+            known = None
+        if known != apid:
+            with open(agent_path + ".tmp", "w") as f:
+                json.dump({"pid": apid}, f)
+            os.replace(agent_path + ".tmp", agent_path)
 
         path = os.path.join(LIVE_STATE_DIR, f"{session_id}_in_flight.json")
         tmp = path + ".tmp"

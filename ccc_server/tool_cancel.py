@@ -157,3 +157,26 @@ def cancel_running_command(marker, rows=None, kill=os.kill, now=None):
         return {"ok": False, "code": "kill_failed",
                 "error": "The command could not be stopped."}
     return {"ok": True, "killed": killed, "shell_pid": shell["pid"]}
+
+
+def cancel_background_wait(wait, agent_pid, rows=None, kill=os.kill, now=None):
+    """End a background command or Monitor watch the transcript recorded.
+
+    `wait` comes from background_waits (server-side, by id), never from the
+    client, so only commands the session itself started can be matched.
+    """
+    if not wait:
+        return {"ok": False, "code": "no_wait",
+                "error": "That background command is no longer running."}
+    if not agent_pid:
+        return {"ok": False, "code": "untracked",
+                "error": "This session's process is not known yet; use Stop."}
+    marker = {"tool": "Bash", "agent_pid": agent_pid,
+              "command": wait.get("command") or "",
+              "started_at": wait.get("started_at") or 0}
+    if not marker["command"]:
+        return {"ok": False, "code": "untracked",
+                "error": "No command recorded for this wait."}
+    # Transcript timestamps can trail the process start a little.
+    marker["started_at"] = float(marker["started_at"]) - 5
+    return cancel_running_command(marker, rows=rows, kill=kill, now=now)

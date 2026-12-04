@@ -4709,6 +4709,26 @@
     requestAnimationFrame(apply);
   }
 
+  // Cancel on the live Working row's command line: offered while a shell
+  // command has run 30 s+, so a stuck one can be ended without Stop (which
+  // ends the turn and parks queued input). Runs on every live-status poll;
+  // the Working row itself only re-renders when the transcript changes.
+  function _syncActivityRunCancel($view) {
+    const ls = sharedState.liveStatus || {};
+    const ageSec = ls.sidecarTs ? (Date.now() / 1000 - Number(ls.sidecarTs)) : 0;
+    const show = !!(ls.live && ls.sidecarInFlight && ls.sidecarTool === 'Bash' && ageSec >= 30);
+    const timer = $view._activityTimers && $view._activityTimers[2];
+    const row = show && timer && timer.isConnected ? timer.closest('.activity-run-message') : null;
+    $view.querySelectorAll('.activity-run-cancel').forEach(b => { if (b.parentElement !== row) b.remove(); });
+    if (!row || row.querySelector('.activity-run-cancel')) return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'cl-cancel-tool-btn activity-run-cancel';
+    btn.title = 'End only this command. The session gets an error for it and keeps working; queued messages stay queued.';
+    btn.textContent = 'Cancel';
+    row.appendChild(btn);
+  }
+
   function updateLiveToolStrip() {
     // Skip only while the user is actively typing (keystroke in the last
     // 1.5s). The per-tick querySelectorAll + innerHTML write can stall
@@ -4727,6 +4747,7 @@
       if (sharedState._liveStripShown) { try { updateLiveStripOffset($view, null); } catch (_) {} sharedState._liveStripShown = false; }
       return;
     }
+    _syncActivityRunCancel($view);
     // CCC-1282: the "No active agent process" card is a one-shot verdict made
     // while the resume spawn was still starting. If a process shows up
     // afterwards (agy/codex resume registers late), the card used to stay
@@ -12375,6 +12396,8 @@
         + '<span class="clls-kind">' + (w.kind === 'monitor' ? 'watch' : 'cmd') + '</span>'
         + '<span class="clls-text">' + esc(w.label || w.id) + '</span>'
         + '<span class="clls-since">' + esc(waitMeta[i]) + '</span>'
+        + (w.stopped ? '' : '<span role="button" tabindex="0" class="clls-cancel" data-bg-cancel="' + escA(w.id) + '"'
+          + ' title="End only this ' + (w.kind === 'monitor' ? 'watch' : 'command') + '. The session is told it stopped and keeps working; queued messages stay queued.">Cancel</span>')
         + '<span class="clls-go" aria-hidden="true">' + (open ? '▾' : '▸') + '</span></button>'
         + (open ? _bgWaitPanelHtml(view, sid, w) : '')
         + '</div>';
@@ -12399,6 +12422,12 @@
     }).join('');
     strip.addEventListener('click', (ev) => {
       const t = ev.target;
+      const cancel = t && t.closest && t.closest('[data-bg-cancel]');
+      if (cancel) {
+        ev.preventDefault(); ev.stopPropagation();
+        cancelRunningCommand(sid, cancel, cancel.getAttribute('data-bg-cancel') || '');
+        return;
+      }
       const jump = t && t.closest && t.closest('[data-bg-jump]');
       if (jump) {
         ev.preventDefault(); ev.stopPropagation();
@@ -12432,6 +12461,30 @@
     });
     view.appendChild(strip);
     _refreshBgWaitOutputs(view, false);
+  }
+
+  // End one running command (foreground tool, or a background command/watch
+  // by wait id) without ending the turn: POST /api/session/<sid>/cancel-tool.
+  async function cancelRunningCommand(sid, el, waitId) {
+    if (!sid || !el || el.dataset.busy === '1') return;
+    el.dataset.busy = '1';
+    const orig = el.textContent;
+    el.textContent = 'Cancelling…';
+    try {
+      const res = await fetch('/api/session/' + encodeURIComponent(sid) + '/cancel-tool', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(waitId ? { wait_id: waitId } : {}),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!data.ok) throw new Error(data.error || 'cancel failed');
+      el.textContent = 'Cancelled';
+      (0, sharedState.showOpToast)('Command cancelled. The session continues.');
+    } catch (err) {
+      (0, sharedState.showOpToast)('Cancel failed: ' + (err && err.message || 'unknown'), 'error');
+      el.textContent = orig;
+      el.dataset.busy = '';
+    }
   }
 
   function updateSessionOutcomeBanner(view) {

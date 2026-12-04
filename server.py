@@ -12238,6 +12238,8 @@ def _discover_live_session_ids():
                     sid = name[: -len("_needs_approval")]
                 elif name.endswith("_compacting"):
                     sid = name[: -len("_compacting")]
+                elif name.endswith("_agent"):
+                    continue  # agent pid record (tool_cancel), not a liveness signal
                 else:
                     sid = name
                 if sid:
@@ -31571,6 +31573,8 @@ def _cleanup_stale_sidecars(live_session_ids):
             sid = name[:-len("_needs_approval")]
         elif name.endswith("_compacting"):
             sid = name[:-len("_compacting")]
+        elif name.endswith("_agent"):
+            sid = name[:-len("_agent")]
         else:
             sid = name
         if sid not in live_session_ids:
@@ -50822,7 +50826,26 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
             else:
                 from ccc_server import tool_cancel
                 _record_interaction(sid)
-                result = tool_cancel.cancel_running_command(_read_in_flight_state(sid))
+                length = int(self.headers.get("Content-Length", "0") or 0)
+                try:
+                    body = json.loads(self.rfile.read(length) or b"{}") if length > 0 else {}
+                except (json.JSONDecodeError, ValueError):
+                    body = {}
+                wait_id = str((body or {}).get("wait_id") or "")
+                if wait_id:
+                    # A background command or Monitor watch, looked up by id in
+                    # the session's own transcript.
+                    from ccc_server import background_waits as _bg_waits
+                    from ccc_server.session_graph import _find_session_jsonl as _bgw_find
+                    wait = next((w for w in _bg_waits.background_waits(_bgw_find(sid))
+                                 if w.get("id") == wait_id), None)
+                    try:
+                        agent = json.loads((SIDECAR_STATE_DIR / f"{sid}_agent.json").read_text())
+                    except (OSError, ValueError):
+                        agent = {}
+                    result = tool_cancel.cancel_background_wait(wait, agent.get("pid"))
+                else:
+                    result = tool_cancel.cancel_running_command(_read_in_flight_state(sid))
                 _log_activity("session", "CANCEL_TOOL",
                               f"session={sid[:8]} ok={result.get('ok')} "
                               f"code={result.get('code', '')} killed={result.get('killed', [])}")

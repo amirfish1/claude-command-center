@@ -1,0 +1,1 @@
+- The Cancel also appears on the running command's Working line and on each running background command or watch under **Waiting on**.
