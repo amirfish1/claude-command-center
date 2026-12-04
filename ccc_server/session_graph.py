@@ -31,6 +31,7 @@ except ImportError:
     fcntl = None
 
 from ccc_server import core as _core
+from ccc_server import process_identity
 from ccc_server.paths import _is_pid_alive
 from ccc_server import github_quota as _github_quota
 from ccc_server.quick_actions import _validated_quick_action, _validated_quick_actions
@@ -3890,6 +3891,9 @@ def _load_session_registry():
     (not just that the pid exists — OSes recycle pids, so a dead claude's
     pid might be reused by something unrelated, which would silently point
     our Jump button at the wrong terminal).
+
+    Claude also registers runs with transcript persistence disabled. Those
+    runs have no conversation to open and should stay out of discovery.
     """
     registry = {}
     if not _core.SESSIONS_REGISTRY.is_dir():
@@ -3935,8 +3939,16 @@ def _load_session_registry():
         # macOS ps can truncate comm for absolute paths. Its args column
         # retains argv[0], so check both before rejecting a registry entry.
         cmd_first = args.split(None, 1)[0] if args else ""
-        if _core._process_comm_is_claude(comm) or _core._process_comm_is_claude(cmd_first):
-            live_claude_pids.add(pid)
+        if not (_core._process_comm_is_claude(comm) or _core._process_comm_is_claude(cmd_first)):
+            continue
+        if "--no-session-persistence" in args:
+            # ps flattens argv, so confirm the flag is a standalone option.
+            identity = process_identity.read_launch_identity(pid) or {}
+            argv = identity.get("argv", [])
+            option_end = argv.index("--") if "--" in argv else len(argv)
+            if "--no-session-persistence" in argv[1:option_end]:
+                continue
+        live_claude_pids.add(pid)
 
     for sid, pid, data in candidates:
         if pid in live_claude_pids:
