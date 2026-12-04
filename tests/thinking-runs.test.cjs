@@ -367,5 +367,18 @@ test('real renderers replace consecutive thoughts in a steady slot, then preserv
       });
       assert.equal(formattedReply, true, 'Markdown remains visible at ' + width + 'px');
     }
+    // A tool with no detail (MCP or eve tools whose input has no known field)
+    // previews as its name, never as the call's whole text with timestamps,
+    // line numbers and the hidden input disclosure.
+    const bareTool = await page.evaluate(() => {
+      const h = window.thinkingTest, paneId = h.activePaneId(), view = h.getConvViewForPane(paneId);
+      view.replaceChildren();
+      h.renderConversationEvents([
+        {type:'assistant',line:1200001,ts:'2026-12-03T21:04:00Z',blocks:[{kind:'tool_use',name:'check_domains',id:'bare-1',detail:'',has_input:true}]},
+        {type:'tool_result',line:1200002,tool_use_id:'bare-1',text:'[{"status": "available"}]'},
+      ], paneId, {initialLoad:true});
+      return view.querySelector('.activity-run-preview').textContent;
+    });
+    assert.equal(bareTool, 'check_domains...');
   } finally { await browser.close(); }
 });

@@ -274,10 +274,59 @@ def _eve_ticket_labels(records, tools):
     return labels
 
 
+_EVE_DETAIL_KEYS = ("title", "query", "url", "path", "name", "note", "text", "domains", "requestId")
+
+
+def _eve_tool_detail(tool_input):
+    """One-line summary of an eve tool's input, like a Claude tool's detail.
+
+    eve tools are the deployment's own (check_domains, file_request), so the
+    Claude field names behind _tool_use_detail rarely match.
+    """
+    if not isinstance(tool_input, dict):
+        return ""
+
+    def flat(value):
+        if isinstance(value, str):
+            return value.strip()
+        if isinstance(value, list) and value and all(isinstance(v, str) for v in value):
+            return ", ".join(v.strip() for v in value)
+        return ""
+
+    keys = [k for k in _EVE_DETAIL_KEYS if k in tool_input] + [k for k in tool_input if k not in _EVE_DETAIL_KEYS]
+    for key in keys:
+        text = flat(tool_input.get(key))
+        if text:
+            return _core._prompt_fragment(" ".join(text.split()), 240)
+    return ""
+
+
+def _eve_tool_inputs(records):
+    inputs = {}
+    for record in records:
+        content = (record.get("message") or {}).get("content")
+        for block in content if isinstance(content, list) else []:
+            if isinstance(block, dict) and block.get("type") == "tool_use" and block.get("id"):
+                inputs[block["id"]] = block.get("input")
+    return inputs
+
+
+def _eve_tool_input(session_id, tool_use_id):
+    """Full input of one tool call, for the transcript's input disclosure."""
+    path = _eve_session_path(session_id)
+    if path is None or not tool_use_id:
+        return None
+    inputs = _eve_tool_inputs(_eve_read_records(path))
+    if tool_use_id not in inputs:
+        return None
+    return _core._tool_input_payload(inputs[tool_use_id])
+
+
 def _eve_events(records, after_line=0):
     events = []
     line = 0
     labels = _eve_ticket_labels(records, _eve_ticket_tools(_eve_metadata(records)))
+    inputs = _eve_tool_inputs(records)
     for record in records:
         if record.get("type") == "eve_session_meta":
             continue
@@ -285,7 +334,11 @@ def _eve_events(records, after_line=0):
         parsed = _core._parse_conversation_event(record, line)
         if parsed:
             for block in parsed.get("blocks") or ():
-                label = labels.get(block.get("id")) if block.get("kind") == "tool_use" else None
+                if block.get("kind") != "tool_use":
+                    continue
+                if not block.get("detail"):
+                    block["detail"] = _eve_tool_detail(inputs.get(block.get("id")))
+                label = labels.get(block.get("id"))
                 if label:
                     block["cc_orch"] = [label]
             events.append(parsed)

@@ -1,0 +1,1 @@
+- Tool lines with no short description (eve agent tools and some MCP tools) no longer show their timestamp, line number and "Loading…" text in the folded preview; eve tools now show their main input and the full input opens on expand.

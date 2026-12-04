@@ -340,3 +340,19 @@ def test_eve_ticket_tools_become_watchtower_chip_labels(tmp_path, monkeypatch):
 
     write({})
     assert set(labels().values()) == {None}, "sessions without the mapping are unchanged"
+
+
+def test_eve_tool_lines_carry_a_detail_and_an_input(tmp_path, monkeypatch):
+    # eve tools have no Claude field names, so without a detail the transcript
+    # preview fell back to the row's raw text (timestamps, line numbers, "Loading…").
+    server = _fresh_server()
+    folder = tmp_path / "eve-sessions"
+    monkeypatch.setattr(server, "EVE_SESSIONS_DIR", folder)
+    _write_session(folder)
+    blocks = [b for e in server._parse_eve_conversation(SID)["events"]
+              for b in e.get("blocks") or [] if b.get("kind") == "tool_use"]
+    assert [b["detail"] for b in blocks] == ["example.dev"]
+    assert json.loads(server._conversation_tool_input(SID, 3, "call_1")) == {"domains": ["example.dev"]}
+    assert server._conversation_tool_input(SID, 3, "missing") is None
+    assert server._eve_tool_detail({"title": "  Set up\n the domains "}) == "Set up the domains"
+    assert server._eve_tool_detail({"count": 3}) == ""
