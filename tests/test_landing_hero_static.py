@@ -42,7 +42,8 @@ def test_public_stats_page_declares_its_existing_favicon():
 
 def test_landing_hero_has_one_direct_download_cta():
     page = (ROOT / "docs" / "index.html").read_text(encoding="utf-8")
-    hero = _hero(page)
+    # The phone-only row (star + send to my computer) is hidden on desktop.
+    hero = re.sub(r'<div class="cta-row mobile-cta"[^>]*>.*?</div>', "", _hero(page), flags=re.S)
     ctas = re.findall(
         r'<a\b[^>]*class="[^"]*\bbtn\b[^"]*"[^>]*>.*?</a>',
         hero,
@@ -94,3 +95,12 @@ def test_download_tracking_never_replaces_link_navigation():
     assert 'referrerPolicy: "no-referrer"' in handler
     assert "preventDefault" not in handler
     assert "window.location" not in handler
+
+
+def test_phone_visitors_get_star_and_handoff_instead_of_dmg():
+    page = (ROOT / "docs" / "index.html").read_text(encoding="utf-8")
+    row = re.search(r'<div class="cta-row mobile-cta" id="mobileCta" hidden>(.*?)</div>', page, re.S)
+    assert row, "phone CTA row missing or not hidden by default"
+    assert 'data-ccc-cta="star"' in row.group(1)
+    assert 'id="handoffBtn"' in row.group(1)
+    assert ".dmg" not in row.group(1)

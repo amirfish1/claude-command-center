@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CCC: one session list for every model</title>
-<meta name="description" content="CCC is a local IDE for the coding agents you already run: Claude, Codex, Cursor, Grok, and the rest. It also puts them on call, and messages you only for a real decision.">
+<title>CCC: one local IDE for Claude Code, Codex and every coding agent</title>
+<meta name="description" content="CCC is a free, local IDE for the coding agents you already run: Claude Code, Codex, Cursor, Grok, and the rest, in one session list. It also puts them on call: worker agents drain a bug queue and message you only for a real decision.">
 <link rel="canonical" href="https://ccc.amirfish.ai">
 <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
 
-<meta property="og:title" content="CCC: one session list for every model">
+<meta property="og:title" content="CCC: one local IDE for Claude Code, Codex and every coding agent">
 <meta property="og:description" content="A local IDE for Claude, Codex, Cursor, Grok, and the rest. On call when you want the agents working without you.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://ccc.amirfish.ai">
@@ -156,6 +156,7 @@
   .lede .tag { color: var(--fg); }
   .cta-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; justify-content: center; }
   .hero .cta-row { margin-top: 14px; justify-content: flex-start; }
+  .mobile-cta[hidden], .desktop-cta[hidden] { display: none !important; }
   .btn {
     display: inline-flex; align-items: center; gap: 8px;
     padding: 13px 22px; border-radius: 8px;
@@ -741,7 +742,7 @@
       <a class="nav-extra" href="/watchtower/">WatchTower</a>
       <a class="nav-extra" href="/receipts/">Receipts</a>
       <a class="nav-extra" href="/demo/" rel="noopener">Demo</a>
-      <a class="download-link" href="https://github.com/amirfish1/claude-command-center/releases/download/v7.2.0/ccc-v7.2.0.dmg" data-ccc-cta="download" data-ccc-placement="nav">Download</a>
+      <a class="download-link desktop-cta" href="https://github.com/amirfish1/claude-command-center/releases/download/v7.2.0/ccc-v7.2.0.dmg" data-ccc-cta="download" data-ccc-placement="nav">Download</a>
       <a class="gh" href="https://github.com/amirfish1/claude-command-center" rel="noopener">GitHub</a>
     </nav>
   </div>
@@ -782,14 +783,20 @@
         </div>
 
         <div class="hero-actions fade-target">
-          <div class="cta-row">
+          <div class="cta-row mobile-cta" id="mobileCta" hidden>
+            <a class="btn btn-primary" href="https://github.com/amirfish1/claude-command-center" data-ccc-cta="star" data-ccc-placement="hero-mobile" rel="noopener">&#9733; Star it to find it later</a>
+            <button type="button" class="btn btn-soft" id="handoffBtn" data-ccc-cta="handoff" data-ccc-placement="hero-mobile">Send the link to my computer</button>
+          </div>
+          <p class="download-meta mobile-cta" id="mobileCtaNote" hidden>CCC runs on your Mac, Linux box or Windows PC, next to the agents. Star it or send yourself the link, then install it there.</p>
+          <div class="cta-row desktop-cta">
             <a class="btn btn-primary download-cta" id="downloadCta" href="https://github.com/amirfish1/claude-command-center/releases/download/v7.2.0/ccc-v7.2.0.dmg" data-ccc-cta="download" data-ccc-placement="hero">Download for macOS</a>
             <a class="btn btn-soft" href="#install" data-ccc-cta="install_options" data-ccc-placement="hero">Linux, Windows &amp; Homebrew</a>
           </div>
           <p class="download-meta">
             macOS app v7.2.0 &middot; source and Homebrew v7.3.0 &middot;
             <a href="#install" data-ccc-cta="install_options" data-ccc-placement="hero">Homebrew, Linux, and Windows</a> &middot;
-            <a href="https://github.com/amirfish1/claude-command-center/blob/main/docs/telemetry.md#landing-page-download-clicks">anonymous click count</a>
+            <a href="https://github.com/amirfish1/claude-command-center/blob/main/docs/telemetry.md#landing-page-download-clicks">anonymous click count</a> &middot;
+              <a href="https://github.com/amirfish1/claude-command-center" data-ccc-cta="star" data-ccc-placement="hero" rel="noopener">&#9733; Star on GitHub</a>
           </p>
         </div>
       </div>
@@ -1684,6 +1691,26 @@ ccc ask queue-drain "what's your status?"   <span class="comment"># blocks for t
 </script>
 <script>
 (() => {
+  // Phones cannot run CCC. Swap the download buttons for a star and a
+  // "send to my computer" share so a phone visit is not a dead end.
+  const mobile = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+    || (window.matchMedia('(pointer: coarse)').matches && window.innerWidth < 820);
+  if (!mobile) return;
+  document.querySelectorAll('.mobile-cta').forEach((el) => { el.hidden = false; });
+  document.querySelectorAll('.desktop-cta').forEach((el) => { el.hidden = true; });
+  const btn = document.getElementById('handoffBtn');
+  const url = 'https://getccc.dev/?utm_source=handoff&utm_medium=mobile';
+  if (btn) btn.addEventListener('click', async () => {
+    try {
+      if (navigator.share) { await navigator.share({ title: 'CCC', text: 'Install CCC on my computer', url }); return; }
+      await navigator.clipboard.writeText(url);
+      btn.textContent = 'Link copied';
+    } catch (_) {}
+  });
+})();
+</script>
+<script>
+(() => {
   const title = document.getElementById('hero-slogan');
   const story = document.getElementById('hero-story');
   const pause = document.getElementById('hero-pause');
@@ -1709,6 +1736,28 @@ ccc ask queue-drain "what's your status?"   <span class="comment"># blocks for t
   let timer = 0;
   let held = false;
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // A visitor from a reply about the queue should land on the queue line,
+  // not on whichever line the rotation happens to show. Match utm_content
+  // (the reply angle) first, then the source; unknown values keep slide 0.
+  const params = new URLSearchParams(location.search);
+  const angle = (params.get('utm_content') || '').toLowerCase();
+  const source = (params.get('utm_source') || '').toLowerCase();
+  const angleSlides = [
+    [/on-?call|queue|decision|inbox|babysit|ticket|bug/, 1],
+    [/orchestr|plan|cheap|delegat/, 2],
+    [/limit|free|router/, 3],
+    [/needs-?you|question|answer/, 4],
+    [/phone|mobile|proxy/, 6],
+    [/search|history|memory/, 7],
+    [/cost|dollar|share-?card/, 9],
+    [/vault|secret/, 10],
+    [/peer|machine|fleet/, 11],
+    [/ide|session|board|engine|model/, 0],
+  ];
+  let matched = -1;
+  for (const [re, at] of angleSlides) { if (angle && re.test(angle)) { matched = at; break; } }
+  if (matched < 0 && /reddit|^x$|twitter|hn|email/.test(source)) matched = 1;
+  if (matched > 0) { index = matched; paint(index); }
   function paint(next) {
     const slide = slides[next];
     title.innerHTML = slide[0];
@@ -1732,6 +1781,11 @@ ccc ask queue-drain "what's your status?"   <span class="comment"># blocks for t
   function start() {
     window.clearInterval(timer);
     if (reduce || held) return;
+    if (matched > 0 && !start.ran) {
+      start.ran = true;
+      timer = window.setTimeout(() => { advance(); timer = window.setInterval(advance, 5000); }, 12000);
+      return;
+    }
     timer = window.setInterval(advance, 5000);
   }
   pause.addEventListener('click', () => {
