@@ -29215,6 +29215,13 @@ def _resolve_apps(include_disabled=False, only_id=None):
                  "builtin": False})
     apps.append({"id": "allowances", "label": "Allowances", "icon": "◷",
                  "url": "/view/allowances", "builtin": False})
+    # Client conversations reads chat sources named in a local config; list
+    # it only on machines that configured one.
+    from ccc_server import client_conversations as _client_conversations
+    if _client_conversations.configured():
+        apps.append({"id": "client-conversations", "label": "Client conversations",
+                     "icon": "\N{BUSTS IN SILHOUETTE}",
+                     "url": "/view/client-conversations", "builtin": False})
     manifest_apps = _custom_links_config()[2]
     apps.extend(manifest_apps)
     # An id already declared in the manifest wins: that is how a user renames,
@@ -37923,6 +37930,11 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
         elif path == "/api/allowances":
             from ccc_server import allowances
             self.send_json(allowances.payload())
+        elif path == "/api/client-conversations":
+            # One row per client conversation across the locally configured
+            # chat sources, joined to its WatchTower tickets. Read-only.
+            from ccc_server import client_conversations
+            self.send_json(client_conversations.payload())
         elif path == "/api/plan-usage":
             self.send_json(get_cached_plan_usage())
         elif path == "/api/usage/snapshots":
@@ -44107,6 +44119,22 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                 return
             result = _set_engine_auto_update(payload["enabled"])
             self.send_json(result, 200 if result.get("ok") else 500)
+            return
+        if path == "/api/client-conversations/settings":
+            from ccc_server import client_conversations
+            try:
+                length = int(self.headers.get("Content-Length", "0") or 0)
+                if length < 1 or length > 4096:
+                    self.send_json({"ok": False, "error": "Invalid request size"}, 400)
+                    return
+                settings = client_conversations.save_settings(json.loads(self.rfile.read(length)))
+            except (ValueError, TypeError) as exc:
+                self.send_json({"ok": False, "error": str(exc)}, 400)
+                return
+            except OSError:
+                self.send_json({"ok": False, "error": "Could not save settings"}, 500)
+                return
+            self.send_json({"ok": True, "settings": settings})
             return
         if path in ("/api/allowances", "/api/allowances/login/start",
                     "/api/allowances/login/status", "/api/allowances/login/cancel"):

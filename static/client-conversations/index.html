@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Client conversations · CCC</title>
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('ccc-theme')||'dark'}catch(_){}</script>
+<script src="/static/app-rail.js" defer></script>
+<style>
+:root{--bg:#0f1115;--panel:#161a21;--line:#2b323d;--text:#edf0f5;--muted:#a8b2c2;--accent:#80b9ff;--good:#8bd8ac;--bad:#ff8f8f;--warn:#f0c674;--tile:#1d232d;color-scheme:dark}
+[data-theme="light"]{--bg:#f5f6f8;--panel:#fff;--line:#d9dee6;--text:#1a1f29;--muted:#5d6878;--accent:#1f6fd0;--good:#1c8a50;--bad:#c62828;--warn:#9a6700;--tile:#eef1f5;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{padding:22px 24px 60px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-bottom:14px}
+h1{font-size:20px;margin:0;margin-right:auto}
+.ctl{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px}
+select,input[type=number]{font:inherit;font-size:13px;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:4px 8px}
+input[type=number]{width:64px}
+.switch{position:relative;width:34px;height:20px;flex:none}
+.switch input{opacity:0;width:0;height:0;position:absolute}
+.switch span{position:absolute;inset:0;border-radius:20px;background:var(--line);cursor:pointer;transition:background .15s}
+.switch span::after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:var(--panel);transition:transform .15s}
+.switch input:checked+span{background:var(--accent)}
+.switch input:checked+span::after{transform:translateX(14px)}
+.switch input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
+.counts{color:var(--muted);font-size:13px;margin:0 0 10px}
+.wrap{overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th{position:sticky;top:0;background:var(--panel);text-align:left;font-size:12px;font-weight:600;color:var(--muted);padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:var(--tile)}
+tbody tr:last-child td{border-bottom:0}
+.client{font-weight:600;white-space:nowrap}
+.when{white-space:nowrap}
+.sub{display:block;color:var(--muted);font-size:12px}
+.topic{min-width:220px;max-width:420px}
+.chip{display:inline-block;margin:0 4px 3px 0;padding:1px 7px;border:1px solid var(--line);border-radius:10px;font-size:12px;color:var(--accent);background:var(--tile);text-decoration:none;white-space:nowrap}
+.chip:hover{border-color:var(--accent)}
+.chip.open{color:var(--warn)}.chip.failed{color:var(--bad)}.chip.duplicate{color:var(--muted);text-decoration:line-through}
+.chip.req{color:var(--muted);cursor:default}
+.model{display:block;font-size:12px;white-space:nowrap}
+.none{color:var(--muted)}
+.out{white-space:nowrap;font-weight:600;font-size:12px}
+.out.completed{color:var(--good)}.out.open{color:var(--warn)}.out.failed{color:var(--bad)}.out.no_request{color:var(--muted);font-weight:400}
+.dur{white-space:nowrap}
+.sys{font-size:12px;color:var(--muted);text-transform:lowercase}
+#error{color:var(--bad)}
+.empty{padding:30px;text-align:center;color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Client conversations</h1>
+<label class="ctl">Gap <input type="number" id="gap" min="5" max="1440" step="5"> min</label>
+<label class="ctl"><span class="switch"><input type="checkbox" id="split"><span></span></span>Split on topic change</label>
+<label class="ctl">System <select id="fsys"><option value="">All</option><option value="eve">eve</option><option value="intake">intake</option></select></label>
+<label class="ctl">Outcome <select id="fout"><option value="">All</option><option value="completed">Completed</option><option value="open">Open</option><option value="failed">Failed</option><option value="no_request">No request</option></select></label>
+</header>
+<p class="counts" id="counts">Loading…</p>
+<p id="error" role="alert"></p>
+<div class="wrap"><table>
+<thead><tr><th>Client</th><th>When (Pacific)</th><th>Topic</th><th>Tickets</th><th>Reception</th><th>Workers</th><th>Outcome</th><th>Total time</th><th>System</th></tr></thead>
+<tbody id="rows"></tbody>
+</table></div>
+</main>
+<script>
+'use strict';
+(function () {
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const TZ = 'America/Los_Angeles';
+  const fmtDay = new Intl.DateTimeFormat('en-US', {timeZone: TZ, weekday: 'short', month: 'short', day: 'numeric'});
+  const fmtTime = new Intl.DateTimeFormat('en-US', {timeZone: TZ, hour: 'numeric', minute: '2-digit', timeZoneName: 'short'});
+  const OUT = {completed: 'Completed', open: 'Open', failed: 'Failed', no_request: 'No request'};
+  let state = null, loading = false;
+
+  const shortModel = m => String(m || '').split('/').pop();
+  function dur(s, open) {
+    const m = Math.round(s / 60);
+    const txt = m < 60 ? m + ' min' : m < 2880 ? Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : '') : (m / 1440).toFixed(1) + ' d';
+    return open ? 'running ' + txt : txt;
+  }
+  const ticketUrl = ref => '/?ticket=' + encodeURIComponent(ref);
+  const sessionUrl = sid => '/?session=' + encodeURIComponent(sid);
+  function rowUrl(r) {
+    if (r.session_id) return sessionUrl(r.session_id);
+    const t = r.tickets[0];
+    return t ? ticketUrl(t.ref) : '';
+  }
+  function models(list) {
+    if (!list.length) return '<span class="none">—</span>';
+    return list.map(m => `<span class="model" title="${esc(m)}">${esc(shortModel(m))}</span>`).join('');
+  }
+
+  function render() {
+    const sys = $('#fsys').value, out = $('#fout').value;
+    const rows = state.rows.filter(r => (!sys || r.system === sys) && (!out || r.outcome === out));
+    const tally = {};
+    for (const r of rows) tally[r.outcome] = (tally[r.outcome] || 0) + 1;
+    $('#counts').textContent = `${rows.length} conversations` + Object.keys(OUT).filter(k => tally[k]).map(k => ` · ${tally[k]} ${OUT[k].toLowerCase()}`).join('');
+    if (!rows.length) {
+      $('#rows').innerHTML = `<tr><td colspan="9" class="empty">${state.configured ? 'No conversations' : 'No sources configured'}</td></tr>`;
+      return;
+    }
+    $('#rows').innerHTML = rows.map(r => {
+      const d = new Date(r.start * 1000);
+      const chips = r.tickets.map(t =>
+        `<a class="chip ${esc(t.outcome)}" href="${esc(ticketUrl(t.ref))}" target="_top" data-ref="${esc(t.ref)}" title="${esc((t.title ? t.title + ' · ' : '') + t.status)}">${esc(t.ref)}</a>`).join('')
+        + (r.pending_requests || []).map(q => `<span class="chip req" title="Request not yet filed">${esc(q)}</span>`).join('');
+      return `<tr data-url="${esc(rowUrl(r))}" data-id="${esc(r.id)}">`
+        + `<td><span class="client">${esc(r.client)}</span>${r.agent ? `<span class="sub">${esc(r.agent)}</span>` : ''}</td>`
+        + `<td class="when">${esc(fmtDay.format(d))}<span class="sub">${esc(fmtTime.format(d))}</span></td>`
+        + `<td class="topic" title="${esc(r.first_message)}">${esc(r.topic)}<span class="sub">${r.messages} message${r.messages === 1 ? '' : 's'} · ${r.replies} repl${r.replies === 1 ? 'y' : 'ies'}</span></td>`
+        + `<td>${chips || '<span class="none">—</span>'}</td>`
+        + `<td>${models(r.reception_models)}</td>`
+        + `<td>${models(r.worker_models)}</td>`
+        + `<td><span class="out ${esc(r.outcome)}">${esc(OUT[r.outcome] || r.outcome)}</span></td>`
+        + `<td class="dur">${esc(dur(r.duration_s, r.outcome === 'open'))}</td>`
+        + `<td class="sys">${esc(r.system)}</td></tr>`;
+    }).join('');
+  }
+
+  async function load() {
+    if (loading) return;
+    loading = true;
+    try {
+      const res = await fetch('/api/client-conversations', {cache: 'no-store'});
+      if (!res.ok) throw new Error('Could not load conversations (HTTP ' + res.status + ')');
+      state = await res.json();
+      if (document.activeElement !== $('#gap')) $('#gap').value = Math.round(state.settings.gap_minutes);
+      $('#split').checked = !!state.settings.topic_split;
+      $('#error').textContent = '';
+      render();
+      window.cccAppContentReady = {ms: performance.now()};
+      window.dispatchEvent(new CustomEvent('ccc:app-ready', {detail: window.cccAppContentReady}));
+    } catch (e) {
+      $('#error').textContent = e.message;
+    } finally {
+      loading = false;
+    }
+  }
+
+  async function save(patch) {
+    try {
+      const res = await fetch('/api/client-conversations/settings', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(patch)});
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error || 'Could not save');
+      await load();
+    } catch (e) { $('#error').textContent = e.message; }
+  }
+
+  $('#gap').addEventListener('change', e => { const v = +e.target.value; if (v >= 5 && v <= 1440) save({gap_minutes: v}); });
+  $('#split').addEventListener('change', e => save({topic_split: e.target.checked}));
+  $('#fsys').addEventListener('change', () => state && render());
+  $('#fout').addEventListener('change', () => state && render());
+  $('#rows').addEventListener('click', e => {
+    if (e.target.closest('a')) return;  // ticket chips navigate themselves
+    const tr = e.target.closest('tr[data-url]');
+    if (tr && tr.dataset.url) window.open(tr.dataset.url, e.metaKey || e.ctrlKey ? '_blank' : '_top');
+  });
+  load();
+  setInterval(() => { if (!document.hidden) load(); }, 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+})();
+</script>
+</body>
+</html>

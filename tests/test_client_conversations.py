@@ -1,0 +1,269 @@
+"""Client conversations app: adapters, clustering, outcomes and caching.
+
+All fixtures are synthetic: an eve session export, an eve request log, an
+intake SQLite store and a WatchTower store, built in a temp directory.
+"""
+import json
+import os
+import re
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from ccc_server import client_conversations as cc
+
+ROOT = Path(__file__).resolve().parent.parent
+T0 = 1_800_000_000.0  # fixed epoch for fixtures
+
+
+def iso(ts):
+    from datetime import datetime, timezone
+    return datetime.fromtimestamp(ts, timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def write_eve(d, sid="11111111-2222-3333-4444-555555555555", run="wrun_TEST1"):
+    lines = [{"type": "eve_session_meta", "session_id": sid, "eve_session_id": run,
+              "name": "Helper · Example Bakery", "model": "proxy/test-reception-1",
+              "tenant": "example-bakery"}]
+
+    def user(ts, text):
+        lines.append({"type": "user", "timestamp": iso(ts),
+                      "message": {"role": "user", "content": [{"type": "text", "text": text}]}})
+
+    def bot(ts, text):
+        lines.append({"type": "assistant", "timestamp": iso(ts),
+                      "message": {"role": "assistant", "model": "proxy/test-reception-1",
+                                  "content": [{"type": "text", "text": text}]}})
+    user(T0, "[Context, not visible to the chat: intro]")
+    user(T0 + 10, "Pat: please add holiday hours")
+    bot(T0 + 20, "On it")
+    user(T0 + 60, "Teammate: internal aside")
+    user(T0 + 120, "Pat: closed Dec 24-26")
+    bot(T0 + 130, "Added")
+    # Three hours later: a separate conversation with no ticket.
+    user(T0 + 3 * 3600, "Pat: thanks!")
+    bot(T0 + 3 * 3600 + 5, "Anytime")
+    p = Path(d) / "eve-sessions"
+    p.mkdir(exist_ok=True)
+    (p / f"{sid}.jsonl").write_text("\n".join(json.dumps(x) for x in lines) + "\n")
+    req = Path(d) / "requests.jsonl"
+    req.write_text(json.dumps({"id": "REQ-1", "idempotencyKey": f"{run}:turn_1:Holiday hours",
+                               "title": "Add holiday hours banner", "ticketRef": "SITE-TEST-1",
+                               "createdAt": iso(T0 + 25)}) + "\n")
+    return p, req
+
+
+def write_intake(d):
+    path = Path(d) / "intake.sqlite3"
+    con = sqlite3.connect(path)
+    con.executescript("""
+    create table conversation_events (event_id text, client_id text, case_id text, direction text,
+      channel text, chat_id text, sender_id text, message_id text, body_hash text, body_excerpt text,
+      media_fingerprints_json text, route_decision text, created_at real);
+    create table route_decisions (message_key text, action text, case_id text, ref text);
+    create table cases (case_id text, primary_ref text, status text, subject text, closed_at real);
+    create table llm_usage_receipts (client_id text, model text, recorded_at real);
+    """)
+    ev = [
+        ("e1", "c1", "case_a", "inbound", "customer_group", "chat-1", "s", "m1", "h1", "Fix the schedule page", None, T0),
+        ("e2", "c1", None, "outbound", "customer_group", "chat-1", "bot", "", "h2", "Got it", None, T0 + 30),
+        ("e3", "c1", None, "inbound", "customer_group", "chat-1", "bot", "m2", "h2", "Got it", None, T0 + 31),
+        ("e4", "c1", None, "inbound", "customer_group", "chat-1", "s", "m3", "h3", "[Reaction: x to y]", None, T0 + 40),
+        # 20 minutes later but a new topic: split when topic_split is on.
+        ("e5", "c1", "case_b", "inbound", "customer_group", "chat-1", "s", "m4", "h4", "Also new flyer", None, T0 + 1200),
+        ("e6", "c1", None, "inbound", "private_approver", "chat-2", "o", "m5", "h5", "owner note", None, T0 + 50),
+    ]
+    con.executemany("insert into conversation_events values (?,?,?,?,?,?,?,?,?,?,'[]',?,?)",
+                    [e[:10] + e[10:] for e in ev])
+    con.executemany("insert into route_decisions values (?,?,?,?)", [
+        ("id:m1", "new_case", "case_a", "TEST-7:fix-schedule"),
+        ("id:m4", "new_case", "case_b", "TEST-8:flyer")])
+    con.executemany("insert into cases values (?,?,?,?,?)", [
+        ("case_a", "TEST-7:fix-schedule", "closed", "Schedule page fix", T0 + 900),
+        ("case_b", "TEST-8:flyer", "warm", "New flyer", None)])
+    con.execute("insert into llm_usage_receipts values ('c1-prod', 'test-router-1', ?)", (T0 + 25,))
+    con.commit()
+    con.close()
+    return path
+
+
+def write_wt(d):
+    path = Path(d) / "queues.db"
+    con = sqlite3.connect(path)
+    con.execute("create table items (number integer primary key, project text, ref text, status text,"
+                " updated_at text, item_json text, closed_ts real)")
+
+    def item(n, ref, status, summary, closed_ts, model="test-worker-1", **res):
+        body = {"ref": ref, "title": ref + " title",
+                "resolution": dict(summary=summary, engine="codex", **res),
+                "token_usage": {"attempts": [{"role": "worker", "engine": "codex",
+                                               "models": [{"model": model}]}]}}
+        con.execute("insert into items values (?,?,?,?,?,?,?)",
+                    (n, ref.split("-")[0], ref, status, "", json.dumps(body), closed_ts))
+    item(1, "SITE-TEST-1", "closed", "Added the banner.", T0 + 600)
+    item(2, "TEST-7", "closed", "Fixed it.", T0 + 900)
+    item(3, "TEST-8", "open", "", None)
+    item(4, "TEST-9", "closed", "Duplicate of TEST-7.", T0 + 50)
+    item(5, "TEST-10", "closed", "Could not reproduce; abandoned.", T0 + 50)
+    item(6, "TEST-11", "closed", "Trimmed two duplicate links.", T0 + 50)
+    con.commit()
+    con.close()
+    return path
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        d = self.tmp.name
+        self.sessions, self.requests = write_eve(d)
+        self.intake = write_intake(d)
+        self.wt = write_wt(d)
+        self.state = Path(d) / "state"
+        self.state.mkdir()
+        self.cfg = {"sources": [
+            {"type": "eve", "sessions_dir": str(self.sessions), "requests": str(self.requests),
+             "team_senders": ["Teammate"]},
+            {"type": "intake", "db": str(self.intake), "labels": {"c1": "Client One"}}],
+            "watchtower_db": str(self.wt)}
+        self.write_cfg()
+        self.patch = mock.patch.object(cc, "_state_dir", lambda: self.state)
+        self.patch.start()
+        cc.reset_for_tests()
+
+    def tearDown(self):
+        self.patch.stop()
+        cc.reset_for_tests()
+        self.tmp.cleanup()
+
+    def write_cfg(self):
+        (self.state / cc.CONFIG_NAME).write_text(json.dumps(self.cfg))
+
+    def rows(self, now=T0 + 10 * 86400):
+        return cc.payload(now=now)["rows"]
+
+
+class AdapterTests(Base):
+    def test_eve_rows_split_by_gap_and_join_tickets(self):
+        eve = sorted((r for r in self.rows() if r["system"] == "eve"), key=lambda r: r["start"])
+        self.assertEqual(len(eve), 2)
+        first, second = eve
+        self.assertEqual(first["client"], "Example Bakery")
+        self.assertEqual(first["messages"], 2)  # system and team lines skipped
+        self.assertEqual([t["ref"] for t in first["tickets"]], ["SITE-TEST-1"])
+        self.assertEqual(first["topic"], "Add holiday hours banner")
+        self.assertEqual(first["reception_models"], ["proxy/test-reception-1"])
+        self.assertEqual(first["worker_models"], ["test-worker-1"])
+        self.assertEqual(first["outcome"], "completed")
+        self.assertEqual(first["duration_s"], 600 - 10)  # first message to ticket close
+        self.assertEqual(first["session_id"], "11111111-2222-3333-4444-555555555555")
+        self.assertEqual(second["tickets"], [])
+        self.assertEqual(second["outcome"], "completed")  # answered directly
+
+    def test_intake_filters_echo_reactions_and_private_channel(self):
+        intake = sorted((r for r in self.rows() if r["system"] == "intake"), key=lambda r: r["start"])
+        self.assertEqual(len(intake), 2)  # topic split inside the 90 min gap
+        a, b = intake
+        self.assertEqual(a["client"], "Client One")
+        self.assertEqual(a["messages"], 1)
+        self.assertEqual(a["topic"], "Schedule page fix")
+        self.assertEqual([t["ref"] for t in a["tickets"]], ["TEST-7"])
+        self.assertEqual(a["reception_models"], ["test-router-1"])
+        self.assertEqual(a["outcome"], "completed")
+        self.assertIsNone(a["session_id"])
+        self.assertEqual(b["outcome"], "open")
+        self.assertEqual([t["ref"] for t in b["tickets"]], ["TEST-8"])
+
+    def test_topic_split_off_merges(self):
+        self.cfg["topic_split"] = False
+        self.write_cfg()
+        intake = [r for r in self.rows() if r["system"] == "intake"]
+        self.assertEqual(len(intake), 1)
+        self.assertEqual({t["ref"] for t in intake[0]["tickets"]}, {"TEST-7", "TEST-8"})
+
+    def test_gap_setting_changes_clusters(self):
+        cc.save_settings({"gap_minutes": 600})
+        eve = [r for r in self.rows() if r["system"] == "eve"]
+        self.assertEqual(len(eve), 1)
+        with self.assertRaises(ValueError):
+            cc.save_settings({"gap_minutes": 1})
+        saved = json.loads((self.state / cc.CONFIG_NAME).read_text())
+        self.assertEqual(saved["gap_minutes"], 600)
+        self.assertEqual(len(saved["sources"]), 2)  # sources preserved
+
+    def test_ticket_outcomes(self):
+        t, _ = cc._wt_tickets(self.cfg, ["TEST-9", "TEST-10", "TEST-11", "TEST-8"])
+        self.assertEqual(t["TEST-9"]["outcome"], "duplicate")
+        self.assertEqual(t["TEST-10"]["outcome"], "failed")
+        self.assertEqual(t["TEST-11"]["outcome"], "completed")
+        self.assertEqual(t["TEST-8"]["outcome"], "open")
+
+    def test_hand_closed_ticket_names_the_closing_engine(self):
+        con = sqlite3.connect(self.wt)
+        body = {"resolution": {"summary": "Done.", "engine": "claude"},
+                "token_usage": {"attempts": [{"role": "worker", "engine": "codex",
+                                              "models": [{"model": "test-worker-1"}]}]}}
+        con.execute("insert into items values (9, 'TEST', 'TEST-12', 'closed', '', ?, ?)",
+                    (json.dumps(body), T0))
+        con.commit()
+        con.close()
+        t, _ = cc._wt_tickets(self.cfg, ["TEST-12"])
+        self.assertEqual(t["TEST-12"]["models"], ["test-worker-1", "claude"])
+
+    def test_unanswered_without_ticket_is_no_request(self):
+        row = {"refs": [], "pending_requests": [], "reply_ts": [], "last_client": T0, "start": T0}
+        done = cc._finish(dict(row), {}, T0 + 2 * 86400, 5400)
+        self.assertEqual(done["outcome"], "no_request")
+        fresh = cc._finish(dict(row), {}, T0 + 600, 5400)
+        self.assertEqual(fresh["outcome"], "open")
+
+    def test_unconfigured_is_empty_and_app_hidden(self):
+        (self.state / cc.CONFIG_NAME).unlink()
+        cc.reset_for_tests()
+        self.assertFalse(cc.configured())
+        self.assertEqual(cc.payload()["rows"], [])
+
+
+class CacheTests(Base):
+    def test_unchanged_sources_do_no_work_and_cache_persists(self):
+        self.rows()
+        parses, queries, builds = cc.COUNTERS["parse"], cc.COUNTERS["wt_query"], cc.COUNTERS["build"]
+        self.assertEqual(parses, 3)  # one eve session, the request log, one intake store
+        self.assertEqual(queries, 1)
+        self.rows()
+        self.assertEqual(cc.COUNTERS, {"parse": parses, "wt_query": queries, "build": builds})
+        # A fresh process reads the persisted parse cache instead of sources.
+        cc.reset_for_tests()
+        self.rows()
+        self.assertEqual(cc.COUNTERS["parse"], 0)
+        # Touching one source re-parses only that source.
+        os.utime(self.requests, ns=(1, 1))
+        self.rows()
+        self.assertEqual(cc.COUNTERS["parse"], 1)
+
+
+class StaticTests(unittest.TestCase):
+    def test_page_and_public_hygiene(self):
+        html = (ROOT / "static" / "client-conversations" / "index.html").read_text()
+        self.assertIn('[data-theme="light"]', html)
+        self.assertIn("/api/client-conversations", html)
+        self.assertIn("America/Los_Angeles", html)
+        self.assertIn("setInterval", html)  # auto-refresh, no refresh button
+        self.assertNotRegex(html, r"(?i)>\s*refresh\s*<")
+        src = (ROOT / "ccc_server" / "client_conversations.py").read_text()
+        for text in (html, src):
+            self.assertIsNone(re.search(r"/home/|/Users/|@g\.us|@lid", text))
+
+    def test_registered_only_when_configured(self):
+        import server
+        with mock.patch.object(cc, "configured", lambda: True):
+            ids = [a["id"] for a in server._resolve_apps(include_disabled=True)]
+        self.assertIn("client-conversations", ids)
+        with mock.patch.object(cc, "configured", lambda: False):
+            ids = [a["id"] for a in server._resolve_apps(include_disabled=True)]
+        self.assertNotIn("client-conversations", ids)
+
+
+if __name__ == "__main__":
+    unittest.main()

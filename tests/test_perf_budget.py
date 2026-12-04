@@ -7125,3 +7125,37 @@ def test_detached_archive_reuses_proven_row_bodies_after_one_canonical_change(tm
     assert after_removal["hot_reuse"]["changed"] == ["codex-1"]
     assert all(row.get("session_id") != "codex-1" for row in after_removal["rows"])
     assert list(after_removal["transfer_rows"]) == list(worker()["transfer_rows"])
+
+
+def test_client_conversations_scale_is_one_wt_query_and_warm_polls_are_free(tmp_path, monkeypatch):
+    """Client conversations: N chats must cost N parses once, one batched
+    WatchTower read, and nothing at all on an unchanged poll."""
+    from ccc_server import client_conversations as cc
+    from tests.test_client_conversations import write_eve, write_wt
+
+    for n in range(60):
+        write_eve(tmp_path, sid=f"00000000-0000-0000-0000-{n:012d}", run=f"wrun_{n}")
+    _, requests = write_eve(tmp_path)
+    wt = write_wt(tmp_path)
+    state = tmp_path / "state"
+    state.mkdir()
+    (state / cc.CONFIG_NAME).write_text(json.dumps({
+        "sources": [{"type": "eve", "sessions_dir": str(tmp_path / "eve-sessions"),
+                     "requests": str(requests)}],
+        "watchtower_db": str(wt)}))
+    monkeypatch.setattr(cc, "_state_dir", lambda: state)
+    cc.reset_for_tests()
+    try:
+        rows = cc.payload(now=1_800_000_000 + 86400)["rows"]
+        assert len(rows) >= 61
+        assert cc.COUNTERS["parse"] == 62          # 61 sessions + the request log
+        assert cc.COUNTERS["wt_query"] == 1        # batched, not per row
+        before = dict(cc.COUNTERS)
+        for _ in range(5):
+            cc.payload(now=1_800_000_000 + 86400)
+        assert cc.COUNTERS == before
+        cc.reset_for_tests()                       # restart: persisted cache
+        cc.payload(now=1_800_000_000 + 86400)
+        assert cc.COUNTERS["parse"] == 0
+    finally:
+        cc.reset_for_tests()
