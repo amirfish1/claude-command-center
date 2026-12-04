@@ -316,15 +316,15 @@ class TestAnonymousOpenBeacon(TelemetryTestBase):
         captured["ok"] = ok
         return captured
 
-    def test_beacon_payload_shape_is_exactly_schema_v2(self):
+    def test_beacon_payload_shape_is_exactly_schema_v3(self):
         captured = self._capture_beacon()
         self.assertTrue(captured["ok"])
         self.assertTrue(captured["url"].endswith("/v1/open"))
         self.assertEqual(sorted(captured["body"].keys()), [
-            "first_this_month", "first_this_week", "platform",
+            "first_this_month", "first_this_week", "install_age", "platform",
             "schema_version", "version",
         ])
-        self.assertEqual(captured["body"]["schema_version"], 2)
+        self.assertEqual(captured["body"]["schema_version"], 3)
         self.assertEqual(captured["body"]["version"], self.server.__version__)
         self.assertEqual(captured["body"]["platform"], sys.platform)
 
@@ -344,6 +344,66 @@ class TestAnonymousOpenBeacon(TelemetryTestBase):
         captured = self._capture_beacon()
         self.assertIs(captured["body"]["first_this_week"], False)
         self.assertIs(captured["body"]["first_this_month"], False)
+
+
+class TestInstallAgeBucket(TelemetryTestBase):
+    """install_age is one coarse bucket derived from a local first-beacon
+    date. It must never carry the date itself or anything finer than the
+    documented buckets."""
+
+    def test_buckets(self):
+        age = self.server._telemetry_install_age
+        self.assertEqual(age("", "2026-12-04"), "new")
+        self.assertEqual(age("2026-12-04", "2026-12-04"), "new")
+        self.assertEqual(age("2026-12-03", "2026-12-04"), "d1")
+        self.assertEqual(age("2026-11-29", "2026-12-04"), "d2_6")
+        self.assertEqual(age("2026-11-27", "2026-12-04"), "d7_13")
+        self.assertEqual(age("2026-11-15", "2026-12-04"), "d14_29")
+        self.assertEqual(age("2026-11-01", "2026-12-04"), "d30plus")
+        self.assertEqual(age("legacy", "2026-12-04"), "legacy")
+
+    def _sent_ages(self, runs):
+        ages = []
+        def fake_send(week, month, age):
+            ages.append(age)
+            return True
+        with mock.patch.object(self.server, "_send_telemetry_open_beacon", side_effect=fake_send):
+            for _ in range(runs):
+                self.server._maybe_send_telemetry_open_beacon()
+                self.server._telemetry_write_last_open_date("2000-01-01")
+        return ages
+
+    def test_fresh_install_reports_new_once_then_ages(self):
+        ages = self._sent_ages(1)
+        self.assertEqual(ages, ["new"])
+        first = self.server._telemetry_read_first_open()
+        self.assertRegex(first, r"^\d{4}-\d{2}-\d{2}$")
+
+    def test_install_that_beaconed_before_v3_is_legacy_not_new(self):
+        self.server._telemetry_write_last_open_date("2026-11-01")
+        self.assertEqual(self._sent_ages(1), ["legacy"])
+        self.assertEqual(self.server._telemetry_read_first_open(), "legacy")
+
+    def test_failed_first_send_does_not_record_a_first_date(self):
+        with mock.patch.object(self.server, "_send_telemetry_open_beacon", return_value=False):
+            self.server._maybe_send_telemetry_open_beacon()
+        self.assertEqual(self.server._telemetry_read_first_open(), "")
+
+    def test_unknown_bucket_is_never_sent(self):
+        captured = {}
+
+        class _Resp:
+            status = 204
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+
+        def _fake_urlopen(req, timeout=None):
+            captured["body"] = json.loads(req.data.decode("utf-8"))
+            return _Resp()
+
+        with mock.patch.object(self.server.urllib.request, "urlopen", _fake_urlopen):
+            self.server._send_telemetry_open_beacon(True, True, "2026-12-04")
+        self.assertEqual(captured["body"]["install_age"], "legacy")
 
 
 class TestMaintainerDevFlag(TelemetryTestBase):
@@ -400,7 +460,7 @@ class TestMaintainerDevFlag(TelemetryTestBase):
         with mock.patch.object(self.server.urllib.request, "urlopen", _fake_urlopen):
             self.server._send_telemetry_open_beacon()
         self.assertEqual(sorted(captured["body"].keys()), [
-            "dev", "first_this_month", "first_this_week", "platform",
+            "dev", "first_this_month", "first_this_week", "install_age", "platform",
             "schema_version", "version",
         ])
         self.assertIs(captured["body"]["dev"], True)

@@ -15,6 +15,7 @@ download clicks — without exposing event rows.
 | Public aggregates | `/v1/stats` |
 | Worker source SHA at deploy | [`ebaa45e0`](https://github.com/amirfish1/claude-command-center/tree/ebaa45e0/infra/telemetry-worker) |
 | D1 migration | `infra/telemetry-worker/migrations/0003-opens-weekly-monthly-geo.sql` adds `first_this_week`, `first_this_month`, `country`, `region` to `opens` |
+| D1 migration | `infra/telemetry-worker/migrations/0004-opens-install-age.sql` adds `install_age` to `opens` (schema v3 beacon) |
 | Worker deployed | 2026-11-12 (weekly beacon version mix; collection unchanged); 2026-11-06 (hourly stats cache in KV; nothing new is collected); 2026-09-28 (beacon v2: weekly/monthly flags + country/region); 2026-07-15 (download counter); initially 2026-05-22 |
 | Collection started | 2026-05-22 |
 | Storage | Cloudflare D1 (`ccc-telemetry`), with bounded `pings`, `opens`, and `downloads` tables documented in [`telemetry.md`](telemetry.md). Cloudflare KV holds one copy of the public aggregates only |

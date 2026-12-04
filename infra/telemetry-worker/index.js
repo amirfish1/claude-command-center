@@ -112,10 +112,14 @@ function validatePing(body) {
 // last_active_date in either version. The `dev` flag lets the maintainer's
 // own installs exclude themselves from the stats page counts; setting it
 // doesn't reveal identity, just marks the row as "not-a-real-user".
+// v3 adds one coarse bucket, install_age: how long ago this install sent its
+// first beacon, computed by the client from a local date file. Buckets are
+// wide on purpose (no exact day after the first) and carry no identity.
+const INSTALL_AGES = new Set(["new", "d1", "d2_6", "d7_13", "d14_29", "d30plus", "legacy"]);
 function validateOpen(body) {
   if (!body || typeof body !== "object") return "body must be a JSON object";
-  if (body.schema_version !== 1 && body.schema_version !== 2) {
-    return "schema_version must be 1 or 2";
+  if (body.schema_version !== 1 && body.schema_version !== 2 && body.schema_version !== 3) {
+    return "schema_version must be 1, 2, or 3";
   }
   if (typeof body.version !== "string" || !SEMVER_RE.test(body.version)) {
     return "version must be semver";
@@ -126,13 +130,16 @@ function validateOpen(body) {
   if (body.dev !== undefined && typeof body.dev !== "boolean") {
     return "dev must be a boolean if present";
   }
-  if (body.schema_version === 2) {
+  if (body.schema_version >= 2) {
     if (typeof body.first_this_week !== "boolean") {
       return "first_this_week must be a boolean for schema_version 2";
     }
     if (typeof body.first_this_month !== "boolean") {
       return "first_this_month must be a boolean for schema_version 2";
     }
+  }
+  if (body.schema_version === 3 && !INSTALL_AGES.has(body.install_age)) {
+    return "install_age must be a known bucket for schema_version 3";
   }
   return null;
 }
@@ -223,11 +230,11 @@ async function handleOpen(request, env) {
     ipHash = await hashIpForToday(ip, env);
   } catch (_) { /* best-effort — never block the insert on hash failure */ }
   const { country, region } = sanitizeGeo(request.cf);
-  const v2 = body.schema_version === 2;
+  const v2 = body.schema_version >= 2;
   try {
     await env.DB.prepare(
-      "INSERT INTO opens (received_at, version, platform, ip_hash, is_dev, first_this_week, first_this_month, country, region) " +
-      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      "INSERT INTO opens (received_at, version, platform, ip_hash, is_dev, first_this_week, first_this_month, country, region, install_age) " +
+      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
     ).bind(
       new Date().toISOString(),
       body.version,
@@ -240,6 +247,7 @@ async function handleOpen(request, env) {
       v2 ? (body.first_this_month ? 1 : 0) : null,
       country,
       region,
+      body.schema_version === 3 ? body.install_age : null,
     ).run();
   } catch (_) {
     return new Response("", { status: 500 });
@@ -501,8 +509,18 @@ async function handleStats(_request, env) {
       `FROM opens WHERE first_this_week = 1 AND received_at >= ? ${geoWeekEndClause} AND ${NODEV}`
     ).bind(geoWeekStart, ...geoWeekEndParams).first();
 
+    // New installs and returns, by day: one row per (day, install_age)
+    // bucket, maintainer excluded, no geo or version beside it. Day-1
+    // return = d1 on day D+1 / new on day D; week-2 return reads d7_13.
+    const installAgesByDay = (await env.DB.prepare(
+      "SELECT substr(received_at, 1, 10) AS day, install_age, COUNT(*) AS n FROM opens " +
+      `WHERE install_age IS NOT NULL AND received_at >= ? AND ${NODEV} ` +
+      "GROUP BY day, install_age ORDER BY day DESC"
+    ).bind(new Date(Date.now() - 35 * 86400000).toISOString().slice(0, 10)).all()).results;
+
     const body = JSON.stringify({
       generated_at: new Date().toISOString(),
+      install_ages_by_day: installAgesByDay,
       totals: { ...totals, ...activeWindows, ...weeklyMonthly },
       opens_by_day: opensByDay,
       pings_by_day: pingsByDay,

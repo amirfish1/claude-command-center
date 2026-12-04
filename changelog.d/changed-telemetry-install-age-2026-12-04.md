@@ -1,0 +1,1 @@
+- Telemetry: the anonymous daily beacon now carries one coarse bucket for how long ago the install first ran (`new`, `d1`, `d2_6`, `d7_13`, `d14_29`, `d30plus`, `legacy`), so the public stats can count new installs and how many keep running. Still no identifier; `CCC_TELEMETRY_DISABLED=1` still turns it off. See docs/telemetry.md.

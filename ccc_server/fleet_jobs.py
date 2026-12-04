@@ -1829,6 +1829,13 @@ def _raise_open_file_limit(min_soft=2048):
 #                          no identifier, no history beyond "did I already
 #                          beacon this week."
 #   5. first_this_month  — same idea, current UTC calendar month.
+#   6. install_age       — one coarse bucket: "new" (first beacon ever),
+#                          "d1", "d2_6", "d7_13", "d14_29", "d30plus", or
+#                          "legacy" (this install beaconed before the field
+#                          existed, so its first date is unknown). Derived
+#                          from a local first-beacon date file that never
+#                          leaves the host. Measures how many new installs
+#                          are still running a day and a week later.
 #
 # One optional field:
 #   dev                  — true only when CCC_TELEMETRY_DEV_MODE=1 or
@@ -1864,7 +1871,7 @@ def _raise_open_file_limit(min_soft=2048):
 # All telemetry log lines are tagged `[telemetry]` so users grepping the
 # server log can audit exactly when (and whether) anything fires.
 
-_TELEMETRY_BEACON_SCHEMA_VERSION = 2
+_TELEMETRY_BEACON_SCHEMA_VERSION = 3
 # Anonymous open beacon endpoint. Fires at most ONCE PER UTC DAY while the
 # server is running, not gated on any consent step (carries no install_id
 # and no identity). Daily rather than per-boot so the aggregate answers
@@ -1878,6 +1885,7 @@ _TELEMETRY_DOCS_URL = (
     "https://github.com/amirfish1/claude-command-center/blob/main/docs/telemetry.md"
 )
 _TELEMETRY_INITIAL_DELAY_S = 30
+_TELEMETRY_INSTALL_AGES = ("new", "d1", "d2_6", "d7_13", "d14_29", "d30plus", "legacy")
 _TELEMETRY_CHECK_INTERVAL_S = 3600  # 1 hour
 _TELEMETRY_CONNECT_TIMEOUT_S = 10
 _TELEMETRY_TOTAL_TIMEOUT_S = 15
@@ -1925,6 +1933,62 @@ def _telemetry_last_open_path():
     across restarts. Nothing about this file ever goes on the wire.
     """
     return _core._telemetry_state_dir() / "telemetry-last-open"
+
+
+def _telemetry_first_open_path():
+    """Date of this install's first anonymous beacon (YYYY-MM-DD, UTC), or
+    the word "legacy" for installs that beaconed before schema v3. Local
+    only: the wire carries just the coarse install_age bucket."""
+    return _core._telemetry_state_dir() / "telemetry-first-open"
+
+
+def _telemetry_install_age(first_str, today_str):
+    """Coarse bucket for how long ago the first beacon went out."""
+    if first_str == "legacy":
+        return "legacy"
+    if not first_str:
+        return "new"
+    try:
+        y, m, d = (int(x) for x in first_str.split("-"))
+        ty, tm, td = (int(x) for x in today_str.split("-"))
+        days = (datetime(ty, tm, td) - datetime(y, m, d)).days
+    except ValueError:
+        return "legacy"
+    if days <= 0:
+        return "new"
+    if days == 1:
+        return "d1"
+    if days < 7:
+        return "d2_6"
+    if days < 14:
+        return "d7_13"
+    if days < 30:
+        return "d14_29"
+    return "d30plus"
+
+
+def _telemetry_read_first_open():
+    try:
+        s = _core._telemetry_first_open_path().read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+    if s == "legacy" or re.match(r"^\d{4}-\d{2}-\d{2}$", s):
+        return s
+    return ""
+
+
+def _telemetry_write_first_open(value):
+    try:
+        _core._telemetry_state_dir()
+        path = _core._telemetry_first_open_path()
+        path.write_text(value + "\n", encoding="utf-8")
+        try:
+            os.chmod(path, 0o600)
+        except OSError:
+            pass
+        return True
+    except OSError:
+        return False
 
 
 def _telemetry_disabled_env():
@@ -2053,7 +2117,7 @@ def _telemetry_compute_first_flags(last_date_str, today_str):
     return first_week, first_month
 
 
-def _send_telemetry_open_beacon(first_this_week=False, first_this_month=False):
+def _send_telemetry_open_beacon(first_this_week=False, first_this_month=False, install_age="legacy"):
     """Fire-and-forget POST of the anonymous open beacon.
 
     Not gated on any consent step by design: the payload carries NO
@@ -2069,6 +2133,7 @@ def _send_telemetry_open_beacon(first_this_week=False, first_this_month=False):
         "platform": sys.platform,
         "first_this_week": bool(first_this_week),
         "first_this_month": bool(first_this_month),
+        "install_age": install_age if install_age in _TELEMETRY_INSTALL_AGES else "legacy",
     }
     if _core._telemetry_dev_mode():
         payload["dev"] = True
@@ -2128,8 +2193,17 @@ def _maybe_send_telemetry_open_beacon():
     if last and last >= today:
         return "already-today"
     first_week, first_month = _core._telemetry_compute_first_flags(last, today)
-    if _core._send_telemetry_open_beacon(first_week, first_month):
+    first = _core._telemetry_read_first_open()
+    if not first and last:
+        # Beaconed before schema v3: the real first date is unknown, so
+        # never report this install as new.
+        first = "legacy"
+        _core._telemetry_write_first_open(first)
+    age = _core._telemetry_install_age(first, today)
+    if _core._send_telemetry_open_beacon(first_week, first_month, age):
         _core._telemetry_write_last_open_date(today)
+        if not first:
+            _core._telemetry_write_first_open(today)
         return "sent"
     return "failed"
 

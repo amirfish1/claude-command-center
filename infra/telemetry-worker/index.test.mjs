@@ -225,6 +225,40 @@ test("open beacon v2 requires the week/month booleans", async () => {
   assert.equal(response.status, 400);
 });
 
+test("open beacon v3 stores the install_age bucket and rejects unknown buckets", async () => {
+  const writes = [];
+  const env = { DB: fakeDb(writes) };
+  const body = {
+    schema_version: 3, version: "7.4.0", platform: "linux",
+    first_this_week: true, first_this_month: true, install_age: "new",
+  };
+  const ok = await worker.fetch(new Request("https://telemetry.example/v1/open", {
+    method: "POST", body: JSON.stringify(body),
+  }), env);
+  assert.equal(ok.status, 204);
+  const open = writes.find((w) => /INSERT INTO opens/.test(w.sql));
+  assert.match(open.sql, /install_age/);
+  assert.equal(open.values[9], "new");
+  assert.equal(open.values[5], 1);
+
+  for (const bad of [undefined, "d3", "2026-12-04", 4]) {
+    const r = await worker.fetch(new Request("https://telemetry.example/v1/open", {
+      method: "POST", body: JSON.stringify({ ...body, install_age: bad }),
+    }), { DB: fakeDb([]) });
+    assert.equal(r.status, 400, `bucket ${bad} must be rejected`);
+  }
+});
+
+test("open beacon v2 stores NULL install_age", async () => {
+  const writes = [];
+  const r = await worker.fetch(new Request("https://telemetry.example/v1/open", {
+    method: "POST",
+    body: JSON.stringify({ schema_version: 2, version: "7.3.0", platform: "darwin", first_this_week: false, first_this_month: false }),
+  }), { DB: fakeDb(writes) });
+  assert.equal(r.status, 204);
+  assert.equal(writes.find((w) => /INSERT INTO opens/.test(w.sql)).values[9], null);
+});
+
 test("open beacon geo sanitizer drops malformed or missing cf fields", async () => {
   const writes = [];
   const env = { DB: fakeDb(writes) };

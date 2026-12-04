@@ -44,16 +44,17 @@ builds that haven't updated don't start failing; see
 
 ## What is sent
 
-The complete schema-v2 payload, in JSON, posted at most once per UTC day
+The complete schema-v3 payload, in JSON, posted at most once per UTC day
 to a single HTTPS endpoint:
 
 ```json
 {
-  "schema_version": 2,
-  "version": "5.24.0",
+  "schema_version": 3,
+  "version": "7.4.0",
   "platform": "darwin",
   "first_this_week": true,
-  "first_this_month": false
+  "first_this_month": false,
+  "install_age": "d2_6"
 }
 ```
 
@@ -64,6 +65,7 @@ to a single HTTPS endpoint:
 | `platform`          | string | `darwin`  | `sys.platform`                                                                              |
 | `first_this_week`   | bool   | `true`    | true iff the locally stored last-beacon date falls in an earlier ISO week (UTC) than today |
 | `first_this_month`  | bool   | `false`   | true iff the locally stored last-beacon date falls in an earlier UTC calendar month         |
+| `install_age`       | string | `"d2_6"`  | one coarse bucket for how long ago this install sent its first beacon: `new`, `d1`, `d2_6`, `d7_13`, `d14_29`, `d30plus`, or `legacy` (the install beaconed before this field existed, so its first date is unknown). Added 2026-12-04 so the stats can count new installs per day and how many are still running a day and a week later. The date itself never leaves the host. |
 
 One optional field may also be present:
 
@@ -185,6 +187,10 @@ existing ones are never renamed or removed. Beyond the existing totals and
 - `totals.monthly_active_installs` / `_all` — same idea, scoped to the
   current UTC calendar month exactly; `totals.monthly_active_installs_prev`
   / `_all` is the previous complete calendar month.
+- `install_ages_by_day` is `[{day, install_age, n}, ...]` for the last 35
+  days, non-dev rows only, with no version or geo beside it. `new` per day
+  is the count of new installs; day-1 return is `d1` on the next day
+  divided by `new`. Rows from clients older than schema v3 are not counted.
 - `opens_versions_week` is `[{version, installs}, ...]` from `opens`,
   grouped by version over non-dev rows with `first_this_week = 1`.
   It uses the same week as `geo_week.week_start`: the previous complete
@@ -370,6 +376,10 @@ All under `~/.config/claude-command-center/` (mode `0700`):
   `first_this_week` / `first_this_month` flags are both derived from this
   one file; nothing about its contents ever goes on the wire beyond the
   two booleans it produces.
+- `telemetry-first-open` — single line, the UTC date of this install's
+  first successful beacon, or `legacy` for installs that beaconed before
+  schema v3. Mode `0600`. Only the coarse `install_age` bucket derived
+  from it goes on the wire. Delete it and the next beacon reports `new`.
 - `telemetry.json` — legacy state from the retired opt-in ping. Only the
   `dev` key is still read (see [Maintainer dev-mode flag](#maintainer-dev-mode-flag)).
   `opt_in` / `asked_at` / `endpoint` are read-only for
