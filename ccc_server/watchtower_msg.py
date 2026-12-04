@@ -2064,7 +2064,10 @@ def _inject_text_into_session_router(
             session_id,
             _from_terminal_queue=_from_terminal_queue,
         )
-    if not slash_command and mode in ("send", "send_queue"):
+    # WatchTower reaches idle Codex workers with steers; an idle steer starts
+    # a turn just like a send, so the trial treats it the same way.
+    _cc_steer = mode == "steer" and is_codex and wt_origin and not probe.busy
+    if not slash_command and (mode in ("send", "send_queue") or _cc_steer):
         # Commit-compaction trial (preview flag, off by default): a worker
         # whose last turn committed at >=100k context is compacted before
         # this message; the message waits in the durable queue meanwhile.

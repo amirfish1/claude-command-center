@@ -50320,6 +50320,20 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                     + " ".join(f"{k}={v}" for k, v in selectors.items() if v),
                 )
                 self.send_json({"ok": True, "report_to": new_to, "rebound": moved})
+        elif path == "/api/commit-compact/offer":
+            # Commit-compaction trial: WatchTower offers a Claude worker
+            # message before its own transports; CCC answers taken or not.
+            length = int(self.headers.get("Content-Length", "0"))
+            body = self.rfile.read(length) if length > 0 else b""
+            try:
+                payload = json.loads(body) if body else {}
+            except json.JSONDecodeError:
+                payload = {}
+            if not isinstance(payload, dict):
+                payload = {}
+            from ccc_server import commit_compact as _commit_compact_mod
+            self.send_json(_commit_compact_mod.offer(
+                str(payload.get("session_id") or ""), payload.get("text")))
         elif path == "/api/inject-input":
             length = int(self.headers.get("Content-Length", "0"))
             body = self.rfile.read(length) if length > 0 else b""

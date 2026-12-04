@@ -154,3 +154,64 @@ def test_hold_expires(monkeypatch):
 def test_flag_registered_off_by_default():
     from ccc_server import log_parse
     assert log_parse._PREVIEW_FLAGS[cc.FLAG]["default"] is False
+
+
+class _Probe:
+    def __init__(self, busy=False, live=False, spawn=None):
+        self.busy, self.live, self._spawn = busy, live, spawn
+
+    def spawn(self):
+        return self._spawn
+
+
+def _offer_setup(monkeypatch, tmp_path, probe, engine="claude"):
+    _setup(monkeypatch, tmp_path, _claude_turn(150_000), engine=engine)
+    from ccc_server import liveness
+    monkeypatch.setattr(liveness, "ensure", lambda p, sid: probe)
+    monkeypatch.setattr(server, "_queue_terminal_input",
+                        lambda sid, text, status=None: {"ok": True, "queued": True})
+    monkeypatch.setattr(server, "compact_session_context", lambda sid: {"ok": True})
+
+
+def _join():
+    for t in threading.enumerate():
+        if t.name.startswith("commit-compact-"):
+            t.join(5)
+
+
+def test_offer_takes_dormant_claude_worker(monkeypatch, tmp_path):
+    _offer_setup(monkeypatch, tmp_path, _Probe(live=False))
+    out = cc.offer(SID, "next")
+    _join()
+    assert out["taken"] is True and out["commit_compact"] is True
+
+
+def test_offer_takes_idle_ccc_owned_spawn(monkeypatch, tmp_path):
+    _offer_setup(monkeypatch, tmp_path, _Probe(live=True, spawn={"pid": 1}))
+    assert cc.offer(SID, "next")["taken"] is True
+    _join()
+
+
+def test_offer_declines_unsafe_targets(monkeypatch, tmp_path):
+    _offer_setup(monkeypatch, tmp_path, _Probe(live=True, spawn=None))
+    assert cc.offer(SID, "next")["reason"] == "live_not_ccc_owned"
+    _offer_setup(monkeypatch, tmp_path, _Probe(busy=True))
+    assert cc.offer(SID, "next")["reason"] == "busy"
+    _offer_setup(monkeypatch, tmp_path, _Probe(), engine="codex")
+    assert cc.offer(SID, "next")["reason"] == "engine"
+    _offer_setup(monkeypatch, tmp_path, _Probe())
+    assert cc.offer(SID, "")["taken"] is False
+    assert not cc.holding(SID)
+
+
+def test_offer_flag_off(monkeypatch, tmp_path):
+    _offer_setup(monkeypatch, tmp_path, _Probe())
+    monkeypatch.setattr(server, "_feature_flag", lambda name: False)
+    assert cc.offer(SID, "next") == {"ok": True, "taken": False, "reason": "flag_off"}
+
+
+def test_router_hook_covers_idle_wt_codex_steer():
+    import inspect
+    from ccc_server import watchtower_msg
+    src = inspect.getsource(watchtower_msg._inject_text_into_session_router)
+    assert 'mode == "steer" and is_codex and wt_origin and not probe.busy' in src

@@ -260,3 +260,36 @@ def maybe_start(session_id, text, probe=None):
         except Exception:
             pass
         return None
+
+
+def offer(session_id, text):
+    """WatchTower asks before its own Claude transports (FIFO, TTY, resume).
+
+    CCC takes the message only when it can own delivery without racing
+    another process: the session is idle and either dormant or a live
+    CCC-owned spawn. A live process CCC does not own (a WatchTower FIFO
+    worker, an interactive terminal) is declined, as is anything else
+    unexpected; WatchTower then delivers as usual.
+    """
+    sid = (session_id or "").strip()
+    if not sid or not isinstance(text, str) or not text.strip():
+        return {"ok": True, "taken": False, "reason": "bad_request"}
+    try:
+        if not _core._feature_flag(FLAG):
+            return {"ok": True, "taken": False, "reason": "flag_off"}
+        if (_core._detect_session_engine(sid) or "") != "claude":
+            return {"ok": True, "taken": False, "reason": "engine"}
+        from ccc_server import liveness as _liveness
+        probe = _liveness.ensure(None, sid)
+        if probe.busy:
+            return {"ok": True, "taken": False, "reason": "busy"}
+        if probe.live and probe.spawn() is None:
+            return {"ok": True, "taken": False, "reason": "live_not_ccc_owned"}
+        taken = maybe_start(sid, text, probe)
+    except Exception as exc:
+        return {"ok": True, "taken": False, "reason": f"error: {exc!r}"}
+    if taken is None:
+        return {"ok": True, "taken": False, "reason": "not_eligible"}
+    out = dict(taken)
+    out.update({"ok": True, "taken": True})
+    return out
