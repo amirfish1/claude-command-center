@@ -28,6 +28,8 @@ curl -fsSL https://raw.githubusercontent.com/amirfish1/claude-command-center/mai
 需要 Git 和 Python 3.9+。也可以用 Homebrew：`brew install amirfish1/tap/ccc && ccc`，
 或下载 [macOS DMG](https://github.com/amirfish1/claude-command-center/releases/latest)。
 
+**第一分钟：** 如果你已经在用 Claude Code 或 Codex，打开 CCC 后现有会话就会出现在会话列表里，无需任何设置。在一个地方启动、引导和回答它们；想让代理自己处理队列时，再打开 On-call。
+
 ## 它做什么
 
 晚上 11 点，客户反馈结账按钮点了没反应。智能体十分钟就能修好，前提是有人启动它、回答它的一个问题、再通知客户。这个人就是你。

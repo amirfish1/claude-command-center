@@ -28,6 +28,8 @@ curl -fsSL https://raw.githubusercontent.com/amirfish1/claude-command-center/mai
 Git と Python 3.9+ が必要です。Homebrew なら `brew install amirfish1/tap/ccc && ccc`。
 [macOS 版 DMG](https://github.com/amirfish1/claude-command-center/releases/latest) もあります。
 
+**最初の 1 分:** Claude Code や Codex をすでに使っていれば、既存のセッションは CCC を開いた瞬間からセッション一覧に並びます。設定は不要です。一か所から開始・指示・回答ができ、エージェントにキューを任せたくなったら On-call をオンにしてください。
+
 ## できること
 
 夜 11 時。顧客から「決済ボタンが反応しない」と報告が届きます。エージェントなら 10 分で直せます。
