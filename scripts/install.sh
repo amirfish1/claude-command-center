@@ -599,6 +599,7 @@ print_dashboard_notes() {
     esac
   fi
   note "want a nudge tomorrow morning? run: $(ccc_command) remind"
+  note "if CCC helps, a GitHub star helps others find it: https://github.com/amirfish1/claude-command-center"
 }
 
 # The installer links ccc into ~/.local/bin, which a stock macOS shell does not

@@ -23056,7 +23056,7 @@ body.status-pos-right #convToolbar {
 
 /* Star-on-GitHub nudge. Low-contrast horizontal strip pinned above the
    toolbar, same visual language the retired opt-in telemetry bar used.
-   app.js shows it only after three distinct days of use. */
+   app.js shows it only after two distinct days of use. */
 .star-nudge {
   display: flex;
   align-items: center;

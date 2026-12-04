@@ -1,0 +1,1 @@
+- The "Star on GitHub" bar now appears after two distinct days of use instead of three, and the installer's closing notes include the repository link.

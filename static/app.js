@@ -6211,14 +6211,14 @@
   }
 
   // ── Star-on-GitHub nudge ──
-  // Asks for a repo star only after the dashboard has been opened on three
+  // Asks for a repo star only after the dashboard has been opened on two
   // distinct days. "Star" and "Don't ask again" hide it forever; "Maybe
   // later" snoozes it for 14 days. State is localStorage-only.
   const STAR_NUDGE_DISMISSED_LS = 'ccc-star-nudge-dismissed';
   const STAR_NUDGE_SNOOZE_LS = 'ccc-star-nudge-snooze-until';
   const STAR_NUDGE_DAYS_LS = 'ccc-star-nudge-days';
   const STAR_NUDGE_LAST_DAY_LS = 'ccc-star-nudge-last-day';
-  const STAR_NUDGE_MIN_DAYS = 3;
+  const STAR_NUDGE_MIN_DAYS = 2;
   function maybeShowStarNudge() {
     const $bar = document.getElementById('starNudgeBar');
     if (!$bar) return;
