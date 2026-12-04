@@ -43,7 +43,7 @@ def test_public_stats_page_declares_its_existing_favicon():
 def test_landing_hero_has_one_direct_download_cta():
     page = (ROOT / "docs" / "index.html").read_text(encoding="utf-8")
     # The phone-only row (star + send to my computer) is hidden on desktop.
-    hero = re.sub(r'<div class="cta-row mobile-cta"[^>]*>.*?</div>', "", _hero(page), flags=re.S)
+    hero = re.sub(r'<div class="cta-row (?:mobile|os)-cta"[^>]*>.*?</div>', "", _hero(page), flags=re.S)
     ctas = re.findall(
         r'<a\b[^>]*class="[^"]*\bbtn\b[^"]*"[^>]*>.*?</a>',
         hero,
@@ -104,3 +104,11 @@ def test_phone_visitors_get_star_and_handoff_instead_of_dmg():
     assert 'data-ccc-cta="star"' in row.group(1)
     assert 'id="handoffBtn"' in row.group(1)
     assert ".dmg" not in row.group(1)
+
+
+def test_windows_and_linux_visitors_get_their_install_command_not_the_dmg():
+    page = (ROOT / "docs" / "index.html").read_text(encoding="utf-8")
+    row = re.search(r'<div class="cta-row os-cta" id="osCta" hidden>(.*?)</div>', page, re.S)
+    assert row, "per-OS CTA row missing or not hidden by default"
+    assert ".dmg" not in row.group(1)
+    assert "install.ps1 | iex" in page and "install.sh | CCC_FROM=landing bash" in page

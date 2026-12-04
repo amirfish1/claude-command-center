@@ -156,7 +156,8 @@
   .lede .tag { color: var(--fg); }
   .cta-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; justify-content: center; }
   .hero .cta-row { margin-top: 14px; justify-content: flex-start; }
-  .mobile-cta[hidden], .desktop-cta[hidden] { display: none !important; }
+  .mobile-cta[hidden], .desktop-cta[hidden], .os-cta[hidden] { display: none !important; }
+  #osCmd { font-family: var(--mono); font-size: 12px; word-break: break-all; user-select: all; }
   .btn {
     display: inline-flex; align-items: center; gap: 8px;
     padding: 13px 22px; border-radius: 8px;
@@ -788,6 +789,11 @@
             <button type="button" class="btn btn-soft" id="handoffBtn" data-ccc-cta="handoff" data-ccc-placement="hero-mobile">Send the link to my computer</button>
           </div>
           <p class="download-meta mobile-cta" id="mobileCtaNote" hidden>CCC runs on your Mac, Linux box or Windows PC, next to the agents. Star it or send yourself the link, then install it there.</p>
+          <div class="cta-row os-cta" id="osCta" hidden>
+            <button type="button" class="btn btn-primary" id="osCopyBtn" data-ccc-cta="copy_install" data-ccc-placement="hero-os">Copy the install command</button>
+            <a class="btn btn-soft" href="#install" data-ccc-cta="install_options" data-ccc-placement="hero-os">Other ways to install</a>
+          </div>
+          <p class="download-meta os-cta" id="osCtaNote" hidden><code id="osCmd"></code></p>
           <div class="cta-row desktop-cta">
             <a class="btn btn-primary download-cta" id="downloadCta" href="https://github.com/amirfish1/claude-command-center/releases/download/v7.2.0/ccc-v7.2.0.dmg" data-ccc-cta="download" data-ccc-placement="hero">Download for macOS</a>
             <a class="btn btn-soft" href="#install" data-ccc-cta="install_options" data-ccc-placement="hero">Linux, Windows &amp; Homebrew</a>
@@ -1695,7 +1701,29 @@ ccc ask queue-drain "what's your status?"   <span class="comment"># blocks for t
   // "send to my computer" share so a phone visit is not a dead end.
   const mobile = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
     || (window.matchMedia('(pointer: coarse)').matches && window.innerWidth < 820);
-  if (!mobile) return;
+  if (!mobile) {
+    // The primary button is a macOS DMG. Windows and Linux visitors were
+    // downloading it anyway; give them their own one-line install instead.
+    const ua = navigator.userAgent;
+    const win = /Windows/i.test(ua);
+    const linux = !win && /Linux|X11|CrOS/i.test(ua) && !/Mac OS X/i.test(ua);
+    if (!win && !linux) return;
+    const cmd = win
+      ? 'irm https://raw.githubusercontent.com/amirfish1/claude-command-center/main/scripts/install.ps1 | iex'
+      : 'curl -fsSL https://raw.githubusercontent.com/amirfish1/claude-command-center/main/scripts/install.sh | CCC_FROM=landing bash';
+    const copyBtn = document.getElementById('osCopyBtn');
+    const code = document.getElementById('osCmd');
+    if (!copyBtn || !code) return;
+    code.textContent = (win ? 'PowerShell: ' : '') + cmd;
+    copyBtn.textContent = win ? 'Copy the Windows install command' : 'Copy the Linux install command';
+    copyBtn.dataset.cccPlacement = win ? 'hero-windows' : 'hero-linux';
+    document.querySelectorAll('.os-cta').forEach((el) => { el.hidden = false; });
+    document.querySelectorAll('.desktop-cta').forEach((el) => { el.hidden = true; });
+    copyBtn.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(cmd); copyBtn.textContent = 'Copied. Paste it in ' + (win ? 'PowerShell' : 'a terminal'); } catch (_) {}
+    });
+    return;
+  }
   document.querySelectorAll('.mobile-cta').forEach((el) => { el.hidden = false; });
   document.querySelectorAll('.desktop-cta').forEach((el) => { el.hidden = true; });
   const btn = document.getElementById('handoffBtn');

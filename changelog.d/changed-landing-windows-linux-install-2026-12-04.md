@@ -1,0 +1,1 @@
+- Site: Windows and Linux visitors now see a copyable one-line install command for their system as the main button instead of the macOS download.
