@@ -21,6 +21,8 @@ curl -fsSL https://raw.githubusercontent.com/amirfish1/claude-command-center/mai
 
 Or `brew install amirfish1/tap/ccc && ccc`, or grab the [macOS DMG](https://github.com/amirfish1/claude-command-center/releases/latest).
 
+**The first minute:** if you already use Claude Code or Codex, your existing sessions are in CCC's session list as soon as it opens, with no setup. Start, steer and answer them from one place, then turn on On-call when you want agents working a queue without you.
+
 [![CI](https://github.com/amirfish1/claude-command-center/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/amirfish1/claude-command-center/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/amirfish1/claude-command-center?color=blue)](https://github.com/amirfish1/claude-command-center/releases)
 [![Stars](https://img.shields.io/github/stars/amirfish1/claude-command-center?style=flat&color=yellow)](https://github.com/amirfish1/claude-command-center/stargazers)
