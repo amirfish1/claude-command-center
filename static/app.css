@@ -3979,6 +3979,35 @@
   }
   .conv-toast.visible { opacity: 1; }
 
+  #pairedDownloadDialog {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    width: min(380px, calc(100vw - 32px));
+    box-sizing: border-box;
+    padding: 18px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text);
+  }
+  #pairedDownloadDialog::backdrop { background: rgb(0 0 0 / 55%); }
+  #pairedDownloadDialog p { margin: 0 0 12px; overflow-wrap: anywhere; }
+  #pairedDownloadDialog label { display: grid; gap: 6px; }
+  #pairedDownloadDialog :is(button, select) {
+    min-height: 44px;
+    padding: 6px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface-2);
+    color: var(--text);
+    font: inherit;
+  }
+  #pairedDownloadDialog .paired-download-status { margin: 12px 0 0; }
+  .paired-download-buttons { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+  #pairedDownloadDialog button[value="reveal"] { border-color: var(--accent); }
+  #pairedDownloadDialog button:disabled { opacity: .55; }
+
   .error-report-btn {
     flex: 0 0 auto;
     margin-inline-start: 8px;

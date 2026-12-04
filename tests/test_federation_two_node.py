@@ -78,6 +78,17 @@ class TestTwoNodeFederation(unittest.TestCase):
         self.assertEqual(payload["health"]["node_id"], self.fleet.node_b.node_id)
         self.assertGreaterEqual(payload["latency_ms"], 0)
 
+    @unittest.skipIf(sys.platform == "darwin", "requires a non-Mac peer")
+    def test_04b_reveal_download_reports_the_receiving_nodes_result(self):
+        status, result = self.fleet.node_a.post(
+            "/api/open",
+            {"peer_node": self.fleet.node_b.node_id, "path": "~/Downloads/example.pdf"},
+            expect_error=True,
+        )
+        self.assertEqual(status, 501)
+        self.assertEqual(result["routed_to"], self.fleet.node_b.node_id)
+        self.assertEqual(result["error"], "Finder is only available on a Mac")
+
     def test_05_route_executes_on_owner(self):
         # A routes a group-chat creation to B: the chat must exist on B's
         # disk, not A's.

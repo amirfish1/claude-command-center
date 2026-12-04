@@ -46532,6 +46532,17 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                 payload = {}
             if not isinstance(payload, dict):
                 payload = {}
+            if "peer_node" in payload:
+                node = payload["peer_node"]
+                target = payload.get("path")
+                if (not isinstance(node, str) or not node or not isinstance(target, str)
+                        or not target or len(target) > 4096 or payload.get("check_only") is True):
+                    self.send_json({"ok": False, "error": "invalid paired Downloads path"}, 400)
+                    return
+                result = _federation_proxy_session_action(node, "reveal_download", {"path": target}, timeout=10)
+                status = result.get("status") or (200 if result.get("ok") else 502)
+                self.send_json(result, status)
+                return
             result = _resolve_open_target(
                 payload.get("path"),
                 session_id=str(payload.get("session_id") or "").strip(),
@@ -46553,7 +46564,7 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
             reveal_only_block_launch = reveal_only and (
                 _categorize_file_target(str(result.get("path") or "")) != "markdown"
             )
-            if not result.get("ok"):
+            if not result.get("ok") or payload.get("check_only") is True:
                 self.send_json(result, status)
             elif payload.get("launch") and not reveal_only and not _open_launch_allowed(result):
                 self.send_json({

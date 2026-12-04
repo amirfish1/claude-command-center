@@ -11,7 +11,9 @@ from datetime import datetime, timedelta, timezone, time as datetime_time
 import federation
 import json
 import os
+from pathlib import Path
 import subprocess
+import sys
 import threading
 import time
 import urllib.request
@@ -469,6 +471,7 @@ _FEDERATION_ROUTE_ACTIONS = {
     "group_chat_create": ("POST", "/api/coordinate", True),
     "fleet_step": ("POST", "/api/fleet/step", True),
     "attribute": ("POST", "/api/fleet/attribute", False),
+    "reveal_download": (None, None, True),  # Native Finder action, no loopback API target.
     # One-click Claude Code re-login on the node that lost it. submit is
     # deduped so a retried envelope never pastes the one-time code twice.
     "claude_auth_status": ("POST", "/api/claude-auth/status", False),
@@ -627,6 +630,33 @@ def _federation_cap_memory_response(result):
     return result
 
 
+def _reveal_download_in_finder(raw_path):
+    if sys.platform != "darwin":
+        return {"ok": False, "error": "Finder is only available on a Mac", "status": 501}
+    if not isinstance(raw_path, str) or not raw_path or len(raw_path) > 4096:
+        return {"ok": False, "error": "invalid Downloads path", "status": 400}
+    path = _core._open_target_path(raw_path)
+    if any(ord(char) < 32 for char in path) or ".." in Path(path).parts:
+        return {"ok": False, "error": "invalid Downloads path", "status": 400}
+    try:
+        home = Path.home().resolve(strict=True)
+        downloads = home / "Downloads"
+        target = home / path[2:] if path.startswith("~/") else Path(path)
+        target.relative_to(downloads)
+        target = target.resolve(strict=True)
+        target.relative_to(downloads)
+    except FileNotFoundError:
+        return {"ok": False, "error": "path not found in Downloads", "status": 404}
+    except (OSError, RuntimeError, ValueError):
+        return {"ok": False, "error": "path must be in this Mac’s Downloads folder", "status": 403}
+    try:
+        subprocess.run(["/usr/bin/open", "-R", str(target)], check=True, timeout=5,
+                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return {"ok": False, "error": "Finder could not reveal the path", "status": 503}
+    return {"ok": True}
+
+
 def _federation_execute_route(envelope, peer=None):
     """Execute a routed action envelope on this node. Returns (payload, status).
 
@@ -767,7 +797,9 @@ def _federation_execute_route(envelope, peer=None):
             args.pop("scope", None)  # brief resolves one local session only
             args.pop("limit", None)
             api_path = f"/api/memory/brief/{urllib.parse.quote(q, safe='')}"
-    if method == "GET":
+    if action == "reveal_download":
+        result = _reveal_download_in_finder(args.get("path"))
+    elif method == "GET":
         result = _federation_self_api(method, api_path, query=args, timeout=timeout)
     else:
         result = _federation_self_api(method, api_path, body=args, timeout=timeout)

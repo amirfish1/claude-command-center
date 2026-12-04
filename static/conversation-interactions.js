@@ -3275,6 +3275,89 @@ document.addEventListener('keydown', (ev) => {
     try { return sharedState.currentSession || {}; } catch (_) { return {}; }
   }
 
+  function isDownloadsLink(path) {
+    const clean = path.replace(/^file:\/\//i, '');
+    return /^(?:~|\/Users\/[^/]+)\/Downloads(?:\/|[?#]|$)/.test(clean);
+  }
+
+  function postPathOpen(payload) {
+    return fetch('/api/open', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload),
+      cccPriority: 'user',
+    });
+  }
+
+  function pathOpenPayload(path, ctx) {
+    const payload = { path };
+    if (ctx.id) payload.session_id = ctx.id;
+    if (ctx.cwd) payload.cwd = ctx.cwd;
+    if (ctx.repoPath || ctx.repo_path) payload.repo_path = ctx.repoPath || ctx.repo_path;
+    return payload;
+  }
+
+  async function offerPairedDownload(path, link) {
+    let peers;
+    try {
+      const res = await fetch('/api/federation/peers', {
+        cache: 'no-store', cccPriority: 'user', signal: AbortSignal.timeout(5000),
+      });
+      if (!res.ok) return false;
+      const data = await res.json();
+      peers = data.peers.filter(peer => peer.node_id && peer.has_secret);
+    } catch (_) { return false; }
+    if (!peers.length || !link.isConnected) return false;
+
+    const previous = document.getElementById('pairedDownloadDialog');
+    if (previous?.open) previous.close();
+    const dialog = document.createElement('dialog');
+    dialog.id = 'pairedDownloadDialog';
+    dialog.setAttribute('aria-label', 'Reveal in Finder');
+    dialog.innerHTML = '<form method="dialog"><p>This path was not found on this machine.</p><p class="paired-download-path"></p>'
+      + '<label>Paired machine <select required></select></label>'
+      + '<p class="paired-download-status" role="status" hidden></p>'
+      + '<div class="paired-download-buttons"><button value="cancel" formnovalidate>Cancel</button>'
+      + '<button value="reveal">Reveal in Finder</button></div></form>';
+    dialog.querySelector('.paired-download-path').textContent = path;
+    const select = dialog.querySelector('select');
+    if (peers.length > 1) select.add(new Option('Choose a machine', ''));
+    for (const peer of peers) select.add(new Option(peer.name || fedShortId(peer.node_id), peer.node_id));
+    const reveal = dialog.querySelector('[value="reveal"]');
+    const status = dialog.querySelector('.paired-download-status');
+    dialog.addEventListener('close', () => {
+      dialog.remove();
+      if (link.isConnected) link.focus();
+    }, { once: true });
+    dialog.querySelector('form').addEventListener('submit', async ev => {
+      if (ev.submitter !== reveal) return;
+      ev.preventDefault();
+      if (reveal.disabled || !select.value) return;
+      const peerName = select.selectedOptions[0].text;
+      select.disabled = reveal.disabled = true;
+      status.hidden = false;
+      status.textContent = 'Contacting ' + peerName + '…';
+      try {
+        const res = await postPathOpen({ path, peer_node: select.value });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          if (data.error === 'unsupported_capability') throw new Error('Update CCC on ' + peerName + ' to reveal Downloads links.');
+          if (data.error === 'peer_offline' || data.error === 'timeout') throw new Error('Could not reach ' + peerName + '.');
+          throw new Error(data.error || 'Finder could not reveal the path.');
+        }
+        if (dialog.open) dialog.close();
+        (0, sharedState.showConvToast)('Revealed in Finder on ' + peerName);
+      } catch (err) {
+        status.textContent = err.message;
+      } finally {
+        select.disabled = reveal.disabled = false;
+      }
+    });
+    document.body.appendChild(dialog);
+    dialog.showModal();
+    return true;
+  }
+
   function installConversationInteraction81() {
 document.addEventListener('click', async (ev) => {
     const a = ev.target.closest('a.path-link');
@@ -3311,16 +3394,25 @@ document.addEventListener('click', async (ev) => {
       document.body.removeChild(tmp);
       return;
     }
-    if ((0, sharedState._isVideoPath)(p) || (0, sharedState._isHtmlDocPath)(p) || (0, sharedState._isImageOrPdfPath)(p)) {
+    const ctx = _pathLinkSessionContext(a);
+    const media = (0, sharedState._isVideoPath)(p) || (0, sharedState._isHtmlDocPath)(p) || (0, sharedState._isImageOrPdfPath)(p);
+    const markdown = (0, sharedState._isMarkdownPath)(p);
+    const mediaPath = media ? (_bareMediaBaseDir(a, p) || '') + p : p;
+    if ((media || markdown) && isDownloadsLink(mediaPath)) {
+      // The local preview branches below don't call /api/open. Resolve the
+      // path first so missing Downloads items get the same peer choice.
+      try {
+        const res = await postPathOpen({ ...pathOpenPayload(mediaPath, ctx), check_only: true });
+        if (res.status === 404 && await offerPairedDownload(mediaPath, a)) return;
+      } catch (_) {}
+    }
+    if (media) {
       // Open video/HTML/image/PDF links in the right-hand rail viewer on desktop
       // (falling back to the in-page media lightbox on mobile) so the session
       // stays visible on the left while viewing the artifact on the right.
-      const ctx = _pathLinkSessionContext(a);
-      (0, sharedState.openFilePathInMediaLightbox)((_bareMediaBaseDir(a, p) || '') + p, '', ctx);
+      (0, sharedState.openFilePathInMediaLightbox)(mediaPath, '', ctx);
       return;
     }
-    const ctx = _pathLinkSessionContext(a);
-    const markdown = (0, sharedState._isMarkdownPath)(p);
     if (markdown
         && typeof sharedState._canUseStatusRailViewer === 'function'
         && (0, sharedState._canUseStatusRailViewer)()
@@ -3362,17 +3454,11 @@ document.addEventListener('click', async (ev) => {
     }
     a.style.opacity = '0.5';
     try {
-      const payload = { path: p };
-      if ((0, sharedState._isMarkdownPath)(p)) payload.launch = true;
-      if (ctx && ctx.id) payload.session_id = ctx.id;
-      if (ctx && ctx.cwd) payload.cwd = ctx.cwd;
-      if (ctx && (ctx.repoPath || ctx.repo_path)) payload.repo_path = ctx.repoPath || ctx.repo_path;
-      const res = await fetch('/api/open', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify(payload),
-      });
+      const payload = pathOpenPayload(p, ctx);
+      if (markdown) payload.launch = true;
+      const res = await postPathOpen(payload);
       const data = await res.json().catch(() => ({}));
+      if (res.status === 404 && isDownloadsLink(p) && await offerPairedDownload(p, a)) return;
       if (!data.ok && res.status === 501) {
         await handleOpenUnavailable(data, p);
       } else if (!data.ok) {

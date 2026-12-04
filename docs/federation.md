@@ -96,6 +96,11 @@ Anywhere a `session_id` is accepted, a global reference
   chat's uuid + host reference and read/post through their own CCC, which
   proxies to the host. If the host is unreachable, reads fail truthfully
   with `peer_offline`.
+- If a transcript link to `~/Downloads` or `/Users/<name>/Downloads` is
+  missing on the current machine, choose a paired Mac and select **Reveal
+  in Finder**. The selected Mac resolves the link inside its own Downloads
+  folder and reveals the file or folder in Finder. Both dashboards must be
+  up to date, and the Mac must have a Finder session available.
 
 Typed failures everywhere: `peer_offline`, `timeout`, `unpaired_peer`,
 `stale_mapping`, `unsupported_capability`, `routing_loop`, `not_owner`.
