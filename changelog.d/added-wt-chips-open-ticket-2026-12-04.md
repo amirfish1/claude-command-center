@@ -1,0 +1,1 @@
+- Purple WatchTower chips that name a ticket (for example `wt close · APP-13`) now open that ticket in the ticket view when clicked, in every session type, without folding the run. Refs from multi-word queues such as `SMALL-BUGS-194` now show on the chip too.

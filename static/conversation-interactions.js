@@ -2982,11 +2982,33 @@ if (window.MutationObserver) {
   }
 
   function installConversationInteraction72() {
+  // Purple wt chips sit inside run heads and tool-group headers whose own
+  // click handlers fold the run. Catch chip clicks first so opening the
+  // ticket never also folds or unfolds it.
+  document.addEventListener('click', (ev) => {
+    const chip = ev.target.closest && ev.target.closest('.cc-orch-link[data-watchtower-ticket]');
+    if (!chip) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    openWatchtowerTicketLink(ev, chip.dataset.watchtowerTicket);
+  }, true);
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Enter' && ev.key !== ' ') return;
+    const chip = ev.target.closest && ev.target.closest('.cc-orch-link[data-watchtower-ticket]');
+    if (!chip) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    openWatchtowerTicketLink(ev, chip.dataset.watchtowerTicket);
+  }, true);
 document.addEventListener('click', (ev) => {
     const link = ev.target.closest('a.watchtower-ticket-link');
     if (!link) return;
     ev.preventDefault();
-    const ref = link.dataset.watchtowerTicket;
+    openWatchtowerTicketLink(ev, link.dataset.watchtowerTicket);
+  });
+  }
+
+  function openWatchtowerTicketLink(ev, ref) {
     if (!ref) return;
     // Stay in CCC: the ticket view leads to the worker's session. A modified
     // click still reaches the WatchTower page.
@@ -3000,7 +3022,6 @@ document.addEventListener('click', (ev) => {
     document.body.appendChild(tmp);
     tmp.click();
     document.body.removeChild(tmp);
-  });
   }
 
   function installConversationInteraction73() {

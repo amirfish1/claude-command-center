@@ -122,7 +122,7 @@
       if (proseFlag.test(token.split('=')[0])) { if (!token.includes('=')) i++; continue; }
       if (token === '-q' || token === '--queue') { queue = tokens[++i] || ''; continue; }
       if (/^--queue=/.test(token)) { queue = token.slice(8); continue; }
-      const ref = /^(?:--[\w-]+=)?([A-Z][A-Z0-9_]*-\d+)$/.exec(token);
+      const ref = /^(?:--[\w-]+=)?([A-Z][A-Z0-9_]*(?:-[A-Z0-9_]+)*-\d+)$/.exec(token);
       if (ref && !refs.includes(ref[1])) refs.push(ref[1]);
     }
     const context = refs.length ? refs.join(', ') : (/^[\w.-]+$/.test(queue) ? queue : '');
@@ -286,6 +286,7 @@
               c.className = 'cc-orch-chip';
               c.dataset.ccOrchFor = id;
               c.dataset.ccOrch = l;
+              (0, sharedState._ccOrchLinkChip)(c);
               if (chip) chip.insertAdjacentElement('afterend', c);
               else orchHost.appendChild(c);
             });

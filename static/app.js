@@ -1165,6 +1165,7 @@
       get _ccRunSeq() { return _ccRunSeq; },
       set _ccRunSeq(value) { _ccRunSeq = value; },
       get _ccOrchLabels() { return _ccOrchLabels; },
+      get _ccOrchLinkChip() { return _ccOrchLinkChip; },
     },
     helpers: {
       get _uxFixesLooseWords() { return _uxFixesLooseWords; },
@@ -2709,6 +2710,7 @@
     refreshActivityTimers,
     _ccOrchResultLabels,
     _ccOrchLabels,
+    _ccOrchLinkChip,
     DEBUG_MODE_STORAGE_KEY,
     debugModeEnabled
   } = window.CCCConversationContent.createHelpers({ escapeHtml, _escapeHtmlChar, escapeAttr, unescapeHtml, truncate, normalizeMarkdownLinkTarget, isUnavailableMarkdownImageTarget, CODEX_INLINE_VIS_RE, linkifyCodexInlineVisuals, PASTED_IMG_RE, PASTED_IMG_MD_LINK_RE, ANNOTATION_IMG_RE, pastedImageTag, linkifyPastedImages, sessionQuickAction, decisionQuickActions, sessionQuickActions, ssbChipLabel, NEEDS_YOU_SAY_RE, needsYouSayPhrases, NEEDS_YOU_CMD_RE, NEEDS_YOU_REPLY_RE, needsYouActions, needsYouActionsHtml, renderSessionStateBlock, normalizeTaskNotificationField, taskNotificationTagText, parseTaskNotificationBlock, splitTaskNotificationSummary, taskNotificationPlainText, renderTaskNotificationBlock, renderNestedBulletList, renderDevinSummaryBlock, MD_RENDER_MAX_CHARS, renderMarkdown, _CB_LANG_ALIAS, _CB_LANG_PATTERNS, _linkifyEscapedUrls, INLINE_CODE_PATH_RE, _isPlaceholderPathToken, _isInternalApiPathToken, _shouldLinkifyInlineCodePath, highlightCode, renderCodeBlock, renderInline, linkifySessionRefs, WATCHTOWER_TICKET_REF_RE, linkifyWatchtowerTicketRefs, linkifyPath });
@@ -47768,6 +47770,9 @@
   // Shared conversation-annotations.js: _ccOrchScan.
 
   // Shared conversation-content.js: _ccOrchLabels.
+  // Shared conversation-content.js: _ccOrchTicketRef.
+  // Shared conversation-content.js: _ccOrchLinkAttrs.
+  // Shared conversation-content.js: _ccOrchLinkChip.
   // Where a folded run's chip goes: the end of the last paragraph / list
   // item of the text message right before the run.
   // Shared conversation-annotations.js: _ccChipHost.

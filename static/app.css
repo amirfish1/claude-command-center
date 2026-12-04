@@ -33650,6 +33650,10 @@ body.conv-compact .conversations-view .cc-orch-chip {
   border: 1px solid rgba(163,113,247,0.45);
 }
 body.conv-compact .conversations-view .cc-orch-chip::before { content: attr(data-cc-orch); }
+/* A chip naming one ticket opens it in the ticket view. */
+.cc-orch-link { cursor: pointer; }
+.cc-orch-link:hover { background: rgba(163,113,247,0.28) !important; border-color: rgba(163,113,247,0.8) !important; }
+.cc-orch-link:focus-visible { outline: 2px solid rgba(163,113,247,0.8); outline-offset: 1px; }
 /* A run with no preceding text hosts its chips inside the bare head line,
    whose other children are hidden while folded. */
 body.conv-compact.conv-compact .conversations-view .cc-run-head:not(.cc-run-open):not(.tool-call-group) > .cc-orch-chip { display: inline-block !important; }

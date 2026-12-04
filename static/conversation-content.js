@@ -1267,7 +1267,7 @@
           const chip = document.createElement('span');
           chip.className = 'kimi-tg-orch-chip';
           chip.dataset.ccOrch = text;
-          return chip;
+          return _ccOrchLinkChip(chip);
         }));
         chips.dataset.labels = chipLabels.join('|');
       }
@@ -1773,7 +1773,7 @@
     }
     if (orchEl && orchEl.dataset.orch !== want.join('|')) {
       orchEl.dataset.orch = want.join('|');
-      orchEl.innerHTML = want.map(l => '<span class="kimi-tg-orch-chip" data-cc-orch="' + escapeAttr(l) + '"></span>').join('');
+      orchEl.innerHTML = want.map(l => '<span class="kimi-tg-orch-chip' + (_ccOrchTicketRef(l) ? ' cc-orch-link' : '') + '" data-cc-orch="' + escapeAttr(l) + '"' + _ccOrchLinkAttrs(l) + '></span>').join('');
     }
     const meta = grp.querySelector('.kimi-tg-meta');
     if (meta) meta.textContent = '· ' + state;
@@ -1972,7 +1972,12 @@
       const preview = slot.querySelector('.activity-run-preview');
       const failed = members.some(member => member.matches('.tool-call-fail, .kimi-tool.err')
         || member.querySelector('.tool-call-fail, .kimi-tool-status.error'));
-      const text = toolActivity.length ? (detail?.textContent || latest.textContent || '').trim() : '';
+      // Never fall back to the call's whole text: it carries timestamps, line
+      // numbers and the hidden input/result disclosures. A call without a
+      // detail previews as its tool name.
+      const nameEl = (lastCall || latest).querySelector('.tool-name, .kimi-tool-name');
+      const fallback = calls.length ? (nameEl?.textContent || '') : latest.textContent;
+      const text = toolActivity.length ? (detail?.textContent || fallback || '').trim() : '';
       const value = (failed ? 'Failed: ' : '') + (text ? text.replace(/[.…]+$/u, '') + '...' : '');
       if (preview.textContent !== value) preview.textContent = value;
       tailActivity = {
@@ -1992,7 +1997,7 @@
       if ((chips.dataset.labels || '') !== key) {
         chips.dataset.labels = key;
         chips.innerHTML = visibleLabels.map(label =>
-          '<span class="cc-orch-chip" data-cc-orch="' + escapeAttr(label) + '" aria-label="' + escapeAttr(label) + '"></span>'
+          '<span class="cc-orch-chip' + (_ccOrchTicketRef(label) ? ' cc-orch-link' : '') + '" data-cc-orch="' + escapeAttr(label) + '" aria-label="' + escapeAttr(label) + '"' + _ccOrchLinkAttrs(label) + '></span>'
         ).join('');
       }
       members = [];
@@ -2127,10 +2132,10 @@
     // add/claim/take learn their ticket only when the result arrives. Do
     // not infer one from arbitrary prose, list output, or ambiguous batches.
     const allocating = labels.filter(l => /^wt (?:add|claim|take)(?: · [\w.-]+)?$/.test(l));
-    if (allocating.length !== 1 || / · [A-Z][A-Z0-9_]*-\d+$/.test(allocating[0])) return labels;
+    if (allocating.length !== 1 || / · [A-Z][A-Z0-9_]*(?:-[A-Z0-9_]+)*-\d+$/.test(allocating[0])) return labels;
     const refs = new Set();
     const text = String(output || '').replace(/\\"/g, '"');
-    const re = /(?:["']ref["']\s*:\s*["']|\b(?:FILED|CLAIMED|HANDED BACK):\s*)([A-Z][A-Z0-9_]*-\d+)\b/g;
+    const re = /(?:["']ref["']\s*:\s*["']|\b(?:FILED|CLAIMED|HANDED BACK):\s*)([A-Z][A-Z0-9_]*(?:-[A-Z0-9_]+)*-\d+)\b/g;
     let m;
     while ((m = re.exec(text))) refs.add(m[1]);
     if (refs.size !== 1) return labels;
@@ -2138,6 +2143,30 @@
     const queue = allocating[0].split(' · ')[1];
     if (queue && ref.slice(0, ref.lastIndexOf('-')) !== queue) return labels;
     return labels.map(l => l === allocating[0] ? l.split(' · ')[0] + ' · ' + ref : l);
+  }
+
+  // A chip naming one ticket ("wt add · SITE-X-2") opens it in CCC's ticket
+  // view (conversation-interactions.js). Queue-only and multi-ref labels stay
+  // plain chips.
+  function _ccOrchTicketRef(label) {
+    const m = / · ([A-Za-z0-9][A-Za-z0-9._-]*-\d+)$/.exec(String(label || ''));
+    return m ? m[1] : '';
+  }
+
+  function _ccOrchLinkAttrs(label) {
+    const ref = _ccOrchTicketRef(label);
+    return ref ? ' role="button" tabindex="0" data-watchtower-ticket="' + escapeAttr(ref) + '" title="Open ' + escapeAttr(ref) + '"' : '';
+  }
+
+  function _ccOrchLinkChip(el) {
+    const ref = _ccOrchTicketRef(el.dataset.ccOrch);
+    el.classList.toggle('cc-orch-link', !!ref);
+    if (!ref) return el;
+    el.dataset.watchtowerTicket = ref;
+    el.setAttribute('role', 'button');
+    el.tabIndex = 0;
+    el.title = 'Open ' + ref;
+    return el;
   }
 
   function _ccOrchLabels(units) {
@@ -2290,6 +2319,9 @@
       refreshActivityTimers,
       _ccOrchResultLabels,
       _ccOrchLabels,
+      _ccOrchLinkChip,
+      _ccOrchTicketRef,
+      _ccOrchLinkAttrs,
       DEBUG_MODE_STORAGE_KEY,
       debugModeEnabled
     };
