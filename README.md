@@ -161,7 +161,7 @@ The session view is where you look when you want detail: every agent, what it is
 ![Antigravity](https://img.shields.io/badge/Antigravity-4285F4?logo=google&logoColor=white) ![Kilo Code](https://img.shields.io/badge/Kilo%20Code-F8F675?logoColor=black) ![Kimi Code](https://img.shields.io/badge/Kimi%20Code-1A1A2E)
 ![OpenCode](https://img.shields.io/badge/OpenCode-2B2B2B) ![Grok](https://img.shields.io/badge/Grok-111111) ![Devin](https://img.shields.io/badge/Devin-0EA5E9)
 
-Nine engines in one session view, however you launched them: from CCC, a terminal, or an IDE.
+13 engines in one session view, however you launched them: from CCC, a terminal, or an IDE.
 CCC attaches to sessions you already have instead of owning them. It reads each agent's own session files, so there is nothing to wrap or migrate.
 Close the CCC page and your agents keep running. [How attachment works](docs/session-attach.md).
 Antigravity supports separate Primary (Google Cloud) and Secondary (personal
@@ -193,7 +193,7 @@ training; CCC asks for consent before enabling it. Do not send it private code.
 
 <table>
 <tr>
-<td width="50%" valign="middle"><h3>One view, nine engines</h3>See sessions you started in a terminal or from CCC. Each agent's own files keep the list up to date.</td>
+<td width="50%" valign="middle"><h3>One view, 13 engines</h3>See sessions you started in a terminal or from CCC. Each agent's own files keep the list up to date.</td>
 <td width="50%"><img src="docs/images/feature-wall/fleet-scan.gif" alt="CCC scanning coding-agent sessions into one list" width="100%" /></td>
 </tr>
 <tr>
