@@ -1,0 +1,1 @@
+- Agent sessions no longer freeze on a `while/until pgrep -f <name>` wait loop that matches its own command line; the hook rejects it and suggests a background run, a PID wait, or a bracketed pattern.

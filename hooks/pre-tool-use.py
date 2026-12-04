@@ -255,6 +255,44 @@ def _deny(reason):
     }))
 
 
+# A Bash tool command runs as `bash -c '<whole command>'`, so `pgrep -f X`
+# inside it matches the tool's own shell: a `while/until pgrep -f X` wait loop
+# never ends, and the session sits frozen until the tool times out. Seen in
+# practice on long call batches. Reject it up front with the fix.
+_PGREP_LOOP_RE = re.compile(r"\b(?:while|until)\b")
+_PGREP_F_RE = re.compile(
+    r"\bpgrep\s+((?:-[A-Za-z]+\s+)*)(?:--\s+)?(['\"]?)([^\s'\";|&)]+)\2"
+)
+
+
+def self_matching_pgrep_loop(command):
+    """Return the pgrep pattern if `command` waits in a loop on a
+    `pgrep -f` pattern that will match the command's own shell."""
+    if not isinstance(command, str) or "pgrep" not in command:
+        return ""
+    if not _PGREP_LOOP_RE.search(command):
+        return ""
+    for m in _PGREP_F_RE.finditer(command):
+        flags, pattern = m.group(1) or "", m.group(3)
+        if not re.search(r"-[A-Za-z]*f", flags):
+            continue
+        if "[" in pattern:  # `[s]tudio` style: cannot match itself
+            continue
+        return pattern
+    return ""
+
+
+def pgrep_loop_reason(pattern):
+    return (
+        f"Blocked by CCC: this loop waits on `pgrep -f {pattern}`, but the Bash "
+        "tool runs your whole command as `bash -c '...'`, so pgrep always finds "
+        "this loop itself and the wait never ends. Instead: run the job with "
+        "run_in_background and wait for its completion notification; or wait "
+        "on its PID (`while kill -0 $PID 2>/dev/null; do sleep 5; done`); or "
+        f"bracket one character (`pgrep -f '[{pattern[0]}]{pattern[1:]}'`)."
+    )
+
+
 def question_relay(session_id, tool_input):
     """Block until the CCC dashboard answers this AskUserQuestion.
 
@@ -333,6 +371,12 @@ def main():
         session_id = data.get("session_id", "")
         tool_name = data.get("tool_name", "")
         tool_input = data.get("tool_input") or {}
+
+        if tool_name == "Bash":
+            pattern = self_matching_pgrep_loop(tool_input.get("command"))
+            if pattern:
+                _deny(pgrep_loop_reason(pattern))
+                return
 
         if not session_id:
             return
