@@ -635,6 +635,7 @@ document.addEventListener('click', async (ev) => {
   }
 
   function installConversationInteraction18() {
+    installCancelToolButton();
 document.addEventListener('click', async (ev) => {
     const btn = ev.target.closest('.cl-working-wake-btn, .cl-agy-wake-btn');
     if (!btn) return;
@@ -689,6 +690,31 @@ document.addEventListener('click', async (ev) => {
       }, 3000);
     }
   });
+  }
+
+  function installCancelToolButton() {
+    document.addEventListener('click', async (ev) => {
+      const btn = ev.target.closest('.cl-cancel-tool-btn');
+      if (!btn) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const sid = sharedState.currentSession && sharedState.currentSession.id;
+      if (!sid || btn.disabled) return;
+      btn.disabled = true;
+      btn.textContent = 'Cancelling…';
+      try {
+        const res = await fetch('/api/session/' + encodeURIComponent(sid) + '/cancel-tool', { method: 'POST' });
+        const data = await res.json().catch(() => ({}));
+        if (!data.ok) throw new Error(data.error || 'cancel failed');
+        btn.textContent = 'Cancelled';
+        (0, sharedState.showOpToast)('Command cancelled. The session continues.');
+        setTimeout(hostServices.refreshConversationList, 1000);
+      } catch (err) {
+        (0, sharedState.showOpToast)('Cancel failed: ' + (err && err.message || 'unknown'), 'error');
+        btn.textContent = 'Cancel';
+        btn.disabled = false;
+      }
+    });
   }
 
   async function _nudgeFixerBySid(sid) {

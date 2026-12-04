@@ -293,6 +293,24 @@ def pgrep_loop_reason(pattern):
     )
 
 
+_SHELL_NAMES = {"sh", "bash", "dash", "zsh"}
+
+
+def agent_pid():
+    """PID of the agent process that ran this hook (skipping a shell
+    wrapper). Lets the dashboard cancel one running command (tool_cancel)."""
+    pid = os.getppid()
+    try:
+        with open(f"/proc/{pid}/comm") as f:
+            name = f.read().strip()
+        if name in _SHELL_NAMES:
+            with open(f"/proc/{pid}/stat") as f:
+                pid = int(f.read().rsplit(")", 1)[1].split()[1])
+    except (OSError, ValueError, IndexError):
+        pass  # no /proc (macOS): Claude Code execs the hook directly
+    return pid
+
+
 def question_relay(session_id, tool_input):
     """Block until the CCC dashboard answers this AskUserQuestion.
 
@@ -398,6 +416,9 @@ def main():
             "started_at": time.time(),
         }
         marker.update(question_payload)
+        if tool_name == "Bash":
+            marker["agent_pid"] = agent_pid()
+            marker["command"] = (tool_input.get("command") or "")[:4000]
 
         path = os.path.join(LIVE_STATE_DIR, f"{session_id}_in_flight.json")
         tmp = path + ".tmp"

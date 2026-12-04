@@ -5128,6 +5128,9 @@
     // requiring the user to type anything.
     const _toolSilenceSec = (liveStatusMatchesOpenConv() && sharedState.liveStatus.staleToolAgeS) || (ageSec < 9000 ? ageSec : 0);
     const showWakeBtn = inFlight && !isQuestion && (_toolSilenceSec >= 60 || ageSec >= 60);
+    // Cancel ends just this shell command (the turn and queued input go on);
+    // offered once it has run long enough to plausibly be stuck.
+    const showCancelBtn = inFlight && !isQuestion && tool === 'Bash' && ageSec >= 30;
     updateLiveStripOffset($view, null);
     // Inline indicator at the bottom of the transcript. Re-append on every
     // refresh so it stays the last child even when new events have
@@ -5152,7 +5155,8 @@
       + (isQuestion ? '' : expandedDetailHtml)
       + '<span class="cl-age">' + ageLbl + '</span>'
       + (isQuestion ? detailHtml : '')
-      + (showWakeBtn ? '<button type="button" class="cl-working-wake-btn cl-agy-wake-btn" title="Session has had no output for ' + dur + ' - click to send a nudge">Nudge</button>' : '');
+      + (showWakeBtn ? '<button type="button" class="cl-working-wake-btn cl-agy-wake-btn" title="Session has had no output for ' + dur + ' - click to send a nudge">Nudge</button>' : '')
+      + (showCancelBtn ? '<button type="button" class="cl-cancel-tool-btn" title="End only this command. The session gets an error for it and keeps working; queued messages stay queued.">Cancel</button>' : '');
     inline.innerHTML = expandHtml;
     (0, sharedState._reanchorToTailUnlessOnlyTransientBetween)($view, inline);
     sharedState._liveStripShown = true;

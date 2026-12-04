@@ -50813,6 +50813,20 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
             else:
                 _record_interaction(sid)
                 self.send_json(_force_restart_session(sid))
+        elif re.match(r"^/api/session/[a-zA-Z0-9_-]+/cancel-tool$", path):
+            # End only the running Bash command; the turn and any queued
+            # input carry on (Stop would end the turn and park the queue).
+            sid = path.split("/")[3]
+            if _is_eve_session(sid) or is_cloud_thread_id(sid):
+                self.send_json({"ok": False, "error": "read-only session"}, 400)
+            else:
+                from ccc_server import tool_cancel
+                _record_interaction(sid)
+                result = tool_cancel.cancel_running_command(_read_in_flight_state(sid))
+                _log_activity("session", "CANCEL_TOOL",
+                              f"session={sid[:8]} ok={result.get('ok')} "
+                              f"code={result.get('code', '')} killed={result.get('killed', [])}")
+                self.send_json(result, 200 if result.get("ok") else 409)
         elif path == "/api/ask":
             # Synchronous "inject and wait for the next assistant turn".
             # Used by the ccc-orchestration skill so a sibling Claude

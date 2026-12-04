@@ -14954,6 +14954,21 @@
   }
   .cl-agy-wake-btn:hover { background: color-mix(in srgb, var(--accent) 12%, transparent 88%); }
   .cl-agy-wake-btn:disabled { opacity: 0.5; cursor: default; }
+  /* Cancel one running shell command (tool_cancel); same footprint as Nudge. */
+  .cl-cancel-tool-btn {
+    flex-shrink: 0;
+    margin-left: 6px;
+    padding: 2px 7px;
+    border-radius: 3px;
+    border: 1px solid color-mix(in srgb, var(--text-muted) 55%, var(--border) 45%);
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 11px;
+    cursor: pointer;
+    line-height: 1.4;
+  }
+  .cl-cancel-tool-btn:hover { color: var(--text); background: color-mix(in srgb, var(--text-muted) 12%, transparent 88%); }
+  .cl-cancel-tool-btn:disabled { opacity: 0.5; cursor: default; }
   .conv-live-tool-inline.is-generating {
     color: var(--text-muted); background: rgba(139,148,158,0.08); border-color: rgba(139,148,158,0.20);
   }
