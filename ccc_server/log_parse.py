@@ -309,6 +309,12 @@ _PREVIEW_FLAGS = {
         "desc": "Show the token-sitter pill (auto-snapshot/compact when a session "
                 "idles) in the status bar of sessions on synced engines.",
     },
+    "commit_compact": {
+        "default": False,
+        "label": "Compact workers after commits",
+        "desc": "Before the next message, compact a WatchTower worker whose last "
+                "turn committed with 100k+ tokens of context.",
+    },
     "bottom_bar_cost": {
         "default": False,
         "label": "$ cost in bottom bar",

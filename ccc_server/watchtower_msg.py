@@ -33,6 +33,7 @@ import uuid
 from ccc_server import core as _core
 from ccc_server import test_isolation_active as _test_isolation_active
 from ccc_server import liveness as _liveness
+from ccc_server import commit_compact as _commit_compact
 from ccc_server.engines import _serialize_session_delivery
 from ccc_server.pending_inputs import _is_typed_dashboard_continue
 
@@ -2063,6 +2064,15 @@ def _inject_text_into_session_router(
             session_id,
             _from_terminal_queue=_from_terminal_queue,
         )
+    if not slash_command and mode in ("send", "send_queue"):
+        # Commit-compaction trial (preview flag, off by default): a worker
+        # whose last turn committed at >=100k context is compacted before
+        # this message; the message waits in the durable queue meanwhile.
+        text = _commit_compact.prefix_if_compacted(session_id, text)
+        if not _from_terminal_queue:
+            taken = _commit_compact.maybe_start(session_id, text, probe)
+            if taken is not None:
+                return taken
     cwd = probe.cwd
     status = probe.status
     tty = status.get("tty")

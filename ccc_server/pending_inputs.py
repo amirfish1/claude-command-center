@@ -29,6 +29,7 @@ from ccc_server import core as _core
 from ccc_server.paths import _is_pid_alive
 from ccc_server import inject_receipts as _inject_receipts
 from ccc_server import liveness as _liveness
+from ccc_server import commit_compact as _commit_compact
 from ccc_server import test_isolation_active as _test_isolation_active
 
 _pending_queued_meta: dict = {}
@@ -4138,6 +4139,8 @@ def _transcript_peer_receipt(session_id, msg_id, body, start_offset=0, timeout_s
 
 
 def _resume_queue_engine_busy(sid):
+    if _commit_compact.holding(sid):
+        return True
     if _core._is_antigravity_session(sid):
         from ccc_server.antigravity_compact import is_active
         if is_active(sid):
@@ -6258,6 +6261,9 @@ def _start_resume_queue_watcher() -> None:
                             continue
                     if _core._ask_question_blocking_inject(sid, status):
                         _core._terminal_queue_hold_or_expire(sid, "ask_question_blocking")
+                        continue
+                    if _commit_compact.holding(sid):
+                        _core._terminal_queue_hold_or_expire(sid, "commit_compact")
                         continue
                     if _core._terminal_queue_waits_for_active_acp(status):
                         _core._terminal_queue_hold_or_expire(sid, "active_acp")

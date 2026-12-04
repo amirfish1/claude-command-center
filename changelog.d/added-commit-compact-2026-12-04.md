@@ -1,0 +1,1 @@
+- New preview setting "Compact workers after commits" (off by default): before a WatchTower worker's next message, CCC compacts it if its last turn committed with 100k+ tokens of context. The message waits in the queue during compaction and arrives with a note pointing to `ccc brief` for earlier detail.
