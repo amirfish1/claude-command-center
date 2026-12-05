@@ -41,7 +41,7 @@ test('explicit collapse wins over attention and all parents have disclosure', ()
   for (const total of [1, 2, 4]) {
     const html = context.render({rows:[{card:{id:'parent'}},...Array.from({length:total},(_,i)=>({card:{id:'child'+i},depth:1}))]});
     assert(!html.includes('is-expanded'), 'attention must not reopen a collapsed parent');
-    assert(html.includes('"collapsible":true'), 'even one child gets a chevron');
+    assert(html.includes('"parentId":"parent","expanded":false'), 'even one child supplies disclosure metadata');
     assert(html.includes('data-lanes-deferred="true"'), 'collapsed lanes defer row rendering');
     for (let i = 0; i < total; i++) assert(html.includes('child'+i), 'deferred children remain available');
   }

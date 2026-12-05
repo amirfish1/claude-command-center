@@ -4042,7 +4042,7 @@
       + (nativeOnly ? ' data-native-family' : '') + '></button>';
   }
 
-  function orchSyncFamilyDisclosure(el, lanes) {
+  function orchSyncFamilyDisclosure(el, lanes, rowIds) {
     const sid = el.dataset.sessionId || el.dataset.id || '';
     const existingToggle = el.querySelector('.conv-family-toggle:not([data-native-family])');
     const expanded = existingToggle ? existingToggle.getAttribute('aria-expanded') === 'true'
@@ -4051,8 +4051,10 @@
     const cluster = el.parentElement.closest('.conv-subagent-cluster[data-subagent-parent-sid="' + CSS.escape(sid) + '"]');
     const existingLinks = new Set([...(panel?.querySelectorAll('.conv-family-list:not(.conv-orch-family-list) [data-parent-sid]') || [])]
       .map(link => link.dataset.parentSid));
+    // Claude Task transcripts have both a family-tree entry and, when in
+    // the sidebar window, a row with the same composite open ID.
     const additional = lanes.filter(lane => (lane.isTaskSubagent || !cluster)
-      && !existingLinks.has(lane.convId));
+      && !rowIds.has(lane.convId) && !existingLinks.has(lane.convId));
     if (!additional.length) {
       el.querySelector('.conv-orch-family-list')?.remove();
       el.querySelectorAll('[data-native-family]').forEach(node => node.remove());
@@ -4106,12 +4108,14 @@
       if (!laneSet.has(id)) el.classList.remove('is-orch-lane');
     });
     if (!root && !lanes.length) return;
-    list.querySelectorAll('.conv-item[data-id]').forEach(el => {
+    const rows = [...list.querySelectorAll('.conv-item[data-id]')];
+    const rowIds = new Set(rows.map(el => el.dataset.id));
+    rows.forEach(el => {
       const id = el.dataset.id;
       const isRoot = id === root;
       el.classList.toggle('is-orch-root', isRoot);
       el.classList.toggle('is-orch-lane', laneSet.has(id));
-      if (isRoot) orchSyncFamilyDisclosure(el, details || []);
+      if (isRoot) orchSyncFamilyDisclosure(el, details || [], rowIds);
     });
   }
 

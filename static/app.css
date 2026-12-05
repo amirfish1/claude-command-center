@@ -7610,7 +7610,7 @@
   .conv-archived-list .conv-item.is-current-child-row .conv-title {
     font-size: 12.5px;
     font-weight: 450;
-    font-style: italic;
+    font-style: normal;
     color: var(--text-secondary);
     /* One line only — a nested lane never gets the wrap-titles 2-line
        clamp, or it stops reading as the slim subordinate row. */
@@ -32462,7 +32462,7 @@ body.mobile-ask-open .mobile-bottom-nav { z-index: 950; }
   flex: 0 0 14px; width: 14px; height: 14px; background: none;
 }
 #convList .conv-child-repeat-group .conv-repeat-group-title {
-  font-size: 12.5px; font-weight: 450; font-style: italic; color: var(--text-secondary);
+  font-size: 12.5px; font-weight: 450; color: var(--text-secondary);
 }
 @media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
   .conv-family-panel .conv-family-link { min-height: 44px; box-sizing: border-box; }
@@ -35247,18 +35247,18 @@ html.ccc-mobile-list-view .sh-more-filters > * { max-width: 100%; }
   #convList#convList .conv-item .conv-main-row.has-inline-step:has(> .conv-working-dot) > .conv-outcome.is-inline { margin-right: 18px; }
   #convList#convList .conv-item .conv-main-row.has-inline-step:has(> .conv-working-dot) > .conv-meta-col:not(:empty) { margin-right: 18px; }
   #convList#convList .conv-item .conv-main-row.has-inline-step > .conv-working-dot::after { background: var(--green, #3fb950); }
-  /* CCC-261: a child session is one line: smaller avatar, title, then the
-     details in a smaller ellipsized font, then % and age. No preview lines. */
+  /* A child session gives the title the bulk of one line, with room for
+     a short status and the last-activity time. */
   #convList#convList .conv-item.is-current-child-row:has(.conv-main-row.has-inline-step) {
     --conv-content-left: calc(var(--conv-icon-left) + 36px);
-    padding-top: 2px !important;
-    padding-bottom: 2px !important;
+    padding-top: 1px !important;
+    padding-bottom: 1px !important;
   }
   /* CCC-332: a child with no inline step (nothing to say yet) still stays one
      line; without this it fell back to the full-height session row. */
   #convList#convList .conv-item.is-current-child-row:not(:has(.conv-main-row.has-inline-step)) {
-    padding-top: 2px !important;
-    padding-bottom: 2px !important;
+    padding-top: 1px !important;
+    padding-bottom: 1px !important;
     min-height: 0 !important;
     height: auto !important;
   }
@@ -35277,7 +35277,7 @@ html.ccc-mobile-list-view .sh-more-filters > * { max-width: 100%; }
   }
   #convList#convList .conv-item.is-current-child-row:not(:has(.conv-main-row.has-inline-step)) > :is(.conv-worker-history, .conv-worker-no-tickets) { display: none; }
   #convList#convList .conv-item.is-current-child-row .conv-main-row.has-inline-step {
-    grid-template-columns: fit-content(42%) minmax(0, 1fr) auto auto auto;
+    grid-template-columns: minmax(0, 1fr) fit-content(24%) fit-content(12%) auto;
     align-items: center;
     gap: 0 6px;
     min-height: 22px;
@@ -35324,8 +35324,7 @@ html.ccc-mobile-list-view .sh-more-filters > * { max-width: 100%; }
     flex-wrap: nowrap;
     overflow: hidden;
   }
-  #convList#convList .conv-item.is-current-child-row .conv-main-row.has-inline-step > .conv-pct-badge { grid-column: 4; margin: 0; }
-  #convList#convList .conv-item.is-current-child-row .conv-main-row.has-inline-step > .conv-row-end { grid-column: 5; margin: 0; }
+  #convList#convList .conv-item.is-current-child-row .conv-main-row.has-inline-step > .conv-row-end { grid-column: 4; margin: 0; }
   #convList#convList .conv-item.is-current-child-row .conv-main-row.has-inline-step > .conv-idea-avatar {
     top: 50%;
     transform: translateY(-50%);

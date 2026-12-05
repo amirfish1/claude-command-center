@@ -103,6 +103,24 @@ for (const width of [1440, 390]) {
       assert.deepEqual(await page.$$eval(disclosure + ' .conv-family-link', links =>
         links.filter(link => link.checkVisibility()).map(link => link.textContent)),
       ['Earlier topic', 'Inspect <layout>', 'Check behavior'], 'one control opens earlier and native sub-sessions together');
+
+      await page.evaluate(() => {
+        // The search/list window can acquire a row after the family tree arrives.
+        const row = document.createElement('div');
+        row.className = 'conv-item is-current-child-row';
+        row.dataset.id = 'parent:agent-one';
+        row.dataset.sessionId = 'agent-one';
+        $convList.appendChild(row);
+        orchApplyFamilyRows();
+      });
+      assert.deepEqual(await page.$$eval(disclosure + ' .conv-family-link', links => links.map(link => link.textContent)),
+        ['Earlier topic', 'Check behavior'], 'only the lane with a matching sidebar row loses its transcript link');
+      await page.evaluate(() => {
+        document.querySelector('[data-session-id="agent-one"]').remove();
+        orchApplyFamilyRows();
+      });
+      assert.deepEqual(await page.$$eval(disclosure + ' .conv-family-link', links => links.map(link => link.textContent)),
+        ['Earlier topic', 'Inspect <layout>', 'Check behavior'], 'transcript access returns when the row leaves the window');
     } finally { await browser.close(); }
   });
 }

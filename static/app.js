@@ -24736,6 +24736,7 @@
       // gets one in Small bugs.
       // Child lanes run, end and report back to their parent: no chips.
       const _childLaneRow = Number(opts.currentChildDepth || 0) > 0;
+      const decisionReportHtml = _childLaneRow ? '' : rowDecisionReportButton(c);
       const _canHandOff = ideaTicketsOn() && !_childLaneRow && !isBacklogRow && !isGithubPrRow && !c.archived && !c.trashed
         && !rowHandoff(c) && !(c.idea_ticket && c.idea_ticket.closed) && !c.pending_spawn
         && lifecycleContext !== 'trash' && !sessionReadyToClose(c);
@@ -24905,15 +24906,15 @@
         // dialog and the warn/danger threshold classing both key off it.
         // Tagged as an action target so the delegated click handler can
         // offer /compact without scooping the surrounding row click.
-        const _pctBadge = tabIndex => '<span class="conv-pct-badge is-actionable' + pctLevel + '"'
-          + ' role="button" tabindex="' + tabIndex + '"'
+        const _pctBadge = label => '<span class="conv-pct-badge is-actionable' + pctLevel + '"'
+          + ' role="button" tabindex="0"'
           + ' data-role="conv-pct-compact"'
           + ' data-pct="' + ctxPct.pct + '"'
-          + ' title="' + escapeAttr(tip) + '">' + escapeHtml(badgeLabel) + '</span>';
-        pctBadgeHtml = _pctBadge(0);
-        // Keep Compact reachable when the narrow sidebar hides the row badge.
+          + ' title="' + escapeAttr(tip) + '">' + escapeHtml(label) + '</span>';
+        pctBadgeHtml = _childLaneRow ? '' : _pctBadge(badgeLabel);
+        // Keep Compact reachable on child rows and in narrow sidebars.
         // The menu copy is focusable only while More actions is expanded.
-        pctBadgeRowActionHtml = _pctBadge(0);
+        pctBadgeRowActionHtml = _pctBadge(_childLaneRow ? 'Compact' : badgeLabel);
       }
       // Context-fill level as a card class, reusing the pct badge's exact
       // thresholds (>60 / >30). In Simple mode the numeric badge is hidden,
@@ -25226,7 +25227,7 @@
         + '<div class="wa-body">'
         +   '<div class="wa-line1"><span class="wa-title" dir="auto">' + escapeHtml(_waTitle) + '</span>'
         +     (hasSessionFamily ? sidebarFamilyToggleHtml(familySid, familyExpanded, true) : '')
-        +     rowDecisionReportButton(c) + '<span class="wa-time">' + escapeHtml(_waTimeLabel(_relTs || c.modified))
+        +     decisionReportHtml + '<span class="wa-time">' + escapeHtml(_waTimeLabel(_relTs || c.modified))
         // Claude is the norm; the engine mark only flags the exceptions.
         +     (_waEngine === 'claude' || ideaAvatarHtml ? '' : '<span class="wa-engine" title="' + escapeAttr(_waEngine) + '">' + getEngineSvg(_waEngine) + '</span>') + '</span></div>'
         // Ticket identity stays inside the avatar.
@@ -25302,7 +25303,7 @@
             // states (CSS uses `position: absolute` for one of them).
             + '<div class="conv-row-end">'
             + (hasSessionFamily ? sidebarFamilyToggleHtml(familySid, familyExpanded, false) : '')
-            + rowDecisionReportButton(c)
+            + decisionReportHtml
             +   (_wipSinceSec
                   ? '<span class="conv-rel is-working-age" data-role="rel" data-working-since="' + _wipSinceSec + '" title="This turn has been working for this long">'
                     + escapeHtml(_optimisticAgeLabel(Date.now() - _wipSinceSec * 1000)) + '</span>'
@@ -25450,7 +25451,7 @@
       const stamps = cards.map(c => c.modified || c.last_interacted || 0).filter(Boolean);
       const rel = _repeatGroupRange(stamps, relativeTime, true);
       const _showGroupCost = _rowBadgeShowsCost();
-      const ctxHtml = _showGroupCost
+      const ctxHtml = opts.currentChildDepth > 0 ? '' : (_showGroupCost
         ? (() => {
             const groupCosts = cards
               .map(c => _rowSubscriptionCostUsd(c.cost_usd, c.engine))
@@ -25473,7 +25474,7 @@
                   + groupPcts.length + ' of ' + cards.length + ' folded session' + (cards.length === 1 ? '' : 's'))
                 + '">' + escapeHtml(ctxRange) + '%</span>'
               : '';
-          })();
+          })());
       const keyAttr = escapeAttr(_repeatGroupStorageKey(key));
       const sessionIdsAttr = escapeAttr(JSON.stringify(cards.map(c => c.session_id || c.id).filter(Boolean)));
       const groupArchiveAction = opts.lifecycleContext === 'active' && !opts.repeatGroupNoActions
