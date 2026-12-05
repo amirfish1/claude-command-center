@@ -299,11 +299,29 @@ def test_redacted_display_url_does_not_discard_findings():
     assert len(merge_findings([{'id':'tester-1','findings':[f]}]))==1
 
 
-def test_teardown_requires_both_durable_finish_and_completed_turn(tmp_path):
-    from uxlab.core import finished_before_teardown
-    (tmp_path/'result.json').write_text('{"status":"finished"}')
-    assert not finished_before_teardown(tmp_path)
-    (tmp_path/'engine.jsonl').write_text('{"type":"turn.completed","usage":{"input_tokens":12}}\n')
+def test_teardown_accepts_acknowledged_finish_without_usage(tmp_path):
+    from uxlab.core import finished_before_teardown, token_usage
+
+    result = tmp_path / "result.json"
+    result.write_text(json.dumps({"status": "finished", "success": False}))
+    engine_log = tmp_path / "engine.jsonl"
+    finish = {
+        "type": "item.completed",
+        "item": {
+            "type": "mcp_tool_call", "server": "uxlab", "tool": "finish",
+            "status": "completed", "error": None,
+            "result": {"content": [{"type": "text", "text": "Session saved and browser closed."}]},
+        },
+    }
+    engine_log.write_text(json.dumps(finish) + "\n")
     assert finished_before_teardown(tmp_path)
-    (tmp_path/'result.json').write_text('{"status":"running"}')
+    assert token_usage(tmp_path) == {"reported": False, "tokens": {}}
+
+    finish["item"]["tool"] = "look"
+    engine_log.write_text(json.dumps(finish) + "\n")
+    assert not finished_before_teardown(tmp_path)
+
+    finish["item"]["tool"] = "finish"
+    engine_log.write_text(json.dumps(finish) + "\n")
+    result.write_text(json.dumps({"status": "running"}))
     assert not finished_before_teardown(tmp_path)

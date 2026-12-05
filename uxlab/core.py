@@ -212,9 +212,7 @@ def brief(plan, person, earlier):
             + json.dumps(earlier, ensure_ascii=False))
 
 
-def token_usage(folder):
-    """Keep original engine events; summarize only reported per-turn counters."""
-    totals = {}
+def _engine_events(folder):
     source = Path(folder) / "engine.jsonl"
     if source.exists():
         with source.open() as stream:
@@ -223,19 +221,43 @@ def token_usage(folder):
                     event = json.loads(line)
                 except ValueError:
                     continue
-                if event.get("type") == "turn.completed":
-                    for key, value in event.get("usage", {}).items():
-                        if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
-                            totals[key] = totals.get(key, 0) + value
+                if isinstance(event, dict):
+                    yield event
+
+
+def token_usage(folder):
+    """Keep original engine events; summarize only reported per-turn counters."""
+    totals = {}
+    for event in _engine_events(folder):
+        if event.get("type") == "turn.completed":
+            for key, value in event.get("usage", {}).items():
+                if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+                    totals[key] = totals.get(key, 0) + value
     return {"reported": bool(totals), "tokens": totals}
 
 
 def finished_before_teardown(folder):
     try:
         result = json.loads((Path(folder) / "result.json").read_text())
-        return result.get("status") == "finished" and token_usage(folder)["reported"]
+        if result.get("status") != "finished":
+            return False
+        for event in _engine_events(folder):
+            if event.get("type") != "item.completed":
+                continue
+            item = event.get("item") or {}
+            if (item.get("type"), item.get("server"), item.get("tool"), item.get("status")) != (
+                "mcp_tool_call", "uxlab", "finish", "completed"
+            ) or item.get("error"):
+                continue
+            reply = item.get("result") or {}
+            if any(
+                part.get("type") == "text" and part.get("text") == "Session saved and browser closed."
+                for part in reply.get("content", [])
+            ):
+                return True
     except (OSError, ValueError):
         return False
+    return False
 
 
 def codex_config(spec_file, socket_file=None):
@@ -318,10 +340,10 @@ class CodexEngine:
                     self._stop(process)
                     if not finished_before_teardown(folder):
                         raise
-                    # The tool saved finish and the engine emitted turn.completed;
-                    # only transport teardown exceeded the remaining budget.
+                    # The browser saved and acknowledged finish. The final model
+                    # response and its usage counters can arrive after the deadline.
                     saved = json.loads((folder / "result.json").read_text())
-                    saved["warning"] = "Engine teardown reached timeout after a completed turn"
+                    saved["warning"] = "Engine reached timeout after the browser session finished"
                     save_json(folder / "result.json", saved)
                 except BaseException:
                     if process:
