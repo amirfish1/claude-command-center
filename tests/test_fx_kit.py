@@ -75,10 +75,9 @@ def test_index_html_asset_urls_get_cache_stamps():
         stamp = int(asset.stat().st_mtime)
         assert f'"/static/{asset.name}"' not in html
         if asset is FX_JS and f"/static/{asset.name}" not in html:
-            # Compact boot ships fx.js inside the startup bundle, whose
-            # version is derived from its source files' versions.
-            assert asset.name in conversation_assets.DASHBOARD_SOURCES
-            assert re.search(r'"/static/dashboard-startup\.js\?v=[0-9a-f]+"', html)
+            bundle = conversation_assets.DASHBOARD_DEPENDENCIES
+            assert asset.name in conversation_assets.BUNDLES[bundle]
+            assert re.search(rf'"/static/{re.escape(bundle)}\?v=[0-9a-f]+"', html)
             continue
         assert f'"/static/{asset.name}?v={stamp}"' in html
 

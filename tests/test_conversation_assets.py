@@ -5,7 +5,8 @@ import pytest
 from pathlib import Path
 
 from ccc_server.conversation_assets import (
-    BUNDLES, DASHBOARD_SCRIPT, SCRIPT_NAME, SCRIPTS, STYLE_NAME,
+    BUNDLES, DASHBOARD_BUNDLES, DASHBOARD_PRELOADS, DASHBOARD_SCRIPT, DASHBOARD_SOURCES,
+    SCRIPT_NAME, SCRIPTS, STYLE_NAME,
     ConversationScript, dashboard_page,
 )
 from tests.test_static_asset_caching import _get, _server
@@ -62,7 +63,7 @@ def test_extensions_retain_canonical_order_and_execution_phase():
     html = (root / "index.html").read_text()
     output = conversation_page(html)
     for name, sources in BUNDLES.items():
-        if name in (SCRIPT_NAME, STYLE_NAME, DASHBOARD_SCRIPT):
+        if name in DASHBOARD_BUNDLES or name in (SCRIPT_NAME, STYLE_NAME):
             continue
         positions = [html.index('/static/' + source + '"') for source in sources]
         assert positions == sorted(positions)
@@ -81,10 +82,15 @@ def test_dashboard_group_preserves_order_and_falls_back_for_inline_or_changed_sc
     html = (Path(__file__).resolve().parents[1] / "static/index.html").read_text()
     grouped, applied = dashboard_page(html)
     assert applied
-    assert grouped.count(f'/static/{DASHBOARD_SCRIPT}') == 1
-    assert all(f'src="/static/{source}"' not in grouped for source in BUNDLES[DASHBOARD_SCRIPT])
+    tags = [f'<script src="/static/{name}"></script>' for name in DASHBOARD_PRELOADS]
+    assert "\n".join(tags) in grouped
+    assert f'/static/{DASHBOARD_SCRIPT}' not in grouped
+    assert tuple(source for name in DASHBOARD_PRELOADS for source in BUNDLES.get(name, (name,))) == DASHBOARD_SOURCES
+    assert all(f'src="/static/{source}"' not in grouped
+               for source in DASHBOARD_SOURCES if source not in DASHBOARD_PRELOADS)
     start = grouped.index('<template id="dashboardBackgroundAssets">')
     assert grouped.index('/static/worker-activity.js') > start
+    assert grouped.index('/static/app-rail.js') > start
     changed = html.replace('<script src="/static/conversation-panes.js">',
                            '<script>window.newDependency = true;</script>\n'
                            '<script src="/static/conversation-panes.js">')

@@ -85,12 +85,12 @@ def test_agent_bundle_survives_static_churn_and_expires_on_edit(tmp_path):
 
 def test_app_warmup_uses_the_http_cache_key_and_skips_current_entries(tmp_path, monkeypatch):
     from ccc_server import static_encoding
-    from ccc_server.conversation_assets import BUNDLES, DASHBOARD_SCRIPT, ConversationScript, warm_brotli_cache
+    from ccc_server.conversation_assets import BUNDLES, DASHBOARD_BUNDLES, ConversationScript, warm_brotli_cache
 
     if static_encoding._encoder() is None:
         pytest.skip("optional system Brotli encoder unavailable")
     server = _server()
-    app_bundles = {name: sources for name, sources in BUNDLES.items() if name != DASHBOARD_SCRIPT}
+    app_bundles = {name: sources for name, sources in BUNDLES.items() if name not in DASHBOARD_BUNDLES}
     for source in {source for sources in app_bundles.values() for source in sources}:
         line = ".pane { color: black; }" if source.endswith(".css") else "canonical();"
         (tmp_path / source).write_text((line + "\n") * 100)

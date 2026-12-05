@@ -45,7 +45,7 @@ def test_compact_scripts_are_independently_versioned_and_revalidated(tmp_path, m
 
 @pytest.mark.parametrize("app_embed", [False, True])
 def test_reprepares_compact_startup_bundle_after_an_edit(tmp_path, monkeypatch, app_embed):
-    from ccc_server.conversation_assets import DASHBOARD_SCRIPT, DASHBOARD_SOURCES, SCRIPT_NAME, SCRIPTS
+    from ccc_server.conversation_assets import DASHBOARD_APP, DASHBOARD_PRELOADS, DASHBOARD_SOURCES, SCRIPT_NAME, SCRIPTS
 
     server = _server()
     _static_dir(server, tmp_path, monkeypatch)
@@ -56,8 +56,8 @@ def test_reprepares_compact_startup_bundle_after_an_edit(tmp_path, monkeypatch, 
     # The app entry comes from the pane manifest, not from the HTML.
     for name in {*DASHBOARD_SOURCES, *SCRIPTS}:
         (tmp_path / name).write_bytes(b"// unchanged\n")
-    bundle = SCRIPT_NAME if app_embed else DASHBOARD_SCRIPT
     asset = tmp_path / ("conversation-entry.js" if app_embed else "app.js")
+    delivered = SCRIPT_NAME if app_embed else DASHBOARD_APP
 
     def write_source(version):
         asset.write_bytes(b"// " + b"." * 2048 + b"\n" + version)
@@ -78,17 +78,23 @@ def test_reprepares_compact_startup_bundle_after_an_edit(tmp_path, monkeypatch, 
 
     monkeypatch.setattr(delivery, "_compile", compile_script)
     urls = []
+    sibling_urls = []
 
     class EndRefresh(Exception):
         pass
 
     def tick(_):
-        url = server._static_asset_url(bundle)
-        assert url in server._load_index_html(app_embed=app_embed)
+        url = server._static_asset_url(delivered)
+        html = server._load_index_html(app_embed=app_embed)
+        assert url in html
+        if not app_embed:
+            siblings = [server._static_asset_url(name) for name in DASHBOARD_PRELOADS if name != delivered]
+            assert all(sibling in html for sibling in siblings)
+            sibling_urls.append(siblings)
         status, headers, body = _get(server, url)
         assert status == 200 and "immutable" in headers["cache-control"]
         assert b"." * 40 not in body
-        assert (server._static_asset_bundle(bundle).metadata()[1], "br") in queued
+        assert (server._static_asset_bundle(delivered).metadata()[1], "br") in queued
         urls.append(url)
         if len(urls) == 1:
             assert original in body
@@ -103,6 +109,8 @@ def test_reprepares_compact_startup_bundle_after_an_edit(tmp_path, monkeypatch, 
     with pytest.raises(EndRefresh):
         server._maintain_browser_assets()
     assert urls[0] != urls[1] == urls[2]
+    if not app_embed:
+        assert sibling_urls[0] == sibling_urls[1] == sibling_urls[2]
     assert compiled == [asset.name, asset.name]
 
 

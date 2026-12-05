@@ -9,6 +9,10 @@ from .asset_versions import STATIC_ASSET_VERSIONS
 SCRIPT_NAME = "conversation-app.js"
 STYLE_NAME = "conversation-base.css"
 DASHBOARD_SCRIPT = "dashboard-startup.js"
+DASHBOARD_DEPENDENCIES = "dashboard-dependencies.js"
+DASHBOARD_CORE = "dashboard-conversation-core.js"
+DASHBOARD_CONVERSATION_UI = "dashboard-conversation-ui.js"
+DASHBOARD_APP = "dashboard-app.js"
 SCRIPTS = tuple("conversation-" + name + ".js" for name in (
     "state", "text", "selection", "events", "composer", "transport", "content",
     "panes", "input", "core", "defaults", "preferences", "bootstrap",
@@ -27,8 +31,19 @@ _DASHBOARD_BEFORE_CORE = (
     "queue-ticket-submit.js", "conversation-details.js",
     "conversation-issues.js",
 )
-DASHBOARD_SOURCES = (*_DASHBOARD_BEFORE_CORE, *SCRIPTS[:9], "session-origin.js",
-                     *SCRIPTS[9:-1], "app.js")
+_CORE_INDEX = SCRIPTS.index("conversation-core.js")
+# Independent URLs keep a change in the app or conversation core from
+# invalidating the entire workspace download.
+_DASHBOARD_GROUPS = {
+    DASHBOARD_DEPENDENCIES: (*_DASHBOARD_BEFORE_CORE, *SCRIPTS[:_CORE_INDEX], "session-origin.js"),
+    DASHBOARD_CORE: (SCRIPTS[_CORE_INDEX],),
+    DASHBOARD_CONVERSATION_UI: SCRIPTS[_CORE_INDEX + 1:-1],
+    DASHBOARD_APP: ("app.js",),
+}
+DASHBOARD_PRELOADS = tuple(_DASHBOARD_GROUPS)
+DASHBOARD_SOURCES = tuple(source for group in _DASHBOARD_GROUPS.values() for source in group)
+# Existing documents can still request the original, complete bundle.
+DASHBOARD_BUNDLES = {DASHBOARD_SCRIPT: DASHBOARD_SOURCES, **_DASHBOARD_GROUPS}
 # These modules own their controls or start background observers. The standalone
 # conversation and application hosts retain their original delivery.
 _DASHBOARD_BACKGROUND_SCRIPTS = frozenset((
@@ -46,7 +61,7 @@ _DASHBOARD_BACKGROUND_STYLES = frozenset((
     "jobs-tab.css", "star-ask.css", "router-detected.css", "onboarding/onboarding.css",
     "share-run.css", "question-tags.css", "session-recaps.css",
 ))
-_SCRIPT_TAG = re.compile(r'^<script src="/static/([^"]+)"([^>]*)></script>$', re.M)
+_SCRIPT_TAG = re.compile(r'^[ \t]*<script src="/static/([^"]+)"([^>]*)></script>$', re.M)
 _STYLE_TAG = re.compile(r'^<link rel="stylesheet" href="/static/([^"]+)">$', re.M)
 
 
@@ -76,8 +91,9 @@ def dashboard_page(html):
             or tuple(match[1] for match in blocking) != DASHBOARD_SOURCES):
         return html, False
     # CSS in the region must still be discovered before the application runs.
+    tags = "\n".join(f'<script src="/static/{name}"></script>' for name in DASHBOARD_PRELOADS)
     for match in reversed(blocking):
-        tag = f'<script src="/static/{DASHBOARD_SCRIPT}"></script>' if match[1] == "app.js" else ""
+        tag = tags if match[1] == "app.js" else ""
         region = region[:match.start()] + tag + region[match.end():]
     staged = staged[:start] + region + staged[end:]
     if background:
@@ -110,12 +126,13 @@ STYLES = (
 )
 BUNDLES = {
     SCRIPT_NAME: SCRIPTS,
-    DASHBOARD_SCRIPT: DASHBOARD_SOURCES,
+    **DASHBOARD_BUNDLES,
     STYLE_NAME: ("app.css",),
     "conversation-extensions.js": EXTENSIONS,
     "conversation-deferred.js": DEFERRED,
     "conversation-extensions.css": STYLES,
 }
+BUNDLE_PATHS = frozenset(f"/static/{name}" for name in BUNDLES)
 
 
 class ConversationScript:
@@ -125,7 +142,7 @@ class ConversationScript:
         self.static_dir = static_dir.resolve()
         self.name = name
         self.sources = BUNDLES[name]
-        self.compact_assets = compact_assets if name in (DASHBOARD_SCRIPT, SCRIPT_NAME) else None
+        self.compact_assets = compact_assets if name == SCRIPT_NAME or name in DASHBOARD_BUNDLES else None
 
     def _prepared(self, versions):
         if not self.compact_assets:
@@ -196,7 +213,7 @@ def warm_brotli_cache(static_dir, cache, compact_assets=None):
     from .static_encoding import brotli
 
     for name in BUNDLES:
-        if name == DASHBOARD_SCRIPT:
+        if name in DASHBOARD_BUNDLES:
             continue
         bundle = ConversationScript(static_dir, name, compact_assets)
         try:

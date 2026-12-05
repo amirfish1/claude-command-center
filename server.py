@@ -151,6 +151,7 @@ from ccc_server import conv_reader as _conv_reader
 from ccc_server import swr_cache as _swr
 from ccc_server import memory_release as _memory_release
 from ccc_server import cgroup_pressure as _cgroup_pressure
+from ccc_server.conversation_assets import BUNDLE_PATHS
 from ccc_server.index_page_cache import IndexPageCache
 from ccc_server.js_delivery import CompactScripts
 from ccc_server.bounded_cache import ByteBudgetCache
@@ -36104,18 +36105,21 @@ def _load_index_html(app_embed=False, app_shell=False, selected_app=None, *, ren
             return mark(application_shell_page(html, selected_app=selected_app), 'app-shell-boot.js')
         # Reuse the pane's token-preserving stylesheet representation on
         # the main dashboard. Both pages can share the prepared encoding.
-        from ccc_server.conversation_assets import DASHBOARD_SCRIPT, STYLE_NAME, dashboard_page
+        from ccc_server.conversation_assets import DASHBOARD_APP, DASHBOARD_PRELOADS, STYLE_NAME, dashboard_page
         html = html.replace('href="/static/app.css"', f'href="/static/{STYLE_NAME}"', 1)
         html, grouped = dashboard_page(html)
         if grouped:
             html = html.replace('<html lang="en">', '<html lang="en" data-ccc-startup-titles>', 1)
         preloads = []
-        for name in ((DASHBOARD_SCRIPT,) if grouped else ("app.js", "conversation-core.js")):
+        for name in (DASHBOARD_PRELOADS if grouped else ("app.js", "conversation-core.js")):
             src = f'src="/static/{name}"'
             tag = f'<script {src}></script>'
             if tag in html:
-                preloads.append(f'<link rel="preload" as="script" fetchpriority="high" href="/static/{name}">')
-                html = html.replace(tag, f'<script {src} fetchpriority="high"></script>', 1)
+                # Let the stylesheet and early search paint while the other
+                # workspace scripts load beside the larger app controller.
+                priority = "low" if grouped and name != DASHBOARD_APP else "high"
+                preloads.append(f'<link rel="preload" as="script" fetchpriority="{priority}" href="/static/{name}">')
+                html = html.replace(tag, f'<script {src} fetchpriority="{priority}"></script>', 1)
         # Request the recent list before the large workspace scripts compete
         # for bandwidth. Retain the same bootstrap source and version stamp.
         from ccc_server.app_bootstrap import mark
@@ -36836,7 +36840,7 @@ def _static_br_worker():
 
 def _static_br_schedule_page_assets(*, warm_app_bundles=False):
     """Queue the dashboard page's own scripts and styles after a restart."""
-    from ccc_server.conversation_assets import BUNDLES, DASHBOARD_SCRIPT, SCRIPT_NAME
+    from ccc_server.conversation_assets import BUNDLES, DASHBOARD_PRELOADS, DASHBOARD_SCRIPT, SCRIPT_NAME
     try:
         names = dict.fromkeys(m.group(2) for m in _STATIC_URL_RE.finditer(
             (STATIC_DIR / "index.html").read_text(encoding="utf-8", errors="replace")))
@@ -36849,21 +36853,16 @@ def _static_br_schedule_page_assets(*, warm_app_bundles=False):
     if warm_app_bundles:
         from ccc_server.conversation_assets import warm_brotli_cache
         warm_brotli_cache(STATIC_DIR, _STATIC_ENCODING_DISK_CACHE, _COMPACT_SCRIPTS.assets)
-    bundle = _static_asset_bundle(DASHBOARD_SCRIPT)
-    try:
-        key = bundle.metadata()[1]
-        _static_br_schedule((key, "br"), bundle.read_bytes,
-                            lambda b=bundle: b.metadata()[1], prioritize=True)
-    except OSError:
-        pass
     for key, body in prepared:
         _static_br_schedule((key, "br"), lambda b=body: b, lambda k=key: k)
-    for name in dict.fromkeys((*names, *(name for name in BUNDLES if name != DASHBOARD_SCRIPT))):
+    active_bundles = (name for name in BUNDLES if name != DASHBOARD_SCRIPT)
+    for name in dict.fromkeys((*DASHBOARD_PRELOADS, *names, *active_bundles)):
         try:
             if name in BUNDLES:
                 bundle = _static_asset_bundle(name)
                 key = bundle.metadata()[1]
-                _static_br_schedule((key, "br"), bundle.read_bytes, lambda b=bundle: b.metadata()[1])
+                _static_br_schedule((key, "br"), bundle.read_bytes, lambda b=bundle: b.metadata()[1],
+                                    prioritize=name in DASHBOARD_PRELOADS)
                 continue
             asset = _resolve_static_path(STATIC_DIR, name)
             if asset is None:
@@ -40071,9 +40070,7 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                 self.send_header("Vary", "Accept-Encoding")
             self.end_headers()
             self.wfile.write(body)
-        elif path in ("/static/conversation-app.js", "/static/conversation-extensions.js",
-                      "/static/conversation-deferred.js", "/static/conversation-extensions.css",
-                      "/static/conversation-base.css", "/static/dashboard-startup.js"):
+        elif path in BUNDLE_PATHS:
             name = path.removeprefix("/static/")
             self._send_static_asset(None, "text/css" if name.endswith(".css") else "application/javascript",
                                     parsed.query, bundle=_static_asset_bundle(name))

@@ -11,7 +11,7 @@ const root = path.resolve(__dirname, '..');
 const html = execFileSync('python3', ['-c',
   'from pathlib import Path; from ccc_server.app_embed import conversation_page; print(conversation_page(Path("static/index.html").read_text()))'], {cwd: root, encoding: 'utf8'});
 const bundles = JSON.parse(execFileSync('python3', ['-c',
-  'from pathlib import Path; from ccc_server.conversation_assets import BUNDLES, DASHBOARD_SCRIPT, ConversationScript; import json; print(json.dumps({name:ConversationScript(Path("static"),name).read_bytes().decode() for name in BUNDLES if name != DASHBOARD_SCRIPT}))'], {cwd:root,maxBuffer:8*1024*1024}));
+  'from pathlib import Path; from ccc_server.conversation_assets import BUNDLES, DASHBOARD_BUNDLES, ConversationScript; import json; print(json.dumps({name:ConversationScript(Path("static"),name).read_bytes().decode() for name in BUNDLES if name not in DASHBOARD_BUNDLES}))'], {cwd:root,maxBuffer:8*1024*1024}));
 
 test('embedded entry binds real controls before readiness and keeps drafts live', async () => {
   const injections = [];
