@@ -52,6 +52,33 @@ def test_memory_separates_process_children_and_file_cache(tmp_path, monkeypatch)
     assert result['cgroup_top_rss'][0]['pid'] == 12
     assert result['cgroup_events']['oom_kill'] == 0
     assert 'rss_bytes' not in audit.memory_snapshot(include_self=False)
+    assert 'open_fds' not in audit.memory_snapshot(include_self=False)
+
+
+def test_memory_trend_survives_when_cgroup_peak_does_not_increase(tmp_path, monkeypatch):
+    instance = audit.Audit(tmp_path)
+    uptimes = iter((30, 60, 330))
+    done = iter((False, False, False, True))
+    monkeypatch.setattr(instance.done, 'wait', lambda seconds: next(done))
+    monkeypatch.setattr(audit, '_open_fds', lambda: 123)
+    memory = audit.memory_snapshot()
+    memory.update(rss_bytes=2000, rss_peak_bytes=9000, cgroup_peak_bytes=1)
+
+    def sample():
+        uptime = next(uptimes)
+        return {'generation': instance.generation, 'pid': os.getpid(),
+                'sampled_at': 1000 + uptime, 'uptime_s': uptime,
+                'memory': dict(memory, rss_bytes=memory['rss_bytes'] + uptime)}
+
+    monkeypatch.setattr(instance, 'sample', sample)
+    instance.monitor()
+
+    rows = events(tmp_path)
+    assert [row['verb'] for row in rows] == ['MEMORY_SAMPLE', 'MEMORY_SAMPLE']
+    details = [json.loads(row['detail']) for row in rows]
+    assert [row['rss_bytes'] for row in details] == [2030, 2330]
+    assert all(row['generation'] == instance.generation and row['open_fds'] == 123
+               and row['rss_peak_bytes'] == 9000 for row in details)
 
 
 def test_post_stop_preserves_oom_and_marks_last_sample_age(tmp_path, monkeypatch):

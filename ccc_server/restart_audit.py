@@ -25,6 +25,7 @@ except ImportError:  # Windows has no resource or /proc.
 
 
 _active = None
+_MEMORY_SAMPLE_EVERY_S = 300
 
 
 def _read_number(target):
@@ -68,10 +69,21 @@ def _process_memory(pid):
     return result
 
 
+def _open_fds():
+    for directory in ('/proc/self/fd', '/dev/fd'):
+        try:
+            # listdir opens the directory itself while enumerating descriptors.
+            return max(0, len(os.listdir(directory)) - 1)
+        except OSError:
+            continue
+    return None
+
+
 def memory_snapshot(include_self=True):
     result = {}
     if include_self:
         result.update(_process_memory(os.getpid()))
+        result['open_fds'] = _open_fds()
         # macOS reports bytes; Linux reports KiB. This is a high-water mark,
         # never a substitute for current RSS on platforms without /proc.
         if resource is not None:
@@ -161,6 +173,7 @@ class Audit:
             self.record('STOP', caller, reason)
 
     def monitor(self):
+        next_memory_sample = 0
         while not self.done.wait(30):
             try:
                 payload = self.sample()
@@ -169,6 +182,20 @@ class Audit:
                 if peak >= self.last_peak + 64 * 1024 * 1024:
                     self.last_peak = peak
                     _append(self.state_dir, 'MEMORY', payload)
+                if payload['uptime_s'] >= next_memory_sample:
+                    memory = payload['memory']
+                    _append(self.state_dir, 'MEMORY_SAMPLE', {
+                        'generation': self.generation,
+                        'pid': payload['pid'],
+                        'sampled_at': payload['sampled_at'],
+                        'uptime_s': payload['uptime_s'],
+                        'rss_bytes': memory.get('rss_bytes'),
+                        'rss_peak_bytes': memory.get('rss_peak_bytes'),
+                        'open_fds': memory.get('open_fds'),
+                        'cgroup_current_bytes': memory.get('cgroup_current_bytes'),
+                        'cgroup_breakdown_bytes': memory.get('cgroup_breakdown_bytes'),
+                    })
+                    next_memory_sample = payload['uptime_s'] + _MEMORY_SAMPLE_EVERY_S
             except (OSError, ValueError):
                 pass
 

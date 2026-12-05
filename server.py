@@ -23594,9 +23594,9 @@ _ARCHIVE_REFRESH_WATCHDOG_S = _ARCHIVE_REFRESH_WORKER_TIMEOUT + 60.0
 
 # A full garbage collection walks the whole heap with the GIL held, so every
 # request stops for it. Record the long ones next to the list timings, tagged
-# with the kind of explicit pass that caused them (None = automatic).
+# with a tag when the freeze thread requested the collection.
 _GC_PAUSE_RECORD_MS = 50.0
-_gc_pass_tag = {"pass": None, "reason": None}
+_gc_freeze_collector = None
 
 
 def _install_gc_pause_diag():
@@ -23616,8 +23616,8 @@ def _install_gc_pause_diag():
             detail = {"generation": info.get("generation"),
                       "collected": info.get("collected"),
                       "cpu_ms": round((time.thread_time() - cpu_start) * 1000.0, 2)}
-            if info.get("generation") == 2 and _gc_pass_tag["pass"]:
-                detail.update(_gc_pass_tag)
+            if info.get("generation") == 2 and _gc_freeze_collector == threading.get_ident():
+                detail.update({"pass": "young", "reason": None})
             record_diag("gc_pause", ms, detail)
 
     gc.callbacks.append(on_gc)
@@ -23630,156 +23630,27 @@ def _install_gc_pause_diag():
 # refcount. Each tick first collects the objects made since the last freeze, so
 # cycles that died young are reclaimed instead of frozen.
 #
-# Only cycles that die after being frozen need a full pass. On a 2.8GB heap
-# that pass stopped every request for 1.5-6.5s (once 12.6s) every 30 minutes
-# while reclaiming only ~6k-26k objects (CCC-685). A trigger on 256MiB of RSS
-# growth from boot then still ran it ~30 min after every boot for 2.0-2.5s to
-# reclaim 228-274 objects: the growth is cache fill, which no collection
-# frees (CCC-687). A 12h backstop then stalled 5.8s to reclaim 5330 objects
-# (CCC-695). Frozen garbage builds up that slowly, and restarts reclaim it,
-# so a full pass now runs only on evidence of a real leak: resident memory
-# or open files grown far past what they were once the caches had filled.
-# Even then it waits for a tick with no request in flight, for at most
-# _GC_FULL_PASS_QUIET_WAIT_S, and never repeats within _GC_FULL_PASS_MIN_S.
+# Collecting the frozen heap held the GIL for seconds, including when the
+# settled process's RSS grew by 2 GiB. RSS and descriptor growth alone give
+# no evidence that cyclic garbage can be reclaimed. Keep the heap frozen
+# throughout the process lifetime and leave resource sampling to the
+# restart audit. Process exit reclaims cycles that die after a freeze.
 _GC_FREEZE_EVERY_S = 15.0
-_GC_LEAK_BASELINE_AFTER_S = 2 * 3600.0
-_GC_LEAK_RSS_BYTES = 2 * 1024 ** 3
-_GC_LEAK_FDS = 512
-_GC_FULL_PASS_MIN_S = 3600.0
-_GC_FULL_PASS_QUIET_WAIT_S = 3600.0
-_GC_RESTART_GRACE_S = 60.0
 # With the old heap frozen, the default threshold still ran a ~170ms oldest
 # generation pass every 8s over the newest objects. Most of them die by
 # refcount, so counting 10000 allocations before a pass loses little.
 _GC_GEN0_THRESHOLD = 10000
 
 
-def _process_rss_bytes():
-    """Resident size of this process, or None where it cannot be read. macOS
-    has no /proc; its peak RSS still rises with a leak worth a full pass."""
-    try:
-        with open("/proc/self/statm", "rb") as f:
-            return int(f.read().split()[1]) * os.sysconf("SC_PAGE_SIZE")
-    except (OSError, ValueError, IndexError):
-        pass
-    try:
-        import resource
-        peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-        return int(peak if sys.platform == "darwin" else peak * 1024)
-    except Exception:
-        return None
-
-
-def _process_open_fds():
-    for path in ("/proc/self/fd", "/dev/fd"):
-        try:
-            return len(os.listdir(path))
-        except OSError:
-            continue
-    return None
-
-
-def _gc_leak_sample():
-    return {"rss": _process_rss_bytes(), "fds": _process_open_fds()}
-
-
-def _gc_new_state(now, baseline=None):
-    """baseline stays None until the caches have filled (see
-    _GC_LEAK_BASELINE_AFTER_S); growth before that is not a leak."""
-    return {"last_full": now, "due_since": None, "baseline": baseline}
-
-
-def _gc_dashboard_restart_due():
-    if _RESTART_OUTCOME.get("state") == "draining":
-        return True
-
-    # The CLI replaces this file atomically. Match the exact dashboard boot
-    # timestamp so a queued restart for another instance or a previous boot
-    # does not postpone collection here.
-    state_file = Path.home() / ".claude" / "command-center" / "restart-debounce.json"
-    try:
-        state = json.loads(state_file.read_bytes())
-    except (OSError, ValueError):
-        return False
-    if not isinstance(state, dict):
-        return False
-    now = time.time()
-    pending = state.get("pending")
-    for target, request, when in (
-        (state.get("last_target"), state.get("reservation"), "at"),
-        (pending.get("target") if isinstance(pending, dict) else None, pending, "due"),
-    ):
-        if target not in ("dashboard", "all") or not isinstance(request, dict):
-            continue
-        if request.get("dashboard_started_at") != _SERVER_START_TS:
-            continue
-        timestamp = request.get(when)
-        if isinstance(timestamp, (int, float)) and abs(timestamp - now) <= _GC_FREEZE_EVERY_S:
-            return True
-    return False
-
-
-def _gc_full_pass_reason(now, state):
-    """'rss' or 'fds' when that has grown past its leak bound since the
-    settled baseline, else None. Takes the baseline on the first tick after
-    _GC_LEAK_BASELINE_AFTER_S."""
-    if state.get("baseline") is None:
-        # No full pass runs before this, so last_full is still the boot.
-        if now - state["last_full"] >= _GC_LEAK_BASELINE_AFTER_S:
-            state["baseline"] = _gc_leak_sample()
-        return None
-    if now - state["last_full"] < _GC_FULL_PASS_MIN_S:
-        return None
-    sample, base = _gc_leak_sample(), state["baseline"]
-    for key, bound in (("rss", _GC_LEAK_RSS_BYTES), ("fds", _GC_LEAK_FDS)):
-        if sample.get(key) is not None and base.get(key) is not None \
-                and sample[key] - base[key] >= bound:
-            return key
-    return None
-
-
-def _gc_requests_in_flight():
-    try:
-        return bool(_inflight_snapshot())
-    except Exception:
-        return False
-
-
-def _gc_collect_tagged(kind, reason=None):
-    _gc_pass_tag.update({"pass": kind, "reason": reason})
+def _gc_freeze_tick():
+    """Collect the unfrozen objects, then freeze the survivors."""
+    global _gc_freeze_collector
+    _gc_freeze_collector = threading.get_ident()
     try:
         gc.collect()
     finally:
-        _gc_pass_tag.update({"pass": None, "reason": None})
-
-
-def _gc_full_pass_deferred(now, state):
-    """An imminent restart reclaims the whole heap, so a due pass waits for
-    it briefly, in case the restart fails or is delayed. Otherwise it waits
-    for a tick with no request in flight, up to _GC_FULL_PASS_QUIET_WAIT_S."""
-    waited = now - state["due_since"]
-    if waited < _GC_RESTART_GRACE_S and _gc_dashboard_restart_due():
-        return True
-    return waited < _GC_FULL_PASS_QUIET_WAIT_S and _gc_requests_in_flight()
-
-
-def _gc_freeze_tick(now, state):
-    """One tick: collect the unfrozen objects and freeze the survivors, with a
-    full-heap pass first when one is due (see _gc_full_pass_reason)."""
-    reason = _gc_full_pass_reason(now, state)
-    if reason and state["due_since"] is None:
-        state["due_since"] = now
-    if reason and not _gc_full_pass_deferred(now, state):
-        gc.unfreeze()
-        _gc_collect_tagged("full", reason)
-        gc.freeze()
-        # Rebase on what the pass left, so memory it could not free (a leak
-        # that is not cycle garbage) does not trigger a pass every hour.
-        state.update(_gc_new_state(now, _gc_leak_sample()))
-        return state
-    _gc_collect_tagged("young")
+        _gc_freeze_collector = None
     gc.freeze()
-    return state
 
 
 def _start_gc_freeze_thread():
@@ -23790,10 +23661,9 @@ def _start_gc_freeze_thread():
     def loop():
         # Freeze the boot heap without a pass; later ticks walk only new objects.
         gc.freeze()
-        state = _gc_new_state(time.monotonic())
         while True:
             time.sleep(_GC_FREEZE_EVERY_S)
-            _gc_freeze_tick(time.monotonic(), state)
+            _gc_freeze_tick()
 
     threading.Thread(target=loop, name="ccc-gc-freeze", daemon=True).start()
 
