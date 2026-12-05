@@ -129,7 +129,8 @@ if command -v node >/dev/null 2>&1; then
   # dashboard test on the push that changed it, before the scheduled release.
   echo "pre-push: running conversation gate…"
   "$PY" -m pytest -q --tb=short tests/test_conv_view_toggle.py \
-    tests/test_row_actions_menu.py tests/test_session_strip_initial.py
+    tests/test_row_actions_menu.py tests/test_session_strip_initial.py \
+    tests/test_claude_spawn_latency_static.py tests/test_conv_open_budget.py
 else
   echo "pre-push: All-order and conversation gates skipped (node not installed)"
 fi

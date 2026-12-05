@@ -101,7 +101,7 @@ def test_first_partial_text_paint_is_instrumented():
     marker = _function_source("markClaudeFirstVisibleOutput", 800)
 
     assert "streamSid" in body.split("{", 1)[0]
-    assert "markClaudeFirstVisibleOutput(streamSid)" in body
+    assert "markClaudeFirstVisibleOutput(streamSid, $view)" in body
     assert "first_visible_output" in marker
     assert "requestAnimationFrame" in marker
     assert "clearStreamingBubble({ lingerMs:" in body
@@ -119,12 +119,10 @@ def test_tool_first_output_marks_first_visible_paint_and_terminal_releases_gate(
 def test_sidebar_refresh_is_frozen_from_placeholder_until_first_paint():
     source = dashboard_source(APP_JS)
     refresh = _function_source("refreshConversationList", 1200)
-    events = _function_source("handleSpawnEvents", 9000)
 
     assert "function claudeFastSpawnAwaitingPaint()" in source
     assert "claudeFastSpawnAwaitingPaint()" in refresh
     assert "fast_path_visible" in source
-    assert "markClaudeFirstVisibleOutput(streamSid)" in events
     assert "setTimeout(() => releaseClaudeSpawnPaintGate(data.session_id), 30000)" in source
     load = _function_source("loadConversationList", 1800)
     assert "if (claudeFastSpawnAwaitingPaint()) return;" in load
@@ -146,12 +144,10 @@ def test_late_boot_restore_cannot_replace_new_session_user_intent():
 
 
 def test_spawn_stats_are_engine_aware():
-    source = dashboard_source(APP_JS)
+    panel = _function_source("renderSpawnStatsPanel", 3600)
 
-    assert "CLAUDE_SPAWN_STAT_ROWS" in source
-    assert "claude_first_text_delta" in source
-    assert "client_first_visible_output" in source
-    assert "data.timeline.engine === 'claude'" in source
+    assert "timeline.engine === 'claude'" in panel
+    assert "? CLAUDE_SPAWN_STAT_ROWS : SPAWN_STAT_ROWS" in panel
 
 
 def test_critical_spawn_can_preempt_background_api_reads():

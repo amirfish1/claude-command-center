@@ -56,13 +56,17 @@ def test_conversation_scoped_requests_join_the_abort_scope():
         "fetch('/api/sessions/children?parent='",
         "fetch('/api/sessions/family?sid='",
         "encodeURIComponent(convId) + '/files'",
-        "fetch('/api/session/spawn-timeline?session_id='",
     )
     for site in sites:
         at = _index_of(SOURCE, site)
         assert "convScopeSignal()" in SOURCE[at:at + 220], site
     confirm = _function("async function _confirmSessionNotLiveThenRenderOutcomeBanner(", "if (fresh === true) {")
     assert "convScopeSignal()" in confirm
+    timeline = _function("async function renderSpawnStatsPanel(", "const marks = Object.assign")
+    assert _index_of(timeline, "const signal = convScopeSignal();") < _index_of(
+        timeline, "{ cache: 'no-store', signal, cccPriority:"
+    )
+    assert "if (signal?.aborted" in timeline
 
 
 def test_aborted_scoped_fetches_do_not_poison_their_caches():

@@ -107,9 +107,10 @@ test('session start shows measured progress and keeps the timeline on demand', a
       const spawnStatsT0 = new Map([['task', startedAt]]);
       const local = new Map();
       const fmtStatMs = ms => ms == null ? 'N/A' : ms >= 1000 ? (ms / 1000).toFixed(1) + 's' : `${ms}ms`;
+      const scope = new AbortController();
       const {renderSpawnStatsPanel} = CCCConversationChrome.createController({state: {
         spawnStatsEnabled: () => true, spawnStatsT0, spawnStatsLocalMarks: local,
-        convScopeSignal: () => undefined, fmtStatMs, escapeHtml: text => text,
+        convScopeSignal: () => scope.signal, fmtStatMs, escapeHtml: text => text,
         CLAUDE_SPAWN_STAT_ROWS: [['process_started', 'Claude process started'],
           ['client_first_visible_output', 'First assistant text painted']],
         showOpToast() {},
@@ -119,6 +120,21 @@ test('session start shows measured progress and keeps the timeline on demand', a
       window.start = () => renderSpawnStatsPanel(null, view, {pending: {spawn_requested_at: startedAt, source: 'claude'}});
       window.markOutput = () => local.set('task', {client_first_visible_output: 1430});
       window.fetch = async () => ({json: async () => ({ok: true, timeline: window.timeline})});
+      window.finishAbortedTimeline = async () => {
+        let requestSignal, finishReading;
+        window.fetch = (_, {signal}) => {
+          requestSignal = signal;
+          return {json: () => new Promise(resolve => { finishReading = resolve; })};
+        };
+        const render = window.render();
+        await Promise.resolve();
+        scope.abort();
+        finishReading({ok: true, timeline: {
+          engine: 'antigravity', marks: {client_first_visible_activity: 500},
+        }});
+        await render;
+        return requestSignal === scope.signal && requestSignal.aborted;
+      };
       Object.defineProperty(navigator, 'clipboard', {value: {writeText: async text => { window.copiedTimeline = text; }}});
     });
     await page.evaluate(() => window.start());
@@ -155,6 +171,8 @@ test('session start shows measured progress and keeps the timeline on demand', a
       window.timeline = {engine: 'antigravity', marks: {spawn_response_sent: 400}};
       await window.render({live: false});
     });
+    assert.equal(await page.$eval(panel, el => el.dataset.phase), 'incomplete');
+    assert.equal(await page.evaluate(() => window.finishAbortedTimeline()), true);
     assert.equal(await page.$eval(panel, el => el.dataset.phase), 'incomplete');
   } finally { await browser.close(); }
 });
