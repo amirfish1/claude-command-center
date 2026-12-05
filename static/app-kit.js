@@ -36,6 +36,9 @@
   var me = document.currentScript;
   var APP = me && me.dataset.app;
   if (!APP) return;
+  // Conversation previews already have their own session next to the page.
+  // Keep the app shell out of these frames at every width.
+  if (window.frameElement?.hasAttribute('data-ccc-content-preview')) return;
   var workspacePreview = new URLSearchParams(location.search).get('workspace_preview') === APP;
   var thumb = location.hash === '#thumb';
   var $ = function (tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };

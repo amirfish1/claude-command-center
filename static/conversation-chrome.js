@@ -308,7 +308,7 @@
       $stage.innerHTML = '<video class="img-lightbox-video" controls autoplay playsinline></video>';
       $stage.querySelector('video').src = src;
     } else if (kind === 'frame') {
-      $stage.innerHTML = '<iframe class="img-lightbox-frame" title="' + (0, sharedState.escapeAttr)(title || 'Preview') + '"></iframe>';
+      $stage.innerHTML = '<iframe class="img-lightbox-frame" data-ccc-content-preview title="' + (0, sharedState.escapeAttr)(title || 'Preview') + '"></iframe>';
       $stage.querySelector('iframe').src = src;
     } else {
       $stage.innerHTML = '<img alt="' + (0, sharedState.escapeAttr)(title) + '">';
@@ -557,7 +557,7 @@
       const vid = bodyEl.querySelector('video');
       if (vid) vid.src = displaySrc;
     } else if (kind === 'frame') {
-      bodyEl.innerHTML = '<iframe class="file-viewer-frame" title="' + (0, sharedState.escapeAttr)(title || 'Artifact preview') + '"></iframe>';
+      bodyEl.innerHTML = '<iframe class="file-viewer-frame" data-ccc-content-preview title="' + (0, sharedState.escapeAttr)(title || 'Artifact preview') + '"></iframe>';
       const frame = bodyEl.querySelector('iframe');
       if (frame) frame.src = displaySrc;
     } else {

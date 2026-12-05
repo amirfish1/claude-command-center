@@ -5,6 +5,7 @@ const puppeteer = require('../require-puppeteer.js');
 const { findChromePath } = require('../puppeteer-browser-config.js');
 
 const chromeJs = fs.readFileSync(require.resolve('../static/conversation-chrome.js'), 'utf8');
+const appKit = fs.readFileSync(require.resolve('../static/app-kit.js'), 'utf8');
 const css = fs.readFileSync(require.resolve('../static/app.css'), 'utf8');
 const sampleSvg = 'data:image/svg+xml,' + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800"><rect width="1200" height="800" fill="#1f6feb"/><text x="40" y="100" fill="#fff" font-size="48">Artifact preview</text></svg>'
@@ -49,6 +50,19 @@ test('Artifacts open in the RHS status rail on desktop and fall back to lightbox
               </aside>
             </body>`,
         });
+      } else if (req.url().split('#')[0] === 'http://ccc-artifact.test/view/demo?tab=report') {
+        req.respond({
+          status: 200,
+          contentType: 'text/html',
+          body: '<!doctype html><main><h1>Demo report</h1><input aria-label="Filter report"></main>'
+            + '<script src="/static/app-kit.js" data-app="demo" defer></script>',
+        });
+      } else if (req.url() === 'http://ccc-artifact.test/static/app-kit.js') {
+        req.respond({ status: 200, contentType: 'application/javascript', body: appKit });
+      } else if (req.url().startsWith('http://ccc-artifact.test/api/')) {
+        req.respond({ status: 200, contentType: 'application/json', body: '{"ok":true,"routines":[]}' });
+      } else if (req.url() === 'https://example.com/about') {
+        req.respond({ status: 200, contentType: 'text/html', body: '<title>External preview</title>' });
       } else {
         req.continue();
       }
@@ -160,6 +174,23 @@ test('Artifacts open in the RHS status rail on desktop and fall back to lightbox
     assert.equal(webCheck.extTitle, 'Open in new tab');
     assert.equal(webCheck.extAttr, 'https://example.com/about');
 
+    // A same-server app preview stays content-only across the app-kit breakpoint.
+    const appUrl = 'http://127.0.0.1:8091/view/demo?tab=report#section';
+    await page.evaluate((url) => {
+      window.__CCC_HTTP_PORT__ = 8091;
+      window.ctrl.openWebPreviewInRail(url);
+    }, appUrl);
+    const preview = await (await page.waitForSelector('#fileViewerBody iframe[src*="/view/demo"]')).contentFrame();
+    await preview.waitForSelector('main input', { visible: true });
+    assert.match(preview.url(), /\/view\/demo\?tab=report#section$/);
+    assert.ok(await preview.evaluate(() => innerWidth <= 900));
+    await preview.type('main input', 'kept through resize');
+    await page.evaluate(() => document.documentElement.style.setProperty('--status-rail-width', '980px'));
+    await preview.waitForFunction(() => innerWidth > 900);
+    assert.equal(await preview.$('.ccck-shell'), null, 'web preview never boots the app agent shell');
+    assert.equal(await preview.$eval('main input', (input) => input.value), 'kept through resize');
+    assert.ok(await page.$eval('#sessionLeft', (node) => node.checkVisibility()));
+
     // 4. Mobile falls back to lightbox modal.
     await page.evaluate((src) => {
       window._mockMobile = true;
@@ -169,6 +200,14 @@ test('Artifacts open in the RHS status rail on desktop and fall back to lightbox
       lightboxOpen: Boolean(document.querySelector('.img-lightbox')?.classList.contains('open')),
     }));
     assert.equal(mobileCheck.lightboxOpen, true, 'Mobile should fall back to lightbox modal');
+
+    await page.evaluate((url) => window.ctrl.openWebPreviewInRail(url), appUrl);
+    const lightboxFrame = await (await page.waitForSelector('.img-lightbox.open iframe')).contentFrame();
+    await lightboxFrame.waitForSelector('main input', { visible: true });
+    assert.equal(await lightboxFrame.$('.ccck-shell'), null, 'lightbox preview is also content-only');
+
+    await page.goto('http://ccc-artifact.test/view/demo?tab=report');
+    await page.waitForSelector('.ccck-side', { visible: true });
   } finally {
     await browser.close();
   }
