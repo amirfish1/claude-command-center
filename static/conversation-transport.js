@@ -577,7 +577,7 @@
             && renderedPane.currentSession.id) || id;
           if (state.claudeSpawnAwaitingFirstPaint.has(renderedSid)
               && $view.querySelector('.event.assistant .assistant-text')) {
-            markClaudeFirstVisibleOutput(renderedSid);
+            markClaudeFirstVisibleOutput(renderedSid, $view);
           }
         }
         renderSpawnStatsPanel(id, $view);

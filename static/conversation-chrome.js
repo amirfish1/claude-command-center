@@ -2427,20 +2427,50 @@
     if (e.key === 'Escape') closeFfcModal();
   }
 
-  async function renderSpawnStatsPanel(sid, $view, opts) {
-    if (!sid || !$view || !(0, sharedState.spawnStatsEnabled)()) return;
-    let data = null;
-    try {
-      const r = await fetch('/api/session/spawn-timeline?session_id=' + encodeURIComponent(sid),
-        { cache: 'no-store', signal: (0, sharedState.convScopeSignal)(), cccPriority: sharedState.spawnStatsT0.has(sid) ? 'user' : undefined });
-      data = await r.json();
-    } catch (_) { return; }
-    if (!data || !data.ok || !data.timeline || !$view.isConnected) return;
-    const marks = Object.assign({}, data.timeline.marks || {});
-    const local = sharedState.spawnStatsLocalMarks.get(sid);
-    if (local) Object.assign(marks, local);
-    if (!Object.keys(marks).length) return;
-    const antigravity = data.timeline.engine === 'antigravity';
+  const spawnStatsPanels = new WeakMap();
+  const spawnStatsLiveMs = 180000;
+
+  async function renderSpawnStatsPanel(sid, $view, opts = {}) {
+    if ((!sid && !opts.pending) || !$view?.isConnected || !(0, sharedState.spawnStatsEnabled)()) return;
+    const existing = $view.querySelector('.spawn-stats');
+    const previous = spawnStatsPanels.get(existing);
+    const startedAt = opts.pending?.spawn_requested_at || sharedState.spawnStatsT0.get(sid);
+    const sameLaunch = previous && (previous.sid ? previous.sid === sid : previous.startedAt === startedAt);
+    let timeline;
+    const signal = (0, sharedState.convScopeSignal)();
+    if (opts.pending) {
+      timeline = {engine: opts.pending.source};
+    } else if (opts.localPaint) {
+      if (!sameLaunch) return;
+      timeline = previous.timeline;
+    } else {
+      try {
+        const response = await fetch('/api/session/spawn-timeline?session_id=' + encodeURIComponent(sid),
+          { cache: 'no-store', signal, cccPriority: startedAt ? 'user' : undefined });
+        const data = await response.json();
+        if (signal?.aborted || !$view.isConnected || !data?.ok || !data.timeline) return;
+        // A newer launch or a transcript repaint may have replaced this panel.
+        const current = $view.querySelector('.spawn-stats');
+        if (existing && current !== existing) return;
+        const currentLaunch = spawnStatsPanels.get(current);
+        if (currentLaunch?.sid && currentLaunch.sid !== sid) return;
+        timeline = data.timeline;
+      } catch (_) { return; }
+    }
+    const marks = Object.assign({}, timeline.marks, sharedState.spawnStatsLocalMarks.get(sid));
+    if (!opts.pending && !opts.localPaint && !Object.keys(marks).length) return;
+
+    const antigravity = timeline.engine === 'antigravity';
+    const visibleKey = antigravity ? 'client_first_visible_activity' : 'client_first_visible_output';
+    const visible = marks[visibleKey];
+    const visibleLabel = antigravity ? 'First visible activity' : 'First visible output';
+    const accepted = marks.spawn_response_sent;
+    const canTick = opts.live ?? !!startedAt;
+    const live = visible == null && canTick && startedAt && Date.now() - startedAt < spawnStatsLiveMs;
+    const phase = visible != null ? 'ready'
+      : !live ? 'incomplete'
+      : accepted != null ? 'accepted' : 'starting';
+    const format = sharedState.fmtStatMs;
     const statRows = antigravity ? [
       ['process_started', 'AGY process started'],
       ['spawn_response_sent', 'CCC answered the browser'],
@@ -2452,53 +2482,88 @@
       ['client_first_visible_output', 'First assistant text painted'],
       ['client_first_paint', 'Transcript first painted'],
       ['client_row_resolved', 'Row left "spawning"'],
-    ] : data.timeline.engine === 'claude'
+    ] : timeline.engine === 'claude'
       ? sharedState.CLAUDE_SPAWN_STAT_ROWS : sharedState.SPAWN_STAT_ROWS;
-    const rows = statRows
-      .filter(([k]) => marks[k] != null)
-      .map(([k, label]) => '<div class="spawn-stat-row"><span class="spawn-stat-label">'
-        + (0, sharedState.escapeHtml)(label) + '</span><span class="spawn-stat-val">'
-        + (0, sharedState.fmtStatMs)(marks[k]) + '</span></div>').join('');
-    // "Visible" is the honest headline: the number the user actually felt.
-    const visible = (antigravity ? marks.client_first_visible_activity : marks.client_first_visible_output) ?? null;
-    const visibleLabel = antigravity ? 'first visible activity' : 'first visible output';
-    const hiddenMs = antigravity ? marks.client_first_visible_activity_hidden_ms : marks.client_first_visible_output_hidden_ms;
-    const unselectedMs = antigravity ? marks.client_first_visible_activity_unselected_ms : marks.client_first_visible_output_unselected_ms;
-    const existing = $view.querySelector('.spawn-stats');
-    const forceOpen = !!(opts && opts.open) || ((antigravity || data.timeline.engine === 'codex') && visible == null);
-    const html = '<details class="spawn-stats"' + ((forceOpen || (existing && existing.open)) ? ' open' : '') + '>'
-      + '<summary class="spawn-stats-summary">&#9201; Session start: '
-      + (visible == null ? '<strong>Waiting for ' + visibleLabel + '</strong>'
-        : '<strong>' + (0, sharedState.fmtStatMs)(visible) + '</strong> to ' + visibleLabel)
-      + '<span class="spawn-stats-sub"> &middot; accepted in '
-      + (0, sharedState.fmtStatMs)(marks.spawn_response_sent) + '</span>'
-      + '<button type="button" class="spawn-stats-copy" title="Copy timeline">&#128203;</button></summary>'
-      + '<div class="spawn-stats-body">' + rows
-      + '<div class="spawn-stats-note">Times are from the browser submit action. '
-      + (hiddenMs || unselectedMs
-        ? 'Includes ' + (0, sharedState.fmtStatMs)(hiddenMs || 0) + ' with the tab hidden and '
-          + (0, sharedState.fmtStatMs)(unselectedMs || 0) + ' viewing another session. ' : '')
-      + 'Hide with <code>localStorage[\'ccc-spawn-stats\']=\'0\'</code>.</div></div></details>';
-    if (existing) {
-      existing.outerHTML = html;
-    } else {
-      $view.insertAdjacentHTML('afterbegin', html);
-    }
-    const $panel = $view.querySelector('.spawn-stats');
-    const $copyBtn = $panel && $panel.querySelector('.spawn-stats-copy');
-    if ($copyBtn) {
-      $copyBtn.addEventListener('click', async (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        const lines = statRows
-          .filter(([k]) => marks[k] != null)
-          .map(([k, label]) => label + ': ' + (0, sharedState.fmtStatMs)(marks[k]));
-        const text = 'Session start: ' + (0, sharedState.fmtStatMs)(visible) + ' to ' + visibleLabel + ' '
-          + '(accepted in ' + (0, sharedState.fmtStatMs)(marks.spawn_response_sent) + ')\n' + lines.join('\n');
-        const ok = await copyTextValue(text);
+
+    let panel = $view.querySelector('.spawn-stats');
+    if (!panel || (panel === existing && !sameLaunch)) {
+      if (panel) panel.remove();
+      $view.insertAdjacentHTML('afterbegin', `<details class="spawn-stats">
+        <summary class="spawn-stats-summary">
+          <span class="spawn-stats-heading">
+            <span>Session start</span>
+            <span class="spawn-stats-phase" aria-live="polite"></span>
+          </span>
+          <span class="spawn-stats-metrics">
+            <span class="spawn-stats-time"><strong></strong><span class="spawn-stats-time-label"></span></span>
+            <span class="spawn-stats-accepted"><strong></strong><span>Accepted</span></span>
+          </span>
+          <span class="spawn-stats-track" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="spawn-stats-disclosure">Timeline</span>
+        </summary>
+        <div class="spawn-stats-body">
+          <div class="spawn-stats-rows"></div>
+          <div class="spawn-stats-note"></div>
+          <button type="button" class="spawn-stats-copy">Copy timeline</button>
+        </div>
+      </details>`);
+      panel = $view.querySelector('.spawn-stats');
+      panel.querySelector('.spawn-stats-copy').addEventListener('click', async () => {
+        const ok = await copyTextValue(spawnStatsPanels.get(panel).copyText);
         (0, sharedState.showOpToast)(ok ? 'Timeline copied' : 'Copy failed', ok ? 'success' : 'error');
       });
     }
+
+    const rendered = spawnStatsPanels.get(panel);
+    clearInterval(rendered?.timer);
+    panel.dataset.phase = phase;
+    const status = panel.querySelector('.spawn-stats-phase');
+    const statusText = {starting: 'Starting', accepted: 'Waiting for output', ready: 'Ready', incomplete: 'Timing incomplete'}[phase];
+    const phaseText = antigravity && phase === 'accepted' ? 'Waiting for activity' : statusText;
+    if (status.textContent !== phaseText) status.textContent = phaseText;
+    const time = panel.querySelector('.spawn-stats-time strong');
+    time.textContent = visible != null ? format(visible) : live ? format(Math.max(0, Date.now() - startedAt)) : '—';
+    panel.querySelector('.spawn-stats-time-label').textContent = live ? 'Elapsed' : visibleLabel;
+    const acceptance = panel.querySelector('.spawn-stats-accepted');
+    acceptance.toggleAttribute('data-recorded', accepted != null);
+    acceptance.querySelector('strong').textContent = accepted == null ? '—' : format(accepted);
+
+    const elapsedTimer = live ? setInterval(() => {
+      if (!panel.isConnected || document.hidden) {
+        if (!panel.isConnected) clearInterval(elapsedTimer);
+        return;
+      }
+      const elapsed = Math.max(0, Date.now() - startedAt);
+      if (elapsed >= spawnStatsLiveMs) {
+        clearInterval(elapsedTimer);
+        panel.dataset.phase = 'incomplete';
+        status.textContent = 'Timing incomplete';
+        time.textContent = '—';
+        panel.querySelector('.spawn-stats-time-label').textContent = visibleLabel;
+        return;
+      }
+      const value = format(elapsed);
+      if (time.textContent !== value) time.textContent = value;
+    }, 125) : null;
+
+    const rows = statRows.filter(([key]) => marks[key] != null);
+    panel.querySelector('.spawn-stats-rows').innerHTML = rows.map(([key, label]) =>
+      '<div class="spawn-stat-row"><span class="spawn-stat-label">'
+      + (0, sharedState.escapeHtml)(label) + '</span><span class="spawn-stat-val">'
+      + format(marks[key]) + '</span></div>').join('');
+    const hiddenMs = marks[visibleKey + '_hidden_ms'];
+    const unselectedMs = marks[visibleKey + '_unselected_ms'];
+    panel.querySelector('.spawn-stats-note').textContent = rows.length
+      ? 'Timings start when you submit the prompt.'
+        + (hiddenMs || unselectedMs
+          ? ' Includes ' + format(hiddenMs || 0) + ' with the tab hidden and '
+            + format(unselectedMs || 0) + ' viewing another session.' : '')
+      : 'Timings appear here as startup milestones are recorded.';
+    panel.querySelector('.spawn-stats-copy').hidden = !rows.length;
+    const copyText = 'Session start: ' + format(visible) + ' to ' + visibleLabel.toLowerCase()
+      + ' (accepted in ' + format(accepted) + ')\n'
+      + rows.map(([key, label]) => label + ': ' + format(marks[key])).join('\n');
+    spawnStatsPanels.set(panel, {sid, startedAt, timeline, timer: elapsedTimer, copyText});
   }
 
   function presentationFeatureEnabled() {
