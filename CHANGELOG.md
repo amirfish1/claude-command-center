@@ -7,6 +7,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [7.4.0] - 2026-12-06
+
+### Added
+- A running shell command now shows a **Cancel** button on its status line after 30 seconds. It ends only that command; the session keeps working and queued messages stay queued, unlike Stop.
+- The Cancel also appears on the running command's Working line and on each running background command or watch under **Waiting on**.
+- New **Client conversations** app in the Apps home: one row per client conversation from your configured chat-agent sources, with its WatchTower tickets, the reception and worker models, outcome, total time and source system. Conversations split on a quiet gap (90 minutes by default, adjustable in the app) and on a new topic. Read-only; appears once a source is configured. See `docs/client-conversations.md`.
+- New preview setting "Compact workers after commits" (off by default): before a WatchTower worker's next message, CCC compacts it if its last turn committed with 100k+ tokens of context. The message waits in the queue during compaction and arrives with a note pointing to `ccc brief` for earlier detail. It covers sends and idle-worker steers from WatchTower, and WatchTower can offer Claude worker messages first through the new `POST /api/commit-compact/offer`.
+- eve agent sessions now show in CCC as read-only conversations, including tool calls, when an eve deployment exports them to `~/.claude/command-center/eve-sessions/`.
+- eve sessions can now be written to from CCC when the export opts in with a loopback `send` target: the composer sends each message to the deployment (for example as a private note to the agent). Sessions without one stay read-only.
+- Eve agent sessions can declare ticket tools in their export, and CCC shows those calls as WatchTower chips (for example `wt add · REQ-1`) in compact view.
+- Transcript links to Downloads folders and files can be revealed in Finder on a paired Mac when the path is missing on the current machine.
+- Site: 21 feature pages at /features/, one per main feature, each with the problem it solves, what it does, how to try it and its limits. Adds a sitemap.
+- Purple WatchTower chips that name a ticket (for example `wt close · APP-13`) now open that ticket in the ticket view when clicked, in every session type, without folding the run. Refs from multi-word queues such as `SMALL-BUGS-194` now show on the chip too.
+
+### Changed
+- Site: a visitor arriving from a link about a specific feature now lands on that feature's headline instead of a random one; phone visitors get "Star it to find it later" and "Send the link to my computer" instead of a macOS download they cannot use; the page title and description now name Claude Code and Codex.
+- Site: Windows and Linux visitors now see a copyable one-line install command for their system as the main button instead of the macOS download.
+- Session startup now shows live elapsed time, progress through startup milestones, and time to first visible output, with a detailed timeline available on demand.
+- The "Star on GitHub" bar now appears after two distinct days of use instead of three, and the installer's closing notes include the repository link.
+- Telemetry: the anonymous daily beacon now carries one coarse bucket for how long ago the install first ran (`new`, `d1`, `d2_6`, `d7_13`, `d14_29`, `d30plus`, `legacy`), so the public stats can count new installs and how many keep running. Still no identifier; `CCC_TELEMETRY_DISABLED=1` still turns it off. See docs/telemetry.md.
+
+### Fixed
+- Resizing an app preview beside a conversation keeps the page in view without opening a second agent pane.
+- Prevent multi-second dashboard freezes caused by sweeping the entire Python heap after memory or descriptor growth. The restart audit retains a sampled history of those resources.
+- Dashboard updates reuse cached startup scripts when only the conversation core or workspace changes, reducing the download before sessions are available.
+- eve agent sessions now show in the sidebar's Other tab with a labelled portrait and model badge, open with a clearly read-only composer (Send and Compact disabled), and follow new turns live in both the row and the open conversation.
+- Mobile app conversations give replies more room. Navigation stays on the App tab, and sending dismisses the keyboard and tucks away the read-aloud controls until you tap the composer again.
+- Agent sessions no longer freeze on a `while/until pgrep -f <name>` wait loop that matches its own command line; the hook rejects it and suggests a background run, a PID wait, or a bracketed pattern.
+- Reduced dashboard memory growth as the queue board refreshes by releasing superseded ticket lists and bounding the encoded response cache.
+- Show each delegated session once in the sidebar, with compact rows that give its title more room.
+- Site and README: engine count corrected from nine to 13, matching the engine support matrix.
+- Tool lines with no short description (eve agent tools and some MCP tools) no longer show their timestamp, line number and "Loading…" text in the folded preview; eve tools now show their main input and the full input opens on expand.
+- Keep Claude runs with transcript saving explicitly disabled out of the dashboard session list.
+- UX Lab keeps completed browser results when the tester acknowledges finish before the engine deadline, even if final token usage is unavailable.
+
 ## [7.3.0] - 2026-12-03
 
 ### Added
@@ -6175,7 +6210,8 @@ Initial public release.
 - `/api/repo/switch` validates targets against the picker allow-list.
 - See [`SECURITY.md`](SECURITY.md) for the full threat model.
 
-[Unreleased]: https://github.com/amirfish1/claude-command-center/compare/v7.3.0...HEAD
+[Unreleased]: https://github.com/amirfish1/claude-command-center/compare/v7.4.0...HEAD
+[7.4.0]: https://github.com/amirfish1/claude-command-center/releases/tag/v7.4.0
 [7.3.0]: https://github.com/amirfish1/claude-command-center/releases/tag/v7.3.0
 [7.2.0]: https://github.com/amirfish1/claude-command-center/releases/tag/v7.2.0
 [7.1.0]: https://github.com/amirfish1/claude-command-center/releases/tag/v7.1.0

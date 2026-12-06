@@ -1,1 +1,0 @@
-- eve agent sessions now show in the sidebar's Other tab with a labelled portrait and model badge, open with a clearly read-only composer (Send and Compact disabled), and follow new turns live in both the row and the open conversation.

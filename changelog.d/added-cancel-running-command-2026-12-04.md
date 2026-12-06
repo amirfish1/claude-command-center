@@ -1,1 +1,0 @@
-- A running shell command now shows a **Cancel** button on its status line after 30 seconds. It ends only that command; the session keeps working and queued messages stay queued, unlike Stop.

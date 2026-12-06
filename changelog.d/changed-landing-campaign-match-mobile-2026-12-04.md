@@ -1,1 +1,0 @@
-- Site: a visitor arriving from a link about a specific feature now lands on that feature's headline instead of a random one; phone visitors get "Star it to find it later" and "Send the link to my computer" instead of a macOS download they cannot use; the page title and description now name Claude Code and Codex.

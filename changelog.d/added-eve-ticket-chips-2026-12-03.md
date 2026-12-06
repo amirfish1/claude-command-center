@@ -1,1 +1,0 @@
-- Eve agent sessions can declare ticket tools in their export, and CCC shows those calls as WatchTower chips (for example `wt add · REQ-1`) in compact view.
