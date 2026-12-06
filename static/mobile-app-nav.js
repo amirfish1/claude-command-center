@@ -81,6 +81,9 @@
     body.ccc-mobile-app-open #pwaInstallBanner { display:none !important; }
     body.has-mobile-bottom-nav #mobileBottomNav { bottom:auto; top:calc(var(--app-vv-top, 0px) + var(--app-vh, 100dvh)); transform:translateY(-100%); padding:4px max(4px, env(safe-area-inset-right, 0px)) max(2px, env(safe-area-inset-bottom, 0px)) max(4px, env(safe-area-inset-left, 0px)); }
     body.ccc-mobile-app-open.has-mobile-bottom-nav #mobileBottomNav { display:flex !important; z-index:950; }
+    html.ccc-mobile-app-open.has-mobile-bottom-nav #cccMobileAppFrame[data-agent-panel] { --ccc-mobile-app-nav-height: env(safe-area-inset-bottom, 0px); }
+    /* Retain the measured nav height so switching back fits the frame in the same layout pass. */
+    html.ccc-mobile-app-open.has-mobile-bottom-nav.ccc-app-agent-panel #mobileBottomNav { visibility:hidden; }
     body.has-mobile-nav-menu-open #pwaInstallBanner { display:none !important; }
     #mobileBottomNav .mobile-nav-menu { max-height:calc(100dvh - 100px); overflow-y:auto; overscroll-behavior:contain; min-width:220px; max-width:calc(100vw - 16px); }
     #mobileBottomNav .ccc-mobile-app-list { display:flex; flex-direction:column; border-top:1px solid var(--border); margin-top:6px; padding-top:6px; }
@@ -96,6 +99,13 @@
   // index.html starts the frame itself when the page loads on an open app.
   frame = (dashboard && document.getElementById('cccMobileAppFrame')) || undefined;
   if (frame) frame.removeAttribute('style');
+  function syncAgentPanel() {
+    document.documentElement.classList.toggle('ccc-app-agent-panel', !!frame && !frame.hidden && frame.hasAttribute('data-agent-panel'));
+  }
+  window.addEventListener('ccc:app-agent-panel', event => {
+    if (event.detail.frame === frame) syncAgentPanel();
+  });
+  syncAgentPanel();
 
   function appURL(app) {
     // External apps already have a same-origin /app/<id> wrapper from /api/apps.
@@ -121,6 +131,7 @@
     if (!active) return;
     active = '';
     if (frame) frame.hidden = true;
+    syncAgentPanel();
     document.documentElement.classList.remove('ccc-mobile-app-open');
     document.body.classList.remove('ccc-mobile-app-open');
     if (typeof window.cccSwitchCoreApp === 'function') window.cccSwitchCoreApp(coreId, {push:false,force:true});
@@ -163,6 +174,7 @@
     const target = url.pathname + url.search + url.hash;
     const kept = frame.dataset.appUrl === target;
     if (!kept) {
+      frame.removeAttribute('data-agent-panel');
       delete frame.dataset.previewApp;
       delete frame.dataset.previewSession;
       // When the wait for this app began, for its load time: the page request
@@ -176,6 +188,7 @@
     delete frame.dataset.parked; frame.style.visibility = ''; frame.style.pointerEvents = '';
     frame.removeAttribute('aria-hidden'); frame.removeAttribute('tabindex');
     frame.title = app.label; frame.hidden = false; active = id;
+    syncAgentPanel();
     if (kept && wasParked) { try { frame.contentWindow.dispatchEvent(new Event('ccc:app-shown')); } catch (_) {} }
     try { localStorage.setItem(LAST_KEY, JSON.stringify({id, at: Date.now()})); } catch (_) {}
     document.documentElement.classList.add('ccc-mobile-app-open');

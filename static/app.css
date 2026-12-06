@@ -37195,6 +37195,13 @@ body.mobile-home-measuring .mobile-home-quick { transition: none !important; }
 .conv-reader-audio.is-compact .speaker-dock { top: 0; left: 44px; }
 .conv-reader-audio.is-compact .speaker-voice-name { left: 44px; max-width: 120px; }
 
+@media (max-width: 900px) {
+  .ccc-app-embed .conv-pane.is-reading-reply .conv-reader-audio,
+  .ccc-app-embed .conv-pane.is-reading-reply > .conv-presentation-toolbar.is-reader-only:not(:has(> .conv-frozen-ask:not([hidden]))) {
+    display: none;
+  }
+}
+
 /* The brand wordmark gradient starts near-white for dark mode; on the light
    theme that made the leading "C" vanish ("laude Command Center"). */
 :root[data-theme="light"] .sidebar-header-brand .sh-title-main,

@@ -191,6 +191,18 @@
     $input.value = '';
     _autosizeTextareaLike($input, $input.closest('.conv-input-bar'));
     clearInputDraftForConversation(draftConversation);
+    const touchPrimary = isTouchPrimary();
+    const readAfterSend = touchPrimary && _paneEl && document.body.classList.contains('ccc-app-embed')
+      && (window.frameElement?.ownerDocument.defaultView || window).matchMedia('(max-width: 900px)').matches;
+    if (readAfterSend) {
+      // Release the keyboard during the tap, before the asynchronous send.
+      // The next tap on the composer restores the full read-aloud controls.
+      $input.blur();
+      if (!_paneEl.classList.contains('is-reading-reply')) {
+        _paneEl.classList.add('is-reading-reply');
+        $input.addEventListener('focus', () => _paneEl.classList.remove('is-reading-reply'), { once: true });
+      }
+    }
     // A dormant send receives its outcome from the server. Codex additionally
     // starts compact checkmark progress, while queued and error states remain
     // explicit inline feedback.
@@ -562,7 +574,7 @@
       }
     }
     if ($actionBtn) $actionBtn.disabled = false;
-    if (!isTouchPrimary() || _composerHadFocus) $input.focus();
+    if (!touchPrimary || (_composerHadFocus && !readAfterSend)) $input.focus();
   }
     return { sendToTerminal };
   }

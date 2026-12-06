@@ -471,9 +471,18 @@
       agentId = r.session_id; rememberAgent(agentId); showSession(agentId, 'Agent'); return agentId;
     });
   }
+  var compactAppLayout = matchMedia('(max-width:900px)');
+  function syncAgentPanel() {
+    var frame = window.frameElement;
+    if (frame?.id === 'cccMobileAppFrame') {
+      frame.toggleAttribute('data-agent-panel', compactAppLayout.matches && shell.dataset.mode === 'agent');
+      window.parent.dispatchEvent(new CustomEvent('ccc:app-agent-panel', {detail: {frame}}));
+    }
+  }
   function setMode(m) {
     shell.dataset.mode = m;
     shell.querySelectorAll('.ccck-modes .ccck-btn').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.mode === m)); });
+    syncAgentPanel();
   }
   function buildShell(content) {
     shell = $('div', 'ccck-shell');
@@ -557,16 +566,15 @@
     identity.after(modes);
     var secondary = Array.from(tools.querySelectorAll('button[data-k]'));
     if (close) secondary.push(close);
-    var compact = matchMedia('(max-width:900px)');
     function layoutActions() {
       if (menu.matches(':popover-open')) menu.hidePopover();
       secondary.forEach(function (button) {
-        if (compact.matches) menu.append(button);
+        if (compactAppLayout.matches) menu.append(button);
         else tools.insertBefore(button, button === close ? more : swap);
       });
     }
     layoutActions();
-    compact.addEventListener('change', layoutActions);
+    compactAppLayout.addEventListener('change', function () { layoutActions(); syncAgentPanel(); });
     menu.addEventListener('click', function (event) {
       if (event.target.closest('button')) menu.hidePopover();
     });
