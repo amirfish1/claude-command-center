@@ -81,6 +81,22 @@
   const knownPrices = new Map();
   const priceKey = value => String(value || '').replace(/^claude-/, '').toLowerCase();
 
+  function codexComposerStops(stops) {
+    const families = new Map();
+    for (const stop of stops) {
+      const match = /^gpt-(\d+)(?:\.(\d+))?-(luna|terra|sol)$/.exec(stop.value);
+      if (!match) continue;
+      const [, major, minor, family] = match;
+      const version = Number(major) * 1000 + Number(minor || 0);
+      if ((families.get(family)?.version ?? -1) >= version) continue;
+      const solVersion = minor ? major + '.' + minor : major;
+      const label = family === 'sol' ? 'Sol ' + solVersion : cap(family);
+      families.set(family, { stop: { ...stop, label }, version });
+    }
+    if (families.size !== 3) return null;
+    return ['luna', 'terra', 'sol'].map(family => families.get(family).stop);
+  }
+
   function readStops(select, kind) {
     const opts = Array.from(select.options).filter(o => !o.hidden && !o.disabled && !(kind === 'model' && isSpecial(o.value)));
     const stops = opts.map((o, i) => {
@@ -92,6 +108,10 @@
       return { value: o.value, text: o.textContent.trim(), order: i, price };
     });
     if (kind === 'model') {
+      if (select.id === 'convInputModelSelect') {
+        const codexStops = codexComposerStops(stops);
+        if (codexStops) return codexStops;
+      }
       const named = stops.filter(s => s.value);
       const labels = shortModelLabels(named.map(s => nameOf(s.text).replace(/^claude[\s-]+/i, '')));
       named.forEach((s, i) => { s.label = labels[i]; });
