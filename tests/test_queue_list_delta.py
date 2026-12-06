@@ -13,6 +13,7 @@ import json
 import socket
 import sys
 import threading
+import weakref
 
 import pytest
 
@@ -102,6 +103,42 @@ def test_full_queue_representation_negotiates_and_reuses_fallback(monkeypatch):
     assert gzip_response[1] == "gzip"
     assert list_encoding.snapshot_representation(data, "gzip, zstd", encoded) == (b"zstd:" + raw, "zstd")
     assert list_encoding.snapshot_representation(data, "gzip", encoded) is gzip_response
+
+
+def test_queue_list_releases_superseded_source_after_full_reads(monkeypatch):
+    server = _load_server()
+
+    class Rows(list):
+        pass
+
+    rows = Rows(_rows())
+    older = weakref.ref(rows)
+    monkeypatch.setattr(server, "_ux_fixes_list_items_cached", lambda *_a, **_kw: rows)
+    monkeypatch.setattr(server, "_ux_fixes_list_synced_at", lambda *_a: 1)
+    monkeypatch.setattr(server, "_save_bg_route_cpu", lambda: None)
+
+    def read(address):
+        with closing(http.client.HTTPConnection(*address, timeout=5)) as connection:
+            connection.request("GET", "/api/queue/list?slim=1")
+            response = connection.getresponse()
+            assert response.status == 200
+            return json.load(response)
+
+    handler = server.CommandCenterHandler
+    with server.http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as listener:
+        thread = threading.Thread(target=listener.serve_forever, daemon=True)
+        thread.start()
+        try:
+            first = read(listener.server_address)
+            rows = Rows(_rows(2))
+            second = read(listener.server_address)
+            assert (first["count"], second["count"]) == (4, 2)
+            assert first["version"] != second["version"]
+            assert second == read(listener.server_address)
+        finally:
+            listener.shutdown()
+            thread.join()
+    assert older() is None
 
 
 def test_stalled_queue_response_releases_admission(monkeypatch):

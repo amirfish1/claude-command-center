@@ -36366,7 +36366,7 @@ def _car_mode_stop() -> dict:
     return {"ok": True, "running": False, "stopped": True}
 
 
-_QUEUE_LIST_ENCODED = {}
+_QUEUE_LIST_ENCODED = ByteBudgetCache(64 << 20, 16)
 _QUEUE_LIST_PATHS = frozenset({"/api/queue/list", "/api/ux-fixes/list"})
 # Bound the time a stalled transfer can occupy the queue's route slot.
 _QUEUE_LIST_WRITE_TIMEOUT = 30.0
@@ -37345,7 +37345,7 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                 _slim = (qs.get("slim", [""])[0] or "").strip() in ("1", "true", "yes")
                 _memo_items = items
                 if _slim:
-                    items = _ux_fixes_slim_items(items)
+                    items = _ux_fixes_slim_items(items, scope=(status_filter, lane_filter))
                 # ?since=<version>: only tickets changed since the snapshot the
                 # client holds (CCC-142). Unknown versions get the full list.
                 _scope = (status_filter, lane_filter, _slim)
@@ -37357,19 +37357,10 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                         _delta.update({"ok": True, "synced_at": synced_at})
                         return self.send_json(_delta, write_timeout=_QUEUE_LIST_WRITE_TIMEOUT,
                                               defer_write=True)
-                _ek = (status_filter, lane_filter, _slim, synced_at)
-                _ent = _QUEUE_LIST_ENCODED.get(_ek)
-                if _ent is None or _ent[0] is not _memo_items:
-                    if len(_QUEUE_LIST_ENCODED) > 16:
-                        _QUEUE_LIST_ENCODED.clear()
-                    # Keeping `items` here pins its identity: it is the memo's
-                    # own list, so `is` means "no rebuild since".
-                    _ent = (_memo_items, {})
-                    _QUEUE_LIST_ENCODED[_ek] = _ent
                 return self._queue_list_response({
                     "ok": True, "items": items, "count": len(items),
                     "synced_at": synced_at, "version": _ver, "order": _keys,
-                }, _ent[1])
+                })
             except Exception as e:
                 self.send_json({"ok": False, "error": str(e)}, 500)
         elif path == "/api/queue/roles":
@@ -52589,10 +52580,17 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
             return lambda: self._write_json_response(status, body, enc, etag_val, write_timeout)
         self._write_json_response(status, body, enc, etag_val, write_timeout)
 
-    def _queue_list_response(self, data, encoded):
+    def _queue_list_response(self, data):
         from ccc_server.list_encoding import snapshot_representation
 
-        body, encoding = snapshot_representation(data, self.headers.get("Accept-Encoding", ""), encoded)
+        # The version identifies the rows without retaining the source list.
+        accept = self.headers.get("Accept-Encoding", "")
+        key = (data["version"], data["synced_at"], accept)
+        result = _QUEUE_LIST_ENCODED.get(key)
+        if result is None:
+            result = snapshot_representation(data, accept)
+            _QUEUE_LIST_ENCODED.put(key, result, len(result[0]) + len(accept))
+        body, encoding = result
         return lambda: self._write_json_response(
             200, body, encoding, None, _QUEUE_LIST_WRITE_TIMEOUT, vary_encoding=True)
 

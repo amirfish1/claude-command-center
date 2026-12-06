@@ -1193,8 +1193,7 @@ _SLIM_MEMO_MAX = 16
 _SLIM_ITEM_MEMO_MAX = 4096
 _SLIM_DETAIL_ONLY_KEYS = ("token_usage", "prior_claim_proc", "claim_proc", "plan", "release_event")
 _slim_memo_lock = threading.Lock()
-_slim_memo = {"src": None, "items": None}
-_slim_memo_by_id = collections.OrderedDict()  # id(items) -> (items, slim_items)
+_slim_memo = collections.OrderedDict()  # scope -> (current items, slim items)
 _slim_item_by_id = collections.OrderedDict()  # id(item) -> (item, slim_item)
 
 
@@ -1246,21 +1245,13 @@ def _slim_item(item):
     return out
 
 
-def _ux_fixes_slim_items(items):
-    """Trimmed copy of a list-memo result, memoized on the memo's identity so
-    concurrent polls across filter scopes build each snapshot once and reuse
-    unchanged closed ticket dicts across snapshots."""
-    items_id = id(items) if items is not None else None
+def _ux_fixes_slim_items(items, *, scope=None):
+    """Reuse the current projection per filter and unchanged closed rows."""
     with _slim_memo_lock:
-        if _slim_memo["src"] is items and _slim_memo["items"] is not None:
-            return _slim_memo["items"]
-        if items_id is not None:
-            cached = _slim_memo_by_id.get(items_id)
-            if cached is not None and cached[0] is items:
-                _slim_memo_by_id.move_to_end(items_id)
-                _slim_memo["src"] = items
-                _slim_memo["items"] = cached[1]
-                return cached[1]
+        cached = _slim_memo.get(scope)
+        if cached is not None and cached[0] is items:
+            _slim_memo.move_to_end(scope)
+            return cached[1]
     slim = []
     new_closed = []
     for it in (items or []):
@@ -1282,13 +1273,12 @@ def _ux_fixes_slim_items(items):
             _slim_item_by_id.move_to_end(it_id)
         while len(_slim_item_by_id) > _SLIM_ITEM_MEMO_MAX:
             _slim_item_by_id.popitem(last=False)
-        _slim_memo["src"] = items
-        _slim_memo["items"] = slim
-        if items_id is not None:
-            _slim_memo_by_id[items_id] = (items, slim)
-            _slim_memo_by_id.move_to_end(items_id)
-            while len(_slim_memo_by_id) > _SLIM_MEMO_MAX:
-                _slim_memo_by_id.popitem(last=False)
+        # A second generation for this scope supersedes both full lists.
+        # Deltas keep their own history of digests.
+        _slim_memo[scope] = (items, slim)
+        _slim_memo.move_to_end(scope)
+        while len(_slim_memo) > _SLIM_MEMO_MAX:
+            _slim_memo.popitem(last=False)
     return slim
 
 
@@ -1303,7 +1293,7 @@ def _ux_fixes_slim_items(items):
 _QUEUE_LIST_VERSIONS_MAX = 32
 _queue_list_versions_lock = threading.Lock()
 _queue_list_versions = collections.OrderedDict()  # token -> (scope, {key: digest})
-_queue_list_current = {}  # scope -> (memo identity, token, keys, digests, items_by_key)
+_queue_list_current = collections.OrderedDict()  # scope -> (items, token, keys, digests, by_key)
 _queue_list_seq = [0]
 
 
@@ -1320,6 +1310,7 @@ def _queue_list_version(scope, memo_items, items):
     with _queue_list_versions_lock:
         cur = _queue_list_current.get(scope)
         if cur is not None and cur[0] is memo_items:
+            _queue_list_current.move_to_end(scope)
             return cur[1], cur[2], cur[3]
         prev_digests = cur[3] if cur is not None and len(cur) > 3 else None
         prev_items_by_key = cur[4] if cur is not None and len(cur) > 4 else None
@@ -1346,6 +1337,9 @@ def _queue_list_version(scope, memo_items, items):
         _queue_list_seq[0] += 1
         token = "%x.%d" % (os.getpid(), _queue_list_seq[0])
         _queue_list_current[scope] = (memo_items, token, keys, digests, items_by_key)
+        _queue_list_current.move_to_end(scope)
+        while len(_queue_list_current) > _QUEUE_LIST_VERSIONS_MAX:
+            _queue_list_current.popitem(last=False)
         _queue_list_versions[token] = (scope, digests)
         while len(_queue_list_versions) > _QUEUE_LIST_VERSIONS_MAX:
             _queue_list_versions.popitem(last=False)

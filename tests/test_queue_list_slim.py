@@ -113,11 +113,13 @@ def test_slim_memo_does_not_thrash_across_concurrent_scopes():
     server = _load_server()
     snapshot_a = [_closed_row(), _open_row()]
     snapshot_b = [_closed_row()]
-    first_a = server._ux_fixes_slim_items(snapshot_a)
-    first_b = server._ux_fixes_slim_items(snapshot_b)
+    scope_a = (None, None)
+    scope_b = ("closed", None)
+    first_a = server._ux_fixes_slim_items(snapshot_a, scope=scope_a)
+    first_b = server._ux_fixes_slim_items(snapshot_b, scope=scope_b)
     assert first_a is not first_b
-    assert server._ux_fixes_slim_items(snapshot_a) is first_a
-    assert server._ux_fixes_slim_items(snapshot_b) is first_b
+    assert server._ux_fixes_slim_items(snapshot_a, scope=scope_a) is first_a
+    assert server._ux_fixes_slim_items(snapshot_b, scope=scope_b) is first_b
 
 
 def test_queue_list_version_reuses_unchanged_digests_and_detects_mutations(monkeypatch):
