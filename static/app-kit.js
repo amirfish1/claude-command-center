@@ -355,6 +355,18 @@
     barName.textContent = id === agentId ? '' : label;
     backBtn.hidden = id === agentId || !agentId;
   }
+  // Opened from a session's own "Open app" button: keep that session in the
+  // pane. The app's agent stays one press away and is not changed.
+  var visiting = '';
+  function readEntry() {
+    var sid = '';
+    try { sid = window.frameElement?.dataset.entrySession || ''; } catch (_) {}
+    visiting = /^[A-Za-z0-9_.:-]{1,200}$/.test(sid) ? sid : '';
+  }
+  function showHome() {
+    if (visiting && visiting !== agentId) showSession(visiting, 'The session you came from');
+    else if (agentId) showSession(agentId, 'Agent');
+  }
   function showHero(html) { hero.hidden = false; hero.innerHTML = html; }
   function noAgent() {
     showHero('<div class="big">🤖</div><div><b>This app has no agent yet.</b><br>The agent builds and changes the app for you.</div><button type="button" class="ccck-btn pri" data-k="start">Start the agent</button><button type="button" class="ccck-btn" data-k="pick">Use a session you have</button><div class="ccck-suggestions" role="group" aria-label="Suggested sessions"></div><div class="ccck-note" data-k2="err" role="alert" hidden></div>');
@@ -466,6 +478,7 @@
         return;
       }
       if (agentId && agentId !== r.session_id) dropFrame(agentId);
+      visiting = '';
       agentId = r.session_id; rememberAgent(agentId); ready.agent = 'yes'; showSession(agentId, 'Agent');
     });
   }
@@ -480,6 +493,7 @@
           : 'Could not start the agent: ' + esc(r.error);
         showHero('<div class="big">🤖</div><div>' + why + '</div><button type="button" class="ccck-btn" data-k="start">Try again</button>'); return '';
       }
+      visiting = '';
       agentId = r.session_id; rememberAgent(agentId); showSession(agentId, 'Agent'); return agentId;
     });
   }
@@ -527,7 +541,11 @@
       shell.classList.add('ccck-workspace-preview');
       modes.querySelector('[data-mode="agent"]').textContent = 'Conversation';
     }
-    var enter = function () { setMode(window.frameElement?.dataset.workspaceMode === 'agent' ? 'agent' : 'app'); };
+    var enter = function () {
+      setMode(window.frameElement?.dataset.workspaceMode === 'agent' ? 'agent' : 'app');
+      readEntry();
+      if (frames) showHome();
+    };
     enter();
     window.addEventListener('ccc:workspace-entry', enter);
     var tools = side.querySelector('.ccck-app-tools');
@@ -564,7 +582,7 @@
     if (window.frameElement?.id === 'cccMobileAppFrame') {
       var close = $('button', 'ccck-btn', 'Close app');
       close.type = 'button';
-      close.onclick = function () { window.parent.cccCloseAppView?.(window.frameElement, APP, agentId); };
+      close.onclick = function () { window.parent.cccCloseAppView?.(window.frameElement, APP, agentId, visiting); };
       tools.append(close);
     }
     var more = $('button', 'ccck-btn ccck-actions-toggle', '⋯');
@@ -608,7 +626,7 @@
       if (k === 'start') startAgent(false);
       else if (k === 'pick') { setMode('agent'); pickSession(); }
       else if (k === 'unpick') { if (agentId) showSession(agentId, 'Agent'); else noAgent(); }
-      else if (k === 'back') { setMode('agent'); showSession(agentId, 'Agent'); }
+      else if (k === 'back') { visiting = ''; setMode('agent'); showSession(agentId, 'Agent'); }
       else if (k === 'fresh' && confirm('Start a new agent for this app? The current one stays in your sessions.')) { setMode('agent'); startAgent(true); }
     }
     side.addEventListener('click', handleAgentAction);
@@ -731,7 +749,7 @@
         // The pane may already be showing the agent this browser remembered.
         if (agentId) dropFrame(agentId);
         agentId = id; rememberAgent(id);
-        if (id) showSession(id, 'Agent');
+        if (id) showHome();
       }
       if (shell && !id && !hero.dataset.asked) { hero.dataset.asked = '1'; noAgent(); }
       if (shell && ready.agent === 'unknown') { ready.agent = id ? 'yes' : 'none'; sendReady(); }
@@ -878,7 +896,8 @@
       publishPreviewSession(known);
       if (/^[A-Za-z0-9_.:-]{1,200}$/.test(known)) {
         agentId = known; ready.remembered = !ready.bootstrapped; ready.agent = 'yes';
-        showSession(known, 'Agent');
+        readEntry();
+        showHome();
       } else if (ready.bootstrapped && !known) {
         ready.agent = 'none'; noAgent();
       }

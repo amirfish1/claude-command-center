@@ -31,10 +31,11 @@
       button = document.createElement('button');
       button.type = 'button';
       button.className = 'ccc-reopen-app ccc-reopen-app-phone';
-      button.onclick = () => open(button.dataset.app, true);
+      button.onclick = () => open(button.dataset.app, true, false, undefined, button.dataset.session);
       title.after(button);
     }
     button.dataset.app = app.id;
+    button.dataset.session = shownSession || (pane && (selectedSessions.get(pane) || pane.dataset.convId)) || "";
     button.textContent = 'Open ' + app.label;
   }
   function syncAppButtons() {
@@ -52,10 +53,11 @@
         button = document.createElement('button');
         button.type = 'button';
         button.className = 'ccc-reopen-app';
-        button.onclick = () => open(button.dataset.app, true);
+        button.onclick = () => open(button.dataset.app, true, false, undefined, button.dataset.session);
         bar.append(button);
       }
       button.dataset.app = app.id;
+      button.dataset.session = session;
       button.textContent = 'Open ' + app.label;
     }
   }
@@ -87,7 +89,7 @@
         syncAppButtons();
       }
     });
-    window.cccCloseAppView = async (source, id, session) => {
+    window.cccCloseAppView = async (source, id, session, returnTo) => {
       if (source !== frame || frame.hidden) return;
       await window.__cccEnsureDashboard?.();
       if (source !== frame || frame.hidden || frame.dataset.previewApp !== id) return;
@@ -96,7 +98,7 @@
       }
       if (!active) active = id; // A deep link can paint before dashboard navigation boots.
       close(true);
-      if (session) window.cccOpenSession(session);
+      if (returnTo || session) window.cccOpenSession(returnTo || session);
     };
   }
   // Warm the last app once the dashboard is idle.
@@ -169,7 +171,7 @@
     mark();
     if (push) history.pushState({}, '', '/');
   }
-  function open(id, push, pageLoad, entryMode) {
+  function open(id, push, pageLoad, entryMode, session) {
     const app = apps.find(a => a.id === id), url = app && appURL(app);
     if (!app || !url) return false;
     setMenu(false);
@@ -202,6 +204,8 @@
     if (trial) url.searchParams.set('workspace_preview', id);
     const mode = entryMode || 'app';
     frame.dataset.workspaceMode = mode;
+    // The session whose "Open app" button was pressed stays beside the app.
+    frame.dataset.entrySession = session || '';
     const target = url.pathname + url.search + url.hash;
     const kept = frame.dataset.appUrl === target;
     if (!kept) {
