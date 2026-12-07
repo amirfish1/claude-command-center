@@ -16,15 +16,36 @@
     try { return sessionStorage.getItem(closedKey(id)) === session; } catch (_) { return false; }
   }
   const selectedSessions = new WeakMap();
+  let shownSession = '';
+  const appFor = session => session && (apps.find(item => attached.get(item.id) === session)
+    || apps.find(item => usedBy(item, session)));
+  // The phone layout hides pane title bars, so its header carries the button.
+  function syncPhoneButton() {
+    const title = document.getElementById('mobileConvTitle');
+    if (!title) return;
+    const pane = document.querySelector('.conv-pane');
+    const app = appFor(shownSession || (pane && (selectedSessions.get(pane) || pane.dataset.convId)));
+    let button = title.parentNode.querySelector(':scope > .ccc-reopen-app');
+    if (!app) { button?.remove(); return; }
+    if (!button) {
+      button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'ccc-reopen-app ccc-reopen-app-phone';
+      button.onclick = () => open(button.dataset.app, true);
+      title.after(button);
+    }
+    button.dataset.app = app.id;
+    button.textContent = 'Open ' + app.label;
+  }
   function syncAppButtons() {
     if (!dashboard) return;
+    syncPhoneButton();
     for (const pane of document.querySelectorAll('.conv-pane')) {
       const bar = pane.querySelector('[data-role="pane-titlebar"]');
       if (!bar) continue;
       const session = selectedSessions.get(pane) || pane.dataset.convId;
       // The app this session runs now wins over one that used it earlier.
-      const app = session && (apps.find(item => attached.get(item.id) === session)
-        || apps.find(item => usedBy(item, session)));
+      const app = appFor(session);
       let button = bar.querySelector('.ccc-reopen-app');
       if (!app) { button?.remove(); continue; }
       if (!button) {
@@ -41,6 +62,7 @@
   if (dashboard) {
     window.addEventListener('ccc:conversation-selected', event => {
       if (event.detail.paneEl) selectedSessions.set(event.detail.paneEl, event.detail.threadId);
+      shownSession = event.detail.threadId || '';
       syncAppButtons();
     });
     // The overview resolves saved attachments and session handoffs on the server.
@@ -82,6 +104,8 @@
   const style = document.createElement('style');
   style.textContent = `
     #cccMobileAppFrame { position:fixed; top:calc(var(--app-vv-top, 0px) + env(safe-area-inset-top, 0px)); left:env(safe-area-inset-left, 0px); width:calc(100% - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)); height:max(0px, calc(var(--app-vh, 100dvh) - env(safe-area-inset-top, 0px) - var(--ccc-mobile-app-nav-height, 70px))); border:0; background:var(--bg,#0f1115); z-index:900; }
+    .ccc-reopen-app-phone { max-width:40%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-right:6px; }
+    html:not(.has-mobile-bottom-nav) .ccc-reopen-app-phone { display:none; }
     .ccc-reopen-app { flex:none; font:inherit; font-size:12px; color:var(--accent); background:var(--surface); border:1px solid var(--border); border-radius:5px; padding:4px 8px; cursor:pointer; }
     #cccMobileAppFrame[hidden] { display:none; }
     html:not(.has-mobile-bottom-nav) #cccMobileAppFrame { top:0; left:var(--ccc-app-left, var(--ccc-rail-w, 76px)); width:calc(100% - var(--ccc-app-left, var(--ccc-rail-w, 76px))); height:100%; }
