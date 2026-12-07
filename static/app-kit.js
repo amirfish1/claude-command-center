@@ -81,6 +81,7 @@
     '.ccck-q{margin:10px 12px 6px;font:inherit;color:var(--k-text);background:var(--k-bg);border:1px solid var(--k-line);border-radius:8px;padding:7px 10px}',
     '.ccck-picker .ccck-note{margin:0 12px}',
     '.ccck-picks{flex:1;min-height:0;overflow:auto;padding:4px 8px 12px}',
+    '.ccck-picks-head{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--k-muted);padding:10px 8px 4px}',
     '.ccck-pick{display:flex;flex-direction:column;gap:2px;width:100%;text-align:left;font:inherit;color:var(--k-text);background:none;border:1px solid transparent;border-radius:8px;padding:7px 8px;cursor:pointer}',
     '.ccck-pick:hover,.ccck-pick[aria-current]{background:var(--k-tile);border-color:var(--k-line)}',
     '.ccck-pick .t{display:flex;gap:6px;align-items:center;font-size:13px}.ccck-pick .m{font-size:12px;color:var(--k-muted)}',
@@ -424,11 +425,22 @@
       return !q || c.session_id.toLowerCase().indexOf(q) === 0 ||
         (sessionTitle(c) + ' ' + (c.folder_label || '')).toLowerCase().indexOf(q) >= 0;
     }).slice(0, 40);
-    var html = rows.map(function (c) {
+    function pickRow(c) {
+      var meta = c.known === false ? 'Older than 7 days'
+        : esc(c.folder_label || '') + ' · ' + esc(rel(c.mtime || c.modified || 0)) + ' · ' + esc(c.session_id.slice(0, 8));
       return '<button type="button" class="ccck-pick" data-sid="' + esc(c.session_id) + '"' + (c.session_id === agentId ? ' aria-current="true"' : '') + '>' +
         '<span class="t">' + (c.is_live ? '<span class="ccck-dot good" title="Running"></span>' : '') + esc(sessionTitle(c)) + '</span>' +
-        '<span class="m">' + esc(c.folder_label || '') + ' · ' + esc(rel(c.mtime || c.modified || 0)) + ' · ' + esc(c.session_id.slice(0, 8)) + '</span></button>';
-    }).join('');
+        '<span class="m">' + meta + '</span></button>';
+    }
+    var html = rows.map(pickRow).join('');
+    // With no search text, lead with the sessions this app has used before.
+    var used = q ? [] : ((state && state.sessions) || []).slice(0, 5).map(function (sid) {
+      return picked.find(function (c) { return c.session_id === sid; }) || { session_id: sid, known: false };
+    });
+    if (used.length) {
+      html = '<div class="ccck-picks-head">Used with this app</div>' + used.map(pickRow).join('') +
+        '<div class="ccck-picks-head">Recent sessions</div>' + html;
+    }
     if (!rows.length && /^[A-Za-z0-9_.:-]{8,200}$/.test(q)) {
       html = '<button type="button" class="ccck-pick" data-sid="' + esc(q) + '"><span class="t">Use session ' + esc(q) + '</span><span class="m">Not in the last 7 days</span></button>';
     }

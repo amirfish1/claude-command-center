@@ -8,6 +8,9 @@
   // A URL-scoped trial applies to one app in this dashboard window.
   const preview = new URLSearchParams(location.search).get('workspace_preview');
   const attached = new Map();
+  // Every session an app has used as its agent, current one included.
+  const history = new Map();
+  const usedBy = (item, session) => attached.get(item.id) === session || !!history.get(item.id)?.includes(session);
   const closedKey = id => 'ccc-closed-app-session:' + id;
   function isClosed(id, session) {
     try { return sessionStorage.getItem(closedKey(id)) === session; } catch (_) { return false; }
@@ -19,7 +22,9 @@
       const bar = pane.querySelector('[data-role="pane-titlebar"]');
       if (!bar) continue;
       const session = selectedSessions.get(pane) || pane.dataset.convId;
-      const app = session && apps.find(item => attached.get(item.id) === session);
+      // The app this session runs now wins over one that used it earlier.
+      const app = session && (apps.find(item => attached.get(item.id) === session)
+        || apps.find(item => usedBy(item, session)));
       let button = bar.querySelector('.ccc-reopen-app');
       if (!app) { button?.remove(); continue; }
       if (!button) {
@@ -42,6 +47,7 @@
     fetch('/api/apps/routines', {cache:'no-store'}).then(r => r.json()).then(r => {
       for (const [id, info] of Object.entries(r.apps || {})) {
         if (!attached.has(id)) attached.set(id, info.agent);
+        history.set(id, (info.sessions || []).concat(history.get(id) || []));
       }
       syncAppButtons();
     }).catch(() => {});
@@ -55,6 +61,7 @@
     window.addEventListener('ccc:app-attachment', event => {
       if (frame && event.detail.frame === frame) {
         attached.set(event.detail.app, event.detail.session);
+        if (event.detail.session) history.set(event.detail.app, (history.get(event.detail.app) || []).concat(event.detail.session));
         syncAppButtons();
       }
     });

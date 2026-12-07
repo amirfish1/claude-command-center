@@ -274,6 +274,27 @@ def latest_successor(sid, identity=None):
     return cur
 
 
+def agent_sessions(agent):
+    """Every session this app has used as its agent, most recent first."""
+    if not isinstance(agent, dict):
+        return []
+    earlier = [s for s in (agent.get("earlier_session_ids") or []) if isinstance(s, str) and s]
+    out = []
+    for sid in [agent.get("session_id") or ""] + earlier[::-1]:
+        if sid and sid not in out:
+            out.append(sid)
+    return out
+
+
+def _earlier_sessions(old, sid):
+    """The history to keep when `sid` replaces the agent record `old`."""
+    old = old if isinstance(old, dict) else {}
+    earlier = [s for s in (old.get("earlier_session_ids") or []) if isinstance(s, str)]
+    if old.get("session_id") and old["session_id"] != sid:
+        earlier.append(old["session_id"])
+    return [s for s in earlier if s != sid][-20:]
+
+
 def current_agent(folder, state=None, identity=None):
     """The app's agent record, moved forward to its latest successor.
 
@@ -386,7 +407,8 @@ def describe(app_id, apps_dir=None, now=None):
         })
     agent = current_agent(folder, state)
     return {"ok": True, "app": app_id, "label": str(meta.get("label") or app_id),
-            "agent": agent, "routines": rows, "suggestions": load_suggestions(meta),
+            "agent": agent, "sessions": agent_sessions(agent),
+            "routines": rows, "suggestions": load_suggestions(meta),
             "stamp": files_stamp(folder)}
 
 
@@ -408,6 +430,7 @@ def overview(apps_dir=None):
             "alerts": sum(1 for r in info["routines"] if r["alert"]),
             "failed": sum(1 for r in info["routines"] if r["status"] == "failed"),
             "agent": (info["agent"] or {}).get("session_id") or "",
+            "sessions": info["sessions"],
         }
     return out
 
@@ -837,12 +860,8 @@ def attach_agent(app_id, session_id, apps_dir=None):
         return {"ok": False, "error": "not a session id"}, 400
     with _lock:
         state = load_state(folder)
-        old = state.get("agent") if isinstance(state.get("agent"), dict) else {}
-        earlier = [s for s in (old.get("earlier_session_ids") or []) if isinstance(s, str)]
-        if old.get("session_id") and old["session_id"] != sid:
-            earlier.append(old["session_id"])
         state["agent"] = {"session_id": sid, "started_at": time.time(), "attached": True,
-                          "earlier_session_ids": [s for s in earlier if s != sid][-20:]}
+                          "earlier_session_ids": _earlier_sessions(state.get("agent"), sid)}
         _write_json_atomic(folder / STATE_NAME, state)
     return {"ok": True, "session_id": sid, "existing": True, "attached": True}, 200
 
@@ -874,7 +893,9 @@ def ensure_agent(app_id, port, fresh=False, apps_dir=None, docs_path=""):
         return {"ok": False, "error": str(res.get("error") or "could not start the agent")}, 502
     with _lock:
         state = load_state(folder)
-        state["agent"] = {"session_id": sid, "started_at": time.time()}
+        # "New agent" replaces the agent; the app still remembers the old one.
+        state["agent"] = {"session_id": sid, "started_at": time.time(),
+                          "earlier_session_ids": _earlier_sessions(state.get("agent"), sid)}
         _write_json_atomic(folder / STATE_NAME, state)
     return {"ok": True, "session_id": sid, "existing": False}, 200
 

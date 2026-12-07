@@ -252,6 +252,14 @@ class AgentDefaultsTests(unittest.TestCase):
             self.assertEqual(post.call_count, 1)
         agent = ar.load_state(self.folder)["agent"]
         self.assertEqual(agent["earlier_session_ids"], ["first"])
+        # The app lists every session it has used, most recent first, and a
+        # new agent does not erase that history.
+        with patch.object(ar, "_post_json", return_value={"session_id": "third"}):
+            ar.ensure_agent("demo", 0, fresh=True, apps_dir=self.base)
+        ar.attach_agent("demo", "first", apps_dir=self.base)
+        want = ["first", "third", "75c07c55-3de2"]
+        self.assertEqual(ar.describe("demo", self.base)["sessions"], want)
+        self.assertEqual(ar.overview(self.base)["demo"]["sessions"], want)
         self.assertEqual(ar.attach_agent("demo", 'bad id"', apps_dir=self.base)[1], 400)
         self.assertEqual(ar.attach_agent("nope", "abc", apps_dir=self.base)[1], 404)
 
