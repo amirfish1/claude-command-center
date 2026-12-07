@@ -3671,7 +3671,7 @@ def main(argv=None):
                    help="with --continue-from: show what would be spawned, don't spawn it")
     p.add_argument("--engine",
                    help="claude (default), codex, cursor, antigravity, kilo, "
-                        "opencode, aider, hermes, kimi, devin, droid, grok, pi")
+                        "opencode, aider, hermes, kimi, devin, droid, grok, pi, freehand")
     p.add_argument("--antigravity-account", choices=("primary", "secondary"),
                    help="account for this new Antigravity session")
     p.add_argument("--codex-account", metavar="ACCOUNT_ID",

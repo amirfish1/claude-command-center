@@ -53846,6 +53846,8 @@ def compute_session_detail(session_id):
         return {"ok": False, "error": "missing session_id"}, 400
     if _is_devin_cli_session(sid):
         return _devin_cli_session_detail(sid)
+    if _is_freehand_sid(sid):
+        return _freehand_session_detail(sid)
     path = _find_session_jsonl(sid)
     if not path:
         return {"ok": False, "error": "session not found", "session_id": sid}, 404

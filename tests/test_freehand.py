@@ -129,6 +129,11 @@ def test_start_follow_up_list_and_switch_off(freehand):
     assert row["session_cwd"] == os.path.realpath(freehand.project)
     assert row["last_prompt"] == "second task"
 
+    # `ccc spawn --wait` polls this to see the turn end and read the reply.
+    detail, code = server.compute_session_detail(sid)
+    assert code == 200 and detail["state"] == "idle"
+    assert detail["last_assistant_text"] == "echo: second task"
+
     server._freehand_set_enabled(False)
     refused = server._acp_prompt("freehand", sid, "third task")
     assert refused["ok"] is False and refused["code"] == "engine_off"
@@ -144,6 +149,8 @@ def test_stop_ends_a_running_turn(freehand):
     assert server._acp_session_snapshot("freehand", sid)["status"] == "active"
     busy = server._acp_prompt("freehand", sid, "too soon")
     assert busy["code"] == "busy"
+    detail, _ = server.compute_session_detail(sid)
+    assert detail["state"] == "working" and detail["last_assistant_text"] == ""
 
     assert server._interrupt_session(sid)["ok"] is True
     wait_idle(sid)

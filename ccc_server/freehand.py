@@ -369,6 +369,50 @@ def _freehand_transcript_summary(path):
     return summary
 
 
+def _freehand_session_detail(sid):
+    """/api/session/<id> for a Freehand session: the shape compute_session_detail
+    returns, from CCC's ACP transcript and the live turn state. ``ccc spawn
+    --wait`` and friends poll this to learn when a turn has ended."""
+    path = _core._acp_transcript_path("freehand", sid)
+    turns, reply = [], ""
+    try:
+        mtime = path.stat().st_mtime
+        with path.open("r", encoding="utf-8", errors="replace") as handle:
+            for raw in handle:
+                try:
+                    event = json.loads(raw)
+                except ValueError:
+                    continue
+                kind = event.get("type") if isinstance(event, dict) else None
+                if kind == "user_text":
+                    reply = ""  # only the current turn's answer counts
+                elif kind == "assistant":
+                    for block in event.get("blocks") or ():
+                        if isinstance(block, dict) and block.get("kind") == "text":
+                            reply = str(block.get("text") or "")
+                else:
+                    continue
+                turns = (turns + [event])[-3:]
+    except OSError:
+        return {"ok": False, "error": "session not found", "session_id": sid}, 404
+    snapshot = _core._acp_session_snapshot("freehand", sid) or {}
+    working = snapshot.get("status") == "active"
+    return {
+        "ok": True,
+        "session_id": sid,
+        "state": "working" if working else "idle",
+        "ended_blocked": False,
+        "is_live": working,
+        "mtime": mtime,
+        "folder_label": "Freehand",
+        "sidecar_in_flight": False,
+        "question_text": "",
+        "soft_block": None,
+        "last_assistant_text": reply[:2000],
+        "turns": turns,
+    }, 200
+
+
 def find_freehand_conversations(
     repo_path=None, include_old=True, repo_only=True, progress=None, limit=None,
     resolve_pr_states=True, resolve_worktree_dirty=True,
