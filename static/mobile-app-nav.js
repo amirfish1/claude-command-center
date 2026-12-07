@@ -47,7 +47,7 @@
     fetch('/api/apps/routines', {cache:'no-store'}).then(r => r.json()).then(r => {
       for (const [id, info] of Object.entries(r.apps || {})) {
         if (!attached.has(id)) attached.set(id, info.agent);
-        history.set(id, (info.sessions || []).concat(history.get(id) || []));
+        history.set(id, (info.related_sessions || info.sessions || []).concat(history.get(id) || []));
       }
       syncAppButtons();
     }).catch(() => {});

@@ -260,6 +260,13 @@ class AgentDefaultsTests(unittest.TestCase):
         want = ["first", "third", "75c07c55-3de2"]
         self.assertEqual(ar.describe("demo", self.base)["sessions"], want)
         self.assertEqual(ar.overview(self.base)["demo"]["sessions"], want)
+        # An older session in the same conversation chain belongs to the app too.
+        chain = {"third": {"continued_from_session_id": "second"},
+                 "second": {"continued_from_session_id": "root"},
+                 "root": {"continued_from_session_id": "second"}}
+        self.assertEqual(ar.related_sessions(ar.load_state(self.folder)["agent"], chain),
+                         want + ["second", "root"])
+        self.assertEqual(ar.overview(self.base)["demo"]["related_sessions"], want)
         self.assertEqual(ar.attach_agent("demo", 'bad id"', apps_dir=self.base)[1], 400)
         self.assertEqual(ar.attach_agent("nope", "abc", apps_dir=self.base)[1], 404)
 

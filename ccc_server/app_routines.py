@@ -286,6 +286,39 @@ def agent_sessions(agent):
     return out
 
 
+def _origin_of(sid, identity):
+    """The session `sid` was continued or spawned from, if CCC knows it."""
+    origin = str((identity.get(sid) or {}).get("continued_from_session_id") or "").strip()
+    if origin:
+        return origin
+    try:
+        from ccc_server import core as _core
+        return str(_core._session_graph.parent_of(sid) or "").strip()
+    except Exception:
+        return ""  # no server loaded (unit tests, tooling)
+
+
+_MAX_RELATED = 60
+
+
+def related_sessions(agent, identity=None):
+    """`agent_sessions` plus the sessions those were continued from.
+
+    A long conversation is a chain of sessions. The app stores the one it
+    was given, so an older session in the same chain still belongs to it.
+    In-memory lookups only: no transcript reads."""
+    out = agent_sessions(agent)
+    ident = _identity_map() if identity is None else identity
+    for sid in list(out):
+        cur = sid
+        for _ in range(_MAX_SUCCESSOR_HOPS):
+            cur = _origin_of(cur, ident)
+            if not cur or cur in out or len(out) >= _MAX_RELATED:
+                break
+            out.append(cur)
+    return out
+
+
 def _earlier_sessions(old, sid):
     """The history to keep when `sid` replaces the agent record `old`."""
     old = old if isinstance(old, dict) else {}
@@ -408,6 +441,7 @@ def describe(app_id, apps_dir=None, now=None):
     agent = current_agent(folder, state)
     return {"ok": True, "app": app_id, "label": str(meta.get("label") or app_id),
             "agent": agent, "sessions": agent_sessions(agent),
+            "related_sessions": related_sessions(agent),
             "routines": rows, "suggestions": load_suggestions(meta),
             "stamp": files_stamp(folder)}
 
@@ -431,6 +465,7 @@ def overview(apps_dir=None):
             "failed": sum(1 for r in info["routines"] if r["status"] == "failed"),
             "agent": (info["agent"] or {}).get("session_id") or "",
             "sessions": info["sessions"],
+            "related_sessions": info["related_sessions"],
         }
     return out
 
