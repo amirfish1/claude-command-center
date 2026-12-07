@@ -55573,6 +55573,13 @@ def main():
                 target()
             return _run
 
+        if os.name == "posix" and not test_isolation_active():
+            from ccc_server import spawn_log_retention as _spawn_log_retention
+            threading.Thread(
+                target=_after_boot_delay(_spawn_log_retention.run),
+                daemon=True, name="ccc-spawn-log-retention",
+            ).start()
+
         def warm_sidebar_bases():
             _archive_history_warm_saved_basis()
             _archive_history_warm_scoped_basis()
