@@ -4202,6 +4202,18 @@ def session_live_status(session_id, session_cwd):
                 result["needs_approval_message"] = "Grok is waiting for a tool approval"
         return result
 
+    if _core._is_freehand_sid(session_id) and _core._acp_is_session("freehand", session_id):
+        # Shared ACP process, like grok. Freehand asks for no approvals.
+        if _core._acp_resolve_bin("freehand").get("available"):
+            snap = _core._acp_session_snapshot("freehand", session_id) or {}
+            result["live"] = True
+            result["status"] = "running" if snap.get("status") == "active" else "idle"
+            result["kind"] = "acp"
+            result["cwd"] = snap.get("cwd") or session_cwd
+            result["match_count"] = 1
+            result["model"] = snap.get("model")
+        return result
+
     if _core._is_codex_session(session_id):
         path = _core._resolve_codex_rollout_path(session_id)
         if path:

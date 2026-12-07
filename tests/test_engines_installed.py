@@ -16,7 +16,7 @@ TOUR_JS = ROOT / "static" / "tour.js"
 ALL_ENGINES = [
     "claude", "codex", "gemini", "cursor", "antigravity",
     "kilo", "opencode", "kimi", "hermes", "devin", "grok",
-    "aider", "droid", "pi",
+    "aider", "droid", "pi", "freehand",
     "copilot", "copilotchat",
 ]
 
@@ -44,7 +44,7 @@ def test_returns_all_engines_in_stable_order():
         assert isinstance(row["label"], str) and row["label"]
         assert isinstance(row["detail"], str)
     kinds = [row["kind"] for row in payload["engines"]]
-    assert kinds == ["spawn"] * 14 + ["readonly"] * 2
+    assert kinds == ["spawn"] * 15 + ["readonly"] * 2
 
 
 def test_readonly_engines_absent_stores(monkeypatch, tmp_path):

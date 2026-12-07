@@ -452,10 +452,10 @@
         { name: '/compact', description: 'Summarize the conversation to free up context' },
       ];
     }
-    // Kimi/Grok expose their own ACP-reported catalog (fetched below) —
+    // Kimi/Grok/Freehand expose their own ACP-reported catalog (fetched below) —
     // Claude's fallback list would show commands like /context that don't
     // exist for those engines, so start empty rather than misleading.
-    if (source === 'kimi' || source === 'grok') return [];
+    if (source === 'kimi' || source === 'grok' || source === 'freehand') return [];
     return sharedState.SLASH_FALLBACK_COMMANDS;
   }
 

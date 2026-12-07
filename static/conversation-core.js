@@ -3926,6 +3926,7 @@
     if (values.includes('copilot')) return 'copilot';
     if (values.includes('copilotchat')) return 'copilotchat';
     if (values.includes('grok')) return 'grok';
+    if (values.includes('freehand')) return 'freehand';
     if (values.includes('devin') || values.includes('devin-cli')) return 'devin';
     if (values.includes('opencode')) return 'opencode';
     if (values.includes('eve')) return 'eve';
@@ -8895,7 +8896,7 @@
     }
     sharedState.pendingSpawns.delete(tempPid);
     sharedState.pendingSpawns.set(realPid, placeholder);
-    if ((placeholder.source === 'codex' || placeholder.source === 'grok') && sessionId) {
+    if ((placeholder.source === 'codex' || placeholder.source === 'grok' || placeholder.source === 'freehand') && sessionId) {
       bindAcceptedCodexSpawn(placeholder, sessionId);
       return placeholder;
     }
@@ -9024,6 +9025,8 @@
     sharedState._currentToolGroup = null;
     sharedState._currentToolCount = 0;
     setCopyableSessionId(sharedState.$cpSessionId, sid || '');
+    // Freehand binds before the list refresh, so repaint the placeholder header.
+    if (real.source === 'freehand') updatePaneHeader((0, sharedState.activePaneId)(), real);
     if (real.source === 'codex') {
       updatePaneHeader((0, sharedState.activePaneId)(), real);
       const paneEl = (0, sharedState.convPaneElById)((0, sharedState.activePaneId)());
@@ -10585,7 +10588,7 @@
   }
 
   function sessionSupportsQueuedSteer(source, acpReady) {
-    if (source === 'codex' || source === 'kimi' || source === 'grok') return true;
+    if (source === 'codex' || source === 'kimi' || source === 'grok' || source === 'freehand') return true;
     if (source === 'devin-cli') return !!acpReady || devinSteerCapableNow();
     if (source === 'antigravity') return antigravityAcpLiveNow();
     return false;
@@ -11447,6 +11450,7 @@
     if (source === 'copilot') return 'copilot';
     if (source === 'copilotchat') return 'copilotchat';
     if (source === 'grok') return 'grok';
+    if (source === 'freehand') return 'freehand';
     if (source === 'devin' || source === 'devin-cli') return 'devin';
     if (source === 'opencode') return 'opencode';
     if (source === 'eve') return 'eve';
@@ -11471,7 +11475,7 @@
     const named = {
       claude: 'Claude', codex: 'Codex', gemini: 'Gemini',
       cursor: 'Cursor', antigravity: 'Antigravity', hermes: 'Hermes',
-      kimi: 'Kimi', copilot: 'Copilot', grok: 'Grok', copilotchat: 'Copilot Chat',
+      kimi: 'Kimi', copilot: 'Copilot', grok: 'Grok', freehand: 'Freehand', copilotchat: 'Copilot Chat',
       devin: 'Devin',
       opencode: 'OpenCode',
       eve: 'eve',
@@ -14572,6 +14576,11 @@
         + '<circle cx="12" cy="12" r="8.2" />'
         + '<path d="M7 17 17 7" />'
         + '<path d="M12.5 7H17v4.5" />'
+        + '</svg>';
+    }
+    if (engine === 'freehand') {
+      return '<svg class="conv-session-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+        + '<path d="M4 16c3-9 6-11 7-8s-2 8 1 8 3-6 5-6 0 5 3 4" />'
         + '</svg>';
     }
     if (engine === 'copilotchat') {
@@ -20659,6 +20668,7 @@
     if (engine === 'opencode') return 'OpenCode';
     if (engine === 'devin') return 'Devin';
     if (engine === 'grok') return 'Grok';
+    if (engine === 'freehand') return 'Freehand';
     if (engine === 'pkood') return 'pkood';
     return 'Claude';
   }
@@ -20678,6 +20688,7 @@
     // was perfectly sendable.
     if (engine === 'devin') return 'devin-cli';
     if (engine === 'grok') return 'grok';
+    if (engine === 'freehand') return 'freehand';
     if (engine === 'pkood') return 'pkood';
     return 'interactive';
   }
@@ -20694,7 +20705,7 @@
   function spawnSupportsWorktree(engine) {
     // pkood orchestrates remote agents and has its own workspace contract,
     // so it doesn't participate in the CCC-managed git-worktree flow.
-    return engine === 'claude' || engine === 'gemini' || engine === 'codex' || engine === 'cursor' || engine === 'antigravity' || engine === 'kilo' || engine === 'kimi' || engine === 'opencode' || engine === 'devin' || engine === 'grok';
+    return engine === 'claude' || engine === 'gemini' || engine === 'codex' || engine === 'cursor' || engine === 'antigravity' || engine === 'kilo' || engine === 'kimi' || engine === 'opencode' || engine === 'devin' || engine === 'grok' || engine === 'freehand';
   }
 
   function isSpawnLogPlaceholderSource(source) {

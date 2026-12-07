@@ -1,0 +1,1 @@
+- Microsoft Freehand is available as an experimental engine: start, follow up, stop and read sessions from CCC. It is off until you turn it on in Settings → Engines, because Freehand runs commands without asking for approval.

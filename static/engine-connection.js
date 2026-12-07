@@ -64,10 +64,11 @@
       +(row.engine==='kimi'?'<p>Kimi also supports an explicit ACP test. It starts a CLI process and opens a test session without a prompt.</p>'+button('Test Kimi ACP connection','test',row,unavailable||!found.session||!!checking):'<p>A live connection test is not available here for this engine. Continue to the composer and send a session prompt when you choose.</p>')
       +(note?'<p id="engineConnectionOutcome" role="status" class="settings-row-note is-'+escape(note.kind)+'">'+escape(note.text)+'</p>':'');
     const defaultBody='<p>Optional · Review session and worker routes in Launch policy. Nothing is saved until you preview and apply there. Return here to continue with this engine.</p>'
-      +button('Review session default','default',row,unavailable||!api.sessionEngines.includes(row.engine))
+      +button('Review session default','default',row,unavailable||!!row.experimental||!api.sessionEngines.includes(row.engine))
       +button('Review worker default','worker',row,unavailable||!api.workerEngines.includes(row.engine));
     const launch='<p>'+(api.sessionEngines.includes(row.engine)
       ? (found.session?'Open the existing new-session composer with '+escape(row.meta.label)+'. Choose a repository and review model, effort and prompt before sending.':'Complete installation/sign-in and enable this engine before opening a session.')
+      : row.experimental ? 'Turn this engine on below to open a session.'
       : 'This engine is supported for workers only in CCC. Review its worker route in Launch policy; it has no interactive session entry here.')+'</p>'
       +(limited?'<p class="engine-connection-warning">The last usage snapshot reports a limit. Runtime quota or fallback decisions may still prevent this engine from running.</p>':'')
       +(api.sessionEngines.includes(row.engine)?button('Continue to new session','session',row,unavailable||!found.session):'')
@@ -76,7 +77,8 @@
       +section(row.installed?'Install · CLI detected':'Install',install)+section(row.auth===true?'Authenticate · local sign-in evidence detected':'Authenticate',auth)+section('Check connection',test)+section('Choose defaults',defaultBody)+section('Use this engine',launch)
       +'<section class="engine-connection-details"><h3>Engine details & availability</h3><p>'+escape(row.bin||'No binary detected')+'</p>'
       +(row.email?'<p>Account: '+escape(row.email)+'</p>':'')+(row.usage?api.usageHtml(row):'<p>No current usage signal for this engine.</p>')
-      +'<p>Availability controls which engine pickers offer this engine; it does not install or sign in.</p><button type="button" id="engineConnectionAvailability" class="settings-toggle'+(row.disabled?'':' is-on')+'" role="switch" aria-checked="'+!row.disabled+'" data-eng-enable="'+escape(row.engine)+'" aria-label="Use '+escape(row.meta.label)+' in CCC"><span class="settings-toggle-track"><span class="settings-toggle-thumb"></span></span></button></section>'
+      +(row.experimental?'<p class="engine-connection-warning">Experimental. Runs commands on this machine without asking for approval. Off until you turn it on.</p>'
+        :'<p>Availability controls which engine pickers offer this engine; it does not install or sign in.</p>')+'<button type="button" id="engineConnectionAvailability" class="settings-toggle'+(row.disabled?'':' is-on')+'" role="switch" aria-checked="'+!row.disabled+'" data-eng-enable="'+escape(row.engine)+'" aria-label="Use '+escape(row.meta.label)+' in CCC"><span class="settings-toggle-track"><span class="settings-toggle-thumb"></span></span></button></section>'
       +'<div class="eng-links">'+links.map(([label,url])=>'<a class="eng-link" target="_blank" rel="noopener noreferrer" href="'+escape(url)+'">'+escape(label)+' ↗</a>').join('')+'</div></div>';
     if(login?.panel)get('engineConnectionLoginHost')?.append(login.panel);
     if(loginFocus?.isConnected)loginFocus.focus({preventScroll:true});

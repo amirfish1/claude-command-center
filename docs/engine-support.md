@@ -2,7 +2,8 @@
 
 [Back to the README](../README.md#engine-support) · [CLI and model catalog](cli.md)
 
-CCC can start sessions with 13 engines. Gemini CLI uses a dedicated spawn
+CCC can start sessions with 13 engines, plus [Freehand](#experimental-freehand)
+once you opt in. Gemini CLI uses a dedicated spawn
 endpoint. The engine detector also recognizes Pi, whose adapter currently
 reports that spawning is unavailable.
 
@@ -56,6 +57,35 @@ An export can also map its ticket tools to WatchTower verbs with
 each mapped call as the purple WatchTower chip, `wt add · REQ-1`. The ref comes
 from the tool result's `ticketRef`, `ref`, `id` or `requestId` field (first match), else the same field in
 the tool input. Unmapped tools and sessions without the mapping are unchanged.
+
+## Experimental: Freehand
+
+[Microsoft Freehand](https://github.com/microsoft/FreeHand) is **off by
+default**. It gives its model one shell tool with **no sandbox and no approval
+prompts**, so a Freehand session can run any command your user account can.
+Turn it on only on a machine where that is acceptable, under Settings →
+Engines → Freehand (experimental), or with
+`POST /api/engines/freehand/opt-in {"enabled": true}`.
+
+Install a build that includes `freehand acp`, then sign in:
+
+```bash
+uv tool install --python 3.12 'git+https://github.com/microsoft/FreeHand'
+freehand login
+```
+
+| | |
+|---|---|
+| Spawn | ACP via `freehand acp` |
+| Resume / follow-up | Same session over ACP; stop cancels the turn |
+| Transcript reading | CCC's own ACP transcript, for sessions CCC started |
+| Model and effort | Chosen when the session starts; default from `~/.freehand/config.json` or `CCC_FREEHAND_MODEL` |
+
+Limits: sessions started in a terminal are not listed, the model and effort of
+a running session can't be changed, and Freehand can't be a default or worker
+engine. Switching it off refuses new turns; past transcripts stay readable.
+The model block list (`model-policy.json`) applies, including to Freehand's own
+configured default. `CCC_FREEHAND_BIN` overrides the executable.
 
 ## Models and reasoning effort
 

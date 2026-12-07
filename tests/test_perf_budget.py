@@ -7159,3 +7159,44 @@ def test_client_conversations_scale_is_one_wt_query_and_warm_polls_are_free(tmp_
         assert cc.COUNTERS["parse"] == 0
     finally:
         cc.reset_for_tests()
+
+
+def test_freehand_rows_read_each_transcript_once_even_after_a_restart(tmp_path, monkeypatch):
+    """N transcripts cost N reads once, shared sidecars are loaded once per
+    call, and neither an unchanged poll nor a restart reads any of them."""
+    from ccc_server import freehand
+
+    folder = tmp_path / "acp" / "freehand"
+    folder.mkdir(parents=True)
+    for n in range(60):
+        (folder / f"20260101-000000-{n:06x}.jsonl").write_text(
+            json.dumps({"type": "user_text", "text": f"task {n}"}) + "\n")
+    monkeypatch.setenv("FREEHAND_HOME", str(tmp_path / "freehand-home"))
+    monkeypatch.setattr(server, "COMMAND_CENTER_STATE_DIR", tmp_path)
+    monkeypatch.setattr(server, "_ACP_TRANSCRIPT_DIR", tmp_path / "acp")
+    monkeypatch.setattr(freehand, "_FREEHAND_ROW_CACHE_SOURCE", [None])
+    calls = {"read": 0, "names": 0}
+    real_summary = freehand._freehand_transcript_summary
+
+    def summary(path):
+        calls["read"] += 1
+        return real_summary(path)
+
+    def names():
+        calls["names"] += 1
+        return {}
+
+    monkeypatch.setattr(freehand, "_freehand_transcript_summary", summary)
+    monkeypatch.setattr(server, "_load_session_name_overrides", names)
+
+    def poll():
+        return freehand.find_freehand_conversations(repo_only=False)
+
+    assert len(poll()) == 60
+    assert calls == {"read": 60, "names": 1}
+    assert len(poll()) == 60
+    assert calls == {"read": 60, "names": 2}
+    freehand._FREEHAND_ROW_CACHE_SOURCE[0] = None  # restart: persisted cache
+    freehand._FREEHAND_ROW_CACHE.clear()
+    assert len(poll()) == 60
+    assert calls == {"read": 60, "names": 3}

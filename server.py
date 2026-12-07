@@ -7691,7 +7691,7 @@ def extract_session_slash_commands(session_id):
             ],
             "source": "antigravity-fallback",
         }
-    if engine in ("kimi", "grok"):
+    if engine in ("kimi", "grok", "freehand"):
         # Kimi/Grok ACP push their own catalog once per session via an
         # `available_commands_update` notification (session/new, load, or
         # resume) — see docs/kimi-code-reference.md. No transcript fallback:
@@ -7842,10 +7842,10 @@ def _detect_session_engine_uncached(session_id):
     for s in _spawned_sessions:
         if s.get("session_id") == session_id or s.get("resumed_sid") == session_id:
             engine = s.get("engine")
-            if engine in ("claude", "codex", "gemini", "cursor", "antigravity", "kilo", "opencode", "aider", "hermes", "kimi", "devin", "grok"):
+            if engine in ("claude", "codex", "gemini", "cursor", "antigravity", "kilo", "opencode", "aider", "hermes", "kimi", "devin", "grok", "freehand"):
                 return engine
     spawned = _spawn_registry_entry_for_session(session_id)
-    if spawned and spawned.get("engine") in ("claude", "codex", "gemini", "cursor", "antigravity", "kilo", "opencode", "aider", "hermes", "kimi", "devin", "grok"):
+    if spawned and spawned.get("engine") in ("claude", "codex", "gemini", "cursor", "antigravity", "kilo", "opencode", "aider", "hermes", "kimi", "devin", "grok", "freehand"):
         return spawned.get("engine")
     if _is_codex_session(session_id):
         return "codex"
@@ -7879,6 +7879,8 @@ def _detect_session_engine_uncached(session_id):
         return "copilotchat"
     if _is_eve_session(session_id):
         return "eve"
+    if _is_freehand_sid(session_id) and _acp_is_session("freehand", session_id):
+        return "freehand"
     return "claude"
 
 
@@ -8794,8 +8796,11 @@ def _spawn_repo_context(cwd=None, repo_path=None):
     return {"repo_path": resolved, "cwd": str(p)}
 
 
-_ORCHESTRATION_SPAWN_ENGINES = ("claude", "codex", "cursor", "antigravity", "kilo", "opencode", "aider", "hermes", "kimi", "devin", "droid", "grok", "pi")
+_ORCHESTRATION_SPAWN_ENGINES = ("claude", "codex", "cursor", "antigravity", "kilo", "opencode", "aider", "hermes", "kimi", "devin", "droid", "grok", "pi", "freehand")
+# Opt-in engines: never a saved default or queue-worker engine.
+_EXPERIMENTAL_ENGINES = ("freehand",)
 _ORCHESTRATION_SPAWN_ENGINE_ALIASES = {
+    "freehand": "freehand",
     "claude": "claude",
     "claude-code": "claude",
     "claude_code": "claude",
@@ -8893,6 +8898,8 @@ def _spawn_fallback_model_for_engine(engine):
         return os.environ.get("CCC_DROID_MODEL", "claude-opus-5")
     if engine == "pi":
         return os.environ.get("CCC_PI_MODEL", "")
+    if engine == "freehand":
+        return os.environ.get("CCC_FREEHAND_MODEL", "")
     return ""
 
 
@@ -9009,6 +9016,12 @@ _ENGINE_CURATED_MODELS = {
         {"id": "gemini-2.5-flash", "label": "Gemini 2.5 Flash"},
     ),
     "pi": (),
+    # Freehand's own default applies when the model is blank.
+    "freehand": (
+        {"id": "claude-opus-5-5", "label": "Claude Opus 5.5"},
+        {"id": "gpt-6-astra", "label": "6 Astra"},
+        {"id": "gpt-5.6-sol", "label": "GPT-5.6 Sol"},
+    ),
 }
 
 # Backward-compatible ID-only view used by older scripts and error payloads.
@@ -9032,6 +9045,7 @@ _ENGINE_SUPPORTS_CUSTOM_MODELS = {
     "devin": True,
     "droid": True,
     "pi": True,
+    "freehand": True,
 }
 
 # Which effort ladder each engine actually accepts. Claude takes a top-level
@@ -9049,6 +9063,7 @@ _ENGINE_REASONING_EFFORTS = {
     # time the selected base model + effort are resolved to a concrete uid.
     "devin": CLAUDE_REASONING_EFFORTS,
     "droid": ("none", "off", "minimal", "low", "medium", "high", "xhigh", "max"),
+    "freehand": ("none", "low", "medium", "high", "xhigh", "max"),
 }
 
 # Display order, cheap→expensive. Set membership is the contract; this is only
@@ -10415,6 +10430,7 @@ def _build_engine_model_catalog_impl(force_refresh=False):
         "hermes": os.environ.get("CCC_HERMES_MODEL"),
         "kimi": os.environ.get("CCC_KIMI_MODEL"),
         "grok": os.environ.get("CCC_GROK_MODEL"),
+        "freehand": os.environ.get("CCC_FREEHAND_MODEL"),
     }
     for engine, model in env_defaults.items():
         _model_catalog_add(catalog, engine, model, source="env")
@@ -10808,6 +10824,8 @@ def _clean_disabled_engines(value, keep_enabled=()):
     out = []
     for item in value:
         engine = _normalize_orchestration_spawn_engine(item)
+        if engine in _EXPERIMENTAL_ENGINES:
+            continue  # their on/off is the opt-in file, not this list
         if engine in _ORCHESTRATION_SPAWN_ENGINES and engine not in keep and engine not in out:
             out.append(engine)
     return out
@@ -11145,6 +11163,13 @@ def _prepare_spawn_defaults_unlocked(config):
                 "supported_engines": list(_ORCHESTRATION_SPAWN_ENGINES),
             }
         current["worker_engine"] = worker_engine
+
+    for field in ("engine", "worker_engine"):
+        if field in config and current.get(field) in _EXPERIMENTAL_ENGINES:
+            return {
+                "ok": False,
+                "error": f"{current[field]} is experimental and can't be a default engine",
+            }
 
     if "worker_model" in config:
         worker_model = _clean_spawn_default_model(config.get("worker_model"))
@@ -12054,7 +12079,7 @@ def _archive_session_is_live_uncached(session_id):
     # Kimi sessions share one ACP harness rather than owning a per-session
     # process. As long as that harness is available, a Kimi session can receive
     # queued input once its current turn becomes idle.
-    if engine in ("kimi", "grok"):
+    if engine in ("kimi", "grok", "freehand"):
         return bool(_acp_resolve_bin(engine).get("available"))
     if engine == "hermes":
         return bool(_hermes_active_session_status(session_id).get("live"))
@@ -12469,7 +12494,7 @@ def _live_activity_entry_for_session(session_id):
         entry["pending_file"] = tail.get("pending_file")
         entry.update(_antigravity_activity_fields_from_tail(tail, True, session_id=session_id))
         entry["last_event_type"] = tail.get("last_event_type")
-    elif engine in ("kimi", "grok"):
+    elif engine in ("kimi", "grok", "freehand"):
         entry.update(_acp_live_activity_fields(engine, session_id))
     elif engine == "devin":
         raw_id = _devin_cli_raw_id(session_id)
@@ -17092,6 +17117,12 @@ def find_all_conversations(
         ))
     except Exception:
         pass
+    try:
+        out.extend(find_freehand_conversations(
+            include_old=True, repo_only=False, limit=limit_per_folder,
+        ))
+    except Exception:
+        pass
     # Add Devin cloud sessions to the archive. They come from the Devin API
     # (DEVIN_API_KEY); no key or any API failure yields an empty list.
     try:
@@ -17783,6 +17814,10 @@ def _archive_signature_delta(old_sig, new_sig):
         if eve_keys:
             isolated |= eve_keys
             refresh_engines.add("eve")
+        freehand_key = str(_ACP_TRANSCRIPT_DIR / "freehand")
+        if freehand_key in changed_extras:
+            isolated.add(freehand_key)
+            refresh_engines.add("freehand")
         if changed_extras - isolated:
             return None
     changed = [p for p, st in new_files.items() if old_files.get(p) != st]
@@ -18031,6 +18066,8 @@ def _archive_corpus_signature_parts():
         # granularity the archive needs.
         _kimi_code_home() / "sessions",
         _ACP_TRANSCRIPT_DIR / "kimi",
+        # Adds/removes only; refreshes Freehand rows alone.
+        _ACP_TRANSCRIPT_DIR / "freehand",
         _copilot_home() / "session-state",
         _grok_home() / "sessions",
         _grok_home() / "grok.db",
@@ -23475,6 +23512,12 @@ def _archive_compute_rows(key, cache_options, serve_generation=None, progress_st
                                 merged,
                                 "eve",
                                 find_eve_conversations(include_old=True, repo_only=False),
+                            )
+                        if "freehand" in refresh_engines:
+                            merged = _archive_merge_engine_rows(
+                                merged,
+                                "freehand",
+                                find_freehand_conversations(include_old=True, repo_only=False),
                             )
                         if "antigravity" in refresh_engines:
                             merged = _archive_merge_engine_rows(
@@ -31911,6 +31954,14 @@ def find_all_sessions(repo_path, progress=None, include_old=True):
         if progress:
             progress("grok", state="error", detail=f"Grok session scan failed: {exc}")
 
+    # Experimental; returns at once when CCC has never started a session.
+    try:
+        conversations.extend(find_freehand_conversations(
+            repo_path=repo_path, include_old=include_old, repo_only=True,
+        ))
+    except Exception:
+        pass
+
     if progress:
         progress("devin", state="running", detail="Reading Devin cloud sessions.")
     try:
@@ -32331,6 +32382,9 @@ def conversation_transcript_path(conversation_id, repo_path=None):
             return str(path) if path and path.is_file() else ""
         if engine == "grok":
             path = _grok_conversation_source(session_id)
+            return str(path) if path and path.is_file() else ""
+        if engine == "freehand":
+            path = _acp_transcript_path("freehand", session_id)
             return str(path) if path and path.is_file() else ""
         if engine == "devin":
             path = (
@@ -33195,6 +33249,17 @@ def parse_conversation(conversation_id, after_line=0, repo_path=None, use_cache=
             except (TypeError, ValueError):
                 continue
         return {"events": events, "last_line": last_line}
+    if engine == "freehand":
+        events = _acp_transcript_events_after("freehand", conversation_id, after_line)
+        result = {"events": events, "last_line": _acp_transcript_last_line("freehand", conversation_id)}
+        if windowed:
+            result = _window_parsed_conversation_events(result, tail=tail, before=before)
+        if before is None:
+            result["events"] = _merge_synthetic_conversation_events(
+                list(result.get("events") or []),
+                _get_queued_events_for_session(conversation_id),
+            )
+        return result
     if engine == "grok":
         src = _grok_conversation_source(conversation_id)
         if src == _acp_transcript_path("grok", conversation_id):
@@ -35793,6 +35858,8 @@ _adopt_ccc_module("eve")
 _adopt_ccc_module("copilot_cli")
 
 _adopt_ccc_module("grok")
+
+_adopt_ccc_module("freehand")
 
 _adopt_ccc_module("devin")
 
@@ -40908,6 +40975,8 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                 **defaults,
                 "stored": SPAWN_DEFAULTS_FILE.exists(),
                 "supported_engines": list(_ORCHESTRATION_SPAWN_ENGINES),
+                # Opt-in engines and whether each is on.
+                "experimental_engines": {"freehand": _freehand_enabled()},
                 "worker_fallback_engines": list(_WORKER_FALLBACK_ENGINES),
                 "model_profile_engines": list(_MODEL_PROFILE_ENGINES),
                 # Ladder per engine so the dialog can build its effort select
@@ -47098,6 +47167,17 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                             model=model,
                             parent_session_id=parent_session_id,
                         )
+                    elif engine == "freehand":
+                        result = spawn_session_freehand(
+                            prompt,
+                            name=name,
+                            cwd=spawn_cwd,
+                            repo_path=payload.get("repo_path"),
+                            worktree=worktree_flag,
+                            model=model,
+                            parent_session_id=parent_session_id,
+                            effort=reasoning_effort,
+                        )
                     elif engine == "devin":
                         result = spawn_session_devin(
                             prompt,
@@ -49838,6 +49918,19 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
             if result.get("code") == "macos_only":
                 status_code = 501
             self.send_json(result, status_code)
+        elif path == "/api/engines/freehand/opt-in":
+            # Experimental engine switch: {"enabled": true|false}, off by default.
+            length = int(self.headers.get("Content-Length", "0"))
+            body = self.rfile.read(length) if length > 0 else b""
+            try:
+                payload = json.loads(body) if body else {}
+            except json.JSONDecodeError:
+                payload = {}
+            enabled = payload.get("enabled") if isinstance(payload, dict) else None
+            result = _freehand_set_enabled(enabled)
+            if result.get("ok"):
+                _log_activity("engines", "OPT_IN", f"engine=freehand enabled={enabled}")
+            self.send_json(result, 200 if result.get("ok") else 400)
         elif path == "/api/acp/approval":
             # Answer a pending ACP session/request_permission (kimi and any
             # future ACP harness). option_id omitted/null = cancel the prompt.
@@ -54517,6 +54610,7 @@ def _onboarding_login_command(engine):
         "kimi": (_resolve_kimi_bin, ["login"]),
         "devin": (_resolve_devin_bin, ["auth", "login"]),
         "grok": (_resolve_grok_bin, ["login"]),
+        "freehand": (_locate_freehand_bin, ["login"]),
     }
     spec = specs.get(key)
     if not spec:

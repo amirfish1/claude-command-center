@@ -10,6 +10,7 @@ The server:
 - Shells out to `gh`, `claude`, `git`, `osascript`, `tmux`, `pkood`, `vercel`, `lsof`, and `ps` on your behalf.
 - Spawns headless Claude sessions with `--dangerously-skip-permissions`. Anyone who can reach the API can ask the headless Claude to read any file your user can read, write to disk, run commands, and reach the network.
 - Reads Claude Code conversation transcripts under `~/.claude/projects/`.
+- Can run Microsoft Freehand, **only after you switch it on** (off by default). Freehand has no sandbox and no approval prompts. The switch (`POST /api/engines/freehand/opt-in`) sits behind the same origin check as other writes, so anyone you let reach the API can turn it on.
 - Writes into your agent config (`~/.claude/settings.json` hooks, `~/.codex/hooks.json`, `~/.claude/skills`, `~/.codex/skills`, WatchTower skill symlinks) **only after you approve each change** in the Agent config access dialog or with `ccc consent`. See "Agent config consent" below.
 - Writes per-user state under `~/.claude/command-center/` (renamed from `~/.claude/log-viewer/` — the server auto-migrates on first launch). These files are created with your default umask (typically world-readable on macOS). On a shared machine, run `chmod 700 ~/.claude/command-center/`.
 - **Experimental ACP adapter**: The optional `ccc_acp.py` standalone script exposes a JSON-RPC bridge over stdio. If manually run, it accepts arbitrary working directories from the connecting client (e.g., your IDE) and spawns Claude with `--dangerously-skip-permissions` in those paths.

@@ -219,6 +219,7 @@ def _detect_engines_installed():
         ("aider", "Aider", _core._resolve_aider_bin),
         ("droid", "Droid", _core._resolve_droid_bin),
         ("pi", "Pi", _core._resolve_pi_bin),
+        ("freehand", "Freehand", _core._locate_freehand_bin),
     ):
         installed, detail = _spawn_engine_installed(resolver)
         engines.append({
@@ -265,11 +266,20 @@ def _engines_installed(fresh=False):
         and _ENGINES_INSTALLED_CACHE["data"] is not None
         and now - _ENGINES_INSTALLED_CACHE["ts"] < _ENGINES_INSTALLED_TTL_SEC
     ):
-        return copy.deepcopy(_ENGINES_INSTALLED_CACHE["data"])
+        return _with_opt_in_state(copy.deepcopy(_ENGINES_INSTALLED_CACHE["data"]))
     payload = _core._detect_engines_installed()
     _ENGINES_INSTALLED_CACHE["ts"] = now
     _ENGINES_INSTALLED_CACHE["data"] = payload
-    return copy.deepcopy(payload)
+    return _with_opt_in_state(copy.deepcopy(payload))
+
+
+def _with_opt_in_state(payload):
+    """Mark experimental engines with their live on/off switch (never cached)."""
+    for row in payload.get("engines", []):
+        if row.get("engine") == "freehand":
+            row["experimental"] = True
+            row["enabled"] = _core._freehand_enabled()
+    return payload
 
 
 def _copilotchat_workspace_cwd(chat_dir):

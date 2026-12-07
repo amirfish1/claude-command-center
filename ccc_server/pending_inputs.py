@@ -5464,7 +5464,7 @@ def _adopt_orphaned_spawn(sid, now=None):
             reachable = bool(_worker_owned_claude_input_state(sid).get("owned"))
         else:
             _core._reattach_spawned_orphans(
-                skip_engines=("kimi", "grok"),
+                skip_engines=("kimi", "grok", "freehand"),
                 only_engines=("claude", "codex"),
             )
             reachable = _core._find_live_spawn_entry_for_session(sid) is not None

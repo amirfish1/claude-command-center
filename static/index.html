@@ -2046,6 +2046,7 @@
                 <option value="opencode">opencode</option>
                 <option value="devin">devin</option>
                 <option value="grok">grok</option>
+                <option value="freehand" hidden disabled>freehand</option>
               </select>
               <select id="convInputModelSelect" class="model-select" style="display:none;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:4px 6px;font-size:12px;">
                 <!-- Populated dynamically via app.js -->
@@ -2217,6 +2218,7 @@
           <option value="opencode">opencode</option>
           <option value="devin">devin</option>
           <option value="grok">grok</option>
+          <option value="freehand" hidden disabled>freehand</option>
         </select>
         <button id="kptRunBtn" title="Run new session" aria-label="Run new session">Run</button>
         <button id="kptListViewBtn" title="Switch to list view" aria-label="Switch to list view">&#9783;</button>
@@ -3314,7 +3316,7 @@
             <div class="eng-list-head">
               <div class="settings-subsection-label" id="engListLabel">All engines</div>
             </div>
-            <div class="eng-list" id="engList" data-keywords="engine claude codex cursor antigravity gemini kilo opencode kimi hermes devin grok aider droid pi command install login sign in authenticate verify usage quota enable disable">
+            <div class="eng-list" id="engList" data-keywords="engine claude codex cursor antigravity gemini kilo opencode kimi hermes devin grok aider droid pi freehand experimental command install login sign in authenticate verify usage quota enable disable">
               <div class="eng-list-empty">Checking installed engines…</div>
             </div>
             <div class="eng-first-run-defaults" id="engFirstRunDefaults" hidden>

@@ -11249,7 +11249,7 @@
   const _SIMPLE_ENGINE_LABELS = {
     claude: 'Claude', codex: 'Codex', kimi: 'Kimi', gemini: 'Gemini',
     cursor: 'Cursor', antigravity: 'Antigravity', kilo: 'Kilo',
-    hermes: 'Hermes', opencode: 'OpenCode', devin: 'Devin', grok: 'Grok',
+    hermes: 'Hermes', opencode: 'OpenCode', devin: 'Devin', grok: 'Grok', freehand: 'Freehand',
   };
   const _SIMPLE_EFFORT_LABELS = {
     low: 'Light thinking', medium: 'Normal thinking', high: 'Deep thinking',
@@ -14156,7 +14156,7 @@
 
   // Phone chat-list helpers (see waHtml in _renderRow).
   const _WA_ENGINE_GLYPH = {
-    claude: 'C', codex: 'X', antigravity: 'A', gemini: 'A', grok: 'G', devin: 'D',
+    claude: 'C', codex: 'X', antigravity: 'A', gemini: 'A', grok: 'G', devin: 'D', freehand: 'F',
     kimi: 'K', cursor: 'U', hermes: 'H', kilo: 'L', opencode: 'O', copilot: 'P',
   };
   function _waEngineKey(c) {
@@ -44688,6 +44688,10 @@
     if (Array.isArray(data.disabled_engines)) {
       spawnDefaultsState.disabled_engines = data.disabled_engines.filter(e => typeof e === 'string');
     }
+    if (data.experimental_engines && typeof data.experimental_engines === 'object') {
+      spawnDefaultsState.experimental_engines = data.experimental_engines;
+    }
+    applyExperimentalEngines();
     // Model policy deny-list, for the confirm-before-spawn prompt (see
     // installSpawnProvenanceTag). Server still enforces this -- this copy
     // just lets the UI ask before round-tripping a 400.
@@ -44718,6 +44722,23 @@
       applyDisabledEnginesToPickers();
       renderEnginesHub();
     } catch (_) {}
+  }
+
+  // Experimental engines are opt-in and off by default. The server holds that
+  // switch. Here "off" behaves like a switched-off engine, "on" makes it
+  // launchable, and it is never offered as a default.
+  function applyExperimentalEngines() {
+    const state = spawnDefaultsState.experimental_engines || {};
+    const off = new Set(spawnDefaultsState.disabled_engines || []);
+    Object.keys(state).forEach(engine => {
+      const on = state[engine] === true;
+      // Edited in place: the shared conversation code holds this same array.
+      const at = SPAWN_DEFAULT_ENGINES.indexOf(engine);
+      if (on && at < 0) SPAWN_DEFAULT_ENGINES.push(engine);
+      if (!on && at >= 0) SPAWN_DEFAULT_ENGINES.splice(at, 1);
+      if (on) off.delete(engine); else off.add(engine);
+    });
+    spawnDefaultsState.disabled_engines = Array.from(off);
   }
 
   // setSpawnDefaultModel/setSpawnEngine only ever mutate in-memory +
@@ -48376,7 +48397,7 @@
   }
   function renderSpawnDefaultsInline() {
     if (window.cccRoutingPolicy?.ownsControls()) return;
-    if ($spawnDefaultsEngine) $spawnDefaultsEngine.value = normalizeSpawnDefaultEngine(spawnDefaultsState.engine);
+    if ($spawnDefaultsEngine && !(spawnDefaultsState.engine in (spawnDefaultsState.experimental_engines || {}))) $spawnDefaultsEngine.value = normalizeSpawnDefaultEngine(spawnDefaultsState.engine);
     if ($spawnDefaultsWorkerEngine) $spawnDefaultsWorkerEngine.value = spawnDefaultsState.worker_engine || '';
     // No worker engine chosen means WatchTower picks one at claim time, so the
     // widest ladder is the honest option list here.
@@ -51700,6 +51721,29 @@
     return new Set(Array.isArray(spawnDefaultsState.disabled_engines) ? spawnDefaultsState.disabled_engines : []);
   }
 
+  async function _engHubSetExperimental(engine, enabled) {
+    const apply = value => {
+      spawnDefaultsState.experimental_engines = Object.assign({}, spawnDefaultsState.experimental_engines, { [engine]: value });
+      applyExperimentalEngines();
+      if (!value && spawnDefaultsState.engine === engine) setSpawnEngine('claude', { record: false });
+      applyDisabledEnginesToPickers();
+      renderEnginesHub(true);
+    };
+    apply(enabled);
+    try {
+      const res = await fetch('/api/engines/' + encodeURIComponent(engine) + '/opt-in', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || 'save failed');
+      if (typeof syncSpawnEngineDependentUi === 'function') syncSpawnEngineDependentUi();
+    } catch (err) {
+      apply(!enabled);
+      showOpToast('Could not save engine switch: ' + ((err && err.message) || 'network'), 'err');
+    }
+  }
+
   // The two defaults selects offer every engine, in the same order as the
   // list below. A switched-off engine stays pickable here, marked (off):
   // choosing it as a default switches it back on server-side.
@@ -51723,9 +51767,9 @@
     const $defEngine = document.getElementById('spawnDefaultsEngine');
     const $defWorker = document.getElementById('spawnDefaultsWorkerEngine');
     if (!window.cccRoutingPolicy?.ownsControls()) {
-      _engHubFillDefaultSelect($defEngine, SPAWN_DEFAULT_ENGINES, '');
+      _engHubFillDefaultSelect($defEngine, SPAWN_DEFAULT_ENGINES.filter(e => !(e in (spawnDefaultsState.experimental_engines || {}))), '');
       _engHubFillDefaultSelect($defWorker, WORKER_DEFAULT_ENGINES, 'WatchTower default');
-      if ($defEngine) $defEngine.value = normalizeSpawnDefaultEngine(spawnDefaultsState.engine);
+      if ($defEngine && !(spawnDefaultsState.engine in (spawnDefaultsState.experimental_engines || {}))) $defEngine.value = normalizeSpawnDefaultEngine(spawnDefaultsState.engine);
       if ($defWorker) $defWorker.value = spawnDefaultsState.worker_engine || '';
     }
     [$convInputEngineSelect, $kptToolbarEngineSelect].forEach(sel => {
@@ -51781,6 +51825,7 @@
         || (engine === 'kimi' ? _engHubKimiVersion : '') || '').replace(/\s*\(.*\)\s*$/, '').replace(/^codex-cli\s+/, '');
       return {
         engine, meta, installed, auth, usage, disabled, state, version,
+        experimental: engine in (spawnDefaultsState.experimental_engines || {}),
         bin: doc.cli_bin || '', email: cli.email || '',
         install: cli.install_instruction || meta.install || '',
         login: cli.login_instruction || meta.login || '',
@@ -51918,7 +51963,7 @@
       + '<span class="eng-row-default"' + (row.state === 'ready' ? ' role="group" aria-label="Default for"' : '') + '>'
       + (row.state === 'ready' ? '<span class="eng-default-for" aria-hidden="true">Default</span>' : '')
       + _engHubQuickAction(row)
-      + _engHubDefaultChip(row, 'default', 'Sessions', row.isDefault, SPAWN_DEFAULT_ENGINES.includes(e),
+      + _engHubDefaultChip(row, 'default', 'Sessions', row.isDefault, !row.experimental && SPAWN_DEFAULT_ENGINES.includes(e),
         'New sessions start on ' + row.meta.label, 'Make ' + row.meta.label + ' the default for new sessions')
       + _engHubDefaultChip(row, 'worker', 'Workers', row.isWorkerDefault, ENGINE_HUB_WORKER_ENGINES.includes(e),
         'WatchTower workers run on ' + row.meta.label, (spawnDefaultsState.worker_inherit_session ? 'Stop following new sessions and use ' : 'Make ') + row.meta.label + ' the default for WatchTower workers')
@@ -52043,8 +52088,8 @@
     const moved = [];
     const ready = _engHubRows().filter(r => r.engine !== engine && r.state === 'ready' && !next.includes(r.engine));
     if (spawnDefaultsState.engine === engine) {
-      const to = ready.find(r => SPAWN_DEFAULT_ENGINES.includes(r.engine) && !r.limited)
-        || ready.find(r => SPAWN_DEFAULT_ENGINES.includes(r.engine));
+      const to = ready.find(r => !r.experimental && SPAWN_DEFAULT_ENGINES.includes(r.engine) && !r.limited)
+        || ready.find(r => !r.experimental && SPAWN_DEFAULT_ENGINES.includes(r.engine));
       if (!to) return null;
       extra.engine = to.engine;
       moved.push('New sessions now default to ' + to.meta.label);
@@ -52061,7 +52106,9 @@
 
   async function _engHubSaveDisabled(next, extra, doneMsg) {
     const prev = spawnDefaultsState.disabled_engines || [];
-    spawnDefaultsState.disabled_engines = next;
+    // Opt-in engines that are off stay hidden although they are not saved here.
+    const hidden = Object.entries(spawnDefaultsState.experimental_engines || {}).filter(([, on]) => on !== true).map(([id]) => id);
+    spawnDefaultsState.disabled_engines = Array.from(new Set(next.concat(hidden)));
     applyDisabledEnginesToPickers();
     renderEnginesHub();
     try {
@@ -52162,9 +52209,13 @@
         if (enableBtn.disabled) return;
         const engine = enableBtn.getAttribute('data-eng-enable');
         const off = _engHubDisabledSet();
-        if (off.has(engine)) { off.delete(engine); _engHubSaveDisabled(Array.from(off)); return; }
+        const optIn = spawnDefaultsState.experimental_engines || {};
+        if (engine in optIn) { _engHubSetExperimental(engine, off.has(engine)); return; }
+        // Experimental engines have their own switch; keep them out of the saved list.
+        const saved = () => Array.from(off).filter(e => !(e in optIn));
+        if (off.has(engine)) { off.delete(engine); _engHubSaveDisabled(saved()); return; }
         off.add(engine);
-        const next = Array.from(off);
+        const next = saved();
         const handoff = _engHubDefaultHandoff(engine, next);
         if (!handoff) {
           showOpToast('Nothing else is ready to take over as the default. Set up another engine first.', 'err');
@@ -53309,13 +53360,16 @@
   function aoEngineTile(r) {
     const mono = r.meta.mono || r.meta.label.replace(/[^A-Za-z]/g, '').slice(0, 2);
     const kind = r.state === 'ready' ? 'ready' : r.state === 'off' ? 'off' : !r.installed ? 'missing' : 'signin';
-    const label = {ready: r.limited ? 'Out of usage' : 'Ready', off: 'Switched off', missing: 'Not installed', signin: 'Not signed in'}[kind];
+    // An opt-in engine says so beside its state, where the line has room.
+    const label = {ready: r.limited ? 'Out of usage' : 'Ready', off: 'Switched off', missing: 'Not installed', signin: 'Not signed in'}[kind]
+      + (r.experimental ? ' · experimental' : '');
+    const name = r.experimental ? r.meta.label.replace(' (experimental)', '') : r.meta.label;
     const tone = kind === 'ready' ? (r.limited ? ' is-warn' : ' is-ok') : '';
     const cta = {ready: 'Manage', off: 'Turn on', missing: 'Install', signin: 'Sign in'}[kind];
     return '<div role="listitem" class="ao-eng is-' + kind + (r.limited ? ' is-limited' : '') + '" style="--eng-hue:' + r.meta.hue + '">'
       + '<span class="eng-mono" aria-hidden="true">' + escapeHtml(mono) + '</span>'
-      + '<span class="ao-eng-name">' + escapeHtml(r.meta.label) + '</span>'
-      + '<span class="ao-state' + tone + '"><span class="eng-pill-dot"></span>' + label + '</span>'
+      + '<span class="ao-eng-name">' + escapeHtml(name) + '</span>'
+      + '<span class="ao-state' + tone + (r.experimental ? ' is-experimental' : '') + '"><span class="eng-pill-dot"></span>' + label + '</span>'
       + (kind === 'ready' && r.engine === 'codex' ? aoCodexAccountsHtml() : '')
       + (r.installed && r.engine === 'antigravity' ? aoAntigravityAccountsHtml() : '')
       + '<button type="button" class="ao-q-btn ao-eng-action" data-ao-setup="' + r.engine + '" aria-label="' + escapeHtml(cta + ' ' + r.meta.label) + '">' + cta + '</button></div>';
@@ -53324,7 +53378,7 @@
   // role; accounts are separate choices for engines that support them.
   function aoEnginePick(which, current, account) {
     const allowed = which === 'worker' ? ENGINE_HUB_WORKER_ENGINES : SPAWN_DEFAULT_ENGINES;
-    const ready = (_engHubData ? _engHubRows() : []).filter(r => r.state === 'ready' && allowed.includes(r.engine)).map(r => r.engine);
+    const ready = (_engHubData ? _engHubRows() : []).filter(r => r.state === 'ready' && allowed.includes(r.engine) && !(which !== 'worker' && r.experimental)).map(r => r.engine);
     const order = Object.keys(ENGINE_HUB_META);
     const engines = [...new Set([current, ...ready])].filter(Boolean).sort((a, b) => order.indexOf(a) - order.indexOf(b));
     const accounts = [...aoCodexAccounts()].sort((a, b) => (b === 'local-codex') - (a === 'local-codex'));

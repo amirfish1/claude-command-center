@@ -122,6 +122,23 @@ _ACP_HARNESSES = {
         # spawn-to-snapshot gap with the canonical id.
         "archive_overlay": False,
     },
+    # Microsoft Freehand (`freehand acp`). One shell tool, no sandbox and no
+    # approval prompts, so `opt_in` keeps it off until the user turns it on
+    # (see ccc_server/freehand.py, which also owns session creation). It has
+    # session/load but no session/resume, and no sign-in handshake: a -32000
+    # only means "log in" when the message says so (auth_lazy).
+    "freehand": {
+        "label": "Freehand",
+        "bin_env": "CCC_FREEHAND_BIN",
+        "bin_names": ("freehand",),
+        "acp_args": ("acp",),
+        "kill_env": "CCC_FREEHAND_ACP",
+        "home_env": "FREEHAND_HOME",
+        "home_default": "~/.freehand",
+        "auth_lazy": True,
+        "no_resume": True,
+        "opt_in": True,
+    },
 }
 
 # Harnesses whose ACP subprocess lives in the persistent worker. Dashboard
@@ -130,7 +147,7 @@ _ACP_HARNESSES = {
 # that spawned it, so it dies with that process: owned by the dashboard, every
 # dashboard restart (each CCC auto-pull) cut off its running turns. Devin's
 # one-shot `devin -p` CLI path still runs wherever the request lands.
-_ACP_WORKER_HARNESSES = frozenset({"kimi", "grok", "devin"})
+_ACP_WORKER_HARNESSES = frozenset({"kimi", "grok", "devin", "freehand"})
 
 _ACP_LOCK = threading.Condition()
 _ACP_CONNS = {}          # harness -> {"proc","reader","initialized","initializing","next_id","caps","send_lock"}
@@ -170,6 +187,8 @@ def _acp_harness_enabled(harness):
     kill = cfg.get("kill_env")
     if kill and os.environ.get(kill, "1").lower() in ("0", "false", "no"):
         return False
+    if cfg.get("opt_in") and not _core._freehand_enabled():
+        return False
     return True
 
 
@@ -184,9 +203,18 @@ def _acp_conn_error(harness):
 def _acp_resolve_bin(harness):
     """Standard resolver shape used by every engine's availability endpoint."""
     cfg = _core._ACP_HARNESSES.get(harness)
-    label = (cfg or {}).get("label") or harness
     if not cfg or not _core._acp_harness_enabled(harness):
-        return {"available": False, "bin": None, "reason": "disabled", "code": "disabled"}
+        reason = "disabled"
+        if (cfg or {}).get("opt_in") and not _core._freehand_enabled():
+            reason = _core._FREEHAND_OFF_ERROR
+        return {"available": False, "bin": None, "reason": reason, "code": "disabled"}
+    return _core._acp_locate_bin(harness)
+
+
+def _acp_locate_bin(harness):
+    """Find the harness's CLI, ignoring whether the harness is switched on."""
+    cfg = _core._ACP_HARNESSES.get(harness) or {}
+    label = cfg.get("label") or harness
     override = os.environ.get(cfg.get("bin_env") or "", "").strip()
     if override:
         candidate = Path(os.path.expanduser(override))
@@ -2616,6 +2644,12 @@ def _acp_prompt(
         return {"ok": False, "error": "Grok session is active in a terminal — close it before sending.", "code": "grok_external_active"}
     if not text:
         return {"ok": False, "error": "empty prompt"}
+    if harness == "freehand":
+        if not _core._freehand_enabled():
+            return {"ok": False, "error": _core._FREEHAND_OFF_ERROR, "code": "engine_off"}
+        blocked = _core._freehand_policy_error(sid)
+        if blocked:
+            return {"ok": False, "error": blocked, "code": "model_blocked"}
     text = _core._strip_lone_surrogates(str(text))
     if harness == "devin":
         text = _core._strip_ccc_session_state_instruction(text)
@@ -2624,7 +2658,7 @@ def _acp_prompt(
         text = _core._devin_session_state_prompt(text)
     if harness == "kimi":
         text = _core._kimi_goal_prompt_text(text)
-    if harness in ("kimi", "grok") and re.match(r"^\s*/context(\s|$)", text, re.IGNORECASE):
+    if harness in ("kimi", "grok", "freehand") and re.match(r"^\s*/context(\s|$)", text, re.IGNORECASE):
         return {
             "ok": False,
             "error": (
@@ -3096,6 +3130,10 @@ def _acp_ensure_session_loaded(harness, sid):
         cwd = state.get("cwd") or ""
     if loaded:
         return None
+    if not cwd and harness == "freehand" and _core._is_freehand_sid(sid):
+        cwd = _core._freehand_read_json(
+            _core._freehand_home() / "sessions" / sid / "session.json"
+        ).get("cwd") or ""
     if not cwd and harness == "kimi":
         cwd = (_core._kimi_session_index().get(sid) or {}).get("work_dir") or ""
     if not cwd and harness == "grok":
@@ -3105,6 +3143,11 @@ def _acp_ensure_session_loaded(harness, sid):
     if not cwd:
         return {"ok": False, "error": "session cwd unknown — cannot attach", "code": "no_cwd"}
     attached = _acp_load(harness, sid, cwd)
+    # One `freehand acp` process holds at most 64 sessions. Restart it while
+    # nothing is mid-turn and attach again.
+    if harness == "freehand" and attached.get("code") == -32001:
+        if _core._acp_close_idle_conn(harness).get("closed"):
+            attached = _acp_load(harness, sid, cwd)
     if not attached.get("ok"):
         return attached
     return None
@@ -3272,6 +3315,8 @@ def _session_acp_harness(session_id):
         return "kimi"
     if _acp_is_session("grok", sid):
         return "grok"
+    if _core._is_freehand_sid(sid) and _acp_is_session("freehand", sid):
+        return "freehand"
     return None
 
 

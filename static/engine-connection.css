@@ -12,7 +12,7 @@
 .engine-connection-details { margin-bottom: 16px; }
 .engine-connection-details summary { cursor: pointer; }
 .engine-connection-panel .eng-links { display: flex; flex-wrap: wrap; gap: 12px; }
-#engineConnectionStatus.is-error, .engine-connection-warning { color: var(--warning, #dca95e); }
+#engineConnectionStatus.is-error, .engine-connection-warning { color: var(--warning, var(--orange, #dca95e)); }
 .engine-connection :focus-visible, .engine-connection-panel :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 @media(max-width:600px) { .engine-connection-panel { padding: 0 0 16px; } .engine-connection-panel .eng-cmd { align-items: stretch; } }
 .engine-connection, .engine-connection-panel { font-size: 13px; line-height: 1.55; }

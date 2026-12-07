@@ -92,7 +92,7 @@ _GIT_VERBS = frozenset("""
 _ENGINES = {
     "aider": "Aider", "antigravity": "Antigravity", "claude": "Claude Code",
     "codex": "Codex", "copilot": "Copilot", "cursor": "Cursor", "devin": "Devin",
-    "droid": "Droid", "gemini": "Gemini", "grok": "Grok", "hermes": "Hermes",
+    "droid": "Droid", "freehand": "Freehand", "gemini": "Gemini", "grok": "Grok", "hermes": "Hermes",
     "kilo": "Kilo", "kimi": "Kimi", "opencode": "OpenCode", "pi": "Pi",
 }
 _MODEL_RE = re.compile(

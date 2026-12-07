@@ -106,7 +106,7 @@
   const SESSION_ENGINE_LABELS = {
     claude: 'Claude', codex: 'Codex', gemini: 'Gemini', cursor: 'Cursor',
     antigravity: 'Antigravity', hermes: 'Hermes', kimi: 'Kimi',
-    copilot: 'Copilot', grok: 'Grok', copilotchat: 'Copilot Chat',
+    copilot: 'Copilot', grok: 'Grok', freehand: 'Freehand', copilotchat: 'Copilot Chat',
     devin: 'Devin', 'devin-cli': 'Devin',
     opencode: 'OpenCode',
     eve: 'eve',

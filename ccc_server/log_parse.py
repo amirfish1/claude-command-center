@@ -677,7 +677,8 @@ def _initial_model_picker_picks():
     engines = [row["engine"] for row in _core._engines_installed().get("engines", [])
                if row.get("installed") and row.get("kind") == "spawn"
                and row.get("engine") in _core._ORCHESTRATION_SPAWN_ENGINES
-               and row.get("engine") not in disabled]
+               and row.get("engine") not in disabled
+               and row.get("enabled", True)]
     preferred = defaults.get("engine")
     engines.sort(key=lambda engine: engine != preferred)
     # One row of chips: the preferred engine, then the rest in catalog order

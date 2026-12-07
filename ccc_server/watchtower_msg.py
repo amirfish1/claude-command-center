@@ -2084,13 +2084,16 @@ def _inject_text_into_session_router(
     is_cursor = _core._is_cursor_session(session_id)
     is_hermes = _core._is_hermes_session(session_id)
     is_kimi = _core._is_kimi_session(session_id)
-    is_grok = _core._session_acp_harness(session_id) == "grok"
+    other_acp = None if is_kimi else _core._session_acp_harness(session_id)
+    is_grok = other_acp == "grok"
+    is_freehand = other_acp == "freehand"
     is_opencode = _core._is_opencode_session(session_id)
     is_devin_cli = _core._is_devin_cli_session(session_id)
     if (
         not is_codex
         and not is_kimi
         and not is_grok
+        and not is_freehand
         and not is_cursor
         and not is_hermes
         and not is_opencode
@@ -2424,7 +2427,7 @@ def _inject_text_into_session_router(
         return result
     if is_codex:
         return _core.resume_session_codex(session_id, text, **codex_send_options)
-    acp_harness = "kimi" if is_kimi else ("grok" if is_grok else None)
+    acp_harness = "kimi" if is_kimi else (other_acp if is_grok or is_freehand else None)
     if acp_harness:
         if (
             not _from_terminal_queue
@@ -4139,7 +4142,7 @@ def ask_session_and_wait(session_id, text, timeout_ms=30000, cwd=None, peer_send
             return routed
     if engine in ("codex", "gemini", "antigravity", "hermes", "opencode", "devin"):
         return _core.ask_engine_session_and_wait(session_id, text, timeout_ms, engine)
-    if engine in ("kimi", "grok"):
+    if engine in ("kimi", "grok", "freehand"):
         return _core._acp_ask_and_wait(engine, session_id, text, timeout_ms)
 
     # Live-tail short-circuit: if the target session has a running `claude`

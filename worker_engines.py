@@ -23,6 +23,8 @@ ASYNC_OPERATIONS = {
     ("kimi", "prompt"),
     ("grok", "spawn"),
     ("grok", "prompt"),
+    ("freehand", "spawn"),
+    ("freehand", "prompt"),
     ("devin", "prompt"),
     ("devin", "acp_spawn"),
     ("codex", "spawn"),
@@ -99,7 +101,7 @@ class EngineHost:
                 # execution, rather than in the restartable dashboard.
                 if not os.environ.get("CCC_CODEX_ACCOUNT_KEY"):
                     server._reattach_spawned_orphans(
-                        skip_engines=("kimi", "grok"),
+                        skip_engines=("kimi", "grok", "freehand"),
                         only_engines=("claude", "codex"),
                     )
         return self._module
@@ -184,7 +186,7 @@ class EngineHost:
                     live = live or legacy._codex_app_server_thread_is_active(
                         sid, start_if_needed=True
                     )
-            elif engine in ("kimi", "grok", "devin") and sid:
+            elif engine in ("kimi", "grok", "devin", "freehand") and sid:
                 legacy._acp_maybe_attach_on_view(engine, sid)
                 snap = legacy._acp_session_snapshot(engine, sid) or {}
                 live = snap.get("status") == "active"
@@ -250,13 +252,13 @@ class EngineHost:
             if item.get("pid") is not None
         }
         legacy._reattach_spawned_orphans(
-            skip_engines=("kimi", "grok"),
+            skip_engines=("kimi", "grok", "freehand"),
             only_engines=("claude", "codex"),
         )
         attached_acp = 0
         for entry in legacy._load_spawn_registry():
             harness = entry.get("engine") or ""
-            if harness not in ("kimi", "grok"):
+            if harness not in ("kimi", "grok", "freehand"):
                 continue
             sid = entry.get("session_id") or entry.get("resumed_sid")
             if not sid:
@@ -458,10 +460,10 @@ class EngineHost:
                 args.get("session_id") or "", args.get("text") or "",
                 engine=engine, local=True,
             )
-        if engine in ("kimi", "grok", "devin"):
+        if engine in ("kimi", "grok", "devin", "freehand"):
             if operation == "availability":
-                if engine == "devin":
-                    info = legacy._acp_resolve_bin("devin")
+                if engine in ("devin", "freehand"):
+                    info = legacy._acp_resolve_bin(engine)
                 else:
                     resolve = (
                         legacy._resolve_kimi_bin if engine == "kimi"
@@ -493,10 +495,11 @@ class EngineHost:
             if operation == "close_idle_conn":
                 return legacy._acp_close_idle_conn(engine)
             if operation == "spawn" and engine != "devin":
-                spawn_fn = (
-                    legacy.spawn_session_kimi if engine == "kimi"
-                    else legacy.spawn_session_grok
-                )
+                spawn_fn = {
+                    "kimi": legacy.spawn_session_kimi,
+                    "grok": legacy.spawn_session_grok,
+                    "freehand": legacy.spawn_session_freehand,
+                }[engine]
                 return spawn_fn(**args)
             if operation == "prompt":
                 return legacy._acp_prompt(
@@ -848,7 +851,7 @@ class EngineHost:
     @staticmethod
     def _async_state(legacy, engine, operation, sid, result, args=None):
         args = args if isinstance(args, dict) else {}
-        if engine in ("kimi", "grok", "devin"):
+        if engine in ("kimi", "grok", "devin", "freehand"):
             snap = legacy._acp_session_snapshot(engine, sid) or {}
             active = snap.get("status") == "active"
             return active, not active, {

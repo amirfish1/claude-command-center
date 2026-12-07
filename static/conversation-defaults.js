@@ -2001,7 +2001,7 @@
         return COMPACT_UNSUPPORTED_SOURCES;
       },
       NON_CLAUDE_SOURCES() {
-        const NON_CLAUDE_SOURCES = new Set(['codex', 'gemini', 'cursor', 'antigravity', 'pkood', 'kimi', 'grok', 'eve']);
+        const NON_CLAUDE_SOURCES = new Set(['codex', 'gemini', 'cursor', 'antigravity', 'pkood', 'kimi', 'grok', 'freehand', 'eve']);
         return NON_CLAUDE_SOURCES;
       },
       _convListRenderSig() {
@@ -2318,7 +2318,7 @@
         return _scheduledStreamTextEls;
       },
       _ENGINE_SVG_KEYS() {
-        const _ENGINE_SVG_KEYS = ['claude', 'codex', 'hermes', 'cursor', 'kimi', 'copilot', 'grok', 'copilotchat', 'devin', 'opencode', 'eve'];
+        const _ENGINE_SVG_KEYS = ['claude', 'codex', 'hermes', 'cursor', 'kimi', 'copilot', 'grok', 'freehand', 'copilotchat', 'devin', 'opencode', 'eve'];
         return _ENGINE_SVG_KEYS;
       },
       _engineSvgSpriteReady() {
@@ -2621,6 +2621,11 @@
       { id: 'grok-4.6', label: 'Grok 4.6' },
       { id: 'grok-4.5', label: 'Grok 4.5' },
     ],
+    freehand: [
+      { id: 'claude-opus-5-5', label: 'Claude Opus 5.5' },
+      { id: 'gpt-6-astra',     label: 'GPT-6 Astra' },
+      { id: 'gpt-5.6-sol',     label: 'GPT-5.6 Sol' },
+    ],
     droid: [
       { id: 'claude-opus-5-5',  label: 'Claude Opus 5.5' },
       { id: 'claude-opus-5',    label: 'Claude Opus 5' },
@@ -2653,6 +2658,7 @@
     devin: true,
     droid: true,
     grok: true,
+    freehand: true,
     aider: true,
     pi: true,
   };
@@ -2678,6 +2684,7 @@
     claude: sharedState.CLAUDE_REASONING_LEVELS,
     codex: sharedState.CODEX_REASONING_LEVELS,
     kimi: sharedState.CLAUDE_REASONING_LEVELS,
+    freehand: sharedState.CLAUDE_REASONING_LEVELS,
   };
         return REASONING_LEVELS_BY_ENGINE;
       },
@@ -2888,7 +2895,7 @@
       },
       ORCH_ENGINE_GLYPH() {
         const ORCH_ENGINE_GLYPH = {
-    claude: 'C', codex: 'X', antigravity: 'A', gemini: 'A', grok: 'G', devin: 'D',
+    claude: 'C', codex: 'X', antigravity: 'A', gemini: 'A', grok: 'G', devin: 'D', freehand: 'F',
     kimi: 'K', cursor: 'U', hermes: 'H', kilo: 'L', opencode: 'O', copilot: 'P',
   };
         return ORCH_ENGINE_GLYPH;
@@ -2930,7 +2937,7 @@
         return ORCH_BOOT_GRACE_S;
       },
       ORCH_ONE_SHOT_ENGINES() {
-        const ORCH_ONE_SHOT_ENGINES = new Set(['devin', 'cursor', 'gemini', 'grok', 'kilo', 'opencode', 'copilot']);
+        const ORCH_ONE_SHOT_ENGINES = new Set(['devin', 'cursor', 'gemini', 'grok', 'freehand', 'kilo', 'opencode', 'copilot']);
         return ORCH_ONE_SHOT_ENGINES;
       },
       ORCH_LANE_META_KEY() {
@@ -3355,7 +3362,7 @@
         return SPAWN_DEFAULT_OTHER;
       },
       _defaultModelsByEngine() {
-        const _defaultModelsByEngine = { claude: '', codex: 'gpt-5.6-terra', cursor: 'auto', antigravity: '', kilo: 'kilo/stepfun/step-3.7-flash:free', hermes: 'auto', kimi: 'kimi-code/k3', opencode: 'openrouter/anthropic/claude-sonnet-4.5', grok: 'grok-4.7' };
+        const _defaultModelsByEngine = { claude: '', codex: 'gpt-5.6-terra', cursor: 'auto', antigravity: '', kilo: 'kilo/stepfun/step-3.7-flash:free', hermes: 'auto', kimi: 'kimi-code/k3', opencode: 'openrouter/anthropic/claude-sonnet-4.5', grok: 'grok-4.7', freehand: '' };
         return _defaultModelsByEngine;
       },
       _spawnDefaultsLoaded() {
@@ -3380,6 +3387,9 @@
     codex_context_1m: false,
     codex_context_tokens: 250000,
     blockedModels: new Set(),
+    // Opt-in engines stay hidden until the server says they are on.
+    disabled_engines: ['freehand'],
+    experimental_engines: { freehand: false },
   };
         return spawnDefaultsState;
       },
@@ -4013,7 +4023,7 @@
       },
       MODEL_PICKER_ENGINE_GLYPHS() {
         const MODEL_PICKER_ENGINE_GLYPHS = {
-    claude: 'C', codex: 'X', antigravity: 'A', gemini: 'A', grok: 'G', devin: 'D',
+    claude: 'C', codex: 'X', antigravity: 'A', gemini: 'A', grok: 'G', devin: 'D', freehand: 'F',
     kimi: 'K', cursor: 'U', hermes: 'H', kilo: 'L', opencode: 'O', copilot: 'P',
   };
         return MODEL_PICKER_ENGINE_GLYPHS;
@@ -4153,6 +4163,8 @@
       install: 'curl -fsSL https://cli.devin.ai/install.sh | bash', login: 'devin auth login' },
     grok: { mono: 'Gk', cmd: 'grok', label: 'Grok', vendor: 'xAI', hue: 0, docs: 'https://x.ai/cli',
       install: 'curl -fsSL https://x.ai/cli/install.sh | bash', login: 'grok login' },
+    freehand: { mono: 'Fh', cmd: 'freehand', label: 'Freehand (experimental)', vendor: 'Microsoft · no approval prompts', hue: 205, docs: 'https://github.com/microsoft/FreeHand',
+      install: "uv tool install --python 3.12 'git+https://github.com/microsoft/FreeHand'", login: 'freehand login' },
     droid: { mono: 'Dr', cmd: 'droid', label: 'Droid', vendor: 'Factory', hue: 15, docs: 'https://docs.factory.ai/cli/getting-started/quickstart',
       install: 'curl -fsSL https://app.factory.ai/cli | sh' },
     aider: { mono: 'Ai', cmd: 'aider', label: 'Aider', vendor: 'Any provider', hue: 120, docs: 'https://aider.chat/docs/install.html',
