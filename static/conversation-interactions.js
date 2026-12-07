@@ -56,18 +56,21 @@ document.addEventListener('click', (ev) => {
       try { f2ManualOpen(cbPaneId); } catch (_) {}
       return;
     }
-    // Launch chip (and the dialog's Done button): toggle the follow-up
-    // config dialog. Open/closed lives in pane state so a re-rank can't
-    // slam it shut mid-choice.
+    // The launch chip toggles the config dialog. Keep it open across
+    // composer repaints while the user is choosing a configuration.
     const chip = ev.target && ev.target.closest && ev.target.closest('.f2c-panel [data-f2-chip]');
     if (chip) {
       const chipPanel = chip.closest('.f2c-panel');
       const chipPane = chipPanel && chipPanel.closest('.conv-pane');
       const chipPaneId = (chipPane && chipPane.getAttribute('data-pane-id')) || null;
-      const chipSt = sharedState.f2PaneState.get((0, sharedState.f2PaneKey)(chipPaneId));
+      const chipPaneKey = (0, sharedState.f2PaneKey)(chipPaneId);
+      const chipSt = sharedState.f2PaneState.get(chipPaneKey);
       if (chipSt) {
         ev.preventDefault();
         chipSt.configOpen = !chipSt.configOpen;
+        if (!chipSt.configOpen && sharedState.f2ManualPanes.get(chipPaneKey) === chipSt.sid) {
+          sharedState.f2ManualPanes.delete(chipPaneKey);
+        }
         try { (0, sharedState.f2RenderComposer)(chipPaneId, { force: true }); } catch (_) {}
         // Load the persisted usage history only when this chooser is opened.
         // The first render can use its local cache immediately; a resolved
