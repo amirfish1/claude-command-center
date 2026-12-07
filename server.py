@@ -54243,6 +54243,8 @@ def _doctor_auth_present(engine, onboarding_clis):
     cli_info = onboarding_clis.get(engine)
     if cli_info is not None:
         return bool(cli_info.get("logged_in")), "cli-login-check"
+    if engine == "freehand":
+        return _freehand_auth_present()
     if engine == "opencode":
         try:
             return bool(_opencode_configured_providers()), "opencode-auth-json"

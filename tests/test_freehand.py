@@ -180,3 +180,25 @@ def test_engine_list_reports_opt_in_state(freehand):
     assert row()["experimental"] is True and row()["enabled"] is False
     server._freehand_set_enabled(True)
     assert row()["enabled"] is True
+
+
+def test_health_row_reports_sign_in(freehand, monkeypatch):
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+
+    def signed_in():
+        return server._doctor_auth_present("freehand", {})[0]
+
+    config, store = freehand.home / "config.json", freehand.home / "auth.json"
+    assert signed_in() is False
+    store.write_text('{"active": "a", "accounts": {"a": {"refresh_token": "t", "plan_usage": true}}}')
+    assert signed_in() is True
+    store.write_text('{"api_keys": {"ANTHROPIC_API_KEY": "sk-ant-test-XXXX"}}')
+    assert signed_in() is False  # a key for another provider than the configured one
+    config.write_text('{"provider": "anthropic"}')
+    assert signed_in() is True
+    # An endpoint of the user's own may need no key: unknown, not signed out.
+    config.write_text('{"provider": "openai-chat", "api_base": "http://127.0.0.1:1/v1"}')
+    assert signed_in() is None
+    config.write_text("not json")
+    assert signed_in() is None

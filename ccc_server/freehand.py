@@ -98,6 +98,36 @@ def _freehand_read_json(path):
     return data if isinstance(data, dict) else {}
 
 
+def _freehand_auth_present():
+    """(True/False/None, source) for the engine health row, from Freehand's own
+    files. None means CCC cannot tell (a gateway, a local server, Copilot or
+    Google sign-in may need nothing it can see), so it is not reported as
+    signed out. Mirrors Freehand's own pre-session check; key values are never
+    returned or logged."""
+    config = _freehand_home() / "config.json"
+    settings = _freehand_read_json(config)
+    if config.exists() and not settings:
+        return None, "check-failed"
+    provider = str(settings.get("provider") or "openai-responses")
+    mode = str(settings.get("auth") or "auto")
+    if (provider not in ("openai-responses", "anthropic") or mode in ("none", "google")
+            or settings.get("api_base")):
+        return None, "no-probe-implemented"
+    store = _freehand_read_json(_freehand_home() / "auth.json")
+    if provider == "openai-responses" and mode in ("auto", "chatgpt"):
+        accounts = store.get("accounts")
+        active = accounts.get(str(store.get("active"))) if isinstance(accounts, dict) else None
+        if isinstance(active, dict) and active.get("refresh_token") and active.get("plan_usage"):
+            return True, "freehand-login"
+    if mode in ("auto", "api_key"):
+        default_env = "ANTHROPIC_API_KEY" if provider == "anthropic" else "OPENAI_API_KEY"
+        name = str(settings.get("api_key_env") or default_env)
+        saved = store.get("api_keys")
+        if os.environ.get(name) or (isinstance(saved, dict) and saved.get(name)):
+            return True, "freehand-api-key"
+    return False, "freehand-login"
+
+
 def _is_freehand_sid(sid):
     return bool(_FREEHAND_SID_RE.fullmatch(str(sid or "")))
 
