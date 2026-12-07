@@ -157,8 +157,17 @@ document.addEventListener('change', (ev) => {
         st.launch.effort = efforts[0] ? efforts[0].id : '';
       }
     }
-    // Repaint on every change so the chip label tracks the choice; the open
-    // dialog survives because configOpen lives in state, not the DOM.
+    // Model and effort change no other field, so leave the sheet in place: a
+    // repaint would tear the slider out from under a drag or arrow key.
+    if (kind !== 'engine') {
+      const label = panel.querySelector('.f2c-chip-label');
+      if (kind === 'model' && label) label.textContent = sel.selectedOptions[0]?.textContent || sel.value;
+      const chip = panel.querySelector('[data-f2-chip]');
+      if (chip) chip.title = 'Change engine, model, or effort';
+      return;
+    }
+    // A new engine rewrites the other fields; the open dialog survives
+    // because configOpen lives in state, not the DOM.
     try { (0, sharedState.f2RenderComposer)(paneId, { force: true }); } catch (_) {}
   });
   }

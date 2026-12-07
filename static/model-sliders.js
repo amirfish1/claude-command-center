@@ -1,8 +1,9 @@
-// Engine / model / effort pickers as stepped sliders.
+// Model / effort pickers as stepped sliders; engine pickers as an icon bar
+// with the selected engine's name beside it.
 //
 // The native <select> stays the source of truth: every caller keeps reading
 // and writing select.value, re-rendering options, and listening for 'change'.
-// This module only paints a slider next to each known select, hides the
+// This module only paints a control next to each known select, hides the
 // select visually (it keeps its layout `display`, so app code that shows and
 // hides it still decides whether the slider shows), and writes picks back
 // through select.value + a bubbling 'change' event.
@@ -18,6 +19,11 @@
   const EFFORT_IDS = ['convInputEffortSelect', 'spawnDefaultsEffort', 'spawnDefaultsWorkerEffort', 'fqConfigEffort'];
   const MAX_STOPS = 7;
   const EFFORT_SHORT = { '': 'Auto', minimal: 'Min', low: 'Low', medium: 'Med', high: 'High', xhigh: 'XHigh', max: 'Max', none: 'Off' };
+
+  const ENGINE_NAMES = { opencode: 'OpenCode' };
+  // Engines with their own mark in getEngineSvg(). The rest get a letter, so
+  // two engines never share the same generic icon.
+  const ENGINE_MARKS = ['claude', 'codex', 'hermes', 'cursor', 'kimi', 'copilot', 'grok', 'freehand', 'devin', 'opencode', 'antigravity'];
 
   const attached = new Map(); // select -> state
   const valueDesc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
@@ -127,6 +133,92 @@
     return stops;
   }
 
+  function engineName(opt) {
+    // Settings options append availability notes after " · ".
+    const text = opt.textContent.trim().split(' · ')[0];
+    return ENGINE_NAMES[opt.value] || cap(text);
+  }
+
+  function buildEngineUi(state) {
+    const root = el('div', 'ccc-engine-bar');
+    const seg = el('div', 'ccc-engine-seg');
+    seg.setAttribute('role', 'radiogroup');
+    seg.setAttribute('aria-label', state.select.getAttribute('aria-label') || 'Engine');
+    const name = el('span', 'ccc-engine-name');
+    root.append(seg, name);
+    Object.assign(state, { root, seg, name });
+    seg.addEventListener('click', event => {
+      const button = event.target.closest('button[data-value]');
+      if (!button) return;
+      event.preventDefault();
+      choose(state, state.stops.findIndex(s => s.value === button.dataset.value));
+    });
+    seg.addEventListener('keydown', event => {
+      const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key];
+      if (!step) return;
+      event.preventDefault();
+      const n = state.stops.length;
+      const next = (Math.max(0, state.index) + step + n) % n;
+      choose(state, next);
+      state.seg.children[next]?.focus();
+    });
+  }
+
+  function syncEngine(state) {
+    const { select } = state;
+    const stops = Array.from(select.options)
+      .filter(o => o.value === select.value || (!o.hidden && !o.disabled && !isSpecial(o.value)))
+      .map(o => ({ value: o.value, label: engineName(o), text: o.textContent.trim() }));
+    const index = stops.findIndex(s => s.value === select.value);
+    const usable = stops.length >= 1;
+    place(state, usable);
+    if (!usable) { state.sig = ''; return; }
+    const icon = window.cccEngineSvg;
+    const sig = (icon ? 'svg' : 'text') + stops.map(s => s.value + '\u0001' + s.label).join('\u0002');
+    if (sig !== state.sig) {
+      state.sig = sig;
+      state.seg.innerHTML = '';
+      stops.forEach(s => {
+        const button = el('button', 'ccc-engine-btn');
+        button.type = 'button';
+        button.dataset.value = s.value;
+        button.setAttribute('role', 'radio');
+        button.setAttribute('aria-label', s.label);
+        button.style.setProperty('--ccc-engine-color', 'var(--engine-' + (s.value || 'none') + ', var(--text))');
+        if (!s.value) {
+          button.classList.add('is-text');
+          button.textContent = 'Default';
+        } else if (icon && ENGINE_MARKS.includes(s.value)) {
+          button.innerHTML = icon(s.value);
+        } else {
+          button.textContent = s.label.charAt(0);
+        }
+        state.seg.append(button);
+      });
+    }
+    state.stops = stops;
+    state.index = index;
+    Array.from(state.seg.children).forEach((button, i) => {
+      button.setAttribute('aria-checked', i === index ? 'true' : 'false');
+      button.tabIndex = i === Math.max(0, index) ? 0 : -1;
+      button.disabled = select.disabled;
+    });
+    state.name.textContent = stops[index]?.label || '';
+    Array.from(state.seg.children).forEach((button, i) => { button.title = cap(stops[i].text); });
+    state.name.title = stops[index] ? cap(stops[index].text) : '';
+    state.root.title = select.title || '';
+  }
+
+  // Follow the select: same parent slot, right after it, same visibility.
+  function place(state, usable) {
+    const { select, root } = state;
+    if (root.previousSibling !== select) select.after(root);
+    const shown = usable && getComputedStyle(select).display !== 'none' && !select.hidden;
+    select.classList.toggle('ccc-slider-source', usable);
+    root.hidden = !shown;
+    root.classList.toggle('is-disabled', select.disabled);
+  }
+
   function el(tag, cls) {
     const node = document.createElement(tag);
     if (cls) node.className = cls;
@@ -217,19 +309,11 @@
   function sync(state) {
     const { select, kind } = state;
     if (!select.isConnected) { detach(select); return; }
-    if (kind === 'engine') {
-      select.dataset.cccEngine = select.value;
-      return;
-    }
+    if (kind === 'engine') { syncEngine(state); return; }
     const stops = readStops(select, kind);
     const index = stops.findIndex(s => s.value === select.value);
     const usable = stops.length >= 2 && stops.length <= MAX_STOPS && index >= 0;
-    // Follow the select: same parent slot, right after it, same visibility.
-    if (state.root.previousSibling !== select) select.after(state.root);
-    const shown = usable && getComputedStyle(select).display !== 'none' && !select.hidden;
-    select.classList.toggle('ccc-slider-source', usable);
-    state.root.hidden = !shown;
-    state.root.classList.toggle('is-disabled', select.disabled);
+    place(state, usable);
     if (!usable) { state.sig = ''; return; }
 
     const sig = stops.map(s => s.value + '\u0001' + s.label).join('\u0002');
@@ -287,12 +371,9 @@
     if (!kind) return;
     const state = { select, kind, stops: [], index: -1, sig: '' };
     attached.set(select, state);
-    if (kind === 'engine') {
-      select.classList.add('ccc-engine-pick');
-    } else {
-      buildUi(state);
-      select.after(state.root);
-    }
+    if (kind === 'engine') buildEngineUi(state);
+    else buildUi(state);
+    select.after(state.root);
     // Programmatic value writes fire no event; route them through a resync.
     Object.defineProperty(select, 'value', {
       configurable: true,
@@ -317,7 +398,7 @@
     state.root?.remove();
     delete select.value;
     delete select.selectedIndex;
-    select.classList.remove('ccc-slider-source', 'ccc-engine-pick');
+    select.classList.remove('ccc-slider-source');
     attached.delete(select);
   }
 
