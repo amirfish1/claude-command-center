@@ -202,6 +202,31 @@ def test_hot_cached_auth_chip_clears_when_transcript_recovers(tmp_path, monkeypa
     assert row["claude_auth_failed"]
 
 
+def test_a_recovered_transcript_clears_older_failed_rows(tmp_path, monkeypatch):
+    # A login repaired outside CCC writes no recovery time. One failed session
+    # answering again is the proof; rows that failed before it lose the chip.
+    monkeypatch.setattr(ca, "_CLAUDE_AUTH_RECOVERY_FILE", tmp_path / "auth-recovery.json")
+    monkeypatch.setattr(server, "_archive_session_is_live", lambda sid: False)
+    failure = _assistant("Not logged in", isApiErrorMessage=True, error="authentication_failed")
+    rows = []
+    for name in ("retried", "untouched"):
+        t = tmp_path / (name + ".jsonl")
+        t.write_text(json.dumps(failure) + "\n")
+        rows.append({"session_id": name, "engine": "claude", "claude_auth_failed": True,
+                     "jsonl_path": str(t), "mtime": 1790000000.0, "size": t.stat().st_size})
+    later = dict(rows[1], session_id="later", mtime=time.time())
+    reply = _assistant("Continuing", timestamp="2026-09-26T11:00:00Z")
+    reply["message"]["model"] = "claude-sonnet"
+    with open(rows[0]["jsonl_path"], "a") as f:
+        f.write(json.dumps(reply) + "\n")
+
+    server._rehydrate_archive_hot_rows(rows)
+    assert ca.claude_auth_recovered_at() == 1790420400.0
+    flags = {r["session_id"]: r["claude_auth_failed"]
+             for r in server._rehydrate_archive_hot_rows(rows + [later])}
+    assert flags == {"retried": False, "untouched": False, "later": True}
+
+
 def test_wrong_code_fails_without_echoing_it(fake_claude):
     first = ca.claude_auth_start()
     wrong = "wrongcode9999999999#stateabc"

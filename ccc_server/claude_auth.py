@@ -154,8 +154,26 @@ def claude_auth_row_still_failed(row, recovered_at):
                 if not event.get("isApiErrorMessage") and isinstance(msg, dict) and str(
                     msg.get("model") or ""
                 ).startswith("claude-"):
+                    # A real answer after the failure proves the login works,
+                    # however it was repaired (CCC, a terminal, another node's
+                    # dashboard). Record it so older failed rows clear too.
+                    try:
+                        _claude_auth_note_recovered(datetime.fromisoformat(
+                            event["timestamp"].replace("Z", "+00:00")).timestamp())
+                    except (KeyError, AttributeError, ValueError, OverflowError):
+                        pass
                     return False
     return not recovered_at or stamp > recovered_at
+
+
+def _claude_auth_note_recovered(when):
+    """Move the saved recovery time forward to ``when``; never backward."""
+    if not 0 < when <= time.time() or when <= claude_auth_recovered_at():
+        return
+    try:
+        _core._atomic_write_json(_CLAUDE_AUTH_RECOVERY_FILE, when)
+    except OSError as exc:
+        print(f"[claude-auth] could not save recovery timestamp: {type(exc).__name__}", file=sys.stderr)
 
 
 # ---------------------------------------------------------------------------
