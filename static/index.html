@@ -150,6 +150,7 @@
       // force-enables a flag for this page load without persisting.
       window.__CCC_FLAGS__ = f.preview || {};
       window.__CCC_FLAGS_META__ = f.preview_meta || [];
+      window.cccClaudeAuthRecoveredAt = Number(f.claude_auth_recovered_at || 0);
       try {
         const forced = new URLSearchParams(window.location.search || '').getAll('ff');
         forced.forEach(n => { if (n) window.__CCC_FLAGS__[n] = true; });

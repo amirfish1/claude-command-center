@@ -6,6 +6,7 @@ prints the authorize URL, reads the pasted code, writes its logged-in state.
 """
 
 import json
+import time
 import uuid
 
 import pytest
@@ -142,6 +143,7 @@ fi
     monkeypatch.delenv("CCC_CLAUDE_AUTH_USER", raising=False)
     monkeypatch.setattr(ca, "CLAUDE_AUTH_TMUX_SESSION", "ccc-claude-auth-test-" + uuid.uuid4().hex[:6])
     monkeypatch.setattr(ca, "_CLAUDE_AUTH_SUBMIT_WAIT_S", 10.0)
+    monkeypatch.setattr(ca, "_CLAUDE_AUTH_RECOVERY_FILE", tmp_path / "auth-recovery.json")
     ca._claude_auth_state.update(state="idle", attempt_id=None, url=None)
     yield state
     ca.claude_auth_cancel()
@@ -169,6 +171,35 @@ def test_full_login_flow(fake_claude):
     assert GOOD_CODE not in json.dumps(done)
     assert GOOD_CODE not in json.dumps(ca.claude_auth_public_state())
     assert not ca._claude_auth_session_alive()
+    assert ca.claude_auth_recovered_at() > 0
+    failed_at = (ca.claude_auth_public_state()["finished_at"] - 1) * 1000
+    assert ca.claude_auth_start(failed_at_ms=failed_at)["state"] == "succeeded"
+
+
+def test_historical_transcript_rechecks_current_login(fake_claude):
+    fake_claude.touch()
+    assert ca.claude_auth_start(failed_at_ms=1)["state"] == "succeeded"
+    assert not ca._claude_auth_session_alive()
+
+
+def test_hot_cached_auth_chip_clears_when_transcript_recovers(tmp_path, monkeypatch):
+    t = tmp_path / "cached.jsonl"
+    failure = _assistant("Not logged in", isApiErrorMessage=True, error="authentication_failed")
+    t.write_text(json.dumps(failure, separators=(",", ":")) + "\n")
+    row = {
+        "session_id": "cached", "engine": "claude", "claude_auth_failed": True,
+        "jsonl_path": str(t), "mtime": time.time(), "size": t.stat().st_size,
+    }
+    monkeypatch.setattr(ca, "_CLAUDE_AUTH_RECOVERY_FILE", tmp_path / "auth-recovery.json")
+    monkeypatch.setattr(server, "_archive_session_is_live", lambda sid: True)
+    assert server._rehydrate_archive_hot_rows([row])[0]["claude_auth_failed"]
+
+    reply = _assistant("Continuing after sign-in")
+    reply["message"]["model"] = "claude-sonnet"
+    with t.open("a") as f:
+        f.write(json.dumps(reply, separators=(",", ":")) + "\n")
+    assert not server._rehydrate_archive_hot_rows([row])[0]["claude_auth_failed"]
+    assert row["claude_auth_failed"]
 
 
 def test_wrong_code_fails_without_echoing_it(fake_claude):
@@ -213,3 +244,28 @@ def test_sidebar_list_projection_keeps_the_flag():
     # /api/conversations/list serializes only _ARCHIVE_LIST_FIELDS; a field
     # missing here silently never reaches the row chip.
     assert "claude_auth_failed" in server._ARCHIVE_LIST_FIELDS
+
+
+def test_conversation_event_labels_only_provider_auth_errors():
+    message = "Failed to authenticate: this login reached its time limit and cannot be renewed."
+    parsed = server._parse_conversation_event(
+        _assistant(message, isApiErrorMessage=True, error="authentication_failed"), 3)
+    assert parsed["auth_required"] == "claude"
+    assert "auth_required" not in server._parse_conversation_event(_assistant(message), 3)
+    assert "auth_required" not in server._parse_conversation_event(
+        _assistant(message, isApiErrorMessage=True, error="rate_limit"), 3)
+
+
+@pytest.mark.parametrize(("engine", "code", "error", "expected"), [
+    ("codex", "codex_app_spawn_failed", "unexpected status 401 Unauthorized", True),
+    ("cursor", "cursor_launch_failed", "Not authenticated. Run cursor-agent login.", True),
+    ("kimi", -32000, "Authentication required", True),
+    ("devin", -32000, "Internal server error", False),
+    ("cursor", "cursor_launch_failed", "You've hit your usage limit", False),
+    ("gemini", "gemini_launch_failed", "Not authenticated", False),
+])
+def test_spawn_auth_recovery_requires_specific_evidence(engine, code, error, expected):
+    result = {"ok": False, "engine": engine, "code": code, "error": error}
+    assert server._annotate_engine_auth_required(result).get("auth_recovery_engine") == (
+        engine if expected else None
+    )

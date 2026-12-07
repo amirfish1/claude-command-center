@@ -28,6 +28,16 @@
     opts = opts || {};
     const pane = paneByPaneId(paneId);
     const renderedConversationId = (pane && pane.conversationId) || state.currentConversation || '';
+    if (root.cccClaudeReauth && paneId === activePaneId() && !opts.cachedPreview
+        && !opts.prepending && !opts.provisionalOverlay
+        && events.some(ev => ev.auth_required === 'claude' || ev.claude_auth_verified)) {
+      const row = convRowForPane(paneId);
+      root.cccClaudeReauth.recoverTranscript(events, {
+        sessionId: row?.session_id || renderedConversationId,
+        nodeId: row?.node_id,
+        nodeName: row?.node_name,
+      });
+    }
     // A saved-copy preview is old data: never feed it to live freshness.
     if (!opts.isTruncated && !opts.cachedPreview) _ultraFreshFeed((pane && pane.currentSession && pane.currentSession.id) || renderedConversationId, events);
     if (pane && opts.isTruncated) {

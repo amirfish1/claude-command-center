@@ -321,11 +321,10 @@ _PREVIEW_FLAGS = {
         "desc": "Show the API list-price cost pill next to token usage in the input bar.",
     },
     "claude_reauth": {
-        "default": False,
+        "default": True,
         "label": "Claude re-authenticate",
-        "desc": "Show a Re-authenticate action when a session or node fails with "
-                "\"Failed to authenticate\" / \"Not logged in\", and run the "
-                "Claude Code login on that node (local or paired peer) from the browser.",
+        "desc": "Automatically start sign-in when the open Claude Code session reports "
+                "an authentication failure. Also show a Re-authenticate action for affected sessions.",
     },
     "idea_tickets": {
         "default": True,

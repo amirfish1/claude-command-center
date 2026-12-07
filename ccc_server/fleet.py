@@ -144,6 +144,7 @@ def _federation_sessions_inventory(limit=200):
     # append changed rows at the end), and the peer ships only `limit` rows,
     # so order by last activity here or recent sessions get cut (CCC-1216).
     rows = sorted(rows, key=_federation_row_activity, reverse=True)
+    recovered_at = _core.claude_auth_recovered_at()
     out = []
     for r in rows[: max(1, min(int(limit or 200), 1000))]:
         sid = r.get("session_id") or r.get("id")
@@ -169,7 +170,9 @@ def _federation_sessions_inventory(limit=200):
             "timestamp": r.get("mtime") or r.get("timestamp"),
             "model": r.get("model"),
             "parent_session_id": r.get("parent_session_id"),
-            "claude_auth_failed": bool(r.get("claude_auth_failed")),
+            "claude_auth_failed": bool(r.get("claude_auth_failed")) and (
+                not recovered_at or _federation_row_activity(r) > recovered_at
+            ),
             # Launch-time lane markers, so peers file `ccc run` helpers
             # under Other/Workers the same way the local list does.
             "spawned_lane": r.get("spawned_lane") or "",

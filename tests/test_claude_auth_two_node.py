@@ -43,6 +43,7 @@ fi
         script.chmod(0o755)
         cls.fleet.node_a.start(extra_env={"CCC_FF_CLAUDE_REAUTH": "1"})
         cls.fleet.node_b.start(extra_env={
+            "CCC_FF_CLAUDE_REAUTH": "0",
             "CCC_CLAUDE_BIN": str(script),
             "CCC_CLAUDE_AUTH_TMUX_SESSION": "ccc-claude-auth-e2e-" + uuid.uuid4().hex[:6],
         })

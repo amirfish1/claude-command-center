@@ -24720,6 +24720,7 @@ def _rehydrate_archive_hot_rows(rows, *, inputs=None, checkpoint=None):
         session_ids.discard("")
         inputs = _archive_hot_overlay_inputs(session_ids)
     _now_rehydrate = inputs.now
+    recovered_at = None
 
     # Codex names a thread seconds AFTER the spawn returns, and that name lands
     # in state_*.sqlite, which the corpus signature deliberately ignores (see
@@ -24736,6 +24737,10 @@ def _rehydrate_archive_hot_rows(rows, *, inputs=None, checkpoint=None):
         if not isinstance(raw, dict):
             continue
         row = dict(raw)
+        if row.get("claude_auth_failed"):
+            if recovered_at is None:
+                recovered_at = claude_auth_recovered_at()
+            row["claude_auth_failed"] = claude_auth_row_still_failed(row, recovered_at)
         # Bound the preview text here too, not only at row-build time: several
         # emitters (live-listing builder, persisted/incremental row stores,
         # non-Claude engines) ship the raw tail_meta value, so cached rows can
@@ -35536,6 +35541,10 @@ def _parse_conversation_event_unattributed(ev, line_num):
                 "is_sidechain": bool(ev.get("isSidechain")),
                 "blocks": blocks,
             }
+            if ev.get("isApiErrorMessage") is True and ev.get("error") in CLAUDE_AUTH_ERROR_CODES:
+                out_ev["auth_required"] = "claude"
+            elif not ev.get("isApiErrorMessage") and str(msg.get("model") or "").startswith("claude-"):
+                out_ev["claude_auth_verified"] = True
             if artifact is not None:
                 out_ev["presentation_artifact"] = artifact
             if artifact_error:
@@ -36879,6 +36888,42 @@ def _annotate_engine_not_installed(data, path):
             data["engine"] = engine
     except Exception:
         pass
+    return data
+
+
+_ENGINE_LOGIN_ARGS = {
+    "claude": ("auth", "login"),
+    "codex": ("login",),
+    "cursor": ("login",),
+    "antigravity": ("login",),
+    "kimi": ("login",),
+    "devin": ("auth", "login"),
+    "grok": ("login",),
+    "freehand": ("login",),
+}
+_ENGINE_AUTH_ERROR = re.compile(
+    r"^(?:(?:error|api error|s):\s*)?(?:"
+    r"not (?:authenticated|logged in|signed in)\b|"
+    r"(?:authentication|login|sign-in) (?:is )?required\b|"
+    r"failed to authenticate\b|"
+    r"unexpected status 401 unauthorized\b)",
+    re.I | re.M,
+)
+
+
+def _annotate_engine_auth_required(data, engine_hint=None):
+    """Mark sign-in failures on engines with a native CCC login command."""
+    if not isinstance(data, dict) or data.get("ok") is not False:
+        return data
+    engine = data.get("engine") or engine_hint
+    if not isinstance(engine, str) or engine not in _ENGINE_LOGIN_ARGS:
+        return data
+    code = data.get("code")
+    engine_error = code in (-32000, f"{engine}_launch_failed", "codex_app_spawn_failed")
+    if code in ("authentication_failed", "oauth_expired") or (
+        engine_error and _ENGINE_AUTH_ERROR.search(str(data.get("error") or ""))
+    ):
+        return {**data, "auth_recovery_engine": engine}
     return data
 
 
@@ -40412,6 +40457,7 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                 # Experimental toggles from the server registry.
                 "preview": _resolved_feature_flags(),
                 "preview_meta": _feature_flags_meta(),
+                "claude_auth_recovered_at": claude_auth_recovered_at(),
             })
         elif path == "/api/takeover/capabilities":
             # Protocol support, not a promise that any particular session is
@@ -52643,12 +52689,12 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
         # endpoints too and cannot run before the underlying spawn call.
         try:
             response_path = urllib.parse.urlparse(self.path).path.rstrip("/")
-            if (
-                status < 400
-                and self.command == "POST"
-                and re.match(r"^/api/sessions/spawn(?:-[a-z0-9-]+)?$", response_path)
-            ):
-                _publish_spawn_dashboard_event(data)
+            if self.command == "POST":
+                spawn = re.fullmatch(r"/api/sessions/spawn(?:-([a-z0-9-]+))?", response_path)
+                if spawn:
+                    data = _annotate_engine_auth_required(data, spawn.group(1))
+                    if status < 400:
+                        _publish_spawn_dashboard_event(data)
             if (
                 self.command == "POST"
                 and response_path.startswith(("/api/queue/", "/api/ux-fixes/", "/api/wt/queue/"))
@@ -54602,6 +54648,7 @@ def build_ccc_doctor():
 
 
 _ONBOARDING_LOGIN_LOCK = threading.Lock()
+_ONBOARDING_LOGIN_START_LOCK = threading.Lock()
 _ONBOARDING_LOGIN_SESSIONS = {}
 _ONBOARDING_LOGIN_MAX_BUFFER_CHARS = 200_000
 _ONBOARDING_LOGIN_RETAIN_SECONDS = 10 * 60
@@ -54620,21 +54667,19 @@ def _onboarding_login_timeout_seconds():
 def _onboarding_login_command(engine):
     """Resolve the CLI auth command used by inline onboarding login."""
     key = str(engine or "").strip().lower()
-    specs = {
-        "claude": (_resolve_claude_bin, ["auth", "login"]),
-        "codex": (_resolve_codex_bin, ["login"]),
-        "cursor": (_resolve_cursor_bin, ["login"]),
-        "antigravity": (_resolve_antigravity_bin, ["login"]),
-        "kimi": (_resolve_kimi_bin, ["login"]),
-        "devin": (_resolve_devin_bin, ["auth", "login"]),
-        "grok": (_resolve_grok_bin, ["login"]),
-        "freehand": (_locate_freehand_bin, ["login"]),
+    resolvers = {
+        "claude": _resolve_claude_bin,
+        "codex": _resolve_codex_bin,
+        "cursor": _resolve_cursor_bin,
+        "antigravity": _resolve_antigravity_bin,
+        "kimi": _resolve_kimi_bin,
+        "devin": _resolve_devin_bin,
+        "grok": _resolve_grok_bin,
+        "freehand": _locate_freehand_bin,
     }
-    spec = specs.get(key)
-    if not spec:
+    if key not in _ENGINE_LOGIN_ARGS:
         return {"ok": False, "error": f"Unknown engine: {engine}"}
-    resolver, extra_args = spec
-    info = resolver()
+    info = resolvers[key]()
     if not info.get("available"):
         return {
             "ok": False,
@@ -54642,7 +54687,7 @@ def _onboarding_login_command(engine):
             "code": info.get("code") or f"{key}_unavailable",
             "error": info.get("reason") or f"{key} CLI not found",
         }
-    argv = [info["bin"], *extra_args]
+    argv = [info["bin"], *_ENGINE_LOGIN_ARGS[key]]
     return {
         "ok": True,
         "engine": key,
@@ -54834,6 +54879,11 @@ def _onboarding_login_reader(session_id, master_fd, proc):
 
 def _start_onboarding_login_session(engine):
     """Start a short-lived PTY-backed login process for the onboarding modal."""
+    with _ONBOARDING_LOGIN_START_LOCK:
+        return _start_onboarding_login_session_locked(engine)
+
+
+def _start_onboarding_login_session_locked(engine):
     _cleanup_onboarding_login_sessions()
     command = _onboarding_login_command(engine)
     if not command.get("ok"):

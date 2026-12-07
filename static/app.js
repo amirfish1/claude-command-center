@@ -5581,6 +5581,19 @@
             if (key) _cccLocalSpawns.ids.add(key);
             const sid = String((d && d.session_id) || '');
             if (sid) _cccLocalSpawns.ids.add(sid);
+            if (d?.ok === false && d.auth_recovery_engine && opts.method?.toUpperCase() === 'POST'
+                && new URL(url, window.location.href).origin === window.location.origin) {
+              let launch = {};
+              try { launch = JSON.parse(opts.body || '{}') || {}; } catch (_) {}
+              const nodeId = launch.node || '';
+              if (d.auth_recovery_engine === 'claude') {
+                if (window.__CCC_FLAGS__?.claude_reauth) {
+                  window.cccClaudeReauth?.open({ nodeId, automatic: true });
+                }
+              } else if (!nodeId && !launch.codex_account_id && !launch.antigravity_account_id) {
+                startEngineAuthRecovery(d.auth_recovery_engine).catch(() => {});
+              }
+            }
           }).catch(() => {}).finally(() => { _cccLocalSpawns.inFlight--; });
         } catch (_) { _cccLocalSpawns.inFlight--; }
         return res;
@@ -23434,6 +23447,7 @@
     if (window.__cccTourActive) return; // FIRST FLIGHT tour owns the list DOM
     convs = filterGhIssues(convs);
     convs = (Array.isArray(convs) ? convs : []).filter(c => !_isOptimisticallyStartedIssueRow(c)).map(_applyLiveOverlayToRow);
+    window.cccClaudeReauth?.observeRows(convs);
     // Keep a matching session name ahead of a UUID hit in the final visible
     // list too. filterConversations() already does this, but this renderer
     // applies UUID prioritization again for every sidebar refresh.
@@ -55395,6 +55409,30 @@
       onbLoginSessions[engine].running = false;
       onbLoginSessions[engine].output = 'Could not start login process.';
       updateOnboardingLoginPanel(engine);
+    }
+  }
+
+  const engineAuthRecovering = new Set();
+  async function startEngineAuthRecovery(engine) {
+    if (engineAuthRecovering.has(engine) || onbLoginSessions[engine]?.running) return;
+    const connection = window.cccEngineConnection;
+    if (!connection?.open(engine)) return;
+    engineAuthRecovering.add(engine);
+    try {
+      let host = connection.loginHost(engine);
+      if (!host) {
+        await refreshEnginesHub({fresh: true});
+        host = document.querySelector('.engine-connection-panel[data-engine="' + CSS.escape(engine) + '"] #engineConnectionLoginHost');
+      }
+      if (host) {
+        await startInlineOnboardingLogin(engine, _engHubData?.onboarding?.clis?.[engine] || {}, host);
+        const panel = onbLoginSessions[engine]?.panel;
+        if (_engHubVisible() && panel?.isConnected) panel.scrollIntoView({block: 'start'});
+      } else {
+        showOpToast('Sign-in required. Open Engines to sign in to ' + engine + '.', 'err');
+      }
+    } finally {
+      engineAuthRecovering.delete(engine);
     }
   }
 

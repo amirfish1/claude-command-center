@@ -30,9 +30,11 @@ import re
 import shlex
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import uuid
+from datetime import datetime
 from pathlib import Path
 
 import federation
@@ -47,6 +49,8 @@ _CLAUDE_AUTH_TMUX_BUFFER = "ccc-claude-auth-code"
 _CLAUDE_AUTH_ATTEMPT_TTL_S = 15 * 60
 _CLAUDE_AUTH_URL_WAIT_S = 25.0
 _CLAUDE_AUTH_SUBMIT_WAIT_S = 45.0
+_CLAUDE_AUTH_RECOVERY_FILE = _core.COMMAND_CENTER_STATE_DIR / "claude-auth-recovery.json"
+CLAUDE_AUTH_ERROR_CODES = ("authentication_failed", "oauth_expired")
 
 # Synthetic API-error text Claude Code writes into the transcript when its
 # credentials are gone. Matched only against SHORT assistant text (see
@@ -105,11 +109,53 @@ def claude_auth_failed_from_meta(meta):
         return False
     api_error = meta.get("last_api_error")
     if api_error:
-        return str(api_error).lower() in ("authentication_failed", "oauth_expired")
+        return str(api_error).lower() in CLAUDE_AUTH_ERROR_CODES
     text = meta.get("last_assistant_text")
     if not isinstance(text, str) or len(text) > _CLAUDE_AUTH_SHORT_TEXT:
         return False
     return is_claude_auth_failure_text(text)
+
+
+def claude_auth_recovered_at():
+    """Last verified interactive login on this node, with no account details."""
+    try:
+        recovered = json.loads(_CLAUDE_AUTH_RECOVERY_FILE.read_text())
+    except (OSError, ValueError):
+        return 0
+    return recovered if type(recovered) in (int, float) and 0 < recovered <= time.time() else 0
+
+
+def claude_auth_row_still_failed(row, recovered_at):
+    """Recheck a flagged hot row using a bounded tail, even if its snapshot is stale."""
+    stamp = row.get("mtime") or row.get("modified") or 0
+    filename = row.get("jsonl_path")
+    if filename:
+        try:
+            st = Path(filename).stat()
+            changed = st.st_size != row.get("size") or st.st_mtime > stamp
+        except OSError:
+            changed = False
+        if changed:
+            from ccc_server.usage_limit import _tail_read_lines
+            for line in reversed(_tail_read_lines(filename, max_bytes=128 * 1024)):
+                try:
+                    event = json.loads(line)
+                except ValueError:
+                    continue
+                if not isinstance(event, dict) or event.get("type") != "assistant" or event.get("isSidechain"):
+                    continue
+                if event.get("isApiErrorMessage") and event.get("error") in CLAUDE_AUTH_ERROR_CODES:
+                    try:
+                        stamp = datetime.fromisoformat(event["timestamp"].replace("Z", "+00:00")).timestamp()
+                    except (KeyError, AttributeError, ValueError, OverflowError):
+                        return True
+                    break
+                msg = event.get("message")
+                if not event.get("isApiErrorMessage") and isinstance(msg, dict) and str(
+                    msg.get("model") or ""
+                ).startswith("claude-"):
+                    return False
+    return not recovered_at or stamp > recovered_at
 
 
 # ---------------------------------------------------------------------------
@@ -283,7 +329,7 @@ def claude_auth_smoke(timeout=90):
 # ---------------------------------------------------------------------------
 
 
-def claude_auth_start(force=False):
+def claude_auth_start(force=False, failed_at_ms=None):
     """Start (or return the in-flight) login attempt. Returns the authorize URL.
 
     Re-clicking Start while an attempt is waiting for its code hands back the
@@ -291,6 +337,22 @@ def claude_auth_start(force=False):
     the code the user is about to paste.
     """
     with _claude_auth_start_lock:
+        if isinstance(failed_at_ms, (int, float)) and not force:
+            state = claude_auth_public_state()
+            recovered_at = claude_auth_recovered_at()
+            if state["state"] == "succeeded":
+                recovered_at = max(recovered_at, state["finished_at"] or 0)
+            if 0 < failed_at_ms <= recovered_at * 1000:
+                return {"ok": True, "state": "succeeded", "recovered_at": recovered_at}
+            if state["state"] == "verifying":
+                return {"ok": False, "error": "verification_in_progress",
+                        "detail": "Another window is verifying this sign-in."}
+            # Status can still report a cached account immediately after an
+            # OAuth session expires. Prefer recent provider errors, but check
+            # current sign-in before reopening a login from an old transcript.
+            if time.time() - failed_at_ms / 1000 > _CLAUDE_AUTH_ATTEMPT_TTL_S:
+                if claude_auth_status(timeout=5).get("logged_in"):
+                    return {"ok": True, "state": "succeeded", "recovered_at": failed_at_ms / 1000}
         return _claude_auth_start_locked(force)
 
 
@@ -418,16 +480,21 @@ def claude_auth_submit(attempt_id, code, smoke=True):
                          logged_in=False)
         return {"ok": False, "error": "login_failed", "detail": detail, "status": status}
 
+    recovered_at = time.time()
     smoke_result = claude_auth_smoke() if smoke else None
-    _claude_auth_set(state="succeeded", error=None, finished_at=time.time(),
+    _claude_auth_set(state="succeeded", error=None, finished_at=recovered_at,
                      logged_in=True, email=status.get("email"))
+    try:
+        _core._atomic_write_json(_CLAUDE_AUTH_RECOVERY_FILE, recovered_at)
+    except OSError as exc:
+        print(f"[claude-auth] could not save recovery timestamp: {type(exc).__name__}", file=sys.stderr)
     try:
         _core._log_activity("CLAUDE_AUTH", "reauth",
                             f"logged_in=True smoke={'-' if smoke_result is None else smoke_result.get('ok')}")
     except Exception:
         pass
     return {"ok": True, "logged_in": True, "email": status.get("email"),
-            "auth_method": status.get("auth_method"), "smoke": smoke_result}
+            "auth_method": status.get("auth_method"), "smoke": smoke_result, "recovered_at": recovered_at}
 
 
 def claude_auth_cancel():
@@ -527,7 +594,8 @@ def claude_auth_handle(sub, data):
     if sub == "status":
         return claude_auth_overview(), 200
     if sub == "start":
-        return claude_auth_start(force=bool(data.get("force"))), 200
+        return claude_auth_start(force=bool(data.get("force")),
+                                 failed_at_ms=data.get("failed_at_ms")), 200
     if sub == "submit":
         result = claude_auth_submit(str(data.get("attempt_id") or ""),
                                     str(data.get("code") or ""),

@@ -16,6 +16,8 @@
   const FLAG = 'claude_reauth';
   let flagsLoaded = !!window.__CCC_FLAGS__;
   let flagsPromise = null;
+  const seenFailures = new Map();
+  const recoveredNodes = new Map();
 
   function flagOn() {
     try { return !!(window.__CCC_FLAGS__ || {})[FLAG]; } catch (_) { return false; }
@@ -29,6 +31,7 @@
         .then((r) => r.json())
         .then((f) => {
           window.__CCC_FLAGS__ = Object.assign({}, (f && f.preview) || {}, window.__CCC_FLAGS__ || {});
+          window.cccClaudeAuthRecoveredAt = Number(f?.claude_auth_recovered_at || 0);
           try {
             new URLSearchParams(window.location.search || '').getAll('ff')
               .forEach((n) => { if (n) window.__CCC_FLAGS__[n] = true; });
@@ -80,9 +83,61 @@
     document.head.appendChild(st);
   }
 
+  function recoveredAt(nodeId) {
+    return Math.max(recoveredNodes.get(nodeId || '') || 0,
+      nodeId ? 0 : window.cccClaudeAuthRecoveredAt || 0);
+  }
+
+  function noteRecovered(nodeId, epoch) {
+    const key = nodeId || '';
+    if (!(epoch > recoveredAt(key))) return;
+    recoveredNodes.set(key, epoch);
+    document.querySelectorAll('[data-role="claude-reauth"]').forEach(chip => {
+      if ((chip.dataset.nodeId || '') === key && Number(chip.dataset.authFailureAt) <= epoch) chip.remove();
+    });
+  }
+
+  function failureAt(row) {
+    const stamp = row.mtime || row.modified || row.timestamp;
+    return typeof stamp === 'number' ? stamp : (Date.parse(stamp) || 0) / 1000;
+  }
+
+  function observeRows(rows) {
+    if (!flagOn()) return;
+    const latest = new Map();
+    for (const row of rows) {
+      if (row.engine !== 'claude' || row.claude_auth_failed || row.last_event_type !== 'assistant'
+          || !row.last_assistant_text || !String(row.model || '').startsWith('claude-')) continue;
+      const nodeId = row.node_id || '';
+      latest.set(nodeId, Math.max(latest.get(nodeId) || 0, failureAt(row)));
+    }
+    latest.forEach((epoch, nodeId) => noteRecovered(nodeId, epoch));
+  }
+
+  function recoverTranscript(events, { sessionId, nodeId, nodeName }) {
+    if (!flagOn() || !sessionId) return;
+    let index = events.length - 1;
+    while (index >= 0 && (events[index].type !== 'assistant' || events[index].is_sidechain)) index--;
+    const latest = events[index];
+    if (!latest) return;
+    const failedAt = Date.parse(latest.ts);
+    if (!Number.isFinite(failedAt)) return;
+    if (latest.auth_required !== 'claude') {
+      if (latest.claude_auth_verified) noteRecovered(nodeId, failedAt / 1000);
+      return;
+    }
+    if (failedAt / 1000 <= recoveredAt(nodeId)) return;
+    const key = nodeId || 'local';
+    if (failedAt <= (seenFailures.get(key) || 0)) return;
+    if (open({ nodeId, nodeName, failedAt, automatic: true })) {
+      seenFailures.set(key, failedAt);
+    }
+  }
+
   /* open({nodeId, nodeName, sessionIds}) — nodeId '' means this node. */
   function open(opts) {
     opts = opts || {};
+    if (document.querySelector('.ccc-reauth-backdrop')) return false;
     injectStyle();
     const nodeId = opts.nodeId || '';
     const nodeName = opts.nodeName || (nodeId ? nodeId.slice(0, 8) : 'this machine');
@@ -94,17 +149,16 @@
     bd.className = 'ccc-reauth-backdrop';
     bd.innerHTML = '<div class="ccc-reauth-box" role="dialog" aria-modal="true" aria-label="Re-authenticate Claude Code">'
       + '<h3>Re-authenticate Claude Code on ' + esc(nodeName) + '</h3>'
-      + '<p>Claude Code on this node lost its login ("Failed to authenticate"). '
-      + 'CCC runs <code>claude auth login</code> there; you approve in your browser and paste the code back here.</p>'
+      + '<p>Claude Code needs a fresh sign-in. Approve access in your browser and paste the one-time code here.</p>'
       + (sessionIds.length ? '<p>' + sessionIds.length + ' stuck session' + (sessionIds.length === 1 ? '' : 's')
         + ' will be told to retry once it works.</p>' : '')
       + '<div data-step="start"><div class="ccc-reauth-row">'
       + '<button type="button" data-act="close">Cancel</button>'
       + '<button type="button" class="primary" data-act="start">Start sign-in</button></div></div>'
       + '<div data-step="code" hidden>'
-      + '<p>1. Approve in the sign-in tab (<a data-role="url" target="_blank" rel="noopener noreferrer">open it again</a>).<br>'
+      + '<p>1. <a data-role="url" target="_blank" rel="noopener noreferrer">Open Claude sign-in</a> and approve access.<br>'
       + '2. Copy the code the page shows and paste it here:</p>'
-      + '<input type="text" data-role="code" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="code#state">'
+      + '<input type="password" data-role="code" aria-label="One-time sign-in code" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="code#state">'
       + '<div class="ccc-reauth-row">'
       + '<button type="button" data-act="cancel">Cancel</button>'
       + '<button type="button" class="primary" data-act="submit">Submit code</button></div></div>'
@@ -133,17 +187,25 @@
       close();
     }
 
-    async function start() {
+    async function start(automatic = false) {
       if (busy) return;
       busy = true;
       // Open the tab inside the click so popup blockers allow it; point it at
       // the URL once the node has printed one.
       let tab = null;
-      try { tab = window.open('', '_blank'); } catch (_) { tab = null; }
+      try { if (!automatic) tab = window.open('', '_blank'); } catch (_) { tab = null; }
       msg('Starting claude auth login on ' + nodeName + '…');
       $('[data-act="start"]').disabled = true;
-      const d = await post('start', { node_id: nodeId }).catch((e) => ({ ok: false, detail: String(e) }));
+      $('[data-act="close"]').disabled = true;
+      const d = await post('start', { node_id: nodeId, failed_at_ms: automatic ? opts.failedAt : undefined })
+        .catch((e) => ({ ok: false, detail: String(e) }));
       busy = false;
+      $('[data-act="close"]').disabled = false;
+      if (automatic && d.ok && d.state === 'succeeded' && !d.url) {
+        noteRecovered(nodeId, Number(d.recovered_at || 0));
+        close();
+        return;
+      }
       if (!d.ok || !d.url) {
         if (tab) try { tab.close(); } catch (_) {}
         $('[data-act="start"]').disabled = false;
@@ -156,8 +218,8 @@
       }
       $('[data-role="url"]').href = d.url;
       step('code');
-      msg(tab ? 'Sign-in page opened in a new tab.' : 'Popup blocked: use "open it again" above.');
-      $('[data-role="code"]').focus();
+      msg(tab ? 'Sign-in page opened in a new tab.' : 'Sign-in is ready.');
+      (tab ? $('[data-role="code"]') : $('[data-role="url"]')).focus();
     }
 
     async function submit() {
@@ -167,8 +229,8 @@
       if (!code) { msg('Paste the code from the sign-in page first.', 'err'); return; }
       busy = true;
       $('[data-act="submit"]').disabled = true;
-      msg('Verifying on ' + nodeName + ' (claude auth status, then a test prompt; up to a minute)…');
-      const d = await post('submit', { node_id: nodeId, attempt_id: attemptId, code: code })
+      msg('Verifying sign-in on ' + nodeName + '…');
+      const d = await post('submit', { node_id: nodeId, attempt_id: attemptId, code: code, smoke: !opts.automatic })
         .catch((e) => ({ ok: false, detail: String(e) }));
       input.value = '';
       busy = false;
@@ -182,6 +244,9 @@
         return;
       }
       let text = 'Logged in' + (d.email ? ' as ' + d.email : '') + '.';
+      if (opts.automatic) text += ' You can retry your last message.';
+      noteRecovered(nodeId, Number(d.recovered_at || 0));
+      document.querySelector('.fleet-reauth-btn[data-node-id="' + CSS.escape(nodeId) + '"]')?.remove();
       if (d.smoke) text += d.smoke.ok ? ' Test prompt answered.' : ' Test prompt failed: ' + (d.smoke.detail || '') + '.';
       attemptId = null;
       if (sessionIds.length) {
@@ -196,7 +261,7 @@
     bd.addEventListener('click', (e) => {
       if (e.target === bd && !busy) { cancelAndClose(); return; }
       const act = e.target && e.target.getAttribute && e.target.getAttribute('data-act');
-      if (!act) return;
+      if (!act || busy) return;
       if (act === 'start') start();
       else if (act === 'submit') submit();
       else if (act === 'cancel') cancelAndClose();
@@ -204,13 +269,19 @@
       else if (act === 'close') close();
     });
     $('[data-role="code"]').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
+    if (opts.automatic) start(true);
+    return true;
   }
 
   // ── Dashboard row chip ─────────────────────────────────────────────────
   function rowChipHtml(row) {
     if (!row || !row.claude_auth_failed || !flagOn()) return '';
+    const stamp = failureAt(row);
+    if (recoveredAt(row.node_id) > 0 && stamp <= recoveredAt(row.node_id)) return '';
     return '<button type="button" class="conv-reauth-chip" data-role="claude-reauth"'
       + ' data-session-id="' + esc(row.session_id || row.id || '') + '"'
+      + ' data-node-id="' + esc(row.node_id || '') + '" data-node-name="' + esc(row.node_name || '') + '"'
+      + ' data-auth-failure-at="' + stamp + '"'
       + ' title="Claude Code is not logged in on this machine. Re-authenticate and tell stuck sessions to retry.">'
       + 'Re-authenticate</button>';
   }
@@ -222,9 +293,11 @@
     if (!chip) return;
     e.preventDefault();
     e.stopPropagation();
+    const nodeId = chip.getAttribute('data-node-id') || '';
     const ids = Array.from(document.querySelectorAll('[data-role="claude-reauth"][data-session-id]'))
+      .filter(el => (el.dataset.nodeId || '') === nodeId)
       .map((el) => el.getAttribute('data-session-id'));
-    open({ nodeId: chip.getAttribute('data-node-id') || '', nodeName: chip.getAttribute('data-node-name') || '', sessionIds: ids });
+    open({ nodeId, nodeName: chip.dataset.nodeName || '', sessionIds: ids });
   }, true);
 
   // ── Fleet health strip: node-level button ──────────────────────────────
@@ -237,11 +310,13 @@
       data = await r.json();
     } catch (_) { return; }
     const byNode = {};
+    const selfId = ((data && data.nodes) || []).filter((n) => n.self).map((n) => n.node_id)[0] || '';
     ((data && data.sessions) || []).forEach((s) => {
       if (!s.claude_auth_failed || !s.node_id) return;
+      const recovered = recoveredAt(s.node_id === selfId ? '' : s.node_id);
+      if (recovered > 0 && failureAt(s) <= recovered) return;
       (byNode[s.node_id] = byNode[s.node_id] || []).push(s.session_id);
     });
-    const selfId = ((data && data.nodes) || []).filter((n) => n.self).map((n) => n.node_id)[0] || '';
     stripEl.querySelectorAll('[data-fleet-node-id]').forEach((chip) => {
       const nid = chip.getAttribute('data-fleet-node-id');
       const old = chip.querySelector('.fleet-reauth-btn');
@@ -251,6 +326,7 @@
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'fleet-reauth-btn';
+      btn.dataset.nodeId = nid === selfId ? '' : nid;
       btn.textContent = 'Re-authenticate (' + ids.length + ')';
       btn.title = ids.length + ' session' + (ids.length === 1 ? '' : 's') + ' on this node stopped with a Claude Code auth failure';
       btn.addEventListener('click', () => open({
@@ -262,5 +338,5 @@
     });
   }
 
-  window.cccClaudeReauth = { open: open, rowChipHtml: rowChipHtml, decorateFleetNodes: decorateFleetNodes, ensureFlags: ensureFlags };
+  window.cccClaudeReauth = { open, observeRows, recoverTranscript, rowChipHtml, decorateFleetNodes, ensureFlags };
 })();
