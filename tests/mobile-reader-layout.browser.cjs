@@ -1,5 +1,6 @@
 const respondConversationAsset = require('./conversation-assets.cjs');
 // Opt-in geometry regression: CCC_MOBILE_READER_TEST_URL=http://127.0.0.1:8091 node tests/mobile-reader-layout.browser.cjs
+// Set CCC_MOBILE_READER_ONLY=1 to check phone reader geometry without Home fixtures.
 // API responses are disposable; no session messages or preferences are sent.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -72,11 +73,11 @@ const fixture = `
     });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    for (const width of [375, 390, 430, 700, 701, 1440]) {
+    for (const width of (process.env.CCC_MOBILE_READER_ONLY === '1' ? [375, 390, 430, 700] : [375, 390, 430, 700, 701, 1440])) {
       await page.setViewport({width, height:900, isMobile:width<=1200, hasTouch:width<=1200});
       await page.goto(base + '/', {waitUntil:'domcontentloaded'});
       await page.waitForSelector('.conv-scroll-end-btn');
-      await page.waitForFunction(() => !!document.querySelector('.ccc-side-nav'));
+      await page.waitForFunction(() => typeof window.__mobileReaderTest === 'function');
       await page.evaluate(() => window.__mobileReaderTest());
       await page.waitForFunction(() => getComputedStyle(document.querySelector('.main')).transform === 'matrix(1, 0, 0, 1, 0, 0)' || getComputedStyle(document.querySelector('.main')).transform === 'none');
       const geometry = await page.evaluate(() => {
@@ -84,7 +85,7 @@ const fixture = `
         const rect = el => el.getBoundingClientRect().toJSON();
         return {
           width:innerWidth, main:rect(document.querySelector('.main')),
-          railVisible:getComputedStyle(document.querySelector('.ccc-side-nav')).display !== 'none',
+          railVisible:!!document.querySelector('.ccc-side-nav') && getComputedStyle(document.querySelector('.ccc-side-nav')).display !== 'none',
           passedVisible:getComputedStyle(document.getElementById('localCiMobileReader')).display !== 'none',
           buttons:[...document.querySelectorAll('#conversationsView + .conv-transcript-nav > :is(.conv-scroll-end-btn, .conv-scroll-next-btn, .conv-scroll-last-btn, .conv-scroll-segment-btn)')].map(rect),
           transcript:rect(document.getElementById('conversationsView')),
@@ -112,6 +113,9 @@ const fixture = `
         const sorted = [...geometry.buttons].sort((a,b) => a.left-b.left);
         for (let i=1; i<sorted.length; i++) assert.ok(sorted[i].left >= sorted[i-1].right, 'controls do not overlap');
         assert.ok(geometry.back.width >= 44);
+        assert.equal(await page.$eval('.event.assistant', el => getComputedStyle(el).paddingTop), '6px', 'no empty action gutter');
+        assert.equal(await page.$eval('.event.user_text', el => getComputedStyle(el).paddingTop), '8px', 'compact bubble padding');
+        assert.ok(await page.$eval('#convToolbar', el => el.getBoundingClientRect().height) <= 50, 'phone header stays compact');
         if (width === 390) await page.screenshot({path:'/tmp/ccc-mobile-reader-after.png'});
         for (const outcome of ['active', 'failure']) {
           assert.equal(await page.evaluate(outcome => {
@@ -162,9 +166,11 @@ const fixture = `
             goal:rect(document.querySelector('.conv-goal-strip')),
             hittable:hittable(button, send),
             moreHittable:hittable(more, moreBox), moreBottom:moreBox.bottom,
-            scrolling:input.scrollHeight > input.clientHeight};
+            scrolling:input.scrollHeight > input.clientHeight,
+            navHeight:document.querySelector('#conversationsView + .conv-transcript-nav').getBoundingClientRect().height};
         });
         assert.equal(keyboard.main.top, 24);
+        assert.equal(keyboard.navHeight, 0, 'typing returns the navigation row to the transcript');
         assert.ok(keyboard.input.height > 20, 'draft keeps usable height');
         assert.ok(keyboard.input.bottom <= 328, 'draft above keyboard accessory bar');
         assert.ok(keyboard.send.bottom <= 328, 'Submit above keyboard');
@@ -185,13 +191,19 @@ const fixture = `
           visualViewport.dispatchEvent(new Event('resize'));
         });
         await page.waitForFunction(() => document.documentElement.style.getPropertyValue('--app-vh') === '900px');
+        assert.ok(await page.$eval('#conversationsView + .conv-transcript-nav', el => el.getBoundingClientRect().height) >= 52, 'navigation returns after keyboard dismissal');
         assert.ok(await page.$eval('#convInput', el => el.getBoundingClientRect().height) > keyboard.input.height, 'expanded draft regains space after dismissal');
         if (width === 375) {
           assert.equal(await page.$eval('.conv-presentation-toolbar', el => getComputedStyle(el).visibility), 'visible');
         }
+        // Focused reader run excludes unrelated Home/app-menu fixtures.
+        if (process.env.CCC_MOBILE_READER_ONLY === '1') {
+          console.log('PASS phone reader width ' + width);
+          continue;
+        }
         await page.click('#mobileBackBtn');
         assert.equal(await page.evaluate(() => document.body.classList.contains('mobile-show-main')), false, 'Back returns to list');
-        assert.equal(await page.$eval('.ccc-side-nav', el => getComputedStyle(el).display), 'none', 'home has no desktop rail');
+        assert.equal(await page.evaluate(() => !document.querySelector('.ccc-side-nav') || getComputedStyle(document.querySelector('.ccc-side-nav')).display === 'none'), true, 'home has no desktop rail');
         for (const key of ['coding', 'smallbugs', 'workers']) {
           assert.equal(await page.$eval('#mobileBottomNav > [data-mobile-nav="'+key+'"]', el => getComputedStyle(el).display !== 'none'), true, key + ' bottom button');
         }

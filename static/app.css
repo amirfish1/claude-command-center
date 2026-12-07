@@ -37582,3 +37582,45 @@ body.has-start-view #popoutSidePanelBtn { display: none; }
   .ccc-start-btn { grid-column: 1 / -1; width: 100%; min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) { .ccc-start-card, .ccc-start-btn { transition: none; } }
+
+/* Give keyboard-constrained phones room to read. Transcript navigation returns
+   on blur/dismissal; keep the composer and header actions as 44px targets. */
+@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
+  body:not(.ccc-simple-mode) #convToolbar {
+    padding: 2px 8px;
+    min-height: 48px;
+  }
+  body:not(.ccc-simple-mode) #convToolbar #mobileBackBtn {
+    flex-basis: 44px;
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
+  body:not(.ccc-simple-mode) #convToolbar button.mobile-actions-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .ccc-software-keyboard-open .conv-pane:has(> .conv-input-bar:focus-within) > .conv-transcript-nav {
+    display: none !important;
+  }
+}
+
+/* Phone transcripts: remove empty action gutters, not text or tap targets. */
+@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
+  body .conv-pane .conversations-view .event.assistant:not(:has(.assistant-message-actions)) {
+    padding-top: 6px !important;
+    margin-bottom: 4px;
+  }
+  body .conv-pane .conversations-view .event.assistant:not(:has(.assistant-message-actions)) > .msg-ts,
+  body .conv-pane .conversations-view .event.assistant:not(:has(.assistant-message-actions)) > .line-num {
+    position: static;
+    float: right;
+  }
+  body:not(.conv-compact) .conv-pane .conversations-view > .event.user_text:not(.peer-message):not(.is-pinned-in-sticky) {
+    margin-block: 8px;
+    padding-block: 8px !important;
+  }
+  .conv-pane .conversations-view .assistant-text > :first-child { margin-top: 0; }
+  .conv-pane .conversations-view .assistant-text > :last-child { margin-bottom: 0; }
+}
