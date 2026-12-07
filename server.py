@@ -8864,6 +8864,20 @@ def _codex_default_model():
     env_model = _clean_spawn_default_model(os.environ.get("CCC_CODEX_MODEL"))
     if env_model and not _model_policy_blocks(env_model):
         return env_model
+
+    # Track the newest visible Sol release without selecting a different tier.
+    latest_sol = ((), "")
+    for row in _codex_models_cache_records():
+        model = row["id"]
+        family_version = _model_discovery.model_family_version("codex", model)
+        if not family_version or family_version[0] != "sol":
+            continue
+        version = family_version[1]
+        if version > latest_sol[0] and not _retired_picker_model(model) and not _model_policy_blocks(model):
+            latest_sol = (version, model)
+    if latest_sol[1]:
+        return latest_sol[1]
+
     if not _model_policy_blocks("gpt-5.6-terra"):
         return "gpt-5.6-terra"
     return _first_allowed_curated_model("codex")
@@ -10893,8 +10907,8 @@ def _load_spawn_defaults_unlocked(*, persist=True):
     A missing file (first-ever run) is seeded once from factory literals and
     persisted; a file that predates a newly added engine gets that one key
     backfilled and re-saved. Beyond that one-time migration, this function
-    never substitutes a factory value for a blank one the user explicitly
-    set — the file is authoritative.
+    preserves explicit values, including blanks. A retired Codex session
+    model resolves to the current default so it remains launchable.
     """
     defaults = _factory_spawn_defaults()
     try:
@@ -10925,7 +10939,7 @@ def _load_spawn_defaults_unlocked(*, persist=True):
             if norm not in _ORCHESTRATION_SPAWN_ENGINES:
                 continue
             model = _clean_spawn_default_model(value)
-            if len(model) <= 200:
+            if len(model) <= 200 and not (norm == "codex" and _retired_picker_model(model)):
                 models[norm] = model
     reasoning_effort = _validate_reasoning_effort(
         raw.get("reasoning_effort") or raw.get("effort"), engine,

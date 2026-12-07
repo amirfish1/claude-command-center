@@ -111,6 +111,33 @@ class TestModelPolicy(_PolicyFixture):
         self.block("gpt-5.6-terra", "gpt-6-astra")
         self.assertNotIn(server._codex_default_model(), ("gpt-5.6-terra", "gpt-6-astra"))
 
+    def test_retired_codex_default_resolves_to_current_sol_for_display_and_launch(self):
+        self.write_defaults(codex="gpt-6.1-sol")
+        saved = self.defaults.read_text()
+        self.codex_home.mkdir()
+        (self.codex_home / "models_cache.json").write_text(json.dumps({"models": [
+            {"slug": "gpt-6.1-sol", "visibility": "list"},
+            {"slug": "gpt-6.3-astra", "visibility": "list"},
+            {"slug": "gpt-6.3-sol", "visibility": "hide"},
+            {"slug": "gpt-6.2-sol", "visibility": "list"},
+        ]}))
+
+        self.assertEqual(server._load_spawn_defaults()["models"]["codex"], "gpt-6.2-sol")
+        self.assertEqual(server._spawn_request_engine_and_model({"engine": "codex"}),
+                         ("codex", "gpt-6.2-sol"))
+        self.assertEqual(self.defaults.read_text(), saved)
+        self.assertEqual(server._factory_spawn_defaults()["models"]["codex"], "gpt-6.2-sol")
+
+        self.write_defaults(codex="gpt-6-luna")
+        self.assertEqual(server._load_spawn_defaults()["models"]["codex"], "gpt-6-luna")
+        self.assertEqual(server._spawn_request_engine_and_model({
+            "engine": "codex", "model": "gpt-6.1-terra",
+        }), ("codex", "gpt-6.1-terra"))
+
+        self.write_defaults(codex="gpt-6.1-sol")
+        self.block("gpt-6.2-sol")
+        self.assertEqual(server._load_spawn_defaults()["models"]["codex"], "gpt-5.6-terra")
+
     def test_inherited_spawn_default_is_substituted_not_rejected(self):
         self.write_defaults(codex="gpt-6-astra")
         self.assertEqual(server._spawn_model_for_engine("codex"), "gpt-6-astra")

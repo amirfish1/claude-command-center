@@ -3585,7 +3585,7 @@ class TestServerImports(unittest.TestCase):
             old_file = server.SPAWN_DEFAULTS_FILE
             server.SPAWN_DEFAULTS_FILE = pathlib.Path(td) / "spawn-defaults.json"
             try:
-                with mock.patch.dict(os.environ, {}, clear=True):
+                with mock.patch.dict(os.environ, {"CODEX_HOME": td}, clear=True):
                     self.assertEqual(server._spawn_fallback_model_for_engine("codex"), "gpt-5.6-terra")
                     defaults = server._load_spawn_defaults()
                     self.assertEqual(defaults["models"]["codex"], "gpt-5.6-terra")
