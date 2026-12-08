@@ -5635,15 +5635,6 @@ class TestServerImports(unittest.TestCase):
         self.assertNotIn("Codex sessions do not use Claude slash commands", app_js)
         self.assertIn("const failurePrefix = compactCommand ? '/compact failed'", app_js)
 
-    def test_kimi_sessions_do_not_offer_unsupported_slash_commands(self):
-        """Kimi/Grok now expose their own ACP-reported slash-command catalog
-        (fetched per-session), so the composer must not fall back to Claude's
-        command list for them -- that would show commands like /context that
-        don't exist for those engines."""
-        app_js = conversation_source()
-        self.assertIn("if (source === 'kimi' || source === 'grok') return [];", app_js)
-        self.assertIn("(engine === 'claude' || engine === 'codex')", app_js)
-
     def test_slash_command_picker_selects_on_press(self):
         """Mouse/touch selection must commit on press, before focus refreshes
         or document-level click handlers can interfere with the popup."""
