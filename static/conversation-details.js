@@ -4861,6 +4861,8 @@
       const detail = { wall_ms: Math.round(callAt) };
       const recent = performance.getEntriesByName?.('ccc-recent-sessions-ready', 'mark')?.[0];
       if (recent && recent.startTime <= callAt) detail.recent_sessions_ms = Math.round(recent.startTime);
+      const parser = performance.getEntriesByName?.('ccc-document-parser-start', 'mark')?.[0];
+      if (parser && parser.startTime <= callAt) detail.html_parser_ms = Math.round(parser.startTime);
 
       if (popout) detail.popout = popout.slice(0, 40);
       try {
@@ -4871,8 +4873,20 @@
           // CCC-718: split the document's time so a slow boot names its
           // phase: service-worker start, new connection, first byte, body.
           detail.ttfb_ms = Math.round(nav.responseStart);
+          if (nav.fetchStart > 0) detail.html_fetch_ms = Math.round(nav.fetchStart);
+          if (nav.requestStart > 0) detail.html_request_ms = Math.round(nav.requestStart);
           detail.html_kb = Math.round((nav.transferSize || 0) / 1024);
           if (nav.responseStatus) detail.html_status = nav.responseStatus;
+          // A cache revalidation can leave responseStart unavailable. Keep
+          // server-reported timing as evidence alongside the parser mark.
+          for (const timing of nav.serverTiming || []) {
+            if (timing.name === 'app' && Number.isFinite(timing.duration) && timing.duration >= 0) {
+              detail.html_server_ms = Math.round(timing.duration);
+            }
+            if (timing.name === 'cache' && /^html-(304|hit|miss)$/.test(timing.description)) {
+              detail.html_server_cache = timing.description;
+            }
+          }
           if (nav.workerStart > 0) detail.sw_ms = Math.round(Math.max(0, nav.fetchStart - nav.workerStart));
           if (nav.connectEnd > nav.connectStart) detail.conn_ms = Math.round(nav.connectEnd - nav.connectStart);
         }

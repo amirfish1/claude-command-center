@@ -80,7 +80,8 @@ def test_recent_search_and_full_workspace_have_separate_timings(monkeypatch, tmp
         'ts': datetime.now(timezone.utc).isoformat(),
         'kind': 'dash_boot',
         'ms': 3500,
-        'detail': {'scripts_fetched': 10, 'recent_sessions_ms': 1500},
+        'detail': {'scripts_fetched': 10, 'recent_sessions_ms': 1500,
+                   'html_parser_ms': 742, 'html_server_cache': 'html-304'},
     } for _ in range(10)]
     events = tmp_path / 'events.jsonl'
     events.write_text(''.join(json.dumps(row) + '\n' for row in rows))
@@ -91,6 +92,9 @@ def test_recent_search_and_full_workspace_have_separate_timings(monkeypatch, tmp
     assert report['recent_sessions']['p95_ms'] == 1500
     assert report['recent_sessions']['n'] == 10
     assert report['reasons'] == ['CCC-attributable boot p95 3500 ms > 3000']
+    assert report['cold']['slowest'][0]['html_parser_ms'] == 742
+    assert report['cold']['slowest'][0]['html_server_cache'] == 'html-304'
+    assert 'html_request_ms' not in report['cold']['slowest'][0]
     assert check.check(events, tmp_path, '', DASHBOARDS, recent_only=True)['status'] == 'pass'
 
     for row in rows:

@@ -145,8 +145,9 @@ test('dash_boot names the slow phase and the client (CCC-718)',async()=>{
     _archiveAllDelta:new Map(),_archiveBootstrapConsumed:false,
     _archiveBootstrapUrl:'/api/conversations/list?window=7d&stale_ok=1&initial=1',
     _archiveBootstrapFetchPromise:Promise.resolve(response),ARCHIVE_ALL_FETCH_TIMEOUT_MS:45000};
-  const nav={responseStart:900,responseEnd:3800,domContentLoadedEventEnd:0,transferSize:300,
-    responseStatus:304,workerStart:20,fetchStart:420,connectStart:30,connectEnd:530};
+  const nav={responseStart:0,responseEnd:3800,domContentLoadedEventEnd:0,transferSize:300,
+    responseStatus:304,workerStart:20,fetchStart:420,requestStart:550,connectStart:30,connectEnd:530,
+    serverTiming:[{name:'app',duration:4.4},{name:'cache',description:'html-304'}]};
   const scripts=[
     {initiatorType:'script',startTime:3900,transferSize:0,responseEnd:3950},
     {initiatorType:'script',startTime:3900,transferSize:310,responseEnd:4100},
@@ -162,7 +163,8 @@ test('dash_boot names the slow phase and the client (CCC-718)',async()=>{
   const context={sharedState:state,window:win,
     navigator:{userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)',maxTouchPoints:5,
       serviceWorker:{controller:null}},
-    performance:{now:()=>now+=100,getEntriesByType:t=>t==='navigation'?[nav]:scripts},
+    performance:{now:()=>now+=100,getEntriesByType:t=>t==='navigation'?[nav]:scripts,
+      getEntriesByName:name=>name==='ccc-document-parser-start'?[{startTime:3804}]:[]},
     URLSearchParams,AbortController,setTimeout:()=>0,clearTimeout(){},
     _archiveWindow:()=> '7d',_clientLog(){},
     _perfActiveElapsed:(a,b)=>b-a,_perfLongTaskMs:()=>0,_convResourceTiming:()=>null,
@@ -171,7 +173,10 @@ test('dash_boot names the slow phase and the client (CCC-718)',async()=>{
   vm.createContext(context); vm.runInContext(source,context);
   await context.loadArchiveAll({initial:true});
   const d=events.find(e=>e.kind==='dash_boot').detail;
-  assert.equal(d.html_ms,3800); assert.equal(d.ttfb_ms,900);
+  assert.equal(d.html_ms,3800); assert.equal(d.ttfb_ms,0);
+  assert.equal(d.html_fetch_ms,420); assert.equal(d.html_request_ms,550);
+  assert.equal(d.html_parser_ms,3804);
+  assert.equal(d.html_server_ms,4); assert.equal(d.html_server_cache,'html-304');
   assert.equal(d.html_kb,0); assert.equal(d.html_status,304);
   assert.equal(d.sw_ms,400); assert.equal(d.conn_ms,500);
   assert.equal(d.scripts,4,'include script preloads and disregard requests after the list call');
