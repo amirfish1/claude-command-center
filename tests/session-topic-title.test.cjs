@@ -69,6 +69,19 @@ test('persisted task title survives refreshes that only supply continuation boil
     task_title: 'Fix attention sections' };
   assert.equal(load([root, leg])(leg).rawTitle, 'Dashboard design: Fix attention sections');
 });
+
+test('a renamed continuation keeps its chosen name when old task metadata arrives', () => {
+  const title = load([]);
+  const row = {
+    session_id: 'latest', continued_from_session_id: 'unloaded-parent',
+    continuation_topic_session_id: 'root', continuation_topic_title: 'Dashboard design',
+    display_name: 'Review layout', name_overridden: true,
+    ai_title: 'Fix attention sections', task_title: 'Sort pinned sessions',
+  };
+  assert.equal(title(row).rawTitle, 'Dashboard design: Review layout');
+  assert.equal(title({ ...row, ai_title: null }).rawTitle, 'Dashboard design: Review layout');
+  assert.equal(title({ ...row, continuation_topic_title: null }).rawTitle, 'Review layout');
+});
 test('identical, already augmented, missing and boilerplate titles stay readable', () => {
   const root = { session_id: 'root', ai_title: 'Improve dashboard' };
   const title = load([root]);

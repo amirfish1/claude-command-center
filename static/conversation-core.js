@@ -1797,7 +1797,12 @@
     const topic = rowLocalTitle(topicRow);
     const durableTopic = String(c.continuation_topic_title || '').split(':', 1)[0].trim();
     const topicTitle = durableTopic || String(topic.rawTitle || '').split(':', 1)[0].trim();
-    const taskTitle = [c.ai_title, c.task_title, local.rawTitle].map(t => String(t || '').trim())
+    // A rename on a continuation sets its local title within the original
+    // topic. Generated task metadata can still carry the pre-rename title.
+    const renamedContinuation = local.titleSource === 'user'
+      && (durableTopic || continuationParentId(c));
+    const taskTitles = renamedContinuation ? [local.rawTitle] : [c.ai_title, c.task_title, local.rawTitle];
+    const taskTitle = taskTitles.map(t => String(t || '').trim())
       .find(t => t && t !== '(untitled)' && !isContinuationBoilerplateTitle(t)) || '';
     if (!topicTitle || topicTitle === '(untitled)' || isContinuationBoilerplateTitle(topicTitle)) return local;
     if (!taskTitle) return { rawTitle: topicTitle, titleSource: topic.titleSource };
