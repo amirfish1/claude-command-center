@@ -18941,6 +18941,18 @@ _ARCHIVE_DELTA_CTX_LINKS = collections.OrderedDict()  # ctx -> (scope, next ctx,
 _ARCHIVE_DELTA_CTX_LINKS_MAX = 4096
 # A link this wide would resend about as much as a full body anyway.
 _ARCHIVE_DELTA_CTX_LINK_MAX_SIDS = 4096
+# Keep evicted inputs readable while their links are built. Cap the backlog
+# separately so a slow builder cannot retain unbounded full contexts.
+_ARCHIVE_DELTA_CTX_PENDING = collections.OrderedDict()  # ctx -> (old entry, successor)
+_ARCHIVE_DELTA_CTX_PENDING_MAX = 8
+
+
+def _archive_delta_ctx_snapshots_locked():
+    if not _ARCHIVE_DELTA_CTX_PENDING:
+        return _ARCHIVE_DELTA_CTX_HIST
+    snapshots = {name: old for name, (old, _) in _ARCHIVE_DELTA_CTX_PENDING.items()}
+    snapshots.update(_ARCHIVE_DELTA_CTX_HIST)
+    return snapshots
 
 
 def _archive_delta_ctx_remember(ctx, key, window, resumes_json, ideas_json, titles_json,
@@ -18959,20 +18971,24 @@ def _archive_delta_ctx_remember(ctx, key, window, resumes_json, ideas_json, titl
         "titles": titles_json,
         "topic_candidates": topic_candidates,
     }
-    evicted = []
     with _archive_delta_ctx_lock:
+        start_linker = not _ARCHIVE_DELTA_CTX_PENDING
         _ARCHIVE_DELTA_CTX_HIST[ctx] = entry
         _ARCHIVE_DELTA_CTX_HIST.move_to_end(ctx)
         _ARCHIVE_DELTA_CTX_LINKS.pop(ctx, None)  # remembered in full again
+        _ARCHIVE_DELTA_CTX_PENDING.pop(ctx, None)
         while len(_ARCHIVE_DELTA_CTX_HIST) > _ARCHIVE_DELTA_CTX_HIST_MAX:
-            evicted.append(_archive_delta_ctx_evict_locked())
+            name, old, successor = _archive_delta_ctx_evict_locked()
+            if successor is not None:
+                _ARCHIVE_DELTA_CTX_PENDING[name] = (old, successor)
+        while len(_ARCHIVE_DELTA_CTX_PENDING) > _ARCHIVE_DELTA_CTX_PENDING_MAX:
+            _ARCHIVE_DELTA_CTX_PENDING.popitem(last=False)
+        start_linker = start_linker and bool(_ARCHIVE_DELTA_CTX_PENDING)
     # Diffing an evicted entry decodes ~1 MB of context JSON (50-60 ms idle,
-    # 150-500 ms on a loaded box) and only serves older tokens later. Keep
-    # it off the read that minted the new context (CCC-742). Until a link
-    # lands, such a token gets a full body, as for any forgotten context.
-    evicted = [item for item in evicted if item[2] is not None]
-    if evicted:
-        _ARCHIVE_DELTA_CTX_LINK_POOL.submit(_archive_delta_ctx_link_all, evicted)
+    # 150-500 ms on a loaded box). Keep it off the read that minted the
+    # new context (CCC-742), and leave the old inputs available meanwhile.
+    if start_linker:
+        _ARCHIVE_DELTA_CTX_LINK_POOL.submit(_archive_delta_ctx_link_all)
 
 
 _ARCHIVE_DELTA_CTX_LINK_POOL = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ccc-delta-ctx-link")
@@ -18986,12 +19002,29 @@ def _archive_delta_ctx_links_settle(timeout=5.0):
         pass
 
 
-def _archive_delta_ctx_link_all(evicted):
-    for name, old, successor in evicted:
+def _archive_delta_ctx_link_all():
+    while True:
+        with _archive_delta_ctx_lock:
+            if not _ARCHIVE_DELTA_CTX_PENDING:
+                return
+            name = next(iter(_ARCHIVE_DELTA_CTX_PENDING))
+            job = _ARCHIVE_DELTA_CTX_PENDING[name]
+        old, (next_name, new) = job
         try:
-            _archive_delta_ctx_link(name, old, successor)
+            diff = _archive_delta_ctx_entry_diff(old, new)
         except Exception:
-            pass
+            diff = None
+        with _archive_delta_ctx_lock:
+            if _ARCHIVE_DELTA_CTX_PENDING.get(name) is not job:
+                continue  # re-remembered or dropped while this diff ran
+            del _ARCHIVE_DELTA_CTX_PENDING[name]
+            if diff is None or len(diff[0]) > _ARCHIVE_DELTA_CTX_LINK_MAX_SIDS:
+                continue
+            changed, topics_changed = diff
+            _ARCHIVE_DELTA_CTX_LINKS[name] = (old["scope"], next_name, frozenset(changed), topics_changed)
+            _ARCHIVE_DELTA_CTX_LINKS.move_to_end(name)
+            while len(_ARCHIVE_DELTA_CTX_LINKS) > _ARCHIVE_DELTA_CTX_LINKS_MAX:
+                _ARCHIVE_DELTA_CTX_LINKS.popitem(last=False)
 
 
 def _archive_delta_ctx_evict_locked():
@@ -19004,23 +19037,6 @@ def _archive_delta_ctx_evict_locked():
                 return name, entry, (later_name, later)
     name, entry = _ARCHIVE_DELTA_CTX_HIST.popitem(last=False)
     return name, entry, None
-
-
-def _archive_delta_ctx_link(name, old, successor):
-    if successor is None:
-        return
-    next_name, new = successor
-    diff = _archive_delta_ctx_entry_diff(old, new)
-    if diff is None or len(diff[0]) > _ARCHIVE_DELTA_CTX_LINK_MAX_SIDS:
-        return
-    changed, topics_changed = diff
-    with _archive_delta_ctx_lock:
-        if name in _ARCHIVE_DELTA_CTX_HIST:
-            return  # re-remembered meanwhile
-        _ARCHIVE_DELTA_CTX_LINKS[name] = (old["scope"], next_name, frozenset(changed), topics_changed)
-        _ARCHIVE_DELTA_CTX_LINKS.move_to_end(name)
-        while len(_ARCHIVE_DELTA_CTX_LINKS) > _ARCHIVE_DELTA_CTX_LINKS_MAX:
-            _ARCHIVE_DELTA_CTX_LINKS.popitem(last=False)
 
 
 def _archive_delta_ctx_resolve(ctx, entries, links):
@@ -19058,10 +19074,10 @@ def _archive_delta_ctx_pair(old_ctx, new_ctx, saved=None):
     or None. `saved` holds an adopted lineage's (entries, links) (CCC-702),
     where the old ctx must come from."""
     with _archive_delta_ctx_lock:
-        entries, links = saved if saved is not None else (
-            _ARCHIVE_DELTA_CTX_HIST, _ARCHIVE_DELTA_CTX_LINKS)
+        current = _archive_delta_ctx_snapshots_locked()
+        entries, links = saved if saved is not None else (current, _ARCHIVE_DELTA_CTX_LINKS)
         old = _archive_delta_ctx_resolve(old_ctx, entries, links)
-        new = _ARCHIVE_DELTA_CTX_HIST.get(new_ctx)
+        new = current.get(new_ctx)
     if old is None or new is None or not _archive_delta_ctx_compatible(old[0], new):
         return None
     return old[0], new, old[1], old[2]

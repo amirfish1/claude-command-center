@@ -31,6 +31,7 @@ def srv(monkeypatch, tmp_path):
     monkeypatch.setattr(server, '_archive_serve_cache', {})
     monkeypatch.setattr(server, '_ARCHIVE_DELTA_CTX_HIST', collections.OrderedDict())
     monkeypatch.setattr(server, '_ARCHIVE_DELTA_CTX_LINKS', collections.OrderedDict())
+    monkeypatch.setattr(server, '_ARCHIVE_DELTA_CTX_PENDING', collections.OrderedDict())
     monkeypatch.setattr(server, '_ARCHIVE_DELTA_DIGESTS', {})
     monkeypatch.setattr(server, '_ARCHIVE_RESPONSE_CACHE_FILE', tmp_path / 'archive-cache.json')
     monkeypatch.setattr(server, '_ARCHIVE_DELTA_NONCE', 'aaaaaaaa')
@@ -57,6 +58,7 @@ def _restart(server, monkeypatch, rows, nonce='bbbbbbbb'):
     server._archive_serve_cache.clear()
     server._ARCHIVE_DELTA_CTX_HIST.clear()
     server._ARCHIVE_DELTA_CTX_LINKS.clear()
+    server._ARCHIVE_DELTA_CTX_PENDING.clear()
     server._ARCHIVE_DELTA_DIGESTS.clear()
     list_lineage._loaded.clear()
     list_lineage._blob_cache.clear()
@@ -381,6 +383,48 @@ def test_ctx_links_never_cross_scopes_or_loop(srv):
     links['mid'] = (('k', '7d', 1), 'old', frozenset(), False)
     assert resolve('old', entries, links) is None
     assert resolve('unknown', entries, links) is None
+
+
+def test_old_context_still_replays_before_its_successor_link_is_published(srv, monkeypatch):
+    monkeypatch.setattr(srv, '_ARCHIVE_DELTA_CTX_HIST_MAX', 2)
+    rows = [_row(sid, sid, time.time()) for sid in ('a', 'b', 'c', 'unchanged')]
+    _, first = _publish(srv, rows)
+    srv._test_ideas['a'] = {'ref': 'TEST-1'}
+    _, second = _publish(srv, rows)
+    srv._test_ideas['b'] = {'ref': 'TEST-2'}
+    _, third = _publish(srv, rows)
+    assert srv._ARCHIVE_DELTA_CTX_LINKS[first['ctx']][1] == second['ctx']
+
+    queued = []
+    monkeypatch.setattr(srv._ARCHIVE_DELTA_CTX_LINK_POOL, 'submit',
+                        lambda fn, *args: queued.append((fn, args)))
+    srv._test_ideas['c'] = {'ref': 'TEST-3'}
+    _publish(srv, rows)
+    srv._test_ideas['outside-window'] = {'ref': 'TEST-4'}
+    base, state = _publish(srv, rows)
+    assert len(queued) == 1
+    assert second['ctx'] not in srv._ARCHIVE_DELTA_CTX_HIST
+    assert second['ctx'] not in srv._ARCHIVE_DELTA_CTX_LINKS
+
+    def verify_replay(base, state):
+        for token, expected_rows in ((first['token'], {'a', 'b', 'c'}),
+                                     (second['token'], {'b', 'c'})):
+            delta = srv._archive_list_delta_payload(state, token, base, window='7d')
+            assert delta is not None
+            assert set(delta['ids']) == {'a', 'b', 'c', 'unchanged'}
+            assert {row['session_id'] for row in delta['conversations']} == expected_rows
+
+    verify_replay(base, state)
+    assert list_lineage.save(srv, force=True)
+    for fn, args in queued:
+        fn(*args)
+    assert second['ctx'] in srv._ARCHIVE_DELTA_CTX_LINKS
+    assert third['ctx'] in srv._ARCHIVE_DELTA_CTX_LINKS
+    verify_replay(base, state)
+
+    # Adopt the lineage saved during the gap, before the worker ran.
+    base, state = _restart(srv, monkeypatch, rows)
+    verify_replay(base, state)
 
 
 def test_old_topic_context_replays_renames_and_removed_edges(srv, monkeypatch, tmp_path):

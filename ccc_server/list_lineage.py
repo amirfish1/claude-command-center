@@ -29,7 +29,8 @@ trusted from version numbers alone, so a reader that lags the dashboard
 
 Evicted ctx entries leave links (ctx -> next newer ctx of the same scope plus
 the sids whose context differs, CCC-709); the newest ``MAX_LINKS`` are saved
-so an old token can still reach a saved entry.
+so an old token can still reach a saved entry. Contexts with a pending link
+are saved as full entries within the same byte budget.
 
 Tokens minted after the last save, a changed projection fingerprint, or a
 ctx with no saved entry or link still get a full body (reasons "range",
@@ -204,7 +205,7 @@ def _signature(srv):
         versions = tuple(sorted((str(k), e.get("ver"), e.get("track_since"))
                                 for k, e in srv._archive_serve_cache.items()))
     with srv._archive_delta_ctx_lock:
-        ctxs = tuple(srv._ARCHIVE_DELTA_CTX_HIST)
+        ctxs = tuple(srv._archive_delta_ctx_snapshots_locked())
         links = (len(srv._ARCHIVE_DELTA_CTX_LINKS), next(reversed(srv._ARCHIVE_DELTA_CTX_LINKS), None))
     return versions, ctxs, links
 
@@ -239,7 +240,7 @@ def export(srv):
     if not keys:
         return None
     with srv._archive_delta_ctx_lock:
-        hist = list(srv._ARCHIVE_DELTA_CTX_HIST.items())
+        hist = list(srv._archive_delta_ctx_snapshots_locked().items())
         links = list(srv._ARCHIVE_DELTA_CTX_LINKS.items())[-MAX_LINKS:]
     ctx = {}
     blobs = {}

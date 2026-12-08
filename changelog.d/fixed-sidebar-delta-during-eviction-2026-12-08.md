@@ -1,0 +1,1 @@
+- Keep saved sidebar refreshes incremental while the reader compacts older list contexts.
