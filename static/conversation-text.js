@@ -794,10 +794,21 @@
     // never want to flip (pre/code stay LTR via CSS). A MutationObserver
     // below also tags blocks post-insertion as a belt-and-suspenders for
     // any markdown that bypasses this regex.
-    return out.join('').replace(
+    const html = out.join('').replace(
       /<(p|li|blockquote|h[1-6]|td|th|dt|dd)(\s|>)/g,
       '<$1 dir="auto"$2'
     );
+    // Lists get an explicit dir from their first strong letter. With only
+    // the <li> flipped, the list box stayed LTR: the indent sat on the left
+    // and the RTL markers hung off the right edge (WebKit also aligned the
+    // items left). dir="auto" can't be used on the list itself, because
+    // auto-detection skips children that carry their own dir attribute.
+    return html.replace(/<(ol|ul)(\s[^>]*)?>/g, (tag, name, attrs, offset) => {
+      const rest = html.slice(offset + tag.length, offset + tag.length + 2000).replace(/<[^>]*>|&[#\w]+;/g, '');
+      const m = rest.match(/[A-Za-z\u00C0-\u024F\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/);
+      const dir = m && /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.test(m[0]) ? 'rtl' : 'ltr';
+      return '<' + name + ' dir="' + dir + '"' + (attrs || '') + '>';
+    });
   }
 
 
