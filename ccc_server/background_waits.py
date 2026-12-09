@@ -43,6 +43,7 @@ _MAX_LABEL = 80
 _MAX_COMMAND = 1000
 _TAIL_BYTES = 6000
 _MAX_STATES = 32
+_MAX_CODEX_HISTORY = 400
 
 _LOCK = threading.Lock()
 _STATES = {}  # path -> state dict
@@ -51,7 +52,7 @@ _PID_START = {}  # pid -> (proc_stamp, epoch)
 
 def _new_state():
     return {"offset": 0, "size": 0, "mtime": 0.0, "labels": {}, "running": {}, "done": set(), "stopped": {},
-            "subs": {}, "sid": ""}
+            "subs": {}, "sid": "", "command_ends": {}}
 
 
 def _ts(value):
@@ -175,6 +176,15 @@ def _reported_progress(text):
     return None
 
 
+def _end_codex_command(state, tid, ts):
+    state["running"].pop(tid, None)
+    ends = state["command_ends"]
+    ends.pop(tid, None)
+    if len(ends) >= _MAX_CODEX_HISTORY:
+        ends.pop(next(iter(ends)))
+    ends[tid] = ts
+
+
 def _consume_codex_line(state, line):
     if '"item_completed"' not in line and not any(marker in line for marker in
             ('"function_call"', '"custom_tool_call"', '"function_call_output"', '"custom_tool_call_output"')):
@@ -186,11 +196,12 @@ def _consume_codex_line(state, line):
     if not isinstance(row, dict):
         return
     item = row.get("payload")
+    ts = _ts(row.get("timestamp")) or time.time()
     if row.get("type") == "event_msg" and isinstance(item, dict) and item.get("type") == "item_completed":
         # Unified exec reports completion even when nobody polls the handle.
         execution = item.get("item")
-        if isinstance(execution, dict) and execution.get("type") == "CommandExecution":
-            state["running"].pop(str(execution.get("process_id")), None)
+        if isinstance(execution, dict) and execution.get("type") == "CommandExecution" and execution.get("process_id"):
+            _end_codex_command(state, str(execution["process_id"]), ts)
         return
     if row.get("type") != "response_item":
         return
@@ -222,23 +233,28 @@ def _consume_codex_line(state, line):
             match = re.search(r"""exec_command\s*\(\s*\{\s*["']?cmd["']?\s*:\s*(["'`])(.+?)\1""", source, re.S)
             if match:
                 command = match[2]
-        if len(calls) >= 400:
+        if len(calls) >= _MAX_CODEX_HISTORY:
             calls.pop(next(iter(calls)))
-        calls[call_id] = (command[:_MAX_COMMAND], str(poll or ""), str(args.get("cell_id") or ""))
+        calls[call_id] = (command[:_MAX_COMMAND], str(poll or ""), str(args.get("cell_id") or ""), ts)
         return
     if kind not in ("function_call_output", "custom_tool_call_output"):
         return
     call = calls.pop(call_id, None)
     if call is None:
         return
-    command, poll, cell = call
-    ts = _ts(row.get("timestamp")) or time.time()
+    command, poll, cell, call_started = call
+    if cell:
+        # A wait can reveal output recorded before the wait call itself.
+        cell_wait = state["running"].get("cell-" + cell)
+        if cell_wait:
+            call_started = cell_wait["started_at"]
     output = item.get("output")
     parts = output if isinstance(output, list) else [output]
     for part in parts:
         text = _text_of([part])
         tid = ""
         finished = False
+        started_at = ts
         if text.startswith("{"):
             try:
                 result = json.loads(text)
@@ -257,17 +273,22 @@ def _consume_codex_line(state, line):
             pending_cell = re.match(r"Script running with cell ID (\S+)", header)
             if pending_cell:
                 tid = "cell-" + pending_cell[1]
+                started_at = call_started
             elif cell and header.startswith("Script completed"):
                 state["running"].pop("cell-" + cell, None)
-        if tid and tid not in state["running"]:
-            state["running"][tid] = dict(id=tid, kind="command", label=_label_for("Background command", {"command": command}),
-                                         started_at=ts, expires_at=0, tool_use_id=call_id, command=command)
+        finished_id = (tid or poll) if finished else ""
+        if finished_id:
+            _end_codex_command(state, finished_id, ts)
+        # Code-mode can buffer a running receipt until after item_completed.
+        # Compare to the originating call because Codex can reuse handles.
+        elif tid and state["command_ends"].get(tid, 0) < call_started and tid not in state["running"]:
+            state["running"][tid] = dict(id=tid, kind="command",
+                                         label=_label_for("Background command", {"command": command}),
+                                         started_at=started_at, expires_at=0, tool_use_id=call_id, command=command)
         if tid in state["running"]:
             percent = _reported_progress(text)
             if percent is not None:
                 state["running"][tid]["progress_percent"] = percent
-        if finished and poll:
-            state["running"].pop(poll, None)
         _consume_subscriptions(state, text, ts, call_id)
 
 

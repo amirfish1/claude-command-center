@@ -176,6 +176,50 @@ class BackgroundWaitsTest(unittest.TestCase):
             self.assertEqual(bw.background_waits(rollout), [])
             self.assertEqual([s["ref"] for s in bw.ticket_subscriptions(rollout)], ["TEST-3"])
 
+    def test_codex_completed_commands_do_not_return_as_waits(self):
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as directory:
+            rollout = Path(directory) / "rollout-2026-01-01T12-00-00-00000000-0000-0000-0000-000000000001.jsonl"
+
+            def append(second, row_type, kind, **fields):
+                row = {"type": row_type, "timestamp": f"2026-01-01T12:00:{second:02}Z",
+                       "payload": dict(type=kind, **fields)}
+                with rollout.open("a") as fh:
+                    fh.write(json.dumps(row) + "\n")
+
+            def call(second, call_id, name="exec", **fields):
+                append(second, "response_item", "custom_tool_call", call_id=call_id, name=name, **fields)
+
+            def output(second, call_id, *parts):
+                append(second, "response_item", "custom_tool_call_output", call_id=call_id,
+                       output=[{"type": "input_text", "text": part} for part in parts])
+
+            def receipt(session_id, exit_code=None):
+                return json.dumps({"session_id": session_id, "exit_code": exit_code, "output": ""})
+
+            call(1, "launch")
+            output(2, "launch", receipt(42), receipt(43), receipt(44))
+            self.assertEqual([w["id"] for w in bw.background_waits(rollout)], ["42", "43", "44"])
+            append(3, "event_msg", "item_completed", item={"type": "CommandExecution", "process_id": "42"})
+            call(4, "poll")
+            output(5, "poll", receipt(42, 0), receipt(43, 1), receipt(45, 0), receipt(44))
+            self.assertEqual([w["id"] for w in bw.background_waits(rollout)], ["44"])
+
+            call(6, "wrapper")
+            output(7, "wrapper", "Script running with cell ID g1:1")
+            append(8, "event_msg", "item_completed", item={"type": "CommandExecution", "process_id": "46"})
+            call(9, "wait", name="wait", arguments='{"cell_id":"g1:1"}')
+            output(10, "wait", "Script completed\nOutput:\n", receipt(46), receipt(47))
+            self.assertEqual([w["id"] for w in bw.background_waits(rollout)], ["44", "47"])
+            self.assertEqual([w["id"] for w in bw.stopped_waits(
+                rollout, now=bw._ts("2026-01-01T12:00:11Z"))], ["44", "47"])
+
+            # Codex can reuse a numeric handle for a later command.
+            call(11, "reuse")
+            output(12, "reuse", receipt(46))
+            self.assertEqual([w["id"] for w in bw.background_waits(rollout)], ["44", "47", "46"])
+
     def test_open_ticket_waits_drop_closed_and_unknown(self):
         import server
         items = [{"ref": "OPS-1", "status": "closed", "title": "done"},
