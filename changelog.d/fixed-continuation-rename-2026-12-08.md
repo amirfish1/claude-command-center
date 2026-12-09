@@ -1,1 +1,0 @@
-- Keep a renamed session’s new title visible after refresh, including when it continues an earlier session.

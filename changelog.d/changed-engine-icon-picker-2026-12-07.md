@@ -1,1 +1,0 @@
-- Engine pickers are now a row of engine icons with the selected engine named beside it, and "Continue in a new session" uses the same icon row and model/effort sliders as the new-session panel.

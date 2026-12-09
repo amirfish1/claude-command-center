@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [7.5.0] - 2026-12-09
+
+### Added
+- **Apps remember every session they have used.** "Use a session" now lists the
+last 5 sessions used with the app above the search results, and a session that
+an app used earlier shows the "Open <app>" button in its title bar, not only
+the app's current agent. This includes the older sessions that the app's
+sessions were continued from. "New agent" no longer drops the earlier sessions.
+`GET /api/apps/routines` adds `sessions` (most recent first) and `related_sessions`.
+On a phone the button is in the conversation header.
+- CCC starts Claude Code sign-in when the open conversation reports an expired or missing login. Supported local engines also start sign-in after an authentication failure at launch. Old Claude re-authentication badges clear when sign-in is verified or a later Claude reply confirms recovery.
+- Microsoft Freehand is available as an experimental engine: start, follow up, stop and read sessions from CCC. It is off until you turn it on in Settings → Engines, because Freehand runs commands without asking for approval.
+
+### Changed
+- Engine pickers are now a row of engine icons with the selected engine named beside it, and "Continue in a new session" uses the same icon row and model/effort sliders as the new-session panel.
+
+### Fixed
+- CCC now clears expired Claude spawn and resume logs daily on macOS and Linux, keeping active captures and the full Desktop backfill window.
+- The New Session Codex model slider now includes Astra when it is available.
+- The Codex new-session slider shows Luna, Terra, and Sol in order, with Sol's version visible.
+- New Codex sessions use the current Sol model when the saved default has retired.
+- Keep a renamed session’s new title visible after refresh, including when it continues an earlier session.
+- Closing the manual Continue in new session picker now removes its temporary button from the composer.
+- **"Open <app>" keeps the session you pressed it from.** The app opened beside
+its current agent, which replaced the session on screen when that session was
+an earlier one. The app now opens beside the session you came from, with
+"Back to the app's agent" one press away, and "Close app" returns to it.
+- Give phone conversations more reading space with a shorter header, tighter message padding, and no empty assistant-action gutters; hide transcript jump controls while typing and restore them when the keyboard closes.
+- Re-authenticate chips clear on older sessions once any failed Claude Code session answers again, including after a sign-in done outside CCC.
+- Keep saved sidebar refreshes incremental while the reader compacts older list contexts.
+
 ## [7.4.0] - 2026-12-06
 
 ### Added
@@ -6210,7 +6241,8 @@ Initial public release.
 - `/api/repo/switch` validates targets against the picker allow-list.
 - See [`SECURITY.md`](SECURITY.md) for the full threat model.
 
-[Unreleased]: https://github.com/amirfish1/claude-command-center/compare/v7.4.0...HEAD
+[Unreleased]: https://github.com/amirfish1/claude-command-center/compare/v7.5.0...HEAD
+[7.5.0]: https://github.com/amirfish1/claude-command-center/releases/tag/v7.5.0
 [7.4.0]: https://github.com/amirfish1/claude-command-center/releases/tag/v7.4.0
 [7.3.0]: https://github.com/amirfish1/claude-command-center/releases/tag/v7.3.0
 [7.2.0]: https://github.com/amirfish1/claude-command-center/releases/tag/v7.2.0

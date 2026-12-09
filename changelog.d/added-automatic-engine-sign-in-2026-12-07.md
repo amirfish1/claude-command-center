@@ -1,1 +1,0 @@
-CCC starts Claude Code sign-in when the open conversation reports an expired or missing login. Supported local engines also start sign-in after an authentication failure at launch. Old Claude re-authentication badges clear when sign-in is verified or a later Claude reply confirms recovery.

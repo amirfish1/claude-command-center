@@ -1,1 +1,0 @@
-- Give phone conversations more reading space with a shorter header, tighter message padding, and no empty assistant-action gutters; hide transcript jump controls while typing and restore them when the keyboard closes.
