@@ -5,6 +5,13 @@ built-in and custom apps from the left sidebar or the **Apps** shortcut on
 phones. Opening an app keeps the expanded desktop sidebar available. With
 the sidebar collapsed, the account menu also lists your apps.
 
+Launchpad's **Sort by** menu starts in **Saved order**, the same order as the
+Applications settings list. **Newest first** uses the app's recorded date or,
+for older app folders, the manifest's creation or modification time. Entries
+without a date appear last, in saved order. **Most opened** counts launches
+from Launchpad in this browser. The sort choice stays with this browser and
+leaves the Applications settings order available as **Saved order**.
+
 Built-ins are Sessions (`/`) and Queues (`/q2.html`). Everything else is yours.
 
 ## Preview the conversation-first layout
@@ -61,6 +68,7 @@ reinstall, a `git pull`, or a `git clean` never touches them.
 | `label` | yes | Shown under the icon. Trimmed to 24 characters. |
 | `icon` | no | An emoji or a short string. Defaults to a blue circle. |
 | `url` | no | Defaults to `/view/<folder>`. Set it to point the rail somewhere else. |
+| `added_at` | no | Unix timestamp in seconds for Launchpad's Newest first sort. Also supported on entries in `custom-links.json`. |
 
 The folder name is the app id and must match `[a-z0-9_-]{1,40}`.
 

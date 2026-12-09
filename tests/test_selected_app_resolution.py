@@ -41,3 +41,27 @@ def test_selected_manifest_override_and_disabled_rules_match_catalog(tmp_path, m
     assert server._resolve_apps(only_id='demo') == []
     config.write_text(json.dumps({'apps':[{'id':'demo','label':'Edited','url':'/new'}]}))
     assert server._resolve_apps(only_id='demo')[0]['nav'] == '/new'
+
+
+def test_app_dates_survive_manifest_edits_and_legacy_entries_still_resolve(tmp_path, monkeypatch):
+    monkeypatch.setattr(server, 'COMMAND_CENTER_STATE_DIR', tmp_path)
+    monkeypatch.setattr(server, 'USER_APPS_DIR', tmp_path / 'apps')
+    legacy = tmp_path / 'apps' / 'legacy'
+    legacy.mkdir(parents=True)
+    (legacy / 'app.json').write_text('{"label":"Legacy","url":"/legacy","added_at":true}')
+    (tmp_path / 'custom-links.json').write_text(
+        '{"apps":[{"id":"undated","label":"Undated","url":"/undated"}]}'
+    )
+    server._apps_add({'label': 'Link', 'url': '/link'})
+    server._apps_add({'label': 'Folder', 'kind': 'blank'})
+    apps = {app['id']: app for app in server._resolve_apps()}
+    legacy_stat = (legacy / 'app.json').stat()
+    assert apps['legacy']['added_at'] == (getattr(legacy_stat, 'st_birthtime', None) or legacy_stat.st_mtime)
+    assert apps['undated']['added_at'] is None
+    assert apps['link']['added_at'] > 0
+
+    manifest = tmp_path / 'apps' / 'folder' / 'app.json'
+    metadata = json.loads(manifest.read_text())
+    assert metadata['added_at'] == apps['folder']['added_at'] > 0
+    manifest.write_text(json.dumps({**metadata, 'label': 'Renamed'}))
+    assert server._resolve_apps(only_id='folder')[0]['added_at'] == metadata['added_at']

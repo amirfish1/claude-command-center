@@ -28507,12 +28507,16 @@
     const _tabBody = _sidebarTab === 'issues' ? (_forceOpen(_ghIssuesHtml, 'conv-ghissues-section') || _tabEmpty('open issues'))
       : _sidebarTab === 'queues' ? '<div class="shared-queue-host shared-queue-host-sidebar" id="sidebarQueueHost"></div>'
       : (_sidebarTab === 'log' || _sidebarTab === 'ask') ? '<div class="rail-pane-host-sidebar" id="sidebarRailPaneHost" data-rail-pane-key="' + _sidebarTab + '"></div>'
-      : _sidebarTab === 'launchpad' ? '<nav class="sidebar-launchpad" aria-label="Apps">' + apps.filter(app => app.id !== 'apps' && app.id !== 'sessions').map(app => {
+      : _sidebarTab === 'launchpad' ? '<div class="sidebar-launchpad-sort"><label for="launchpadSort">Sort by</label>'
+        + '<select id="launchpadSort"><option value="saved">Saved order</option><option value="newest">Newest first</option>'
+        + '<option value="popular">Most opened</option></select></div>'
+        + '<nav class="sidebar-launchpad" aria-label="Apps">' + apps.filter(app => app.id !== 'apps' && app.id !== 'sessions').map(app => {
         let destination;
         try { destination = new URL(app.nav || app.url, location.origin); }
         catch (_) { return ''; }
         if (destination.origin !== location.origin) return '';
         return '<a href="' + escapeAttr(destination.href) + '" data-launch-app="' + escapeAttr(app.id) + '"'
+          + (Number.isFinite(app.added_at) ? ' data-added-at="' + app.added_at + '"' : '')
           + (app.id === 'pipeline-canvas' ? ' target="_blank" rel="noopener"' : '') + '>'
           + '<span aria-hidden="true">' + escapeHtml(app.icon || '•') + '</span>'
           + escapeHtml(app.label) + '</a>';
@@ -28657,6 +28661,7 @@
     const _focusInputBefore = (_activeEl && _activeEl.tagName === 'INPUT' && _userIsTyping)
       ? _activeEl
       : null;
+    const _launchpadSortHadFocus = _activeEl?.id === 'launchpadSort';
     const _workersScrollTop = $convList.querySelector('.conv-archived-list')?.scrollTop || 0;
     const _focusInputCaretStart = _focusInputBefore ? _focusInputBefore.selectionStart : null;
     const _focusInputCaretEnd = _focusInputBefore ? _focusInputBefore.selectionEnd : null;
@@ -29785,13 +29790,55 @@
         flowDraftFocusSelection = null;
       }
     }
+    const launchpad = $convList.querySelector('.sidebar-launchpad');
+    if (launchpad) {
+      const sort = $convList.querySelector('#launchpadSort');
+      const savedOrder = [...launchpad.children];
+      const sortKey = 'ccc-launchpad-sort';
+      const opensKey = tile => 'ccc-launchpad-opens:' + tile.dataset.launchApp;
+      const opens = tile => {
+        try { return Number(localStorage.getItem(opensKey(tile))) || 0; }
+        catch (_) { return 0; }
+      };
+      const applySort = () => {
+        const rank = sort.value === 'newest' ? tile => Math.max(0, Number(tile.dataset.addedAt) || 0) : opens;
+        const tiles = sort.value === 'saved' ? savedOrder
+          : savedOrder.map(tile => ({ tile, rank: rank(tile) })).sort((a, b) => b.rank - a.rank).map(row => row.tile);
+        const focused = document.activeElement;
+        tiles.forEach((tile, index) => {
+          if (launchpad.children[index] !== tile) launchpad.insertBefore(tile, launchpad.children[index]);
+        });
+        if (launchpad.contains(focused) && document.activeElement !== focused) focused.focus({ preventScroll: true });
+      };
+      try {
+        const stored = localStorage.getItem(sortKey);
+        if ([...sort.options].some(option => option.value === stored)) sort.value = stored;
+      } catch (_) {}
+      applySort();
+      if (_launchpadSortHadFocus) sort.focus({ preventScroll: true });
+      sort.addEventListener('change', () => {
+        try { localStorage.setItem(sortKey, sort.value); } catch (_) {}
+        applySort();
+      });
+      const recordOpen = tile => {
+        try { localStorage.setItem(opensKey(tile), String(opens(tile) + 1)); } catch (_) {}
+        if (sort.value === 'popular') requestAnimationFrame(() => {
+          if (launchpad.isConnected) applySort();
+        });
+      };
+      launchpad.addEventListener('click', ev => {
+        const link = ev.target.closest('[data-launch-app]');
+        if (!link || ev.defaultPrevented || ev.button !== 0) return;
+        recordOpen(link);
+        if (link.target || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey) return;
+        if (window.cccOpenApp?.(link.dataset.launchApp)) ev.preventDefault();
+      });
+      launchpad.addEventListener('auxclick', ev => {
+        const link = ev.target.closest('[data-launch-app]');
+        if (link && ev.button === 1 && !ev.defaultPrevented) recordOpen(link);
+      });
+    }
     // Sidebar tab bar (CCC-85): switch the visible section.
-    $convList.querySelector('.sidebar-launchpad')?.addEventListener('click', ev => {
-      const link = ev.target.closest('[data-launch-app]');
-      if (!link || link.target || ev.button !== 0 || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey) return;
-      const id = link.dataset.launchApp;
-      if (window.cccOpenApp?.(id)) ev.preventDefault();
-    });
     const $convTabBar = $convList.querySelector('[data-role="conv-tab-bar"]');
     if ($convTabBar) {
       $convTabBar.addEventListener('click', (ev) => {

@@ -28984,6 +28984,11 @@ def _safe_nav_url(url):
     return u.startswith("/") or u.startswith("http://") or u.startswith("https://")
 
 
+def _app_added_at(metadata):
+    value = metadata.get("added_at")
+    return value if type(value) in (int, float) and 0 < value < float("inf") else None
+
+
 def _custom_links_config():
     """Parse ~/.claude/command-center/custom-links.json.
 
@@ -29028,6 +29033,7 @@ def _custom_links_config():
             "icon": str(a.get("icon", "") or "•")[:8],
             "url": str(a.get("url"))[:500],
             "builtin": False,
+            "added_at": _app_added_at(a),
         })
     return links, proxies, apps
 
@@ -29054,8 +29060,9 @@ def _discover_user_apps(only_id=None):
     for d in entries:
         if not d.is_dir() or not re.fullmatch(r"[a-z0-9_-]{1,40}", d.name):
             continue
+        manifest = d / "app.json"
         try:
-            meta = json.loads((d / "app.json").read_text())
+            meta = json.loads(manifest.read_text())
         except Exception:
             continue
         if not isinstance(meta, dict) or not meta.get("label"):
@@ -29067,12 +29074,22 @@ def _discover_user_apps(only_id=None):
             continue
         if url.startswith("/view/") and not (d / "index.html").is_file():
             continue
+        added_at = _app_added_at(meta)
+        if added_at is None:
+            # Older apps have no recorded date. Use the manifest's creation
+            # time where available and its modification time elsewhere.
+            try:
+                info = manifest.stat()
+                added_at = getattr(info, "st_birthtime", None) or info.st_mtime
+            except OSError:
+                pass  # The manifest may have been removed during discovery.
         apps.append({
             "id": d.name,
             "label": str(meta.get("label"))[:24],
             "icon": str(meta.get("icon", "") or "\N{LARGE BLUE CIRCLE}")[:8],
             "url": str(url)[:500],
             "builtin": False,
+            "added_at": added_at,
         })
     return apps
 
@@ -29427,13 +29444,14 @@ def _apps_add(payload):
     kind = str(payload.get("kind") or "url")
     taken = {a["id"] for a in _resolve_apps(include_disabled=True)}
     app_id = _app_id_from_label(label, taken)
+    metadata = {"label": label, "icon": icon, "added_at": time.time()}
 
     if kind == "url":
         url = str(payload.get("url") or "").strip()
         if not _safe_nav_url(url):
             return {"ok": False,
                     "error": "Enter a web address starting with https://"}
-        entry = {"id": app_id, "label": label, "icon": icon, "url": url}
+        entry = {"id": app_id, **metadata, "url": url}
     elif kind == "port":
         port = str(payload.get("port") or "").strip()
         if not port.isdigit() or not (1 <= int(port) <= 65535):
@@ -29441,7 +29459,7 @@ def _apps_add(payload):
         d = USER_APPS_DIR / app_id
         d.mkdir(parents=True, exist_ok=True)
         (d / "app.json").write_text(
-            json.dumps({"label": label, "icon": icon}, indent=2) + "\n")
+            json.dumps(metadata, indent=2) + "\n")
         (d / "index.html").write_text(_APP_EMBED_HTML.format(
             label=html.escape(label), app_id=app_id, port=int(port)))
         _apps_config_mutate(lambda cfg: cfg.setdefault("proxies", {}).update(
@@ -29451,7 +29469,7 @@ def _apps_add(payload):
         d = USER_APPS_DIR / app_id
         d.mkdir(parents=True, exist_ok=True)
         (d / "app.json").write_text(
-            json.dumps({"label": label, "icon": icon}, indent=2) + "\n")
+            json.dumps(metadata, indent=2) + "\n")
         (d / "index.html").write_text(_APP_STARTER_HTML.format(
             label=html.escape(label), app_id=app_id))
         entry = None
