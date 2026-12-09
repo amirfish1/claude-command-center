@@ -12237,6 +12237,20 @@
   // zone so it feels native and doesn't fight wireConvSwipeRotate's
   // full-area recency swipe.
   const EDGE_SWIPE_BACK_ZONE_PX = 24;
+  function transcriptReplyPrefix(target, message) {
+    const block = target.closest('p, li, h1, h2, h3, h4, .ssb-next');
+    const tagPattern = /\[Q\d+(?::[a-z0-9-]+)?\]|\bQ\d+\b/gi;
+    function lastTag(el) {
+      const matches = el && (el.innerText || '').match(tagPattern);
+      return matches && matches[matches.length - 1];
+    }
+    const chip = target.closest('.qtag-chip');
+    const tag = (chip && chip.title.match(tagPattern)?.[0]) ||
+      (block && message.contains(block) && lastTag(block)) || lastTag(message);
+    if (tag) return (tag.startsWith('[') ? tag : '[' + tag + ']') + ' ';
+    const text = message.innerText.trim().replace(/\s+/g, ' ');
+    return text ? '> ' + (text.length > 160 ? text.slice(0, 159) + '…' : text) + '\n\n' : '';
+  }
   // Wire the gesture onto one `.conversations-view` element. Idempotent per
   // element (guarded by a dataset flag). The element persists across conv
   // switches (only its innerHTML is replaced), so one wiring lasts.
@@ -12247,20 +12261,26 @@
     const RATIO = 1.5;        // |dx| must exceed |dy| * RATIO to count as horizontal
     let sx = 0, sy = 0, active = false, committed = false, decided = false;
     let dragging = false;     // following the finger with a live transform
+    let message, target, dragEl = viewEl;
     // Reset any in-progress finger-follow transform back to rest.
     function clearDragStyle() {
-      viewEl.style.transform = '';
-      viewEl.style.transition = '';
-      viewEl.style.willChange = '';
+      dragEl.style.transform = '';
+      dragEl.style.transition = '';
+      dragEl.style.willChange = '';
       dragging = false;
     }
     viewEl.addEventListener('touchstart', (e) => {
+      if (dragging) clearDragStyle();
+      dragEl = viewEl;
       active = false; committed = false; decided = false;
       if (e.touches.length !== 1) return;
       // A live text selection means the user is selecting, not swiping.
       const sel = window.getSelection && window.getSelection();
       if (sel && !sel.isCollapsed && String(sel).length) return;
-      if (swipeStartBlocked(e.target)) return;
+      target = e.target;
+      message = target.closest?.('.assistant-text, .user-msg, .session-state-block');
+      const chip = target.closest?.('.qtag-chip');
+      if (swipeStartBlocked(chip && message ? chip.parentElement : target)) return;
       // A touch starting in the left edge strip is reserved for
       // wireEdgeSwipeBack's "go back" gesture — don't also arm the
       // recency-rotate gesture for it, or the two would fight over the same
@@ -12281,10 +12301,11 @@
         if (!committed) { active = false; return; }  // vertical → let it scroll
         // Own the gesture: prep for a live finger-follow transform (unless the
         // user prefers reduced motion — then we keep the instant switch).
+        if (message && dx > 0) dragEl = message;
         if (!swipeReducedMotion()) {
           dragging = true;
-          viewEl.style.transition = 'none';
-          viewEl.style.willChange = 'transform';
+          dragEl.style.transition = 'none';
+          dragEl.style.willChange = 'transform';
         }
       }
       if (committed) {
@@ -12296,7 +12317,7 @@
           let follow = dx;
           const over = Math.abs(dx) - THRESH;
           if (over > 0) follow = (dx < 0 ? -1 : 1) * (THRESH + over * 0.4);
-          viewEl.style.transform = 'translateX(' + follow + 'px)';
+          dragEl.style.transform = 'translateX(' + follow + 'px)';
         }
       }
     }, { passive: false });
@@ -12309,11 +12330,27 @@
       const dx = t.clientX - sx;
       const dy = t.clientY - sy;
       const commit = Math.abs(dx) >= THRESH && Math.abs(dx) > Math.abs(dy) * RATIO;
+      if (commit && dx > 0 && message) {
+        clearDragStyle();
+        if (!message.isConnected) return;
+        const pane = viewEl.closest('.conv-pane');
+        const input = composerInputForPane(pane?.dataset.paneId || activePaneId());
+        if (!input || input.disabled || input.readOnly) return;
+        const prefix = transcriptReplyPrefix(target, message);
+        if (prefix && !input.value.startsWith(prefix)) {
+          input.value = prefix + input.value;
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        input.focus();
+        input.setSelectionRange(input.value.length, input.value.length);
+        return;
+      }
       if (commit) {
+        if (dragEl !== viewEl) clearDragStyle();
         // swipe left (dx<0) → next; swipe right (dx>0) → previous. Hand the
         // live transform off to the slide animation (or instant switch).
         const startDx = dragging
-          ? (parseFloat((viewEl.style.transform.match(/-?\d+(\.\d+)?/) || [0])[0]) || 0)
+          ? (parseFloat((dragEl.style.transform.match(/-?\d+(\.\d+)?/) || [0])[0]) || 0)
           : 0;
         dragging = false;  // animateRecencySwitch now owns viewEl's styles
         rotateRecentConv(dx < 0 ? 1 : -1, viewEl, startDx);
@@ -12321,10 +12358,11 @@
       }
       // Under threshold → spring back to rest.
       if (dragging) {
-        viewEl.style.transition = 'transform 180ms cubic-bezier(0.22, 0.61, 0.36, 1)';
-        viewEl.style.transform = 'translateX(0)';
-        const onEnd = () => { clearDragStyle(); viewEl.removeEventListener('transitionend', onEnd); };
-        viewEl.addEventListener('transitionend', onEnd);
+        dragEl.style.transition = 'transform 180ms cubic-bezier(0.22, 0.61, 0.36, 1)';
+        dragEl.style.transform = 'translateX(0)';
+        const slide = dragEl;
+        const onEnd = () => { if (!active && slide === dragEl) clearDragStyle(); slide.removeEventListener('transitionend', onEnd); };
+        slide.addEventListener('transitionend', onEnd);
         setTimeout(onEnd, 240);
       }
     };
@@ -12332,8 +12370,8 @@
     viewEl.addEventListener('touchcancel', () => {
       active = false;
       if (dragging) {
-        viewEl.style.transition = 'transform 160ms ease-out';
-        viewEl.style.transform = 'translateX(0)';
+        dragEl.style.transition = 'transform 160ms ease-out';
+        dragEl.style.transform = 'translateX(0)';
         setTimeout(clearDragStyle, 200);
       }
     }, { passive: true });
