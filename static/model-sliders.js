@@ -90,7 +90,7 @@
   function codexComposerStops(stops) {
     const families = new Map();
     for (const stop of stops) {
-      const match = /^gpt-(\d+)(?:\.(\d+))?-(luna|terra|sol)$/.exec(stop.value);
+      const match = /^gpt-(\d+)(?:\.(\d+))?-(luna|terra|sol|astra)$/.exec(stop.value);
       if (!match) continue;
       const [, major, minor, family] = match;
       const version = Number(major) * 1000 + Number(minor || 0);
@@ -99,8 +99,9 @@
       const label = family === 'sol' ? 'Sol ' + solVersion : cap(family);
       families.set(family, { stop: { ...stop, label }, version });
     }
-    if (families.size !== 3) return null;
-    return ['luna', 'terra', 'sol'].map(family => families.get(family).stop);
+    const standardFamilies = ['luna', 'terra', 'sol'];
+    if (!standardFamilies.every(family => families.has(family))) return null;
+    return [...standardFamilies, 'astra'].map(family => families.get(family)?.stop).filter(Boolean);
   }
 
   function readStops(select, kind) {
