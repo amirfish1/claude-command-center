@@ -5380,6 +5380,36 @@ def _terminal_queue_clear_hold(sid):
     _core._terminal_queue_hold_since.pop(sid, None)
 
 
+def _promote_codex_terminal_inputs(sid, *, prefix=""):
+    """Move staged Codex prompts into its resume FIFO in one durable write."""
+    def move():
+        with _core._pending_terminal_input_lock:
+            terminal = _core._pending_terminal_input_queue.get(sid) or []
+            prompts, remaining = [], []
+            for row in terminal:
+                text = _queued_text_key(row)
+                if (isinstance(row, _PendingInputHandoff)
+                        or (_core._SLASH_COMMAND_TRIGGER_RE.match(text)
+                            and text.split(None, 1)[0] in _core._CODEX_SLASH_NAME_SET)):
+                    remaining.append(row)
+                else:
+                    prompts.append(row)
+            if not prompts:
+                return False
+            if remaining:
+                _core._pending_terminal_input_queue[sid] = remaining
+            else:
+                _core._pending_terminal_input_queue.pop(sid, None)
+        first = prompts[0]
+        if prefix and isinstance(first, _PendingInputEntry) and not _is_unattended_auto_continue(first):
+            prompts[0] = _PendingInputEntry(f"{prefix}\n\n{first}", first.pending_id, first.attr)
+        with _core._pending_resume_lock:
+            _core._pending_resume_queue.setdefault(sid, []).extend(prompts)
+        return True
+
+    return _core._mutate_pending_inputs({sid}, move)
+
+
 def _drop_dead_terminal_queue(sid, *, code):
     """Discard terminal input when there is no remaining delivery target.
 
@@ -6197,6 +6227,18 @@ def _start_resume_queue_watcher() -> None:
             for sid in terminal_sids:
                 text = None
                 try:
+                    if _core._is_codex_session(sid):
+                        from ccc_server.engines import _session_delivery_lock
+
+                        with _session_delivery_lock(sid):
+                            if _commit_compact.holding(sid) or _core._compact_request_in_flight(sid):
+                                continue
+                            promoted = _promote_codex_terminal_inputs(sid)
+                        if not promoted.get("ok"):
+                            continue
+                        if promoted.get("value"):
+                            _core._schedule_codex_queue_pump(sid)
+                            continue
                     # CHEAP LIVENESS PRE-GATE (perf + stuck-queue cleanup):
                     # terminal input can only ever be injected into a LIVE
                     # session (tty / bg agent / live spawn). If the session

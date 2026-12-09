@@ -359,6 +359,28 @@ def test_steer_without_known_turn_resumes_first():
     assert env.calls == ["thread/resume"]
 
 
+@pytest.mark.parametrize("warm", [True, False])
+def test_compaction_refuses_steer_cleanly_without_retrying(warm):
+    def respond(method, params):
+        if method == "thread/resume":
+            return {"result": {"thread": {
+                "status": {"type": "active"},
+                "turns": [{"id": "compact-turn", "status": "inProgress"}],
+            }}}
+        assert method == "turn/steer"
+        assert params["expectedTurnId"] == "compact-turn"
+        return {"error": {"message": "Cannot steer this turn", "data": {
+            "codexErrorInfo": {"activeTurnNotSteerable": {"turnKind": "compact"}},
+        }}}
+
+    state = _state(status="active", active_turn_id="compact-turn") if warm else _state()
+    with _SteerEnv(respond, state=state) as env:
+        result = codex._codex_steer_via_app_server(SID, "nudge")
+    assert result["code"] == "codex_compacting"
+    assert result["error"] == "Codex is compacting its context."
+    assert env.calls == (["turn/steer"] if warm else ["thread/resume", "turn/steer"])
+
+
 def test_writer_snapshot_uses_worker_state_when_local_map_empty():
     """The dashboard's local thread map is empty when the worker owns the
     app-server — CCC's own turn writes then looked like an external writer."""

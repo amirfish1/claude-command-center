@@ -2020,6 +2020,19 @@ def _inject_text_into_session_router(
         slash_command = _first_tok in _core._CODEX_SLASH_NAME_SET
     mode_value = str(mode or "").strip().lower()
     mode = mode_value if mode_value in ("answer", "steer", "send_queue") else "send"
+    if is_codex and _commit_compact.holding(session_id) and not slash_command:
+        if mode == "steer":
+            return {
+                "ok": False, "code": "codex_compacting",
+                "error": "Codex is compacting its context.",
+            }
+        if mode in ("send", "send_queue") and not _from_terminal_queue:
+            blocked = _reject_over_budget_inject(session_id, text, source)
+            if blocked is not None:
+                return blocked
+            return _core._queue_terminal_input(
+                session_id, text, reason_hint="Waiting for Codex compaction to finish",
+            )
     if (is_codex and compact_in_flight and dashboard_composer and not slash_command
             and mode in ("send", "send_queue") and not _from_terminal_queue):
         blocked = _reject_over_budget_inject(session_id, text, source)

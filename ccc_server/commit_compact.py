@@ -210,10 +210,25 @@ def _run(session_id, decision):
     except Exception as exc:
         err = repr(exc)
     finally:
-        with _lock:
-            if ok:
-                _done[session_id] = decision
-            _holding.pop(session_id, None)
+        if decision.get("engine") == "codex":
+            from ccc_server.engines import _session_delivery_lock
+            from ccc_server.pending_inputs import _promote_codex_terminal_inputs
+
+            # Publish the staged prompts before another send can overtake them.
+            with _session_delivery_lock(session_id):
+                try:
+                    _promote_codex_terminal_inputs(
+                        session_id, prefix=note(session_id, decision) if ok else "",
+                    )
+                finally:
+                    with _lock:
+                        _holding.pop(session_id, None)
+            _core._schedule_codex_queue_pump(session_id)
+        else:
+            with _lock:
+                if ok:
+                    _done[session_id] = decision
+                _holding.pop(session_id, None)
     try:
         _core._log_activity(
             "compact", "COMMIT_COMPACT",
@@ -242,7 +257,12 @@ def maybe_start(session_id, text, probe=None):
             return None
         with _lock:
             _holding[session_id] = time.monotonic()
-        queued = _core._queue_terminal_input(session_id, text, {"status": "running"})
+        if decision.get("engine") == "codex":
+            queued = _core._queue_terminal_input(
+                session_id, text, reason_hint="Waiting for Codex compaction to finish",
+            )
+        else:
+            queued = _core._queue_terminal_input(session_id, text, {"status": "running"})
         if not (isinstance(queued, dict) and queued.get("ok")):
             with _lock:
                 _holding.pop(session_id, None)

@@ -8165,6 +8165,10 @@ def _codex_steer_via_app_server(session_id, text, cwd=None, model=None, image_pa
                 "resume_skipped": True,
             }
         mismatch = _codex_error_text(steered).lower()
+        if _codex_steer_rejected_for_compaction(steered):
+            return _codex_steer_failure_result(
+                session_id, text, steered, baseline, _fast_turn_id,
+            )
         stale_turn = (not steered.get("ambiguous") and bool(steered.get("error"))
                       and "expected active turn id" in mismatch and "but found" in mismatch)
         if (_codex_error_is_thread_unloaded(steered)
@@ -8231,6 +8235,18 @@ def _codex_steer_via_app_server(session_id, text, cwd=None, model=None, image_pa
 _CODEX_STEER_RECONCILE_S = 3.0
 
 
+def _codex_steer_rejected_for_compaction(response):
+    if response.get("ambiguous"):
+        return False
+    error = response.get("error")
+    data = error.get("data") if isinstance(error, dict) else None
+    info = data.get("codexErrorInfo") if isinstance(data, dict) else None
+    active = info.get("activeTurnNotSteerable") if isinstance(info, dict) else None
+    return (
+        isinstance(active, dict) and active.get("turnKind") == "compact"
+    ) or "cannot steer a compact turn" in _codex_error_text(response).lower()
+
+
 def _codex_steer_failure_result(session_id, text, steered, baseline, turn_id):
     """Turn a failed turn/steer reply into an honest delivery outcome.
 
@@ -8242,6 +8258,13 @@ def _codex_steer_failure_result(session_id, text, steered, baseline, turn_id):
     unknown instead of rejected.
     """
     if not (isinstance(steered, dict) and steered.get("ambiguous")):
+        if isinstance(steered, dict) and _codex_steer_rejected_for_compaction(steered):
+            return {
+                "ok": False,
+                "via": "codex-steer",
+                "code": "codex_compacting",
+                "error": "Codex is compacting its context.",
+            }
         return {
             "ok": False,
             "via": "codex-steer",

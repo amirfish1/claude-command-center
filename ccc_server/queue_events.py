@@ -2577,6 +2577,19 @@ def _codex_queued_item_already_landed(session_id, item):
 
 
 def _codex_queued_delivery_transaction(session_id, *, idempotency_key=None):
+    # The ordinary queue lock guards each persisted mutation. Hold a separate
+    # delivery lock through the RPC so a second pump cannot start the next
+    # prompt while the first is between claim and acknowledgment.
+    delivery_lock = _core._codex_queue_pump_lock("delivery:" + session_id)
+    if not delivery_lock.acquire(blocking=False):
+        return {"ok": True, "waiting": "already-pumping"}
+    try:
+        return _deliver_next_codex_queued_input(session_id, idempotency_key=idempotency_key)
+    finally:
+        delivery_lock.release()
+
+
+def _deliver_next_codex_queued_input(session_id, *, idempotency_key=None):
     refusal = _codex_wedge_gate(session_id)
     if refusal is not None:
         return refusal

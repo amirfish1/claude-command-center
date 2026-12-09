@@ -1727,9 +1727,9 @@ document.addEventListener('click', async (ev) => {
         return;
       }
       if (data && data.queued_preserved) {
-        if (data.error) setQueuedSteerError(sid, text, data.error);
+        if (data.error && data.code !== 'codex_compacting') setQueuedSteerError(sid, text, data.error);
         giveBack();
-        (0, sharedState.showOpToast)(data.error ? ('Still queued: ' + data.error) : 'Queued', 'error');
+        showQueuedSteerToast(data);
         setTimeout(hostServices.refreshConversationList, 500);
         return;
       }
@@ -1818,7 +1818,7 @@ document.addEventListener('click', async (ev) => {
         return;
       }
       if (data && data.queued_preserved) {
-        (0, sharedState.showOpToast)(data.error ? ('Still queued: ' + data.error) : 'Queued', 'error');
+        showQueuedSteerToast(data);
         setTimeout(hostServices.refreshConversationList, 500);
         return;
       }
@@ -1900,9 +1900,7 @@ document.addEventListener('click', async (ev) => {
       });
       if (data && (data.queue_pump_started || data.queued_preserved)) {
         giveBack();
-        (0, sharedState.showOpToast)(data.queue_pump_started
-          ? 'Turn ended; sending the oldest queued message now.'
-          : (data.error ? ('Still queued: ' + data.error) : 'Queued'), 'error');
+        showQueuedSteerToast(data);
         setTimeout(hostServices.refreshConversationList, 500);
         return;
       }
@@ -3986,6 +3984,16 @@ document.addEventListener('keydown', (ev) => {
       if (f) preview(f);
     });
     load(startPath);
+  }
+
+  function showQueuedSteerToast(data) {
+    if (data.queue_pump_started) {
+      (0, sharedState.showOpToast)('Turn ended; sending the oldest queued message now.');
+    } else if (data.code === 'codex_compacting') {
+      (0, sharedState.showOpToast)('Codex is compacting. Your input stays queued for the next turn.');
+    } else {
+      (0, sharedState.showOpToast)(data.error ? ('Still queued: ' + data.error) : 'Queued', 'error');
+    }
   }
 
   function steeredToastText(data) {

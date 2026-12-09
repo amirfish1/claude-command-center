@@ -25,7 +25,7 @@ const renderedUserReconciliation = between(
 const renderTail = between(
   '    // The app-server live overlay is agent-output-only.',
   '    // Re-evaluate the end-of-session outcome banner');
-const steerHandler = functions(['installConversationInteraction37', 'installConversationInteraction39'])
+const steerHandler = functions(['showQueuedSteerToast', 'installConversationInteraction37', 'installConversationInteraction39'])
   + '\ninstallConversationInteraction37(); installConversationInteraction39();';
 let browser;
 before(async () => { browser = await puppeteer.launch({ executablePath: findChromePath(), args: ['--no-sandbox'] }); });
@@ -33,7 +33,7 @@ after(async () => { if (browser) await browser.close(); });
 
 test('steering echoes stay above Generating across transcript refreshes and status ticks', async () => {
   const names = ['anchorCodexStateBadge', '_reanchorToTailUnlessOnlyTransientBetween',
-    'getSingleLiveToolInline', '_wireLiveInlineExpand', 'updateLiveToolStrip'];
+    'getSingleLiveToolInline', '_wireLiveInlineExpand', '_syncActivityRunCancel', 'updateLiveToolStrip'];
   const code = names.map(name => {
     const start = source.indexOf('  function ' + name + '(');
     return source.slice(start, source.indexOf('\n  }', start) + 4);
@@ -943,6 +943,35 @@ test('an early accepted steer failure restores a visible error and working retry
   }, undefined, true);
   assert.deepEqual(result, { tray: true, error: 'Not delivered: Engine unavailable',
     background: false, retry: true, cancel: true });
+});
+
+test('Steer all leaves both messages queued during Codex compaction', async () => {
+  const result = await fixture(async () => {
+    for (const text of ['First instruction', 'Second instruction']) {
+      const pending = appendPendingSendEcho(text, 'session', 'main');
+      bindPendingSendDeliveryId(pending, text);
+      markPendingSendQueued(pending, 'Queued');
+    }
+    const toasts = [];
+    window.showOpToast = (message, kind) => toasts.push({message, kind: kind || null});
+    window.postInjectInput = async () => ({
+      ok: false, code: 'codex_compacting', error: 'Codex is compacting its context.',
+      queued_preserved: true,
+    });
+    document.querySelector('[data-steer-all-queued]').click();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    return {
+      rows: [...document.querySelectorAll('.queued-steer-tray .user-msg')]
+        .map(row => row.textContent),
+      alerts: document.querySelectorAll('.queued-steer-tray [role="alert"]').length,
+      toasts,
+    };
+  }, undefined, true);
+  assert.deepEqual(result, {
+    rows: ['First instruction', 'Second instruction'],
+    alerts: 0,
+    toasts: [{message: 'Codex is compacting. Your input stays queued for the next turn.', kind: null}],
+  });
 });
 
 for (const outcome of ['delivered', 'rejected', 'receipt']) {

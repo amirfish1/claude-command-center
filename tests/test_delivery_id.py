@@ -9,6 +9,7 @@ cancel by that id removes exactly that row.
 """
 import importlib
 from pathlib import Path
+from threading import Event, Thread
 
 import pytest
 
@@ -50,6 +51,92 @@ def queueing_router(monkeypatch):
 
 def _queued_events(sid):
     return [ev for ev in server._get_queued_events_for_session(sid) if ev.get("pending")]
+
+
+@pytest.mark.parametrize("compact_ok", [True, False])
+def test_commit_compaction_delivers_codex_followups_in_order(queue_env, monkeypatch, compact_ok):
+    from ccc_server import commit_compact
+
+    compact_started, finish_compact, pump_scheduled = Event(), Event(), Event()
+
+    def compact(sid):
+        compact_started.set()
+        assert finish_compact.wait(5)
+        return {"ok": compact_ok}
+
+    monkeypatch.setattr(server, "_is_codex_session", lambda sid: True)
+    monkeypatch.setattr(server, "_feature_flag", lambda flag: flag == commit_compact.FLAG)
+    monkeypatch.setattr(server, "_inject_budget_check", lambda *args: None)
+    monkeypatch.setattr(server, "session_live_status", lambda *args, **kw: {"live": False})
+    monkeypatch.setattr(server, "compact_session_context", compact)
+    monkeypatch.setattr(server, "_schedule_codex_queue_pump", lambda sid: pump_scheduled.set())
+    monkeypatch.setattr(commit_compact, "decide", lambda sid: {
+        "compact": True, "ctx": 150_000, "engine": "codex",
+    })
+    first = server._inject_text_into_session(SID, "first prompt", source="composer")
+    try:
+        assert first["commit_compact"] and first["queued"]
+        assert compact_started.wait(5)
+        second = server._inject_text_into_session(SID, "second prompt", source="composer")
+        assert second["queued"]
+        refused = server._inject_text_into_session(
+            SID, "first prompt\n\nsecond prompt", mode="steer", source="composer",
+            preserve_queued_steer=True, queued_steer_batch=True,
+        )
+        refused = server._finalize_queued_steer_batch_result(
+            SID, ["first prompt", "second prompt"], refused,
+        )
+        assert refused["code"] == "codex_compacting" and refused["queued_preserved"]
+        assert not pump_scheduled.is_set()
+    finally:
+        finish_compact.set()
+        assert pump_scheduled.wait(5)
+
+    assert not server._pending_terminal_input_queue.get(SID)
+    assert not commit_compact.holding(SID)
+    server._pending_resume_queue.clear()
+    server._load_pending_inputs()
+    rows = _queued_events(SID)
+    assert [row["delivery_id"] for row in rows] == [first["delivery_id"], second["delivery_id"]]
+    expected = ["first prompt", "second prompt"]
+    if compact_ok:
+        expected[0] = commit_compact.note(SID, {"ctx": 150_000}) + "\n\n" + expected[0]
+    delivered, first_result = [], []
+    delivering, finish_delivery = Event(), Event()
+
+    def deliver(sid, text, **kw):
+        if not delivered:
+            delivering.set()
+            assert finish_delivery.wait(5)
+        delivered.append(text)
+        return {"ok": True, "via": "codex-app-turn"}
+
+    monkeypatch.setattr(server, "_control_plane_engine_call", lambda *a, **kw: None)
+    monkeypatch.setattr(server, "_resume_queue_engine_busy", lambda sid: False)
+    monkeypatch.setattr(server, "_resume_session_codex_native_delivery", deliver)
+    pump = Thread(target=lambda: first_result.append(server._pump_codex_resume_queue(SID)))
+    pump.start()
+    try:
+        assert delivering.wait(5)
+        assert server._pump_codex_resume_queue(SID)["waiting"] == "already-pumping"
+    finally:
+        finish_delivery.set()
+        pump.join(5)
+    assert first_result[0]["delivered"]
+    assert server._pump_codex_resume_queue(SID)["delivered"]
+    assert server._pump_codex_resume_queue(SID)["empty"]
+    assert delivered == expected
+
+
+def test_legacy_codex_prompt_promotion_preserves_existing_fifo_and_commands(queue_env):
+    server._queue_codex_resume(SID, "already queued")
+    prompt = server._queue_terminal_input(SID, "staged follow-up")
+    assert prompt["queued"]
+    server._queue_terminal_input(SID, "/compact")
+    result = pending_inputs._promote_codex_terminal_inputs(SID)
+    assert result == {"ok": True, "value": True}
+    assert server._pending_resume_queue[SID] == ["already queued", "staged follow-up"]
+    assert server._pending_terminal_input_queue[SID] == ["/compact"]
 
 
 # ── mint ─────────────────────────────────────────────────────────────────────
