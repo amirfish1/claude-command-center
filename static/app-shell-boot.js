@@ -2,6 +2,26 @@
 (function () {
   'use strict';
   if (window.self !== window.top) return;
+  document.addEventListener('click', event => {
+    const link = event.target.closest('#cccAppReturn a');
+    if (!link || event.defaultPrevented || event.button !== 0
+        || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (link.getAttribute('aria-busy') === 'true') {
+      event.preventDefault();
+      return;
+    }
+    if (window.cccSwitchCoreApp && window.cccOpenApp?.('sessions')) {
+      event.preventDefault();
+      return;
+    }
+    if (!window.__cccEnsureDashboard) return;
+    event.preventDefault();
+    window.__cccLeaveAppAt = performance.now();
+    link.setAttribute('aria-busy', 'true');
+    window.__cccEnsureDashboard().then(() => {
+      if (!window.cccOpenApp?.('sessions')) location.assign(link.href);
+    }, () => location.assign(link.href)).finally(() => link.removeAttribute('aria-busy'));
+  });
   const params = new URLSearchParams(location.search);
   const id = params.get('ccc_app');
   if (!id || id === 'sessions' || id === 'queues'
@@ -73,9 +93,6 @@
     frame.dataset.appUrl = url.pathname + url.search + url.hash;
     frame.dataset.early = '1';
     frame.dataset.waitFrom = '0';
-    frame.style.cssText = matchMedia('(max-width: 1200px) and (pointer: coarse), (max-width: 700px)').matches
-      ? 'position:fixed;top:0;left:0;width:100%;height:calc(100% - 70px);border:0;z-index:900;background:var(--bg,#0f1115)'
-      : 'position:fixed;top:0;left:0;width:100%;height:100%;border:0;z-index:900;background:var(--bg,#0f1115)';
     window.addEventListener('message', function ready(event) {
       if (event.origin !== location.origin || event.source !== frame.contentWindow
           || event.data?.type !== 'ccc:app-fully-ready') return;

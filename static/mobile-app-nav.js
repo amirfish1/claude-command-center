@@ -9,8 +9,8 @@
   const preview = new URLSearchParams(location.search).get('workspace_preview');
   const attached = new Map();
   // Every session an app has used as its agent, current one included.
-  const history = new Map();
-  const usedBy = (item, session) => attached.get(item.id) === session || !!history.get(item.id)?.includes(session);
+  const sessionHistory = new Map();
+  const usedBy = (item, session) => attached.get(item.id) === session || !!sessionHistory.get(item.id)?.includes(session);
   const closedKey = id => 'ccc-closed-app-session:' + id;
   function isClosed(id, session) {
     try { return sessionStorage.getItem(closedKey(id)) === session; } catch (_) { return false; }
@@ -71,7 +71,7 @@
     fetch('/api/apps/routines', {cache:'no-store'}).then(r => r.json()).then(r => {
       for (const [id, info] of Object.entries(r.apps || {})) {
         if (!attached.has(id)) attached.set(id, info.agent);
-        history.set(id, (info.related_sessions || info.sessions || []).concat(history.get(id) || []));
+        sessionHistory.set(id, (info.related_sessions || info.sessions || []).concat(sessionHistory.get(id) || []));
       }
       syncAppButtons();
     }).catch(() => {});
@@ -85,7 +85,7 @@
     window.addEventListener('ccc:app-attachment', event => {
       if (frame && event.detail.frame === frame) {
         attached.set(event.detail.app, event.detail.session);
-        if (event.detail.session) history.set(event.detail.app, (history.get(event.detail.app) || []).concat(event.detail.session));
+        if (event.detail.session) sessionHistory.set(event.detail.app, (sessionHistory.get(event.detail.app) || []).concat(event.detail.session));
         syncAppButtons();
       }
     });
@@ -105,16 +105,12 @@
   const LAST_KEY = 'ccc-app-last', WARM_DAYS = 3, WARM_AFTER_MS = 2500;
   const style = document.createElement('style');
   style.textContent = `
-    #cccMobileAppFrame { position:fixed; top:calc(var(--app-vv-top, 0px) + env(safe-area-inset-top, 0px)); left:env(safe-area-inset-left, 0px); width:calc(100% - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)); height:max(0px, calc(var(--app-vh, 100dvh) - env(safe-area-inset-top, 0px) - var(--ccc-mobile-app-nav-height, 70px))); border:0; background:var(--bg,#0f1115); z-index:900; }
     .ccc-reopen-app-phone { max-width:40%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-right:6px; }
     html:not(.has-mobile-bottom-nav) .ccc-reopen-app-phone { display:none; }
     .ccc-reopen-app { flex:none; font:inherit; font-size:12px; color:var(--accent); background:var(--surface); border:1px solid var(--border); border-radius:5px; padding:4px 8px; cursor:pointer; }
-    #cccMobileAppFrame[hidden] { display:none; }
-    html:not(.has-mobile-bottom-nav) #cccMobileAppFrame { top:0; left:var(--ccc-app-left, var(--ccc-rail-w, 76px)); width:calc(100% - var(--ccc-app-left, var(--ccc-rail-w, 76px))); height:100%; }
     body.ccc-mobile-app-open #pwaInstallBanner { display:none !important; }
     body.has-mobile-bottom-nav #mobileBottomNav { bottom:auto; top:calc(var(--app-vv-top, 0px) + var(--app-vh, 100dvh)); transform:translateY(-100%); padding:4px max(4px, env(safe-area-inset-right, 0px)) max(2px, env(safe-area-inset-bottom, 0px)) max(4px, env(safe-area-inset-left, 0px)); }
     body.ccc-mobile-app-open.has-mobile-bottom-nav #mobileBottomNav { display:flex !important; z-index:950; }
-    html.ccc-mobile-app-open.has-mobile-bottom-nav #cccMobileAppFrame[data-agent-panel] { --ccc-mobile-app-nav-height: env(safe-area-inset-bottom, 0px); }
     /* Retain the measured nav height so switching back fits the frame in the same layout pass. */
     html.ccc-mobile-app-open.has-mobile-bottom-nav.ccc-app-agent-panel #mobileBottomNav { visibility:hidden; }
     body.has-mobile-nav-menu-open #pwaInstallBanner { display:none !important; }
@@ -131,7 +127,6 @@
   document.head.appendChild(style);
   // index.html starts the frame itself when the page loads on an open app.
   frame = (dashboard && document.getElementById('cccMobileAppFrame')) || undefined;
-  if (frame) frame.removeAttribute('style');
   function syncAgentPanel() {
     document.documentElement.classList.toggle('ccc-app-agent-panel', !!frame && !frame.hidden && frame.hasAttribute('data-agent-panel'));
   }
@@ -161,7 +156,7 @@
     if (active && typeof window.cccMarkRailActive === 'function') window.cccMarkRailActive(active);
   }
   function close(push, coreId = 'sessions') {
-    if (!active) return;
+    if (!active && !document.documentElement.classList.contains('ccc-mobile-app-open')) return;
     active = '';
     if (frame) frame.hidden = true;
     syncAgentPanel();

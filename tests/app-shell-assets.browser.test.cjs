@@ -58,6 +58,8 @@ test('desktop app keeps its document and draft through on-demand Settings and na
       localStorage.setItem('ccc-ui-mode','advanced');
     });
     await page.goto(base+'/?ccc_app=shell-test',{waitUntil:'load'});
+    const backLink = '#cccAppReturn a';
+    await page.waitForSelector(backLink,{visible:true});
     await page.waitForSelector('.ccc-side-nav [data-app-id="shell-test"]');
     assert.equal(await page.$('body > .ccc-side-nav, .ccc-rail-resizer'), null);
     assert.equal(requests.includes('/static/app.js'),false,'no hidden dashboard download after app readiness');
@@ -110,19 +112,41 @@ test('desktop app keeps its document and draft through on-demand Settings and na
     }),true);
     if (process.env.CCC_APP_SHELL_SCREENSHOTS) await page.screenshot({path:process.env.CCC_APP_SHELL_SCREENSHOTS+'/shell-settings.png'});
     await page.click('#settingsModalClose');
-    await page.click('.ccc-account');
-    await page.click('.ccc-side-nav [data-app-id="sessions"]');
+    await page.focus(backLink);
+    await page.keyboard.press('Enter');
     await page.waitForFunction(() => document.getElementById('cccMobileAppFrame').hidden);
-    await page.click('.ccc-account');
-    await page.click('.ccc-side-nav [data-app-id="shell-test"]');
+    await page.waitForSelector(backLink,{hidden:true});
+    assert.equal(new URL(page.url()).search,'');
+    await page.evaluate(() => history.back());
     await page.waitForFunction(() => !document.getElementById('cccMobileAppFrame').hidden);
     assert.equal(await page.evaluate(() => document.getElementById('cccMobileAppFrame').contentDocument===window.keptDocument),true);
     await page.setViewport({width:390,height:844});
     await page.waitForFunction(() => document.body.classList.contains('has-mobile-bottom-nav'));
-    const geometry = await page.evaluate(() => ({frame:document.getElementById('cccMobileAppFrame').getBoundingClientRect().bottom,
-      nav:document.getElementById('mobileBottomNav').getBoundingClientRect().top}));
-    assert.ok(geometry.frame<=geometry.nav+1,JSON.stringify(geometry));
+    const geometry = await page.evaluate(() => {
+      const frame = document.getElementById('cccMobileAppFrame').getBoundingClientRect();
+      const bar = document.getElementById('cccAppReturn').getBoundingClientRect();
+      const nav = document.getElementById('mobileBottomNav').getBoundingClientRect();
+      return {frameTop:frame.top, frameBottom:frame.bottom, barBottom:bar.bottom, navTop:nav.top};
+    });
+    assert.equal(geometry.frameTop,geometry.barBottom);
+    assert.ok(geometry.frameBottom<=geometry.navTop+1,JSON.stringify(geometry));
     if (process.env.CCC_APP_SHELL_SCREENSHOTS) await page.screenshot({path:process.env.CCC_APP_SHELL_SCREENSHOTS+'/shell-phone.png'});
+    await page.tap(backLink);
+    await page.waitForSelector(backLink,{hidden:true});
+    assert.equal(await page.$eval('#cccMobileAppFrame',frame => frame.hidden),true);
+    assert.equal(new URL(page.url()).search,'');
+    await page.setViewport({width:1440,height:1000});
+    await page.goto(base+'/?ccc_app=shell-test',{waitUntil:'load'});
+    await page.waitForSelector('.ccc-side-nav [data-app-id="shell-test"]');
+    assert.equal(await page.evaluate(() => typeof window.cccSwitchCoreApp),'undefined');
+    await page.evaluate(() => { window.coldAppDocument = document; });
+    await page.click(backLink);
+    await page.waitForFunction(() => document.getElementById('cccMobileAppFrame')?.hidden);
+    assert.deepEqual(await page.evaluate(() => ({
+      sameDocument:window.coldAppDocument === document,
+      dashboardMounted:!!document.getElementById('cccDashboardMain'),
+    })),{sameDocument:true,dashboardMounted:true});
+    assert.equal(new URL(page.url()).search,'');
     assert.deepEqual(errors,[]);
   } finally {
     if (browser) await browser.close();

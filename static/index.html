@@ -4,6 +4,78 @@
 <head>
 <meta charset="utf-8">
 <script>performance.mark?.('ccc-document-parser-start');</script>
+<style>
+  :root {
+    --ccc-app-chrome-height: 44px;
+    --ccc-app-safe-top: 0px;
+    --ccc-app-viewport-top: 0px;
+    --ccc-app-top: calc(var(--ccc-app-viewport-top) + var(--ccc-app-safe-top));
+    --ccc-app-bottom: 0px;
+    --ccc-app-inset-left: var(--ccc-app-left, var(--ccc-rail-w, 0px));
+    --ccc-app-inset-right: 0px;
+  }
+  /* Use the same geometry during the early app paint and after dashboard boot. */
+  @media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
+    :root {
+      --ccc-app-viewport-top: var(--app-vv-top, 0px);
+      --ccc-app-safe-top: env(safe-area-inset-top, 0px);
+      --ccc-app-bottom: var(--ccc-mobile-app-nav-height, 70px);
+      --ccc-app-inset-left: env(safe-area-inset-left, 0px);
+      --ccc-app-inset-right: env(safe-area-inset-right, 0px);
+    }
+  }
+  html.has-mobile-bottom-nav {
+    --ccc-app-viewport-top: var(--app-vv-top, 0px);
+    --ccc-app-safe-top: env(safe-area-inset-top, 0px);
+    --ccc-app-bottom: var(--ccc-mobile-app-nav-height, 70px);
+    --ccc-app-inset-left: env(safe-area-inset-left, 0px);
+    --ccc-app-inset-right: env(safe-area-inset-right, 0px);
+  }
+  html.has-mobile-bottom-nav.ccc-app-agent-panel {
+    --ccc-app-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  #cccMobileAppFrame, #cccAppReturn {
+    position: fixed;
+    left: var(--ccc-app-inset-left);
+    width: calc(100% - var(--ccc-app-inset-left) - var(--ccc-app-inset-right));
+    z-index: 900;
+  }
+  #cccMobileAppFrame {
+    top: calc(var(--ccc-app-top) + var(--ccc-app-chrome-height));
+    height: max(0px, calc(var(--app-vh, 100dvh) - var(--ccc-app-safe-top) - var(--ccc-app-chrome-height) - var(--ccc-app-bottom)));
+    border: 0;
+    background: var(--bg, #0f1115);
+  }
+  #cccMobileAppFrame[hidden], #cccAppReturn { display: none; }
+  html.ccc-mobile-app-open #cccAppReturn {
+    display: flex;
+    top: var(--ccc-app-top);
+    height: var(--ccc-app-chrome-height);
+    box-sizing: border-box;
+    padding-inline: 8px;
+    background: var(--surface, #161b22);
+    border-bottom: 1px solid var(--border, #30363d);
+  }
+  #cccAppReturn a {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding-inline: 8px;
+    color: var(--text, #e6edf3);
+    font: 600 13px/1.2 system-ui, sans-serif;
+    text-decoration: none;
+  }
+  #cccAppReturn a:hover { text-decoration: underline; }
+  #cccAppReturn a:focus-visible { outline: 2px solid var(--accent, #58a6ff); outline-offset: -3px; }
+  #cccAppReturn a[aria-busy="true"] { cursor: progress; }
+  .app-return-arrow {
+    width: 7px;
+    height: 7px;
+    border-left: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(45deg);
+  }
+</style>
 <script src="/static/app-shell-boot.js"></script>
 <script src="/static/archive-boot.js"></script>
 <link rel="stylesheet" href="/static/restart-transport.css">
@@ -181,6 +253,10 @@
 <link rel="stylesheet" href="/static/settings-scope.css">
 </head>
 <body class="voice-call-btn-off">
+<!-- Keep this shell control visible while cold app links defer the dashboard. -->
+<header id="cccAppReturn" style="visibility:visible">
+  <a href="/"><span class="app-return-arrow" aria-hidden="true"></span>Back to CCC</a>
+</header>
 <script>
   // A page load on an open app (/?ccc_app=<id>): start the app's frame now,
   // from the rail's saved app list, so it loads beside the dashboard's own
@@ -209,10 +285,6 @@
       f.dataset.appUrl = u.pathname + u.search + u.hash;
       f.dataset.early = '1';
       f.dataset.waitFrom = '0';  // the wait began with this page's request
-      // Stand-in geometry until mobile-app-nav.js brings the real rules.
-      f.style.cssText = window.matchMedia('(max-width: 1200px) and (pointer: coarse), (max-width: 700px)').matches
-        ? 'position:fixed;top:0;left:0;width:100%;height:calc(100% - 70px);border:0;z-index:900;background:var(--bg,#0f1115)'
-        : 'position:fixed;top:0;left:0;width:100%;height:100%;border:0;z-index:900;background:var(--bg,#0f1115)';
       document.documentElement.classList.add('ccc-mobile-app-open');
       f.src = f.dataset.appUrl;
       document.body.appendChild(f);
