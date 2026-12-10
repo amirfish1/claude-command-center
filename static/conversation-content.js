@@ -1978,8 +1978,17 @@
       const nameEl = (lastCall || latest).querySelector('.tool-name, .kimi-tool-name');
       const fallback = calls.length ? (nameEl?.textContent || '') : latest.textContent;
       const text = toolActivity.length ? (detail?.textContent || fallback || '').trim() : '';
-      const value = (failed ? 'Failed: ' : '') + (text ? text.replace(/[.…]+$/u, '') + '...' : '');
-      if (preview.textContent !== value) preview.textContent = value;
+      const label = (failed ? 'Failed: ' : '') + (text ? text.replace(/[.…]+$/u, '') : '');
+      if (preview.textContent !== label + (text ? '...' : '')) {
+        preview.textContent = label;
+        if (text) {
+          const dots = document.createElement('span');
+          dots.className = 'activity-run-dots';
+          dots.setAttribute('aria-hidden', 'true');
+          dots.innerHTML = '<span>.</span><span>.</span><span>.</span>';
+          preview.append(dots);
+        }
+      }
       tailActivity = {
         slot,
         opening: openingText ? firstNote : null,
@@ -2044,10 +2053,12 @@
     const timers = tailActivity ? tailActivity.slot.querySelectorAll('.activity-run-timer') : [];
     // Only the latest Working block in the unfinished turn has ticking ages.
     if (view._activityTimers?.[0] !== timers[0]) {
+      view._activityTimers?.[0]?.closest('.activity-run')?.classList.remove('is-current');
       for (const timer of view._activityTimers || []) timer.hidden = true;
     }
     view._activityTimers = timers;
     if (tailActivity) {
+      tailActivity.slot.classList.add('is-current');
       [tailActivity.opening, tailActivity.note, tailActivity.tool].forEach((source, index) => {
         const timer = timers[index];
         const epoch = source?.closest('[data-ts-epoch]')?.dataset.tsEpoch;
