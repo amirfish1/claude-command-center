@@ -5197,18 +5197,23 @@ def _resolve_open_target(target, *, session_id=None, cwd=None, repo_path=None):
     try:
         ctx = require_repo_context(ctx_payload, allow_session=True)
     except RepoContextError as e:
-        # Archive rows can carry a display-only folder slug as repo_path while
-        # still carrying a concrete cwd/session id. Don't let that stale/virtual
-        # repo value poison a file-open request that can be resolved from cwd.
-        if repo_path and (cwd or session_id):
+        # Archive rows may carry a display-only repo slug or a plain folder
+        # that is absent from the repo picker. Try the explicit cwd first,
+        # then let a known session establish its own workspace.
+        ctx = None
+        if repo_path and cwd:
             try:
-                ctx = require_repo_context(
-                    {"session_id": session_id, "cwd": cwd},
-                    allow_session=True,
-                )
+                ctx = require_repo_context({"cwd": cwd})
             except RepoContextError:
-                return e.as_payload() | {"status": e.status}
-        else:
+                pass
+        if ctx is None and session_id and (cwd or repo_path):
+            try:
+                ctx = require_repo_context({"session_id": session_id})
+            except RepoContextError:
+                pass
+            else:
+                cwd = None
+        if ctx is None:
             return e.as_payload() | {"status": e.status}
 
     repo_root = Path(ctx["repo_path"]).expanduser().resolve(strict=False)

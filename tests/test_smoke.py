@@ -11992,6 +11992,25 @@ class TestRepoContextHelpers(unittest.TestCase):
         self.assertTrue(result["ok"])
         self.assertEqual(pathlib.Path(result["path"]), doc.resolve())
 
+    def test_open_target_uses_known_session_when_cwd_is_not_a_registered_repo(self):
+        import server
+
+        sid = "11111111-2222-3333-4444-555555555555"
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = pathlib.Path(tmp).resolve()
+            doc = folder / "recording.transcript.txt"
+            doc.write_text("Transcript\n")
+            with mock.patch.object(server, "find_session_cwd", return_value=str(folder)):
+                result = server._resolve_open_target(
+                    doc.as_uri(),
+                    session_id=sid,
+                    cwd=str(folder),
+                    repo_path=str(folder),
+                )
+
+            self.assertTrue(result["ok"], result)
+            self.assertEqual(pathlib.Path(result["path"]), doc)
+
     def test_open_target_allows_exact_session_tool_file_outside_cwd(self):
         """Files explicitly touched by the selected session are revealable."""
         for mod in ("server",):
