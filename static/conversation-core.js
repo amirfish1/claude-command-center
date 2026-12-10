@@ -16958,28 +16958,6 @@
       + liveWhen
       + (engine === 'hermes' ? '' : liveNote)
       + (canToggleContextLimit ? '\n\nClick to toggle between 200k and 1M.' : '');
-    // Antigravity-only: running per-session totals in the exact format
-    // Antigravity prints in its chat header (`11.2k in | 2.6k out | 1.0k
-    // thinking`). Other engines have their own totals story (cost pill +
-    // cached-tokens tooltip) so we don't show this elsewhere.
-    let antigravityTotalsPill = '';
-    if (engine === 'antigravity') {
-      const totalIn = Number(u.total_input_tokens || 0)
-        + Number(u.total_cache_read_tokens || 0)
-        + Number(u.total_cache_creation_tokens || 0);
-      const totalOut = Number(u.total_output_tokens || 0);
-      const totalThinking = Number(u.total_thinking_tokens || 0);
-      const totalsText = (0, sharedState._formatAntigravityTokenChips)(totalIn, totalOut, totalThinking);
-      if (totalsText) {
-        const totalsTip = 'Antigravity session totals (sums per-turn modelUsage)\n'
-          + '  Input:        ' + totalIn.toLocaleString() + ' tok'
-          + (u.total_cache_read_tokens ? '  (incl. ' + Number(u.total_cache_read_tokens).toLocaleString() + ' cached read)' : '') + '\n'
-          + '  Output:       ' + totalOut.toLocaleString() + ' tok\n'
-          + '  Thinking:     ' + totalThinking.toLocaleString() + ' tok';
-        antigravityTotalsPill = ' <span class="wp-antigravity-tokens" title="'
-          + (0, sharedState.escapeHtml)(totalsTip) + '">' + (0, sharedState.escapeHtml)(totalsText) + '</span>';
-      }
-    }
     // Auto handover toggle — status-bar pill, not an input-bar icon (user
     // request): needs to clearly read on/off at a glance, so it's a labeled
     // pill with explicit ON/OFF text rather than an icon whose state only
@@ -17033,7 +17011,7 @@
           + (limit ? ' / ' + (0, sharedState._formatTokens)(limit)
             + ' <span class="wp-usage-pct">(' + calcPct + '%)</span>' : ' context'))
       + slashContextText
-      + '</span>' + peakNote + costPill + freePill + antigravityTotalsPill + modelPill + handoverPill;
+      + '</span>' + peakNote + costPill + freePill + modelPill + handoverPill;
     syncInputContextVisibility(slot);
     scheduleInputContextFit();
     const handoverBtn = uSlot.querySelector('[data-auto-handover-toggle]');
