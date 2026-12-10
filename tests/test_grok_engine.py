@@ -278,6 +278,43 @@ def test_variant_a_noise_updates_do_not_mask_chat_history(monkeypatch, tmp_path)
     assert result["events"][0]["text"] == "fix the flux coil"
 
 
+def test_empty_grok_open_shows_saved_lifecycle_without_advancing_cursor(monkeypatch, tmp_path):
+    home = tmp_path / ".grok"
+    session_dir = home / "sessions" / FAKE_CWD_ENCODED / SID_A
+    updates = session_dir / "updates.jsonl"
+    records = _fixture_xai_noise_updates()
+    records[0]["timestamp"] = "2026-07-20T09:00:00Z"
+    records.append({
+        "method": "_x.ai/session/update",
+        "timestamp": "2026-07-20T09:00:12Z",
+        "params": {"update": {"sessionUpdate": "hook_execution", "event_name": "session_end"}},
+    })
+    _write_jsonl(updates, records)
+    _write_jsonl(session_dir / "chat_history.jsonl", _fixture_chat_history_rows()[:3])
+    monkeypatch.setenv("GROK_HOME", str(home))
+    monkeypatch.setattr(server, "_session_acp_harness", lambda _sid: "grok")
+    monkeypatch.setattr(server, "_acp_maybe_attach_on_view", lambda *_args: None)
+    monkeypatch.setattr(server, "_grok_acp_session_loaded", lambda _sid: False)
+
+    def open_transcript(query):
+        return json.loads(server._conversation_open_response(SID_A, query, "")["body"])
+
+    empty = open_transcript("tail=20")
+    assert empty["last_line"] == 0
+    assert [(event["subtype"], event["text"], event.get("ts")) for event in empty["events"]] == [
+        ("grok_session_lifecycle", "Session opened.", "2026-07-20T09:00:00Z"),
+        ("grok_session_lifecycle", "Session closed.", "2026-07-20T09:00:12Z"),
+        ("grok_empty_transcript", "No conversation messages were saved.", None),
+    ]
+    assert open_transcript("after=0")["events"] == []
+    assert open_transcript("before=1&tail=20")["events"] == []
+
+    _write_jsonl(updates, records + _fixture_updates())
+    assert open_transcript("after=0")["events"][0]["text"] == "route the plasma relay"
+    assert open_transcript("tail=20")["last_line"] == 4
+    assert all(event["type"] != "system" for event in open_transcript("tail=20")["events"])
+
+
 def test_variant_a_mining_skips_injected_context_rows(monkeypatch, tmp_path):
     home = _make_variant_a_home(tmp_path)
     sid = "04999999-aaaa-7bbb-8ccc-dddddddddddd"

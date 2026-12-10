@@ -33702,6 +33702,11 @@ def _conversation_open_response(conv_id, query, accept_encoding, in_reader=False
         result["engine"] = _detect_session_engine(conv_id)
     except Exception:
         pass
+    if (result.get("engine") == "grok" and "after" not in qs and before is None
+            and not result.get("last_line") and not result.get("events")):
+        from ccc_server.grok import grok_empty_transcript_events
+        # Open-only metadata leaves the cursor at zero for the first real turn.
+        result["events"] = grok_empty_transcript_events(conv_id)
     # Continuation origin ("Origin session id:" marker in the first
     # prompt) so the viewer can seamlessly load the previous session
     # when the reader scrolls past the top of this one.

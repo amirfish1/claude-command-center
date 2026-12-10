@@ -8,6 +8,7 @@ in server.py are reached via `_core` at call time."""
 
 from __future__ import annotations
 
+from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
 import json
@@ -1036,6 +1037,41 @@ def _grok_event_ts(ev):
     except (ValueError, OverflowError, OSError):
         pass
     return str(raw)
+
+
+def grok_empty_transcript_events(session_id):
+    """Describe an empty Grok Build transcript using the saved lifecycle hooks."""
+    session_dir = _grok_session_dir(session_id)
+    if session_dir is None:
+        return []
+    lifecycle = deque(maxlen=20)
+    labels = {
+        "session_start": "Session opened.",
+        "session_end": "Session closed.",
+    }
+    try:
+        with (session_dir / "updates.jsonl").open(encoding="utf-8", errors="replace") as updates:
+            for index, raw in enumerate(updates, 1):
+                try:
+                    record = json.loads(raw)
+                except ValueError:
+                    continue
+                event = _grok_unwrap_acp_event(record)
+                if not event or event.get("sessionUpdate") != "hook_execution":
+                    continue
+                label = labels.get(str(event.get("event_name") or ""))
+                if label:
+                    lifecycle.append({
+                        "type": "system", "subtype": "grok_session_lifecycle",
+                        "line": f"grok-lifecycle-{index}", "text": label,
+                        "ts": _grok_event_ts(event) or _grok_event_ts(record),
+                    })
+    except OSError:
+        pass
+    return [*lifecycle, {
+        "type": "system", "subtype": "grok_empty_transcript",
+        "line": "grok-empty-transcript", "text": "No conversation messages were saved.",
+    }]
 
 
 def _grok_tool_args_detail(args):

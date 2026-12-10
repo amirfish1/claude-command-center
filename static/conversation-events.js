@@ -50,6 +50,9 @@
     if (!opts.cachedPreview && $view.querySelector(':scope > .conv-cache-preview')) {
       $view.innerHTML = '';
     }
+    if (events.some(ev => ev.type === 'user_text' || ev.type === 'assistant')) {
+      $view.querySelector('[data-jsonl-line="grok-empty-transcript"]')?.remove();
+    }
     if (!opts.cachedPreview) _refreshTokenEconomizerAnnotation(paneId);
     // Webui panes (kimi + codex) render kimi-web style: merged turns,
     // right-aligned user bubbles, ToolGroup cards. Gated here so the Claude
@@ -864,7 +867,7 @@
           const _grokText = String(ev.text || '').trim();
           div.classList.add('system-compact', 'system-grok');
           div.innerHTML = '<span class="label">Grok</span>'
-            + '<span class="line-num">L' + ev.line + '</span>'
+            + (Number.isInteger(ev.line) ? '<span class="line-num">L' + ev.line + '</span>' : ' ')
             + tsSpan(ev.ts)
             + '<span class="system-compact-text" title="' + escapeAttr(_grokText) + '">' + escapeHtml(_grokText) + '</span>';
         } else {
