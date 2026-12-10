@@ -1,0 +1,1 @@
+- `/api/client-conversations` rows now include `chat`, the source chat id, so other local views can match a conversation to its client.

@@ -45,7 +45,7 @@ from pathlib import Path
 CONFIG_NAME = "client-conversations.json"
 CACHE_NAME = "client-conversations-cache.json"
 DEFAULT_GAP_MINUTES = 90
-CACHE_VERSION = 3  # bump whenever a parser's output shape changes
+CACHE_VERSION = 4  # bump whenever a parser's output shape changes
 UNANSWERED_AFTER_S = 24 * 3600
 
 _LOCK = threading.RLock()
@@ -246,6 +246,7 @@ def _parse_eve_session(path):
     return {"session_id": meta.get("session_id") or Path(path).stem,
             "run_id": meta.get("eve_session_id") or "",
             "tenant": meta.get("tenant") or "", "client": client, "agent": agent,
+            "chat": str(meta.get("chat") or ""),
             "model": meta.get("model") or "", "inbound": inbound, "outbound": outbound}
 
 
@@ -295,6 +296,7 @@ def _eve_chats(src, idx, changed, live):
         reqs = requests.get(data["run_id"], [])
         chats.append({
             "system": "eve", "source": idx, "client": data["client"],
+            "chat": data["chat"],
             "chat_key": "eve:" + data["session_id"],
             "session_id": data["session_id"], "agent": data["agent"],
             "inbound": inbound,
@@ -354,6 +356,7 @@ def _parse_intake(path):
         for (client_id, chat_id), chat in chats.items():
             if not chat["inbound"]:
                 continue
+            chat["chat_id"] = chat_id or ""
             chat["chat_hash"] = hashlib.sha1(f"{client_id}:{chat_id}".encode()).hexdigest()[:12]
             out.append(chat)
         return {"chats": out, "cases": cases, "receipts": receipts}
@@ -375,7 +378,7 @@ def _intake_chats(src, idx, changed, live):
     for chat in data["chats"]:
         cid = chat["client_id"]
         chats.append({
-            "system": "intake", "source": idx,
+            "system": "intake", "source": idx, "chat": chat["chat_id"],
             "client": labels.get(cid) or src.get("label") or cid,
             "chat_key": "intake:" + chat["chat_hash"], "session_id": None, "agent": "",
             "inbound": [{"ts": ts, "text": text, "case": case or None,
@@ -532,6 +535,7 @@ def _rows_for_chat(chat, gap_s, topic_split, now):
         rows.append({
             "id": f"{chat['chat_key']}:{int(start)}",
             "system": chat["system"], "client": chat["client"], "agent": chat["agent"],
+            "chat": chat["chat"],
             "session_id": chat["session_id"], "start": start,
             "last_client": msgs[-1]["ts"], "reply_ts": [o["ts"] for o in replies],
             "messages": len(msgs), "topic": _short(topic, 90),

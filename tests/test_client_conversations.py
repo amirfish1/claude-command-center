@@ -26,7 +26,7 @@ def iso(ts):
 def write_eve(d, sid="11111111-2222-3333-4444-555555555555", run="wrun_TEST1"):
     lines = [{"type": "eve_session_meta", "session_id": sid, "eve_session_id": run,
               "name": "Helper · Example Bakery", "model": "proxy/test-reception-1",
-              "tenant": "example-bakery"}]
+              "tenant": "example-bakery", "chat": "chat-eve"}]
 
     def user(ts, text):
         lines.append({"type": "user", "timestamp": iso(ts),
@@ -158,6 +158,7 @@ class AdapterTests(Base):
         self.assertEqual(first["outcome"], "completed")
         self.assertEqual(first["duration_s"], 600 - 10)  # first message to ticket close
         self.assertEqual(first["session_id"], "11111111-2222-3333-4444-555555555555")
+        self.assertEqual(first["chat"], "chat-eve")  # lets other views match a row to its client
         self.assertEqual(second["tickets"], [])
         self.assertEqual(second["outcome"], "completed")  # answered directly
 
@@ -172,6 +173,7 @@ class AdapterTests(Base):
         self.assertEqual(a["reception_models"], ["test-router-1"])
         self.assertEqual(a["outcome"], "completed")
         self.assertIsNone(a["session_id"])
+        self.assertEqual(a["chat"], "chat-1")
         self.assertEqual(b["outcome"], "open")
         self.assertEqual([t["ref"] for t in b["tickets"]], ["TEST-8"])
 

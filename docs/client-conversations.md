@@ -43,6 +43,9 @@ repository.
 | Total time | first client message to the last ticket close (or later client message); without tickets, to the last reply; open conversations count up to now |
 | System | the source adapter, `eve` or `intake` |
 
+Each row from `/api/client-conversations` also carries `chat`, the source chat
+id, so another local view can match a conversation to its client.
+
 A conversation ends after `gap_minutes` with no client message. With topic
 split on, an intake message that the router opened as a new case starts a new
 conversation too. Bracketed system and team notes, emoji reactions, the
