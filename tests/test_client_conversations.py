@@ -41,6 +41,7 @@ def write_eve(d, sid="11111111-2222-3333-4444-555555555555", run="wrun_TEST1"):
     bot(T0 + 20, "On it")
     user(T0 + 60, "Teammate: internal aside")
     user(T0 + 120, "Pat: closed Dec 24-26")
+    user(T0 + 125, "Pat: [Reaction: x to y]")
     bot(T0 + 130, "Added")
     # Three hours later: a separate conversation with no ticket.
     user(T0 + 3 * 3600, "Pat: thanks!")

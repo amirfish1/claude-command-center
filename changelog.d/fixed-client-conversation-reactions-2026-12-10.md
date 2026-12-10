@@ -1,0 +1,1 @@
+- Client conversations no longer counts an emoji reaction in an eve chat as a client message.

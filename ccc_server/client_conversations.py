@@ -45,7 +45,7 @@ from pathlib import Path
 CONFIG_NAME = "client-conversations.json"
 CACHE_NAME = "client-conversations-cache.json"
 DEFAULT_GAP_MINUTES = 90
-CACHE_VERSION = 4  # bump whenever a parser's output shape changes
+CACHE_VERSION = 5  # bump whenever a parser's output shape changes
 UNANSWERED_AFTER_S = 24 * 3600
 
 _LOCK = threading.RLock()
@@ -237,6 +237,8 @@ def _parse_eve_session(path):
                     m = re.match(r"^([^:\n\[]{1,60}):\s*(.*)$", t, re.S)
                     sender, body = (m.group(1).strip(), m.group(2)) if m else ("", t)
                     body = re.sub(r"^\(sent [^)]*\)\s*", "", body)
+                    if body.startswith("[Reaction:"):
+                        continue  # an emoji reaction, not a message
                     inbound.append([ts, sender, _short(body, 160)])
             elif kind == "assistant" and texts:
                 outbound.append([ts, msg.get("model") or ""])
