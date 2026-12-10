@@ -5182,7 +5182,6 @@
     .conv-input-context .wp-sync { display: none; }
   }
   @container conv-ctx (max-width: 750px) {
-    .conv-input-context .wp-antigravity-tokens { display: none; }
     /* "peak XXk" is secondary to the live Xk / XXk pill: drop it well
        before the pill itself (≤550px) so a narrow pane never shows the
        peak without the current count (CCC-217). */
@@ -5289,16 +5288,6 @@
   .conv-input-context .wp-cost-pill {
     padding: 2px 7px; border-radius: 3px; font-weight: 600;
     color: var(--text-muted); background: rgba(139,148,158,0.06);
-    cursor: help;
-  }
-  /* Antigravity-only running totals — mirrors the `11.2k in | 2.6k out |
-   * 1.0k thinking` line Antigravity prints in its own chat header. Quiet
-   * monospace so it visually pairs with the wp-model-pill next to it. */
-  .conv-input-context .wp-antigravity-tokens {
-    padding: 2px 7px; border-radius: 3px; font-weight: 600;
-    color: var(--text-muted); background: rgba(139,148,158,0.06);
-    font-family: ui-monospace, SFMono-Regular, "SF Mono", monospace;
-    font-size: 10px;
     cursor: help;
   }
   /* Model badge — shown next to the context/cost pills so you can tell
