@@ -35306,10 +35306,10 @@ html.ccc-mobile-list-view .sh-more-filters > * { max-width: 100%; }
   #convList#convList .conv-item .conv-main-row.has-inline-step > .conv-meta-col:empty { display: none; }
   /* Badges (live tool, signals) share the step's line at the right edge and
      clip, instead of taking a whole third line of their own. */
-  #convList#convList:not(.workers-dense) .conv-item:not(.is-current-child-row) .conv-main-row.has-inline-step:has(> .conv-meta-col:not(:empty)) > .conv-outcome.is-inline {
+  #convList#convList:not(.workers-dense) .conv-item:not(.is-current-child-row) .conv-main-row.has-inline-step:has(> .conv-meta-col:not(:empty)) > .conv-outcome.is-inline:where(:not(.has-close-btn)) {
     grid-column: 1;
   }
-  #convList#convList:not(.workers-dense) .conv-item:not(.is-current-child-row) .conv-main-row.has-inline-step > .conv-meta-col:not(:empty) {
+  #convList#convList:not(.workers-dense) .conv-item:not(.is-current-child-row) .conv-main-row.has-inline-step:where(:not(:has(> .conv-outcome.has-close-btn))) > .conv-meta-col:not(:empty) {
     grid-column: 2 / -1;
     grid-row: 2;
     align-self: start;
@@ -35318,6 +35318,17 @@ html.ccc-mobile-list-view .sh-more-filters > * { max-width: 100%; }
     max-width: 180px;
     overflow: hidden;
     margin-top: 1px;
+  }
+  /* Keep completion text and Archive across the full row as badges refresh.
+     A badge hidden by the sidebar's width must leave no gap below them. */
+  #convList#convList:not(.workers-dense) .conv-item:not(.is-current-child-row) .conv-main-row.has-inline-step:has(> .conv-outcome.has-close-btn) {
+    row-gap: 0;
+  }
+  #convList#convList:not(.workers-dense) .conv-item:not(.is-current-child-row) .conv-main-row.has-inline-step > .conv-outcome.has-close-btn {
+    margin-top: 2px;
+  }
+  #convList#convList:not(.workers-dense) .conv-item:not(.is-current-child-row) .conv-main-row.has-inline-step:has(> .conv-outcome.has-close-btn) > .conv-meta-col {
+    grid-column: 1 / -1;
   }
   #convList#convList .conv-item .conv-main-row.has-inline-step > .conv-pct-badge { grid-column: 2; grid-row: 1; margin: 2px 0 0; }
   #convList#convList .conv-item .conv-main-row.has-inline-step > .conv-row-end { grid-column: 3; grid-row: 1; margin: 2px 0 0; min-width: 20px; }
