@@ -120,17 +120,17 @@ test('desktop and phone render only locally attributed work and retain ticket/se
         {worker_id:'local-worker',session_id:'local-session',queue:'EXAMPLE',alive:true,idle_seconds:2},
         {worker_id:'third-worker',session_id:'third-session',queue:'BUILD',alive:true,idle_seconds:2});
       Object.assign(_uxqItemsCache.items[0], {status:'in_progress',closed_at:null,claimed_at:'2026-01-01T10:00:00Z'});
+      conversationsData.length = 0;
       _uxqRenderRecentWork();
     });
     for (const width of [1100,390]) {
       await page.setViewport({width,height:760});
       assert.deepEqual(await page.$$eval('[data-workers-pending-id]',nodes=>nodes.map(n=>n.dataset.workersPendingId)),
-        ['starting-worker','local-worker','third-worker'], 'every live worker has a row, including the ticket claimant');
+        ['starting-worker','third-worker'], 'the active ticket row represents its claimant');
       assert.doesNotMatch(await page.$eval('.workers-pending-list',el=>el.innerText), /EXAMPLE-1|Local fix/);
-      assert.equal(await page.$eval('[data-workers-pending-id=local-worker] .workers-pending-session',el=>el.textContent), 'EXAMPLE · local-worker');
       assert.deepEqual(await page.$$eval('[data-workers-ticket="EXAMPLE-1"] .workers-ticket-title',nodes=>nodes.map(el=>el.textContent)), ['Local fix']);
       assert.equal(await page.$eval('[data-workers-ticket="EXAMPLE-1"] .fq-recent-state',el=>el.textContent), 'Working');
-      assert.equal(await page.$eval('[data-workers-pending-id=local-worker] .workers-pending-state',el=>el.textContent), 'Active');
+      assert.match(await page.$eval('[data-workers-ticket-row="EXAMPLE-1"]',el=>el.title), /local-worker/);
       for (const size of await page.$$eval('[data-workers-pending-id]',nodes=>nodes.map(el=>({
         height:el.getBoundingClientRect().height,
         right:el.querySelector('.workers-pending-state').getBoundingClientRect().right,
@@ -144,12 +144,13 @@ test('desktop and phone render only locally attributed work and retain ticket/se
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
       if (process.env.WORKERS_LOCAL_SCREENSHOT) await page.screenshot({path:process.env.WORKERS_LOCAL_SCREENSHOT+'-roster-'+width+'.png'});
     }
-    await page.click('[data-workers-pending-session="local-session"]');
-    assert.equal(await page.evaluate(()=>picked.at(-1)), 'local-session');
+    await page.click('[data-workers-ticket="EXAMPLE-1"] .workers-ticket-title');
+    assert.equal(await page.evaluate(()=>picked.at(-1)), 'local-session', 'the ticket opens a live worker session before its card loads');
 
     await page.evaluate(() => {
       _uxqHealthCache.wt_workers.find(w => w.worker_id === 'local-worker').claimed_tickets = [
         {ref:'EXAMPLE-1',title:'Local fix'},
+        {ref:'OTHER-2',title:'Already closed work'},
         {ref:'EXAMPLE-4',title:'Newly claimed work'},
       ];
       _uxqRenderRecentWork();
@@ -157,7 +158,9 @@ test('desktop and phone render only locally attributed work and retain ticket/se
     const roster = await page.$eval('[data-workers-pending-id=local-worker]',el=>el.innerText);
     assert.match(roster, /EXAMPLE-4/);
     assert.match(roster, /Newly claimed work/);
-    assert.doesNotMatch(roster, /EXAMPLE-1|Local fix/);
+    assert.doesNotMatch(roster, /EXAMPLE-1|Local fix|OTHER-2|Already closed work/);
+    await page.click('[data-workers-pending-session="local-session"]');
+    assert.equal(await page.evaluate(()=>picked.at(-1)), 'local-session');
 
   } finally {await browser.close();}
 });

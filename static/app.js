@@ -34732,9 +34732,21 @@
       return String((lead && (lead.id || lead.session_id)) || '');
     }
     const known = _workersKnownSessions();
+    const claimedSession = item && item.claimed_session_id;
+    const current = claimedSession && (known.get(String(claimedSession)) || known.get('devincli-' + claimedSession));
+    if (current) return current;
+    if (item && item.status === 'in_progress' && !item.closed_at) {
+      const health = (typeof _uxqHealthCache === 'undefined' ? null : _uxqHealthCache) || {};
+      const ref = _uxqItemRef(item);
+      const worker = (health.wt_workers || []).find(w => w && w.alive === true && !w.released_at
+        && (item.claimed_by ? w.worker_id === item.claimed_by || w.session_id === item.claimed_by
+          : (claimedSession && w.session_id === claimedSession) || w.claimed_tickets?.some(claim => claim.ref === ref)));
+      const sid = worker && (worker.session_id || health.worker_session_map?.[worker.worker_id]);
+      if (sid) return known.get(sid) || known.get('devincli-' + sid) || sid;
+    }
     const events = [...(Array.isArray(item && item.timeline) ? item.timeline : []),
       ...(Array.isArray(item && item.history) ? item.history : [])];
-    const ids = [item && item.claimed_session_id];
+    const ids = [];
     for (let i = events.length - 1; i >= 0; i--) {
       const ev = events[i] || {};
       ids.push((ev.by && ev.by.session_id) || ev.session_id);
@@ -34803,43 +34815,39 @@
       }
     }
   }
-  function _workersPendingWorkers(rows = _workersActivityRows(), includeRepresented = false) {
+  function _workersPendingWorkers(rows = _workersActivityRows()) {
     const health = (typeof _uxqHealthCache === 'undefined' ? null : _uxqHealthCache) || {};
     const represented = new Set();
-    const tickets = new Map();
-    const items = new Map(rows.map(row => [_uxqItemRef(row.item), row.item]));
-    const record = (id, ref) => {
-      if (!id) return;
-      represented.add(id);
-      if (!tickets.has(id)) tickets.set(id, new Set());
-      tickets.get(id).add(ref);
-    };
+    const listed = new Set();
+    const activeWithoutClaimant = new Set();
     for (const row of rows) {
-      if (row.item.status !== 'in_progress' || row.item.closed_at) continue;
-      const ref = _uxqItemRef(row.item);
-      [row.item.claimed_by, row.item.claimed_session_id].forEach(id => record(id, ref));
+      const {item} = row;
+      const ref = _uxqItemRef(item);
+      listed.add(ref);
+      if (item.status !== 'in_progress' || item.closed_at) continue;
+      if (!item.claimed_by && !item.claimed_session_id) activeWithoutClaimant.add(ref);
+      if (item.claimed_by) represented.add(item.claimed_by);
+      if (item.claimed_session_id) represented.add(item.claimed_session_id);
       const sessions = _workersTicketSessions.get(ref);
       for (const card of (sessions && sessions.cards) || []) {
         const sid = card.session_id || card.id;
-        record(sid, ref);
+        if (sid) represented.add(sid);
       }
     }
-    return (health.wt_workers || []).filter(w => w && w.alive === true && !w.released_at)
-      .map(w => ({...w, session_id:w.session_id || (health.worker_session_map || {})[w.worker_id] || ''}))
-      .filter(w => includeRepresented || (!represented.has(w.worker_id) && !(w.session_id && represented.has(w.session_id))
-        && !represented.has('devincli-' + w.session_id)))
-      .map(w => {
-        const refs = [...new Set([w.worker_id, w.session_id, 'devincli-' + w.session_id]
-          .flatMap(id => [...(tickets.get(id) || [])]))];
-        const assigned = refs.map(ref => items.get(ref)).filter(Boolean)
-          .sort((a, b) => (Date.parse(b.claimed_at || '') || 0) - (Date.parse(a.claimed_at || '') || 0));
-        for (const claim of w.claimed_tickets || []) {
-          if (refs.includes(claim.ref)) continue;
-          refs.push(claim.ref);
-          assigned.push(items.get(claim.ref) || {ref:claim.ref, title:claim.title, claimed_at:claim.claimed_at});
-        }
-        return {...w, ticket_refs:refs, ticket_items:assigned};
-      });
+    const pending = [];
+    for (const worker of health.wt_workers || []) {
+      if (!worker || worker.alive !== true || worker.released_at) continue;
+      const sessionId = worker.session_id || health.worker_session_map?.[worker.worker_id] || '';
+      const claims = worker.claimed_tickets || [];
+      const missing = claims.filter(claim => !listed.has(claim.ref))
+        .sort((a, b) => (Date.parse(b.claimed_at || '') || 0) - (Date.parse(a.claimed_at || '') || 0));
+      const hasTicketRow = represented.has(worker.worker_id)
+        || (sessionId && (represented.has(sessionId) || represented.has('devincli-' + sessionId)))
+        || claims.some(claim => activeWithoutClaimant.has(claim.ref));
+      // Keep claims that arrived in worker health before the ticket list.
+      if (missing.length || !hasTicketRow) pending.push({...worker, session_id:sessionId, ticket_items:missing});
+    }
+    return pending;
   }
   function _workersPendingState(worker, now = Date.now()) {
     const started = Date.parse(worker.started_at || '');
@@ -34856,18 +34864,18 @@
       : {label:'Standing by', css:'', text:'The worker process is running with no recent activity.'};
     return {label:'Session not listed', css:'', text:'The worker session is registered; activity details are unavailable.'};
   }
-  function _workersPendingHtml(workers, listedRefs = new Set()) {
+  function _workersPendingHtml(workers) {
     if (!workers.length) return '';
-    return '<section class="workers-pending-list" aria-label="Live workers on this machine">'
-      + workerSectionHeaderHtml('unlisted', workers.length, 'Live workers')
+    return '<section class="workers-pending-list" aria-label="Other live workers on this machine">'
+      + workerSectionHeaderHtml('unlisted', workers.length, 'Other live workers')
       + workers.map(w => {
         const state = _workersPendingState(w);
         const started = Date.parse(w.started_at || '');
         const age = Number.isFinite(started) ? ' · started ' + _uxqRelTime(w.started_at) : '';
         const activity = w.idle_seconds != null && Number.isFinite(Number(w.idle_seconds))
           ? ' · last activity ' + Math.max(0, Math.floor(Number(w.idle_seconds))) + 's ago' : '';
-        const refs = w.ticket_refs.filter(ref => !listedRefs.has(ref));
-        const item = w.ticket_items.find(item => !listedRefs.has(_uxqItemRef(item)));
+        const refs = w.ticket_items.map(item => item.ref);
+        const item = w.ticket_items[0];
         const task = String(item && (item.title || item.note || item.text) || '').split('\n')[0]
           .replace(/(?:file:\/\/)?\/[^\s]*\/(?:pasted-images|attachments)\/[^\s]+/g, '').trim();
         const workerId = w.worker_id || 'Worker';
@@ -34979,7 +34987,7 @@
           + '" title="' + escapeAttr((title || ref) + staffing) + '" aria-label="' + escapeAttr('Open ' + ref + (title ? ': ' + title : '')) + '">'
           + escapeHtml(ref) + '</button>';
       }).join('') + '</div>' : '';
-    const pending = _workersPendingWorkers(rows, true);
+    const pending = _workersPendingWorkers(rows);
     const deadlines = pending.map(w => _workersPendingState(w).refreshIn).filter(ms => ms > 0);
     if (deadlines.length) _workersPendingRefreshTimer = setTimeout(_uxqRenderRecentWork, Math.min(...deadlines) + 1);
     const signature = _workersActivitySignature(rows);
@@ -34990,8 +34998,7 @@
       _workersTicketRecentSignature = signature;
       _scheduleSidebarRender({ lifecycle: true });
     }
-    const listedRefs = new Set(rows.map(row => _uxqItemRef(row.item)));
-    const html = _workersPendingHtml(pending, listedRefs) + rows.map((row, i) => {
+    const html = _workersPendingHtml(pending) + rows.map((row, i) => {
       const item = row.item;
       const ref = _uxqItemRef(item);
       const title = String(item.title || item.note || item.text || '').split('\n')[0]
@@ -35010,7 +35017,8 @@
       const dates = [item.claimed_at ? 'Claimed: ' + item.claimed_at : '', item.closed_at ? 'Closed: ' + item.closed_at : ''].filter(Boolean).join('\n');
       // Full evidence remains in ticket details; the tooltip previews the summary.
       const brief = i >= WORKERS_RECENT_DETAILED;
-      const briefTitle = brief && row.summary ? '\n\n' + row.summary : '';
+      const briefTitle = [state, _uxqRelTime(row.at), row.worker].filter(Boolean).join(' · ')
+        + (row.summary ? '\n\n' + row.summary : '');
       const expanded = _workersTicketExpanded.has(ref);
       const singleSession = _workersSingleTicketSession(sessions);
       // Open the session when known, otherwise the ticket's full context.
@@ -35022,7 +35030,7 @@
           + '" aria-label="' + escapeAttr('Open ' + ref + ' details: ' + title) + '">' + escapeHtml(title) + '</button>';
       const ticketButton = '<div class="fq-recent-row' + (brief ? ' is-brief' : ' is-detailed') + '"'
         + ' data-workers-ticket-row="' + escapeAttr(ref) + '"'
-        + (brief ? ' title="' + escapeAttr(state + ' · ' + _uxqRelTime(row.at) + briefTitle) + '"' : '')
+        + (brief ? ' title="' + escapeAttr(briefTitle) + '"' : '')
         + '>'
         + '<span class="fq-recent-title"><button type="button" class="fq-recent-ref workers-ticket-link" data-uxq-recent-ref="' + escapeAttr(ref) + '" aria-label="Open ' + escapeAttr(item._sessionOnly ? 'session' : ref + ' details') + '">' + escapeHtml(item._sessionOnly ? 'Session' : ref) + '</button> '
         + titleHtml + '</span>'

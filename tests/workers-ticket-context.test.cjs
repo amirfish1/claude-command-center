@@ -101,9 +101,6 @@ test('unlisted worker rows exclude dead, released, and already represented proce
   const item = {ref:'TEST-1',status:'in_progress',claimed_by:'worker-1'};
   assert.equal(ctx._workersPendingWorkers([]).length,1);
   assert.equal(ctx._workersPendingWorkers([{item}]).length,0);
-  const roster = ctx._workersPendingWorkers([{item}], true);
-  assert.equal(roster.length,1, 'claimed workers retain their own roster row');
-  assert.deepEqual(Array.from(roster[0].ticket_refs),['TEST-1']);
   assert.equal(ctx._workersPendingWorkers([{item:{...item,status:'closed'}}]).length,1);
   ctx._uxqHealthCache.worker_session_map = {'worker-1':'canonical-session'};
   ctx._uxqHealthCache.wt_workers = [{...worker,session_id:''}];
@@ -117,8 +114,8 @@ test('a live claim names the worker row and overrides a stale open ticket row', 
   const worker = {worker_id:'worker-1',session_id:'session-1',queue:'TEST',alive:true,
     claimed_tickets:[{ref:'TEST-7',title:'Fix the thing',claimed_at:'2026-01-01T10:00:00Z'}]};
   const ctx = setup({_uxqHealthCache:{wt_workers:[worker]}});
-  const listed = ctx._workersPendingWorkers([], true);
-  assert.deepEqual(Array.from(listed[0].ticket_refs), ['TEST-7'], 'claim shown before the list catches up');
+  const listed = ctx._workersPendingWorkers([]);
+  assert.equal(listed[0].ticket_items[0].ref, 'TEST-7', 'claim shown before the list catches up');
   assert.equal(listed[0].ticket_items[0].title, 'Fix the thing');
   const items = [{ref:'TEST-7',status:'open'}, {ref:'TEST-8',status:'closed',closed_at:'x'}];
   ctx._workersOverlayLiveClaims(items);
@@ -193,11 +190,12 @@ test('pending Devin workers retire when their prefixed session card appears', ()
 
 
 test('live worker task title follows its newest active claim, including note-only reports', () => {
-  const worker = {worker_id:'worker-1',session_id:'session-1',queue:'TEST',alive:true,idle_seconds:2};
-  const ctx = setup({_uxqHealthCache:{wt_workers:[worker]},workerSectionHeaderHtml:()=>'',_uxqRelTime:()=> '1m'});
-  const older = {ref:'TEST-1',status:'in_progress',claimed_by:'worker-1',title:'Earlier task',claimed_at:'2026-01-01T09:00:00Z'};
+  const older = {ref:'TEST-1',title:'Earlier task',claimed_at:'2026-01-01T09:00:00Z'};
   const newer = {...older,ref:'TEST-2',title:'',note:'Repair the latest report',claimed_at:'2026-01-01T10:00:00Z'};
-  const roster = ctx._workersPendingWorkers([{item:older},{item:newer}], true);
+  const worker = {worker_id:'worker-1',session_id:'session-1',queue:'TEST',alive:true,idle_seconds:2,
+    claimed_tickets:[older,newer]};
+  const ctx = setup({_uxqHealthCache:{wt_workers:[worker]},workerSectionHeaderHtml:()=>'',_uxqRelTime:()=> '1m'});
+  const roster = ctx._workersPendingWorkers([]);
   assert.equal(roster[0].ticket_items[0].ref, 'TEST-2');
   const html = ctx._workersPendingHtml(roster);
   assert.match(html, /Repair the latest report/);
