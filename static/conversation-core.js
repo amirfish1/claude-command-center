@@ -13703,6 +13703,7 @@
     }
     const bodyEl = document.getElementById('fileViewerBody');
     if (bodyEl) {
+      bodyEl._fvbPendingOpen = null;
       if (bodyEl._fvResizeObserver) {
         try { bodyEl._fvResizeObserver.disconnect(); } catch (_) {}
         bodyEl._fvResizeObserver = null;

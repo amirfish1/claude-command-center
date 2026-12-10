@@ -60,7 +60,9 @@ test('helper streams on repaint, stays quiet when idle, and survives navigation'
       child.on('exit', () => reject(new Error('helper exited')));
     });
     const doc = (t) => 'data:text/html,' + encodeURIComponent(`<h1>${t}</h1>` + '<p>x</p>'.repeat(200));
-    await req(port, 'POST', '/open', { url: doc('one'), width: 640, height: 480 });
+    const firstOpen = await req(port, 'POST', '/open', { url: doc('one'), width: 640, height: 480 });
+    const firstId = JSON.parse(firstOpen.body).preview_id;
+    assert.ok(firstId, 'open identifies the preview it owns');
     const first = await req(port, 'GET', '/frame?after=-1&wait=5000');
     assert.equal(first.status, 200);
     assert.equal(first.headers['content-type'], 'image/jpeg');
@@ -84,6 +86,23 @@ test('helper streams on repaint, stays quiet when idle, and survives navigation'
     await req(port, 'POST', '/nav', { url: doc('two') });
     const afterNav = await req(port, 'GET', `/frame?after=${navSeq}&wait=5000`);
     assert.equal(afterNav.status, 200, 'screencast keeps streaming after navigation');
+
+    // The old rail disposes of its stream after a second link finishes opening.
+    const nextUrl = doc('replacement');
+    const nextOpen = await req(port, 'POST', '/open', { url: nextUrl });
+    const nextId = JSON.parse(nextOpen.body).preview_id;
+    assert.ok(nextId && nextId !== firstId);
+    await req(port, 'POST', '/close', { preview_id: firstId });
+    let status = JSON.parse((await req(port, 'GET', '/status')).body);
+    assert.equal(status.url, nextUrl, 'old cleanup leaves the replacement page open');
+    assert.equal((await req(port, 'POST', '/resize', { preview_id: firstId })).status, 409);
+
+    const close = req(port, 'POST', '/close', { preview_id: nextId });
+    const reopen = req(port, 'POST', '/open', { url: doc('reopened') });
+    assert.equal((await close).status, 200);
+    assert.equal((await reopen).status, 200);
+    status = JSON.parse((await req(port, 'GET', '/status')).body);
+    assert.equal(status.url, doc('reopened'), 'closing and reopening do not race');
   } finally {
     if (port) await req(port, 'POST', '/close', {}).catch(() => {});
     child.kill();

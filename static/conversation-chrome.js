@@ -382,8 +382,9 @@
     return true;
   }
 
-  function _cleanupFileViewerMedia(bodyEl) {
+  function _cleanupFileViewerMedia(bodyEl, replacingBrowser = false) {
     if (!bodyEl) return;
+    bodyEl._fvbPendingOpen = null;
     if (bodyEl._fvResizeObserver) {
       try { bodyEl._fvResizeObserver.disconnect(); } catch (_) {}
       bodyEl._fvResizeObserver = null;
@@ -397,7 +398,7 @@
       try { frame.src = 'about:blank'; } catch (_) {}
     }
     if (bodyEl._fvbCleanup) {
-      try { bodyEl._fvbCleanup(); } catch (_) {}
+      try { bodyEl._fvbCleanup(replacingBrowser); } catch (_) {}
       bodyEl._fvbCleanup = null;
     }
   }
@@ -479,7 +480,7 @@
       if (desc.type === 'artifact' && desc.src) {
         if (!openArtifactInStatusRail(desc.src, desc.opts || {})) onFail();
       } else if (desc.type === 'browser' && desc.url) {
-        openBrowserInStatusRail(desc.url, desc.opts || {}).then((ok) => { if (!ok) onFail(); }).catch(onFail);
+        openBrowserInStatusRail(desc.url, desc.opts || {}).then((ok) => { if (ok === false) onFail(); }).catch(onFail);
       } else if (desc.type === 'text' && desc.url) {
         loadTextIntoFileViewer(desc.url, desc.label || '', desc.filePath || '').catch(onFail);
       } else if (desc.type === 'markdown' && desc.target) {
@@ -628,6 +629,14 @@
     Delete: 'Delete', Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown',
     ArrowUp: 'ArrowUp', ArrowDown: 'ArrowDown', ArrowLeft: 'ArrowLeft', ArrowRight: 'ArrowRight',
   };
+  let browserOpenQueue = Promise.resolve();
+  function closeBrowserPreview(previewId) {
+    fetch('/api/browser/close', {
+      method: 'POST', keepalive: true,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ preview_id: previewId }),
+    }).catch(() => {});
+  }
   async function openBrowserInStatusRail(url, opts) {
     if (!url || !_canUseStatusRailViewer()) return false;
     const rail = document.getElementById('statusRail');
@@ -635,9 +644,13 @@
     const bodyEl = document.getElementById('fileViewerBody');
     if (!rail || !viewer || !bodyEl) return false;
     const title = (opts && opts.title) || url.replace(/^https?:\/\//i, '').replace(/\/$/, '');
-    let payload = null;
-    try {
-      const r = await fetch('/api/browser/open', {
+    const startedFor = _previewConvKey();
+    const attempt = Symbol();
+    bodyEl._fvbPendingOpen = attempt;
+    const stillWanted = () => bodyEl.isConnected && bodyEl._fvbPendingOpen === attempt && _previewConvKey() === startedFor;
+    const open = browserOpenQueue.then(() => {
+      if (!stillWanted()) return null;
+      return fetch('/api/browser/open', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -645,12 +658,19 @@
           width: Math.max(320, bodyEl.clientWidth || 800),
           height: Math.max(240, (bodyEl.clientHeight || 600) - 34),
         }),
-      });
-      payload = await r.json().catch(() => null);
-    } catch (_) { return false; }
+      }).then((r) => r.json()).catch(() => null);
+    });
+    browserOpenQueue = open;
+    const payload = await open;
+    if (!stillWanted()) {
+      if (payload?.preview_id) closeBrowserPreview(payload.preview_id);
+      return null; // A newer action owns the pane, including any fallback.
+    }
+    bodyEl._fvbPendingOpen = null;
     if (!payload || payload.ok === false) return false;
 
-    _cleanupFileViewerMedia(bodyEl);
+    _cleanupFileViewerMedia(bodyEl, true);
+    const previewId = payload.preview_id;
 
     const titleEl = document.getElementById('fileViewerTitle');
     const filenameEl = document.getElementById('fileViewerFilename');
@@ -694,10 +714,12 @@
       fetch('/api/browser/' + sub, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body || {}),
+        body: JSON.stringify({ ...body, preview_id: previewId }),
       }).then((r) => r.json()).catch(() => null);
     const refreshStatus = () => {
+      if (!streamAlive) return;
       fetch('/api/browser/status', { cache: 'no-store' }).then((r) => r.json()).then((s) => {
+        if (!streamAlive) return;
         if (s && s.url && urlEl) { urlEl.textContent = s.url; urlEl.title = s.url; }
         // Open-in-new-tab follows in-pane navigation, not just the first URL.
         if (s && s.url && /^https?:/i.test(s.url) && viewer.getAttribute('data-viewer-kind') === 'browser') {
@@ -780,7 +802,7 @@
       if (moveSlot) { inputQ.push(moveSlot); moveSlot = null; }
     };
     const pumpInput = () => {
-      if (inputBusy) return;
+      if (!streamAlive || inputBusy) return;
       const ev = inputQ.shift();
       if (!ev) return;
       inputBusy = true;
@@ -861,18 +883,19 @@
       });
       ro.observe(img);
     }
-    bodyEl._fvbCleanup = () => {
+    bodyEl._fvbCleanup = (replacingBrowser) => {
       streamAlive = false;
       if (frameAbort) try { frameAbort.abort(); } catch (_) {}
       if (frameObjUrl) { URL.revokeObjectURL(frameObjUrl); frameObjUrl = ''; }
       if (ro) try { ro.disconnect(); } catch (_) {}
-      fetch('/api/browser/close', { method: 'POST', keepalive: true }).catch(() => {});
+      // A replacement has already navigated the shared browser page.
+      if (!replacingBrowser) closeBrowserPreview(previewId);
     };
     root.focus();
 
     if (typeof window._cccExpandStatusRailForFileViewer === 'function') window._cccExpandStatusRailForFileViewer();
     rail.classList.add('file-viewer-active');
-    rememberSessionPreview({ type: 'browser', url, opts: { title } }, _previewConvKey());
+    rememberSessionPreview({ type: 'browser', url, opts: { title } }, startedFor);
     return true;
   }
 
@@ -929,7 +952,7 @@
       return;
     }
     openBrowserInStatusRail(url, opts).then((ok) => {
-      if (ok) return;
+      if (ok !== false) return;
       if (!_isFrameBlockedUrl(url)) openArtifactViewer(url, frameOpts);
       else window.open(url, '_blank', 'noopener,noreferrer');
     }).catch(() => {

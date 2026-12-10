@@ -22,6 +22,7 @@ const http = require('http');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { randomUUID } = require('node:crypto');
 const puppeteer = require('../../require-puppeteer.js');
 const { findChromePath } = require('../../puppeteer-browser-config.js');
 
@@ -48,6 +49,27 @@ let lastRequestAt = Date.now();
 let shuttingDown = false;
 let captureWarned = false;
 let inputChain = Promise.resolve(); // keeps forwarded input in order
+let previewId = null;
+let lifecycle = Promise.resolve();
+
+function changePreview(operation) {
+  const next = lifecycle.then(operation);
+  lifecycle = next.catch(() => {});
+  return next;
+}
+
+async function closePreview() {
+  previewId = null;
+  const current = browser;
+  if (sharpenTimer) clearTimeout(sharpenTimer);
+  sharpenTimer = null;
+  cdp = null;
+  if (current) await current.close().catch(() => {});
+  browser = page = lastFrame = null;
+  screencastSize = '';
+  sharpening = false;
+  echoUntil = 0;
+}
 
 function touch() {
   lastRequestAt = Date.now();
@@ -106,17 +128,20 @@ function scheduleSharpen() {
   sharpenTimer = setTimeout(async () => {
     sharpenTimer = null;
     if (!cdp || !page || page.isClosed()) return;
+    const cast = cdp;
     sharpening = true;
     try {
-      const r = await cdp.send('Page.captureScreenshot', {
+      const r = await cast.send('Page.captureScreenshot', {
         format: 'jpeg', quality: IDLE_JPEG_QUALITY, optimizeForSpeed: true,
       });
-      if (r && r.data) publishFrame(Buffer.from(r.data, 'base64'));
+      if (cast === cdp && r && r.data) publishFrame(Buffer.from(r.data, 'base64'));
     } catch (e) {
-      logCaptureError(e);
+      if (cast === cdp) logCaptureError(e);
     } finally {
-      sharpening = false;
-      echoUntil = Date.now() + 150;
+      if (cast === cdp) {
+        sharpening = false;
+        echoUntil = Date.now() + 150;
+      }
     }
   }, IDLE_SHARPEN_MS);
 }
@@ -127,10 +152,11 @@ async function startScreencast(w, h) {
   if (cdp && screencastSize === size) return;
   try {
     if (!cdp) {
-      cdp = await page.target().createCDPSession();
-      cdp.on('Page.screencastFrame', (ev) => {
+      const cast = cdp = await page.target().createCDPSession();
+      cast.on('Page.screencastFrame', (ev) => {
         // Ack first so Chromium keeps producing; we only ever keep the newest.
-        cdp.send('Page.screencastFrameAck', { sessionId: ev.sessionId }).catch(() => {});
+        cast.send('Page.screencastFrameAck', { sessionId: ev.sessionId }).catch(() => {});
+        if (cast !== cdp) return;
         // Capturing the sharp still makes Chromium repaint the same pixels,
         // and that echo can arrive before or just after the capture returns.
         // Publishing it would replace the sharp frame and, by rescheduling
@@ -165,7 +191,7 @@ function waitForFrame(after, timeoutMs) {
   });
 }
 
-async function dispatchInput(body) {
+async function dispatchInput(page, body) {
   const kind = String(body.kind || '');
   const x = Number(body.x) || 0;
   const y = Number(body.y) || 0;
@@ -253,15 +279,31 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method !== 'POST') { sendJson(res, 405, { ok: false, error: 'method' }); return; }
     const body = await readBody(req);
+    const ownsPreview = () => !body.preview_id || body.preview_id === previewId;
 
     if (p === '/open' || p === '/nav') {
       const url = String(body.url || '');
-      const pg = await ensurePage(body.width, body.height);
-      await pg.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch((e) => {
-        // Navigation timeouts still leave a rendered page half the time.
-        if (!/timeout/i.test(String(e))) throw e;
+      const payload = await changePreview(async () => {
+        const pg = await ensurePage(body.width, body.height);
+        await pg.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch((e) => {
+          // A navigation timeout can still leave a page to render.
+          if (!/timeout/i.test(String(e))) throw e;
+        });
+        if (p === '/open') previewId = randomUUID();
+        return { ...await statusPayload(), preview_id: previewId };
       });
-      sendJson(res, 200, await statusPayload());
+      sendJson(res, 200, payload);
+      return;
+    }
+    if (p === '/close' && body.preview_id) {
+      // Cleanup for a replaced pane can arrive after the next open. Scope it
+      // to the preview it belongs to, including across helper restarts.
+      await changePreview(() => body.preview_id === previewId ? closePreview() : undefined);
+      sendJson(res, 200, { ok: true });
+      return;
+    }
+    if (!ownsPreview()) {
+      sendJson(res, 409, { ok: false, error: 'preview is no longer active' });
       return;
     }
     if (p === '/back' || p === '/forward' || p === '/reload') {
@@ -273,8 +315,12 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     if (p === '/resize') {
-      await ensurePage(body.width, body.height);
-      sendJson(res, 200, await statusPayload());
+      const payload = await changePreview(async () => {
+        if (!ownsPreview()) return null;
+        await ensurePage(body.width, body.height);
+        return statusPayload();
+      });
+      sendJson(res, payload ? 200 : 409, payload || { ok: false, error: 'preview is no longer active' });
       return;
     }
     if (p === '/input') {
@@ -285,7 +331,9 @@ const server = http.createServer(async (req, res) => {
       }
       // Queue in order and acknowledge immediately: the visual result arrives
       // through the screencast, so the client never waits on a round-trip.
-      inputChain = inputChain.then(() => dispatchInput(body)).catch((e) => logCaptureError(e));
+      inputChain = inputChain.then(() => {
+        if (page && ownsPreview()) return dispatchInput(page, body);
+      }).catch((e) => logCaptureError(e));
       sendJson(res, 200, { ok: true, seq: frameSeq });
       return;
     }
