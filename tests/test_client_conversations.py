@@ -146,6 +146,39 @@ class Base(unittest.TestCase):
 
 
 class AdapterTests(Base):
+    def test_history_clusters_each_route_and_reloads_a_replaced_snapshot(self):
+        snapshot = self.state / "history.json"
+        chats = [
+            {"chat": "group-address", "client": "Example Client", "messages": [
+                {"timestamp": T0 + 10, "direction": "outbound", "text": "Reply"},
+                {"timestamp": T0, "direction": "inbound", "text": "First topic"},
+                {"timestamp": T0 + 7200, "direction": "inbound", "text": "Second topic"},
+                {"timestamp": "invalid", "direction": "inbound", "text": "Ignore"},
+            ]},
+            {"chat": "mail@example.test", "client": "Example Client", "messages": [
+                {"timestamp": T0, "direction": "inbound", "text": "Email topic"},
+            ]},
+            {"chat": "outbound-only", "client": "Example Client", "messages": [
+                {"timestamp": T0, "direction": "outbound", "text": "No customer message"},
+            ]},
+        ]
+        snapshot.write_text(json.dumps({"chats": chats}))
+        self.cfg["sources"].append({"type": "history", "snapshot": str(snapshot)})
+        self.write_cfg()
+        history_rows = [row for row in self.rows() if row["system"] == "history"]
+        self.assertEqual(
+            [(row["chat"], row["topic"], row["messages"], row["replies"]) for row in history_rows],
+            [("group-address", "Second topic", 1, 0), ("group-address", "First topic", 1, 1),
+             ("mail@example.test", "Email topic", 1, 0)],
+        )
+        self.assertEqual(len({row["id"] for row in history_rows}), 3)
+        chats[0]["messages"].append({"timestamp": T0 + 30, "direction": "inbound", "text": "More"})
+        updated = snapshot.with_suffix(".tmp")
+        updated.write_text(json.dumps({"chats": chats}))
+        updated.replace(snapshot)
+        row = next(row for row in self.rows() if row["id"] == history_rows[1]["id"])
+        self.assertEqual(row["messages"], 2)
+
     def test_eve_rows_split_by_gap_and_join_tickets(self):
         eve = sorted((r for r in self.rows() if r["system"] == "eve"), key=lambda r: r["start"])
         self.assertEqual(len(eve), 2)

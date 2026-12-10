@@ -13,7 +13,8 @@ repository, in ``<state dir>/client-conversations.json``::
        {"type": "eve", "sessions_dir": "~/.claude/command-center/eve-sessions",
         "requests": "/path/to/requests.jsonl", "team_senders": ["Name"]},
        {"type": "intake", "db": "/path/to/intake.sqlite3",
-        "labels": {"client-id": "Display name"}}
+        "labels": {"client-id": "Display name"}},
+       {"type": "history", "snapshot": "/path/to/message-history.json"}
      ],
      "watchtower_db": "~/.local/share/watchtower/queues.db"}
 
@@ -23,6 +24,11 @@ Adapters:
   ``<eve run id>:turn_N:...`` idempotency keys to ticket refs.
 - ``intake``: the client-intake SQLite store (``conversation_events``,
   ``route_decisions``, ``cases``, ``llm_usage_receipts``).
+- ``history``: an atomically replaced JSON snapshot with a ``chats`` list.
+  Each chat has a display name (``client``), route address (``chat``), and
+  ``messages`` with ``timestamp`` (Unix seconds or ISO 8601), ``direction``
+  (``inbound`` or ``outbound``) and ``text``. The producer reads providers
+  independently of dashboard requests.
 
 Cost rules (CLAUDE.md performance gates): every source file is parsed only
 when its ``(mtime, size)`` changes, and parsed results persist to disk so a
@@ -33,8 +39,10 @@ parsing and no queries.
 """
 from __future__ import annotations
 
+from bisect import bisect_left
 import hashlib
 import json
+import math
 import os
 import re
 import sqlite3
@@ -394,7 +402,49 @@ def _intake_chats(src, idx, changed, live):
     return chats
 
 
-ADAPTERS = {"eve": _eve_chats, "intake": _intake_chats}
+# ------------------------------------------------------------ history adapter
+
+def _parse_history(path):
+    chats = []
+    snapshot = json.loads(path.read_text(encoding="utf-8"))
+    for thread in snapshot["chats"]:
+        address = thread["chat"]
+        if not isinstance(address, str) or not address:
+            continue
+        inbound, outbound = [], []
+        for message in thread["messages"]:
+            timestamp = message.get("timestamp")
+            if type(timestamp) not in (int, float):
+                timestamp = _iso_ts(timestamp)
+            if timestamp is None or not math.isfinite(timestamp) or timestamp <= 0:
+                continue
+            direction = message.get("direction")
+            if direction == "inbound":
+                inbound.append({"ts": timestamp, "text": _short(message.get("text"), 160)})
+            elif direction == "outbound":
+                outbound.append({"ts": timestamp, "model": ""})
+        if inbound:
+            chat_hash = hashlib.sha256(address.encode()).hexdigest()[:24]
+            chats.append({
+                "system": "history", "client": thread["client"], "chat": address,
+                "chat_key": "history:" + chat_hash, "session_id": None, "agent": "",
+                "inbound": inbound, "outbound": outbound, "default_model": "",
+                "tickets_at": [], "receipts": [], "cases": {},
+            })
+    return {"chats": chats}
+
+
+def _history_chats(src, idx, changed, live):
+    path = _expand(src.get("snapshot"))
+    if not path:
+        return []
+    key = f"history:{path}"
+    live.add(key)
+    data = _cached(key, path, _parse_history, changed) or {}
+    return data.get("chats", [])
+
+
+ADAPTERS = {"eve": _eve_chats, "intake": _intake_chats, "history": _history_chats}
 
 
 # ----------------------------------------------------------------- clustering
@@ -492,11 +542,13 @@ def _wt_tickets(cfg, refs):
 
 def _rows_for_chat(chat, gap_s, topic_split, now):
     groups = cluster(chat["inbound"], gap_s, topic_split)
+    outbound = sorted(chat["outbound"], key=lambda message: message["ts"])
+    reply_times = [message["ts"] for message in outbound]
     rows = []
     for i, msgs in enumerate(groups):
         start = msgs[0]["ts"]
         until = groups[i + 1][0]["ts"] if i + 1 < len(groups) else float("inf")
-        replies = [o for o in chat["outbound"] if start <= o["ts"] < until]
+        replies = outbound[bisect_left(reply_times, start):bisect_left(reply_times, until)]
         refs, topic = [], ""
         case_ids = []
         for m in msgs:

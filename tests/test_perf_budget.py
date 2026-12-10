@@ -7137,18 +7137,26 @@ def test_client_conversations_scale_is_one_wt_query_and_warm_polls_are_free(tmp_
         write_eve(tmp_path, sid=f"00000000-0000-0000-0000-{n:012d}", run=f"wrun_{n}")
     _, requests = write_eve(tmp_path)
     wt = write_wt(tmp_path)
+    history = tmp_path / "history.json"
+    history.write_text(json.dumps({"chats": [
+        {"chat": f"chat-{n}", "client": "Example", "messages": [
+            {"timestamp": 1_800_000_000, "text": "Hello", "direction": "inbound"}
+        ]}
+        for n in range(250)
+    ]}))
     state = tmp_path / "state"
     state.mkdir()
     (state / cc.CONFIG_NAME).write_text(json.dumps({
         "sources": [{"type": "eve", "sessions_dir": str(tmp_path / "eve-sessions"),
-                     "requests": str(requests)}],
+                     "requests": str(requests)}, {"type": "history", "snapshot": str(history)}],
         "watchtower_db": str(wt)}))
     monkeypatch.setattr(cc, "_state_dir", lambda: state)
     cc.reset_for_tests()
     try:
         rows = cc.payload(now=1_800_000_000 + 86400)["rows"]
         assert len(rows) >= 61
-        assert cc.COUNTERS["parse"] == 62          # 61 sessions + the request log
+        assert sum(row["system"] == "history" for row in rows) == 250
+        assert cc.COUNTERS["parse"] == 63          # 61 sessions, request log, history snapshot
         assert cc.COUNTERS["wt_query"] == 1        # batched, not per row
         before = dict(cc.COUNTERS)
         for _ in range(5):
