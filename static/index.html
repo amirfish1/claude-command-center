@@ -1464,7 +1464,7 @@
         <button class="font-size-btn" id="fontMinus" title="Decrease font size">A-</button>
         <button class="font-size-btn" id="fontPlus" title="Increase font size">A+</button>
       </div>
-      <span style="font-size:11px;color:var(--text-muted);font-family:'SF Mono',SFMono-Regular,Consolas,monospace;opacity:0.6;cursor:pointer;user-select:all;margin-left:8px;" id="convSessionId" title="Click to copy session ID"></span>
+      <button type="button" id="convSessionId" data-copy-label="Copy session ID"></button>
       <!-- Narrow-viewport Actions menu, shared by every mode (no
            isSimpleMode() gate on the wrap itself) — one overflow menu at the
            right edge of the toolbar instead of a per-mode set of standalone
@@ -1754,6 +1754,7 @@
               <button class="status-rail-tab" type="button" role="tab" aria-selected="false" aria-controls="statusRailLogPane" data-rail-tab="log">Log</button>
             </div>
             <div class="status-rail-pane is-active" id="statusRailMetadataPane" role="tabpanel" data-rail-pane="metadata">
+              <div id="statusRailCopySlot"></div>
               <div class="status-rail-head">
                 <div>
                   <!-- Shows the active session's name (set by updatePaneHeader);

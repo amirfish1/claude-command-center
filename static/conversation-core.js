@@ -5404,7 +5404,7 @@
       // affordance hint.
       const shortId = railSessionIdLabel(value);
       el.innerHTML =
-        '<span class="sid-label">Session</span>' +
+        '<span class="sid-label">' + (0, sharedState.escapeHtml)(el.dataset.copyLabel || 'Session') + '</span>' +
         '<code class="sid-short">' + (0, sharedState.escapeHtml)(shortId) + '</code>' +
         '<span class="sid-copy" aria-hidden="true">&#128203;</span>';
       el.dataset.copySessionId = value;

@@ -2739,10 +2739,11 @@ onDashboardDocumentReady(() => {
     // slot in top-mode. Trimmed to just the genuinely session-scoped
     // items now that the global ones moved to settings menu.
     const _railSet = [];
-    const _captureRailEl = (el) => {
+    const _captureRailEl = (el, railParent = $railActions) => {
       if (!el) return;
       _railSet.push({
         el,
+        railParent,
         origParent: el.parentElement,
         origNext: el.nextSibling,
       });
@@ -2753,7 +2754,8 @@ onDashboardDocumentReady(() => {
     //   3. Vercel deploy status
     //   4. Close & announce (rarer)
     //   5. Jump / Pkood-kill (state-conditional)
-    //   6. Footer cluster: Session ID + overflow menu
+    //   6. Overflow menu
+    // Copy session ID has a dedicated first slot in Metadata.
     // Keep the breadcrumb in the top bar so its pop-out action remains at
     // the far right even while the status rail is open.
     _captureRailEl(document.getElementById('convStatus'));
@@ -2780,7 +2782,7 @@ onDashboardDocumentReady(() => {
     // button node into the rail instead of leaving it unreachable.
     _captureRailEl(document.getElementById('convReplayBtn'));
     if ($toolbar) {
-      _captureRailEl(document.getElementById('convSessionId'));
+      _captureRailEl(document.getElementById('convSessionId'), document.getElementById('statusRailCopySlot'));
       _captureRailEl($toolbar.querySelector('.conv-overflow-wrap'));
     }
 
@@ -2789,7 +2791,7 @@ onDashboardDocumentReady(() => {
     function _applyToolbarRailLayout() {
       const inRail = document.body.classList.contains('status-pos-right');
       for (const item of _railSet) {
-        const target = inRail ? $railActions : item.origParent;
+        const target = inRail ? item.railParent : item.origParent;
         if (!target || !item.el) continue;
         if (item.el.parentElement === target) continue;
         if (inRail) {

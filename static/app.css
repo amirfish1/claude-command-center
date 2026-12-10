@@ -21742,19 +21742,6 @@ body.status-pos-right.status-rail-collapsed .conv-pane.has-status-rail > .conv-i
   cursor: pointer;
 }
 .rail-actions .font-size-controls { display: flex; }
-/* CCC-970: the "Session <id> 📋" pill's full label made it too wide to
-   share a row with the launch/status/localhost buttons above it, so it
-   always wrapped onto its own line alone. Drop the "SESSION" text and
-   tighten the padding/gap here only — the pane titlebar copy of this same
-   markup (setCopyableSessionId) keeps its label. */
-.rail-actions #convSessionId {
-  padding: 4px 6px;
-  gap: 4px;
-}
-.rail-actions #convSessionId .sid-label {
-  display: none;
-}
-
 /* Top-left alerts strip — sits in the sidebar header next to the title.
    Hosts always-visible app-level signals (Update pill primarily).
    Compacted to icon-only by default so the title row stays single-line.
@@ -22489,25 +22476,45 @@ body.status-pos-right.status-rail-collapsed .conv-pane.has-status-rail > .conv-i
   min-width: 22px;
 }
 
-/* #5 — Session ID styling in the rail. Renders as
-   "Session 2f1b1e0e 📋" — a labeled, scannable affordance. */
 #convSessionId {
-  display: flex !important; align-items: center; gap: 6px;
+  display: inline-flex; align-items: center; gap: 6px;
   padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
   font-size: 11px;
-  color: var(--text-muted);
   cursor: pointer;
-  border-radius: 4px;
   user-select: none;
-  font-family: inherit;
 }
+#convSessionId:empty { display: none; }
 #convSessionId:hover { background: var(--surface-2); }
+#convSessionId:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#statusRailCopySlot > #convSessionId:not(:empty) {
+  display: flex;
+  flex-wrap: wrap;
+  width: calc(100% - 28px);
+  min-height: 36px;
+  margin: 10px 14px 0;
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+}
+#statusRailCopySlot > #convSessionId:hover {
+  background: color-mix(in srgb, var(--accent) 22%, var(--surface));
+}
 #convSessionId .sid-label {
   text-transform: uppercase;
   letter-spacing: 0.05em;
   font-weight: 600;
   font-size: 10px;
   opacity: 0.7;
+}
+#statusRailCopySlot .sid-label {
+  font-size: 13px;
+  text-transform: none;
+  letter-spacing: normal;
+  opacity: 1;
 }
 #convSessionId .sid-short {
   font-family: 'SF Mono', SFMono-Regular, Consolas, monospace;
@@ -22519,10 +22526,8 @@ body.status-pos-right.status-rail-collapsed .conv-pane.has-status-rail > .conv-i
 }
 #convSessionId .sid-copy {
   margin-left: auto;
-  font-size: 11px;
-  opacity: 0.55;
+  font-size: 12px;
 }
-#convSessionId:hover .sid-copy { opacity: 0.9; }
 
 /* #10 — Rail visual structure. Add a 1px hairline between the compact
    metadata blocks so the tab reads as organized session data. */
