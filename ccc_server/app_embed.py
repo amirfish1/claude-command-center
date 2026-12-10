@@ -164,16 +164,17 @@ def application_json(html, element_id, data):
 _KIT_REF = re.compile(r'/static/app-kit\.js')
 
 
-def with_app_kit(html, app_id):
+def with_app_kit(html, app_id, drawer=False):
     """Give every user app the agent pane, even a page that never added the kit.
 
     Pages that already load the kit (statically or from their own script)
-    are left alone. An app opts out with "agent": false in its app.json;
-    the caller checks that.
+    are left alone. With ``drawer`` (an app with "agent": false in its
+    app.json) the page keeps its layout and gets an Agent button instead.
     """
     if _KIT_REF.search(html) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", str(app_id)):
         return html
-    tag = f'<script src="/static/app-kit.js" data-app="{app_id}" defer></script>'
+    layout = ' data-layout="drawer"' if drawer else ""
+    tag = f'<script src="/static/app-kit.js" data-app="{app_id}"{layout} defer></script>'
     close = re.search(r"</head\s*>", html, re.I)
     if close:
         return html[:close.start()] + tag + html[close.start():]

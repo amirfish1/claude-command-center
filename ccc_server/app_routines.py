@@ -885,6 +885,29 @@ def report(payload, port, apps_dir=None):
     return {"ok": True}, 200
 
 
+def create_page_app(app, ccc_root, apps_dir=None):
+    """A folder for an app that has none, so it can have an agent.
+
+    It holds no index.html, so the page that is served does not change."""
+    if not valid_id(app.get("id")):
+        return
+    folder = Path(apps_dir or APPS_DIR) / app["id"]
+    folder.mkdir(parents=True, exist_ok=True)
+    label, url = str(app.get("label") or app["id"]), str(app.get("url") or "")
+    notes = folder / "CLAUDE.md"
+    if not notes.exists():
+        if url.startswith(("http://", "https://", "/proxy/")):
+            about = f"This app is a link to {url}. Its page is not stored in this folder."
+        else:
+            about = (f"This is a page built into Claude Command Center, served at {url}. "
+                     f"Its source is in {ccc_root} (static/ and server.py), not in this "
+                     "folder. Read the CLAUDE.md there before changing anything, and change "
+                     "only what the owner asks for.")
+        notes.write_text(f"# {label}\n\n{about}\n", encoding="utf-8")
+    if not (folder / "app.json").exists():
+        _write_json_atomic(folder / "app.json", {"label": label, "icon": app.get("icon") or ""})
+
+
 def attach_agent(app_id, session_id, apps_dir=None):
     """Make an existing session the app's agent. The session is not woken."""
     folder = app_dir(app_id, apps_dir)

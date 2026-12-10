@@ -29224,12 +29224,23 @@ def _resolve_apps(include_disabled=False, only_id=None):
     return apps
 
 
+def _ensure_page_app_folder(app_id):
+    """Give an app without a folder (a built-in page, a link) one for its agent."""
+    from ccc_server import app_routines
+    if app_id == "sessions" or app_routines.app_dir(app_id, USER_APPS_DIR) is not None:
+        return
+    app = next((a for a in _resolve_apps(include_disabled=True) if a["id"] == app_id), None)
+    if app is not None:
+        app_routines.create_page_app(app, CCC_ROOT, USER_APPS_DIR)
+
+
 _APP_FRAME_HTML = """<!DOCTYPE html>
 <html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <title>{label}</title>
 <script src="/static/app-rail.js" defer></script>
+<script src="/static/app-kit.js" data-app="{app_id}" data-layout="drawer" defer></script>
 <style>
   html, body {{ height: 100%; margin: 0; background: #0f1115; }}
   body {{ display: flex; flex-direction: column; }}
@@ -29352,6 +29363,7 @@ def _render_app_frame(app):
             url=html.escape(app["url"], quote=True))
     return _APP_FRAME_HTML.format(
         label=html.escape(app["label"]),
+        app_id=html.escape(app["id"], quote=True),
         url=html.escape(app["url"], quote=True),
         host=html.escape(urllib.parse.urlparse(app["url"]).netloc or app["url"]),
         notice=notice,
@@ -36186,9 +36198,8 @@ def _load_application_html(name, *, conversation_document=False, renderer_versio
             source = rewrite(source, name, target.parent, tuple(STATIC_CT_MAP))
         if folder is not None and base == USER_APPS_DIR:
             meta = app_routines.load_routines(folder)[1]
-            if meta.get("agent") is not False:
-                from ccc_server.app_embed import with_app_kit
-                source = with_app_kit(source, name)
+            from ccc_server.app_embed import with_app_kit
+            source = with_app_kit(source, name, drawer=meta.get("agent") is False)
         html = application_page(
             source, app_id=name, agent_id=agent_id,
             kit_url=script_url(source, STATIC_DIR, _static_asset_url("app-kit.js")))
@@ -44251,6 +44262,8 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                 return
             port = self.server.server_address[1]
             app_id, rid = payload.get("app"), payload.get("id")
+            if path in ("/api/apps/agent", "/api/apps/agent/attach"):
+                _ensure_page_app_folder(app_id)
             if path == "/api/apps/routines/run":
                 result, status = _app_routines.run_now(app_id, rid, port, USER_APPS_DIR)
             elif path == "/api/apps/routines/toggle":

@@ -1079,3 +1079,6 @@ body {
 /* When the dashboard hosts this page in #cccCoreAppFrame the parent already
    has the rail and its own chrome — nothing extra to hide here, but keep the
    hook for parity with q2. */
+
+/* The agent button (app-kit.js) sits above the minimap. */
+body .ccck-fab { bottom: 150px; }

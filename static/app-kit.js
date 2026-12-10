@@ -19,8 +19,12 @@
 // optionally, where the routine cards go with data-ccc-routines. A page with
 // neither has its body's own elements wrapped, and then shows routine cards
 // only where it marks data-ccc-routines.
-// The server adds this tag to every user app page that lacks it; an app
-// opts out of the agent pane with "agent": false in app.json.
+// The server adds this tag to every user app page that lacks it.
+//
+// data-layout="drawer" leaves the page as it is and adds an Agent button that
+// opens the same agent in a panel on the right (no routine cards). The server
+// uses it for apps with "agent": false in app.json; CCC's own app pages and
+// external-app frames carry it in their HTML.
 //
 // Load time. The kit reports how long the app took to be fully ready (its
 // own content drawn and the agent pane showing its conversation) as the
@@ -41,6 +45,8 @@
   if (window.frameElement?.hasAttribute('data-ccc-content-preview')) return;
   var workspacePreview = new URLSearchParams(location.search).get('workspace_preview') === APP;
   var thumb = location.hash === '#thumb';
+  var drawer = me.dataset.layout === 'drawer';
+  if (drawer && thumb) return;
   var $ = function (tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var api = function (path, body) {
@@ -110,6 +116,11 @@
     '.ccck-sw{position:relative;width:38px;height:22px;border-radius:11px;border:0;background:var(--k-line);cursor:pointer;padding:0;flex:none}',
     '.ccck-sw::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .15s}',
     '.ccck-sw[aria-checked="true"]{background:var(--k-good)}.ccck-sw[aria-checked="true"]::after{left:19px}',
+    '.ccck-fab{position:fixed;right:16px;bottom:16px;z-index:4999;font:600 13px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--k-text);background:var(--k-panel);border:1px solid var(--k-line);border-radius:999px;padding:10px 15px;box-shadow:0 4px 16px rgba(0,0,0,.3);cursor:pointer}.ccck-fab:hover{border-color:var(--k-accent)}',
+    '.ccck-side.ccck-drawer{position:fixed;top:0;right:0;bottom:0;height:auto;width:var(--ccck-w,420px);max-width:100%;z-index:5000;border-left:1px solid var(--k-line);color:var(--k-text)}',
+    '.ccck-drawer .ccck-grip{position:absolute;left:-3px;top:0;bottom:0;width:5px;z-index:2;background:none}.ccck-drawer .ccck-grip:hover,body.ccck-drag .ccck-drawer .ccck-grip{background:var(--k-accent)}',
+    'html.ccck-drawer-open body{margin-right:var(--ccck-w,420px)!important;width:auto!important;min-width:0!important}',
+    '@media(max-width:900px){.ccck-fab{bottom:calc(76px + env(safe-area-inset-bottom))}.ccck-side.ccck-drawer{width:100%;height:auto}.ccck-drawer .ccck-grip{display:none}html.ccck-drawer-open body{margin-right:0!important}}',
     '.ccck-new{border-style:dashed;flex-direction:column;gap:8px}',
     '.ccck-r{transition:border-color .15s,transform .15s}.ccck-r:not(.ccck-new):hover{border-color:var(--k-accent);transform:translateY(-1px)}',
     '.ccck-ico,.ccck-head{cursor:pointer}.ccck-chev{margin-left:6px;color:var(--k-muted);font-size:11px}',
@@ -215,7 +226,7 @@
     sendReady();
   }
   function sendReady() {
-    if (ready.sent || thumb || ready.content == null || ready.agent === 'unknown') return;
+    if (ready.sent || thumb || drawer || ready.content == null || ready.agent === 'unknown') return;
     if (ready.agent === 'yes' && ready.agentAt == null) return;
     ready.sent = true;
     // ms is the whole wait; the parts below stay on this page's own clock.
@@ -248,7 +259,7 @@
   // the page is in front means the browser thread was blocked, which is what
   // someone calls "it hangs". Reported from one second up, at most 20 a load.
   (function () {
-    if (thumb) return;
+    if (thumb || drawer) return;
     var TICK = 250, last = performance.now(), sawHidden = document.hidden, sent = 0;
     document.addEventListener('visibilitychange', function () { sawHidden = true; });
     setInterval(function () {
@@ -619,32 +630,85 @@
     barName = tools.querySelector('[data-k="name"]'); backBtn = tools.querySelector('[data-k="back"]');
     showHero('<div>Opening the agent…</div>');
     modes.addEventListener('click', function (e) { var b = e.target.closest('[data-mode]'); if (b) setMode(b.dataset.mode); });
-    function handleAgentAction(e) {
-      var k = e.target.closest('[data-k]'); k = k && k.dataset.k;
-      var pick = e.target.closest('[data-sid]');
-      if (pick) { usePicked(pick.dataset.sid); return; }
-      if (k === 'start') startAgent(false);
-      else if (k === 'pick') { setMode('agent'); pickSession(); }
-      else if (k === 'unpick') { if (agentId) showSession(agentId, 'Agent'); else noAgent(); }
-      else if (k === 'back') { visiting = ''; setMode('agent'); showSession(agentId, 'Agent'); }
-      else if (k === 'fresh' && confirm('Start a new agent for this app? The current one stays in your sessions.')) { setMode('agent'); startAgent(true); }
-    }
     side.addEventListener('click', handleAgentAction);
     tools.addEventListener('click', handleAgentAction);
-    // Drag to resize; the width is remembered on this browser.
+    resizable(grip, shell);
+  }
+
+  function handleAgentAction(e) {
+    var k = e.target.closest('[data-k]'); k = k && k.dataset.k;
+    var pick = e.target.closest('[data-sid]');
+    if (pick) { usePicked(pick.dataset.sid); return; }
+    if (k === 'start') startAgent(false);
+    else if (k === 'pick') { setMode('agent'); pickSession(); }
+    else if (k === 'unpick') { if (agentId) showSession(agentId, 'Agent'); else noAgent(); }
+    else if (k === 'back') { visiting = ''; setMode('agent'); showSession(agentId, 'Agent'); }
+    else if (k === 'fresh' && confirm('Start a new agent for this app? The current one stays in your sessions.')) { setMode('agent'); startAgent(true); }
+  }
+  // Drag to resize; the width is remembered on this browser.
+  function resizable(grip, host) {
     var key = 'ccc-app-side-w';
-    var set = function (w) { w = Math.max(320, Math.min(shell.clientWidth * 0.75, w)); shell.style.setProperty('--ccck-w', w + 'px'); return w; };
+    var set = function (w) {
+      var full = drawer ? window.innerWidth : shell.clientWidth;
+      w = Math.max(320, Math.min(full * 0.75, w)); host.style.setProperty('--ccck-w', w + 'px'); return w;
+    };
     try { var saved = +localStorage.getItem(key); if (saved) set(saved); } catch (_) {}
     grip.addEventListener('pointerdown', function (e) {
       e.preventDefault(); grip.setPointerCapture(e.pointerId); document.body.classList.add('ccck-drag');
       var move = function (ev) {
-        var rect = shell.getBoundingClientRect();
+        var rect = drawer ? { left: 0, right: window.innerWidth } : shell.getBoundingClientRect();
         var w = set(shell.dataset.conversationSide === 'left' ? ev.clientX - rect.left : rect.right - ev.clientX);
         try { localStorage.setItem(key, String(Math.round(w))); } catch (_) {}
       };
       var up = function () { document.body.classList.remove('ccck-drag'); grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', up); };
       grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up); grip.addEventListener('pointercancel', up);
     });
+  }
+
+  // ---- drawer ------------------------------------------------------------
+  // The page keeps its own layout. Nothing is read or started until the
+  // Agent button is pressed; open or closed is remembered per app.
+  function buildDrawer() {
+    var openKey = 'ccc-app-drawer:' + APP, loaded = false;
+    var fab = $('button', 'ccck-fab', '🤖 Agent');
+    fab.type = 'button';
+    shell = $('aside', 'ccck-side ccck-drawer', '<div class="ccck-grip" role="separator" aria-orientation="vertical" title="Drag to resize"></div><div class="ccck-bar"><span>Agent</span><span data-k="name"></span><span class="sp"></span><button type="button" class="ccck-btn" data-k="back" hidden>Back</button><button type="button" class="ccck-btn" data-k="pick" title="Use one of your sessions as this app’s agent">Use a session</button><button type="button" class="ccck-btn" data-k="fresh" title="Start a new agent for this app">New agent</button><button type="button" class="ccck-btn" data-k="close" aria-label="Close the agent">✕</button></div><div class="ccck-tips" hidden></div><div class="ccck-frames"><div class="ccck-hero"></div></div>');
+    shell.setAttribute('aria-label', 'Agent');
+    shell.hidden = true;
+    document.body.appendChild(fab);
+    // Outside <body>, so the body's own margin does not move the panel.
+    document.documentElement.appendChild(shell);
+    frames = shell.querySelector('.ccck-frames'); hero = shell.querySelector('.ccck-hero');
+    tips = shell.querySelector('.ccck-tips');
+    barName = shell.querySelector('[data-k="name"]'); backBtn = shell.querySelector('[data-k="back"]');
+    function setOpen(open) {
+      shell.hidden = !open; fab.hidden = open;
+      shell.dataset.mode = open ? 'agent' : 'app';
+      document.documentElement.classList.toggle('ccck-drawer-open', open);
+      try { localStorage.setItem(openKey, open ? '1' : '0'); } catch (_) {}
+      syncAgentPanel();
+      // Full-width pages (boards, canvases) measure themselves again.
+      window.dispatchEvent(new Event('resize'));
+      if (!open || loaded) return;
+      loaded = true;
+      showHero('<div>Opening the agent…</div>');
+      refresh();
+    }
+    fab.onclick = function () { setOpen(true); };
+    shell.addEventListener('click', function (e) {
+      if (e.target.closest('[data-k="close"]')) setOpen(false); else handleAgentAction(e);
+    });
+    tips.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-tip]');
+      var sug = b && state && (state.suggestions || [])[+b.dataset.tip];
+      if (sug) fillComposer(sug.prompt);
+    });
+    resizable(shell.querySelector('.ccck-grip'), document.documentElement);
+    compactAppLayout.addEventListener('change', syncAgentPanel);
+    var was = '';
+    try { was = localStorage.getItem(openKey); } catch (_) {}
+    if (was === '1') setOpen(true);
+    setInterval(function () { if (!shell.hidden && !document.hidden && !parked()) refresh(); }, 10000);
   }
 
   // ---- routines ----------------------------------------------------------
@@ -741,7 +805,11 @@
   }
   function refresh() {
     return api('/api/apps/routines?app=' + encodeURIComponent(APP)).then(function (r) {
-      if (!r.ok) return;
+      if (!r.ok) {
+        // A built-in page has nowhere to keep an agent until one is started.
+        if (drawer && shell && !agentId && !hero.dataset.asked) { hero.dataset.asked = '1'; noAgent(); }
+        return;
+      }
       if (ready.discoveryAt == null) ready.discoveryAt = performance.now();
       state = r; draw(); drawTips(); noteStamp(r.stamp);
       var id = (r.agent && r.agent.session_id) || '';
@@ -877,6 +945,7 @@
   }
 
   function boot() {
+    if (drawer) { buildDrawer(); return; }
     var content = document.querySelector('[data-ccc-content]') || document.querySelector('main') || wrapBody();
     if (!content) return;
     if (!thumb) {

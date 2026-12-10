@@ -148,3 +148,33 @@ def test_with_app_kit_leaves_pages_that_load_the_kit_alone():
     assert with_app_kit(dynamic, "x") == dynamic
     assert with_app_kit("<p>hi</p>", 'bad"id') == "<p>hi</p>"
     assert with_app_kit("<p>hi</p>", "x").startswith('<script src="/static/app-kit.js"')
+
+
+def test_with_app_kit_drawer_keeps_the_page_layout():
+    from ccc_server.app_embed import with_app_kit
+    out = with_app_kit("<head></head>", "demo", drawer=True)
+    assert 'data-app="demo" data-layout="drawer" defer' in out
+
+
+def test_page_app_gets_an_agent_folder_without_changing_its_page(tmp_path):
+    from ccc_server import app_routines
+    app = {"id": "savings", "label": "Savings", "icon": "$", "url": "/savings"}
+    app_routines.create_page_app(app, "/repo", tmp_path)
+    folder = tmp_path / "savings"
+    assert app_routines.app_dir("savings", tmp_path) == folder
+    assert not (folder / "index.html").exists()
+    assert "/repo" in (folder / "CLAUDE.md").read_text()
+    (folder / "app.json").write_text('{"label": "Mine"}')
+    app_routines.create_page_app(app, "/repo", tmp_path)
+    assert (folder / "app.json").read_text() == '{"label": "Mine"}'
+
+
+def test_builtin_app_pages_offer_the_agent():
+    from pathlib import Path
+    static = Path(__file__).resolve().parents[1] / "static"
+    pages = {"apps-home.html": "apps", "q2.html": "queues", "decision-guide.html": "decision-guide",
+             "spawn-ledger.html": "spawn-ledger", "savings.html": "savings",
+             "canvas.html": "pipeline-canvas", "allowances/index.html": "allowances",
+             "client-conversations/index.html": "client-conversations"}
+    for page, app in pages.items():
+        assert f'data-app="{app}" data-layout="drawer"' in (static / page).read_text(), page

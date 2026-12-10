@@ -122,8 +122,15 @@ A page with no `<main>` or `data-ccc-content` (for example, one full-size
 `<iframe>` onto a local server) still gets the agent pane: the kit moves the
 body's own elements into a wrapper. Such a page shows routine cards only where
 it marks `data-ccc-routines`. If the app's code lives in another folder, say
-so in a `CLAUDE.md` in the app folder; the agent reads it. To turn the agent
-pane off for one app, put `"agent": false` in its `app.json`.
+so in a `CLAUDE.md` in the app folder; the agent reads it.
+
+Every app can open an agent. With `"agent": false` in its `app.json`, the page
+keeps its own layout, shows no routine cards, and gets an **Agent** button that
+opens the agent in a panel on the right. CCC's built-in app pages (Queues,
+Savings, Canvas and so on) and external-app frames have the same button
+(`data-layout="drawer"` on the kit's script tag). Such an app has no folder of
+its own, so CCC creates one holding only the agent's notes the first time you
+start or attach an agent. Sessions has no button: it is the agent view itself.
 
 The kit adds two things:
 
