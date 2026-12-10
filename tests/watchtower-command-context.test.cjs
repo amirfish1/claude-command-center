@@ -199,8 +199,13 @@ test('standalone Claude filing groups keep chips and bounded previews until expa
         if (process.env.CCC_WT_SCREENSHOT_DIR) await (await page.$('.tool-call-group')).screenshot({ path: process.env.CCC_WT_SCREENSHOT_DIR + '/native-' + mode + '-' + width + '.png' });
         await page.click('.tool-call-group-header');
         assert.equal(await page.$eval('.tool-call-group-body', el => el.checkVisibility()), true);
-        assert.equal(await page.$eval('.tcg-label', el => getComputedStyle(el).webkitLineClamp), 'none');
+        assert.equal(await page.$eval('.tcg-label', el => el.checkVisibility()), false,
+          'expanded groups show the command in the tool row only');
+        assert.equal(await page.$eval('.tool-call-group-body .tool-detail', el => el.checkVisibility()), true);
         assert.equal(await page.$eval('.tcg-result', el => getComputedStyle(el).webkitLineClamp), 'none');
+        await page.click('.tool-call-group-header');
+        assert.equal(await page.$eval('.tcg-label', el => el.checkVisibility()), true,
+          'collapsing restores the command preview');
       }
     }
   } finally { await browser.close(); }
