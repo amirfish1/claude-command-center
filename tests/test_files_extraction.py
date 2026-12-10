@@ -1,6 +1,7 @@
 """Tests for the per-conversation file index (server-side extraction)."""
 
 import importlib
+import json
 import sys
 import threading
 import unittest
@@ -158,6 +159,29 @@ class TestExtractor(unittest.TestCase):
         self.assertEqual(result["count"], 0)
         self.assertEqual(result["groups"], {})
         self.assertFalse(result["truncated"])
+
+
+def test_antigravity_indexes_local_text_artifact_as_preview_only(tmp_path, monkeypatch):
+    server = importlib.import_module("server")
+    report = tmp_path / "session-report.TXT"
+    report.write_text("Example transcript", encoding="utf-8")
+    transcript = tmp_path / "session.jsonl"
+    transcript.write_text(
+        json.dumps({"content": f"[Transcript]({report.as_uri()})"}) + "\n"
+        + json.dumps({"content": f"Also mentioned: {report} /tmp/session.log https://example.com/report.txt"}) + "\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(server, "_antigravity_transcript_path", lambda _sid: transcript)
+
+    assert server._extract_files_from_antigravity_conversation("session") == {
+        "count": 1,
+        "truncated": False,
+        "groups": {"text": [{
+            "label": report.name, "target": str(report), "kind": "path",
+            "category": "text", "first_line": 1, "last_line": 2,
+        }]},
+    }
+    assert not server._safe_local_file_open_path(report)
 
 
 if __name__ == "__main__":

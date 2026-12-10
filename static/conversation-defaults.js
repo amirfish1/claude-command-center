@@ -2289,6 +2289,7 @@
     {key: 'presentations', label: 'Presentations', icon: '📊'},
     {key: 'videos',        label: 'Videos',        icon: '🎬'},
     {key: 'markdown',      label: 'Markdown',      icon: '📝'},
+    {key: 'text',          label: 'Text',          icon: '📄'},
     {key: 'html',          label: 'HTML',          icon: '🌐'},
   ];
         return FFC_CATEGORY_ORDER;

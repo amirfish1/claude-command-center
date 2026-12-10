@@ -4890,9 +4890,9 @@ def _strip_reply_images_for_github(text):
         out = re.sub(r"\n{3,}", "\n\n", out).strip()
     return out, stripped
 
-# Files-from-conversation: extension whitelist driving both the
-# /api/conversations/<id>/files extractor and the /api/reveal-file
-# opener's allow-list. Closed set by design — adding `.app` / `.sh` /
+# Extension whitelist for the /api/reveal-file opener and the file index's
+# openable formats. The index also lists preview-only local TXT files.
+# Closed set by design — adding `.app` / `.sh` /
 # `.command` here would re-introduce the macOS-`open`-as-RCE risk that
 # /api/open's path sandbox prevents (see SECURITY.md). Keep this list
 # tight; the opener has no path-prefix clamp because this clamp does
@@ -33800,7 +33800,8 @@ def _ffc_consider_file_target(seen, target, kind, line, truncated):
         prev = existing.get("last_line") or existing.get("first_line") or 0
         existing["last_line"] = max(int(prev or 0), line_num)
         return truncated
-    category = _categorize_file_target(target)
+    preview_only = kind == "path" and target.lower().endswith(".txt")
+    category = _categorize_file_target(target, preview=preview_only)
     if not category:
         return truncated
     if len(seen) >= _FFC_MAX_ENTRIES:
@@ -34773,9 +34774,9 @@ def _ffc_walk_locked(cache_key, filepath, scan_line):
 def _extract_files_from_conversation(conversation_id):
     """Return a grouped, de-duped, capped payload of file-like artifacts
     mentioned anywhere in the conversation — tool_use inputs, assistant/user
-    text, tool_results. Categorization is by extension whitelist
-    (FILE_CATEGORIES); everything else (code, scripts, unknown extensions)
-    is dropped. Returns {"count": int, "truncated": bool, "groups": {cat: [row…]}}.
+    text, tool_results. The index includes whitelisted document formats
+    and local TXT paths for preview. Returns {"count": int, "truncated": bool,
+    "groups": {cat: [row…]}}.
 
     Incremental: the JSONL is walked once, then only the lines appended since
     the previous call (see _FFC_INCR_CACHE). An unchanged file costs one stat.

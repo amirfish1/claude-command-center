@@ -2008,6 +2008,14 @@
     (0, hostServices._renderQueuePanel)();
   }
 
+  function loadIndexedTextIntoFileViewer(row) {
+    const sid = sharedState.sessionIdByConv[sharedState.currentConversation]
+      || sharedState.currentSession?.id || sharedState.currentConversation;
+    const params = new URLSearchParams({ path: row.target });
+    if (sid) params.set('session_id', sid);
+    return loadTextIntoFileViewer('/api/media?' + params, row.label, row.target);
+  }
+
   function ffcUpdateSidebar(data) {
     sharedState._ffcLastSidebarData = data;
     const $panel = document.getElementById('filesPanel');
@@ -2232,6 +2240,14 @@
       rowEl.addEventListener('click', async (e) => {
         if (e.target.closest('.sidebar-file-path')) return;
 
+        if (row.category === 'text') {
+          try {
+            await loadIndexedTextIntoFileViewer(row);
+          } catch (err) {
+            sidebarShowFileToast(rowEl, err.message || 'load failed');
+          }
+          return;
+        }
         const isMarkdown = row.category === 'markdown' || (typeof _isMarkdownPath === 'function' && _isMarkdownPath(row.target));
         if (isMarkdown) {
           try {
@@ -2315,6 +2331,15 @@
       div.appendChild(labelEl);
       div.addEventListener('click', async (e) => {
         if (e.target.classList.contains('ffc-row-target')) return; // don't double-trigger on path-copy
+        if (row.category === 'text') {
+          try {
+            await loadIndexedTextIntoFileViewer(row);
+            closeFfcModal();
+          } catch (err) {
+            ffcShowRowToast(div, err.message || 'load failed');
+          }
+          return;
+        }
         if (_isMarkdownPath(row.target) && _canUseStatusRailViewer()) {
           try {
             closeFfcModal();
