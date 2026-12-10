@@ -2490,8 +2490,27 @@
     line-height: 1.5; overflow-wrap: anywhere;
     color: var(--text); margin-bottom: 2px;
   }
-  .activity-run-message { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
-  .activity-run-message:has(.activity-run-cancel) { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .activity-run-dots { white-space: nowrap; }
+  @media (prefers-reduced-motion: no-preference) {
+    .activity-run.is-current .activity-run-dots > span {
+      animation: activity-run-dot 1.2s ease-in-out infinite;
+    }
+    .activity-run.is-current .activity-run-dots > span:nth-child(2) { animation-delay: 150ms; }
+    .activity-run.is-current .activity-run-dots > span:nth-child(3) { animation-delay: 300ms; }
+  }
+  @keyframes activity-run-dot {
+    0%, 60%, 100% { opacity: 0.35; }
+    30% { opacity: 1; }
+  }
+  .activity-run-message {
+    --activity-run-text-column: minmax(0, 1fr);
+    display: grid; grid-template-columns: var(--activity-run-text-column) auto; align-items: start;
+  }
+  .activity-run-message:has(> .activity-run-preview) {
+    --activity-run-text-column: minmax(0, max-content);
+    justify-content: start;
+  }
+  .activity-run-message:has(.activity-run-cancel) { grid-template-columns: var(--activity-run-text-column) auto auto; }
   .activity-run-message .activity-run-cancel { align-self: center; }
   .activity-run-message:has(> .activity-run-note:empty),
   .activity-run.is-expanded > .activity-run-message:has(> .activity-run-note) { display: none; }

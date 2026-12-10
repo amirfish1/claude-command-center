@@ -301,6 +301,28 @@ test('real renderers replace consecutive thoughts in a steady slot, then preserv
         });
       });
       assert.deepEqual(await readTimers(), [{ seconds: 30, fits: true }, { seconds: 5, fits: true }]);
+      const readProgress = () => page.evaluate(() => {
+        const { view } = window.activityTimerTest;
+        const preview = view.querySelector('.activity-run-preview');
+        const timer = view.querySelector('[aria-label="Time since tool update"]');
+        const text = document.createRange();
+        text.selectNodeContents(preview);
+        const dots = [...preview.querySelectorAll('.activity-run-dots > span')];
+        return {
+          timerGap: timer.getBoundingClientRect().left - text.getBoundingClientRect().right,
+          dots: dots.map(dot => dot.textContent),
+          animated: dots.filter(dot => dot.getAnimations().some(animation => animation.playState === 'running')).length,
+        };
+      });
+      if (!merged) {
+        const progress = await readProgress();
+        assert.deepEqual(progress.dots, ['.', '.', '.']);
+        assert.equal(progress.animated, 3);
+        assert.ok(progress.timerGap >= 0 && progress.timerGap < 32, 'tool timer sits beside the preview text');
+        await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+        assert.equal((await readProgress()).animated, 0);
+        await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
+      }
       await page.waitForFunction(() => {
         const timers = window.activityTimerTest.view.querySelectorAll('.activity-run-timer:not([hidden])');
         return parseInt(timers[0].textContent, 10) > 30 && parseInt(timers[1].textContent, 10) > 5;
@@ -343,6 +365,7 @@ test('real renderers replace consecutive thoughts in a steady slot, then preserv
       }
       await page.evaluate(() => window.activityTimerTest.render('result', [], 0));
       assert.deepEqual(await readTimers(), []);
+      if (!merged) assert.equal((await readProgress()).animated, 0);
     }
     // A formatted reply can be followed by another tool in the same turn.
     // The collapsed Working disclosure must leave the original Markdown visible.
