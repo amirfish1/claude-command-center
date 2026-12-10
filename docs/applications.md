@@ -7,7 +7,7 @@ the sidebar collapsed, the account menu also lists your apps.
 
 Launchpad's **Sort by** menu starts in **Saved order**, the same order as the
 Applications settings list. **Newest first** uses the app's recorded date or,
-for older app folders, the manifest's creation or modification time. Entries
+for older apps, the creation time of the local app folder. Entries
 without a date appear last, in saved order. **Most opened** counts launches
 from Launchpad in this browser. The sort choice stays with this browser and
 leaves the Applications settings order available as **Saved order**.

@@ -158,6 +158,7 @@ from ccc_server.bounded_cache import ByteBudgetCache
 from ccc_server.static_encoding_cache import StaticEncodingCache
 from ccc_server.response_timing import ResponseTimingMixin
 from ccc_server.app_asset_hints import AppAssetHintsMixin
+from ccc_server.file_birthtime import birthtime
 from ccc_server.http_read_keepalive import ReadKeepAliveMixin
 from ccc_server.http_admission import ConnectionAdmissionMixin
 from ccc_server.http_read_admission import ReadAdmission, ReadDeferredForRestart
@@ -29076,13 +29077,8 @@ def _discover_user_apps(only_id=None):
             continue
         added_at = _app_added_at(meta)
         if added_at is None:
-            # Older apps have no recorded date. Use the manifest's creation
-            # time where available and its modification time elsewhere.
-            try:
-                info = manifest.stat()
-                added_at = getattr(info, "st_birthtime", None) or info.st_mtime
-            except OSError:
-                pass  # The manifest may have been removed during discovery.
+            # App updates can replace every file inside a legacy folder.
+            added_at = birthtime(d)
         apps.append({
             "id": d.name,
             "label": str(meta.get("label"))[:24],

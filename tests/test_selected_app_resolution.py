@@ -1,5 +1,6 @@
 """A deep link resolves one app without rereading unrelated manifests."""
 import json
+import os
 from pathlib import Path
 
 import server
@@ -48,17 +49,27 @@ def test_app_dates_survive_manifest_edits_and_legacy_entries_still_resolve(tmp_p
     monkeypatch.setattr(server, 'USER_APPS_DIR', tmp_path / 'apps')
     legacy = tmp_path / 'apps' / 'legacy'
     legacy.mkdir(parents=True)
-    (legacy / 'app.json').write_text('{"label":"Legacy","url":"/legacy","added_at":true}')
+    legacy_manifest = legacy / 'app.json'
+    legacy_manifest.write_text('{"label":"Legacy","url":"/legacy","added_at":true}')
+    os.utime(legacy_manifest, (100, 100))
     (tmp_path / 'custom-links.json').write_text(
         '{"apps":[{"id":"undated","label":"Undated","url":"/undated"}]}'
     )
     server._apps_add({'label': 'Link', 'url': '/link'})
     server._apps_add({'label': 'Folder', 'kind': 'blank'})
     apps = {app['id']: app for app in server._resolve_apps()}
-    legacy_stat = (legacy / 'app.json').stat()
-    assert apps['legacy']['added_at'] == (getattr(legacy_stat, 'st_birthtime', None) or legacy_stat.st_mtime)
+    legacy_date = apps['legacy']['added_at']
+    assert legacy_date is None or legacy_date > 100
     assert apps['undated']['added_at'] is None
     assert apps['link']['added_at'] > 0
+
+    replacement = legacy / 'new-manifest'
+    replacement.write_text('{"label":"Legacy updated","url":"/legacy"}')
+    os.utime(replacement, (200, 200))
+    replacement.replace(legacy_manifest)
+    updated = server._resolve_apps(only_id='legacy')[0]
+    assert updated['label'] == 'Legacy updated'
+    assert updated['added_at'] == legacy_date
 
     manifest = tmp_path / 'apps' / 'folder' / 'app.json'
     metadata = json.loads(manifest.read_text())
