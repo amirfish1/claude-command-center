@@ -7,6 +7,23 @@ const archiveLoader = functions(['_decodeArchiveRowLayouts', '_perfListDirect', 
 const boot = fs.readFileSync(require.resolve('../static/archive-boot.js'), 'utf8');
 const defaults = fs.readFileSync(require.resolve('../static/conversation-defaults.js'), 'utf8');
 
+test('archive paint times exclude app coverage without double-counting hidden time', () => {
+  const timePaint = ({ hidden = [], covered = [], covering = null, leave } = {}) => {
+    const context = vm.createContext({
+      sharedState: { _perfHiddenSegs: hidden, _perfHiddenSince: null },
+      _perfCoveredSegs: covered, _perfCoveredSince: covering, window: { __cccLeaveAppAt: leave },
+    });
+    vm.runInContext(functions(['_perfActiveElapsed', '_archivePaintTiming']), context);
+    const { ms, detail } = context._archivePaintTiming(100, 20100);
+    return { ms, ...detail };
+  };
+  assert.deepEqual(timePaint(), { ms: 20000, wall_ms: 20000, hidden_ms: 0, covered_ms: 0 });
+  assert.deepEqual(timePaint({ hidden: [[4000, 7000]], covered: [[600, 18600]] }),
+    { ms: 2000, wall_ms: 20000, hidden_ms: 3000, covered_ms: 15000 });
+  assert.deepEqual(timePaint({ covering: 600, leave: 18600 }),
+    { ms: 2000, wall_ms: 20000, hidden_ms: 0, covered_ms: 18000 });
+});
+
 function start({search='', framed=false, fail=false, saved=null, titles=false, clock}={}) {
   const reads=[], timers=[], cleared=[];
   const window={}; window.self=window; window.top=framed?{}:window;

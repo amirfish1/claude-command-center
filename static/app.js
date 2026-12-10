@@ -5868,6 +5868,24 @@
   // ends when the user asked for the dashboard, so loading it still counts.
   const _perfCoveredSegs = [];
   let _perfCoveredSince = null;
+  function _archivePaintTiming(start, end) {
+    const wallMs = end - start;
+    const visibleMs = _perfActiveElapsed(start, end);
+    let covered = _perfCoveredSegs;
+    // A render can follow an app close in the same task, before the observer
+    // records the end of the coverage span.
+    if (_perfCoveredSince !== null) {
+      const leave = window.__cccLeaveAppAt;
+      const coverEnd = typeof leave === 'number' && leave >= _perfCoveredSince && leave <= end ? leave : end;
+      covered = [...covered, [_perfCoveredSince, coverEnd]];
+    }
+    const ms = covered.length ? _perfActiveElapsed(start, end, covered) : visibleMs;
+    return { ms, detail: {
+      wall_ms: Math.round(wallMs),
+      hidden_ms: Math.round(wallMs - visibleMs),
+      covered_ms: Math.round(visibleMs - ms),
+    } };
+  }
   (function flushSidebarWhenAppCloses() {
     if (!window.MutationObserver || !document.body) return;
     let covered = _dashboardCoveredByApp();
@@ -44283,24 +44301,23 @@
       _perfArchiveFired = true;
       try {
         const _perfEnd = performance.now();
-        const _perfWall = _perfEnd - _perfArchiveT0;
-        const _perfActive = _perfActiveElapsed(_perfArchiveT0, _perfEnd);
-        _perfEvent('archive_full_load', _perfActive, { detail: { rows: archiveRows.length, window: archiveDataWindow } });
-        _perfEvent('archive_load', _perfActive, {
+        const { ms, detail } = _archivePaintTiming(_perfArchiveT0, _perfEnd);
+        _perfEvent('archive_full_load', ms, { detail: { ...detail, rows: archiveRows.length, window: archiveDataWindow } });
+        _perfEvent('archive_load', ms, {
           detail: {
+            ...detail,
             rows: archiveRows.length,
             status: _lastArchiveListHttpStatus,
-            since_nav_ms: performance.now(),
-            wall_ms: Math.round(_perfWall),
-            hidden_ms: Math.round(_perfWall - _perfActive),
+            since_nav_ms: _perfEnd,
           },
         });
       } catch (_) {}
     }
     if (_perfArchiveT0 !== null && !window.__cccArchiveInitialPaint && window.__cccArchiveProgress?.ready) {
       window.__cccArchiveInitialPaint = true;
-      _perfEvent('archive_initial_load', _perfActiveElapsed(_perfArchiveT0, performance.now()), {
-        detail: { rows: archiveRows.length, complete: window.__cccArchiveProgress.complete },
+      const { ms, detail } = _archivePaintTiming(_perfArchiveT0, performance.now());
+      _perfEvent('archive_initial_load', ms, {
+        detail: { ...detail, rows: archiveRows.length, complete: window.__cccArchiveProgress.complete },
       });
     }
     _finishArchiveRender();

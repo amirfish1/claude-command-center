@@ -842,6 +842,13 @@ def _steady_split(rows):
     return kept, excluded, reasons
 
 
+def _extreme_sample(row):
+    return (
+        (row.get("ms") or 0) >= _SINGLE_SAMPLE_BREACH_FACTOR * (row.get("threshold_ms") or 1)
+        and not _row_grossly_saturated(row)
+    )
+
+
 def evaluate_breach_pattern(events):
     """Pick the worst kind that looks like a real regression, or None.
 
@@ -864,13 +871,7 @@ def evaluate_breach_pattern(events):
         breach_rows = [
             r for r in rows if r.get("breach") and not _row_saturated(r)
         ]
-        single_3x = any(
-            (r.get("ms") or 0)
-            >= _SINGLE_SAMPLE_BREACH_FACTOR * (r.get("threshold_ms") or 1)
-            and not _row_grossly_saturated(r)
-            for r in rows
-        )
-        if len(breach_rows) < 2 and not single_3x:
+        if len(breach_rows) < 2 and not any(_extreme_sample(r) for r in rows):
             continue
         stats = _kind_stats(rows)
         candidate = {"kind": kind, **stats}
@@ -1058,9 +1059,19 @@ def _build_note(pattern, state):
             (pattern.get("excluded_reasons") or {}).get("boot", 0),
         ),
         "Startup archive loads use the cold-load budget (including persisted warm caches).",
-        "",
-        "Worst samples (ts  ms  warm/cold  conv_id):",
     ]
+    extreme = pattern.get("extreme_sample")
+    if extreme:
+        lines.extend((
+            "",
+            "Recent alert trigger: %sms against a %sms budget at %s (boot %s)."
+            % (extreme["ms"], extreme.get("threshold_ms") or "?", extreme.get("ts") or "?",
+               extreme.get("boot_id") or "?"),
+        ))
+        reason = _exclusion_reason(extreme)
+        if reason:
+            lines.append("This sample was outside the steady-state statistics (%s)." % reason)
+    lines.extend(("", "Worst samples (ts  ms  warm/cold  conv_id):"))
     for row in pattern.get("worst") or []:
         lines.append(
             "%s  %sms  %s  %s"
@@ -1073,12 +1084,9 @@ def _build_note(pattern, state):
         )
     last_ref = state.get("last_ref")
     last_status = str(state.get("last_status") or "").lower()
-    if last_ref and last_status == "closed":
+    if last_ref and last_status == "closed" and state.get("last_kind") == pattern["kind"]:
         lines.append("")
-        lines.append(
-            "Regression: %s was closed on %s but breaches continue."
-            % (last_ref, state.get("last_filed_date") or "an earlier date")
-        )
+        lines.append("Previous closed alert for this metric: %s." % last_ref)
     return "\n".join(lines)
 
 
@@ -1233,24 +1241,23 @@ def perf_ticket_check_once(now=None):
         kept, excluded, reasons = _steady_split(rows)
         # Lowest budget for the kind (archive: warm) -- fail toward filing.
         threshold = _threshold_for(recent_pattern["kind"], True)
-        steady_p95 = _kind_stats(kept)["p95"]
+        steady_breach = bool(kept) and _kind_stats(kept)["p95"] >= threshold
         # One extreme sample still files (startup archive stalls included);
         # otherwise a p95 that is only over budget because of warmup, an
         # overloaded host, or restart churn is not a CCC regression.
-        extreme = any(
-            (r.get("ms") or 0)
-            >= _SINGLE_SAMPLE_BREACH_FACTOR * (r.get("threshold_ms") or 1)
-            and not _row_grossly_saturated(r)
-            for r in _alert_rows(recent_events)
-            if r.get("kind") == recent_pattern["kind"]
+        extreme = max(
+            (r for r in _alert_rows(recent_events)
+             if r.get("kind") == recent_pattern["kind"] and _extreme_sample(r)),
+            key=lambda r: r["ms"], default=None,
         )
-        if not extreme and (not kept or steady_p95 < threshold):
+        if not extreme and not steady_breach:
             return _saturation_ticket_check(recent_events, now)
         pattern = {"kind": recent_pattern["kind"], **_kind_stats(kept or rows)}
         pattern.pop("breaches", None)
         pattern["excluded_count"] = len(excluded)
         pattern["excluded_p95"] = _kind_stats(excluded)["p95"]
         pattern["excluded_reasons"] = reasons
+        pattern["extreme_sample"] = extreme
 
         state = _load_ticket_state()
         topic = _perf_topic(pattern["kind"])
@@ -1288,11 +1295,14 @@ def perf_ticket_check_once(now=None):
             return "wt-unavailable"
 
         kind_label = pattern["kind"].replace("_", " ")
-        title = "[perf] slow %s: p95 %sms over %s samples (24h)" % (
-            kind_label,
-            pattern["p95"],
-            pattern["count"],
-        )
+        if extreme and not steady_breach:
+            title = "[perf] slow %s: %sms against a %sms budget (last hour)" % (
+                kind_label, extreme["ms"], extreme.get("threshold_ms") or "?",
+            )
+        else:
+            title = "[perf] slow %s: p95 %sms over %s samples (24h)" % (
+                kind_label, pattern["p95"], pattern["count"],
+            )
         note = "Performance topic: %s\n%s" % (topic, _build_note(pattern, topic_state))
 
         rc, out = _wt_run(

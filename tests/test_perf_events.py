@@ -559,7 +559,7 @@ class TestPerfTicketCheckOnce(PerfEventsTestBase):
         add_calls = [c for c in fake.calls if c[0] == "add"]
         self.assertEqual(len(add_calls), 2)
         note = add_calls[-1][add_calls[-1].index("--note") + 1]
-        self.assertIn("Regression", note)
+        self.assertIn("Previous closed alert for this metric", note)
         self.assertIn(first_ref, note)
 
     def test_wt_unavailable(self):
@@ -755,13 +755,27 @@ class TestWarmupSuppression(PerfEventsTestBase):
 
     def test_extreme_startup_archive_files_ticket(self):
         now = time.time()
-        row = _row("archive_load", 28016, now - 60, pe.ARCHIVE_WARM_MS)
-        row["warmup"] = True
+        row = _row("archive_load", 99238, now - 60, pe.ARCHIVE_WARM_MS)
+        row.update(warmup=True, up_s=109)
         _append_raw(self.events_path(), row)
+        for i in range(9):
+            _append_raw(self.events_path(), _row("archive_load", 461, now - 3601 - i, pe.ARCHIVE_COLD_MS))
+        pe._save_ticket_state({"topics": {"sidebar": {
+            "last_ref": "CCC-123", "last_kind": "list_poll", "last_filed_date": "2020-01-01",
+        }}})
         fake = FakeWt()
+        fake.find_status = "closed"
         pe._WT_RUNNER = fake
         self.assertEqual(pe.perf_ticket_check_once(now=now), "filed:CCC-501")
-        self.assertTrue(any(call[0] == "add" for call in fake.calls))
+        add = next(call for call in fake.calls if call[0] == "add")
+        title = add[add.index("--title") + 1]
+        note = add[add.index("--note") + 1]
+        trigger = f"99238ms against a {pe.ARCHIVE_COLD_MS}ms budget"
+        self.assertIn(trigger, title)
+        self.assertIn(trigger, note)
+        self.assertIn("count=9 p50=461ms p95=461ms", note)
+        self.assertIn("outside the steady-state statistics (warmup)", note)
+        self.assertNotIn("CCC-123", note)
 
     def test_startup_conversation_still_suppressed(self):
         row = _row("conv_open", 30000, time.time(), pe.CONV_OPEN_MS)
