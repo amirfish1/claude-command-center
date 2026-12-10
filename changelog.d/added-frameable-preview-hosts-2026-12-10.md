@@ -1,0 +1,1 @@
+- Web previews open hosts listed in `CCC_FRAMEABLE_HOSTS` in a plain iframe instead of the remote browser, for sites that allow the dashboard to frame them.

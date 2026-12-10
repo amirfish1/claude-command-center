@@ -96,3 +96,12 @@ def test_assets_query_lists_stamped_urls_of_the_same_build(tmp_path, monkeypatch
     assert [re.sub(r'\?v=\d+$', '', u) for u in data['assets']] == ['/static/demo.js', '/static/demo.css']
     assert all(re.search(r'\?v=\d+$', u) for u in data['assets'])
     assert 'assets' not in json.loads(_get(server, '/api/client-build')[2])
+
+
+def test_frameable_hosts_global_is_validated(monkeypatch):
+    server = _server()
+    monkeypatch.setenv('CCC_FRAMEABLE_HOSTS', 'Files.Example.dev, bad host javascript:x localhost')
+    html = server._inject_runtime_globals('<html><head></head></html>', 8091)
+    assert 'window.__CCC_FRAMEABLE_HOSTS__=["files.example.dev"]' in html
+    monkeypatch.delenv('CCC_FRAMEABLE_HOSTS')
+    assert 'window.__CCC_FRAMEABLE_HOSTS__=[]' in server._inject_runtime_globals('<html><head></head></html>', 8091)

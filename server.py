@@ -36303,6 +36303,14 @@ def _client_build_assets(html):
     return assets
 
 
+def _frameable_hosts():
+    """Public https hosts whose pages allow this dashboard in their
+    frame-ancestors (CCC_FRAMEABLE_HOSTS, space or comma separated). The web
+    preview shows them in a plain iframe instead of the remote browser."""
+    raw = os.environ.get("CCC_FRAMEABLE_HOSTS", "")
+    return [h for h in re.split(r"[\s,]+", raw.lower())
+            if re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+", h)]
+
 def _inject_runtime_globals(html, http_port, build=None):
     # The bound port is only known after listen(), so add it to the response
     # before encoding instead of baking it into the cached template.
@@ -36317,6 +36325,7 @@ def _inject_runtime_globals(html, http_port, build=None):
     build_global = f"window.__CCC_BUILD__={json.dumps(build)};" if build else ""
     script = (f"<script>window.__CCC_HTTP_PORT__={http_port};"
               f"window.__CCC_LIST_READER_PORT__={json.dumps(reader_port)};"
+              f"window.__CCC_FRAMEABLE_HOSTS__={json.dumps(_frameable_hosts())};"
               f"{build_global}</script>")
     # CCC-678: put the globals first in <head>. archive-boot.js runs as the
     # head's second script and starts the page's first list read at once; a

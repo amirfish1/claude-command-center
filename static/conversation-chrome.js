@@ -944,6 +944,12 @@
       openArtifactViewer(rel, frameOpts);
       return;
     }
+    if (u && u.protocol === 'https:' && (window.__CCC_FRAMEABLE_HOSTS__ || []).includes((u.hostname || '').toLowerCase())) {
+      // Configured hosts (CCC_FRAMEABLE_HOSTS) allow this dashboard in their
+      // frame-ancestors: a real iframe beats the screenshot stream.
+      openArtifactViewer(u.href, frameOpts);
+      return;
+    }
     if (u && _isSelfServedUrl(url) && !(window.location.protocol === 'https:' && u.protocol === 'http:')) {
       // Same-machine service on another port: frameable unless an https
       // dashboard would hit a mixed-content block — the remote browser

@@ -191,6 +191,17 @@ test('Artifacts open in the RHS status rail on desktop and fall back to lightbox
     assert.equal(await preview.$eval('main input', (input) => input.value), 'kept through resize');
     assert.ok(await page.$eval('#sessionLeft', (node) => node.checkVisibility()));
 
+    // A configured frameable host (CCC_FRAMEABLE_HOSTS) opens as a plain
+    // iframe, not the remote-rendered browser.
+    const shareUrl = 'https://share.example.test/abc-report?k=1';
+    const shareSrc = await page.evaluate((url) => {
+      window.__CCC_FRAMEABLE_HOSTS__ = ['share.example.test'];
+      window.ctrl.openWebPreviewInRail(url);
+      return document.querySelector('#fileViewerBody iframe.file-viewer-frame')?.getAttribute('src');
+    }, shareUrl);
+    assert.equal(shareSrc, shareUrl);
+    await page.evaluate(() => { window.__CCC_FRAMEABLE_HOSTS__ = []; });
+
     // 4. Mobile falls back to lightbox modal.
     await page.evaluate((src) => {
       window._mockMobile = true;
