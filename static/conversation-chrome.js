@@ -479,6 +479,9 @@
     try {
       if (desc.type === 'artifact' && desc.src) {
         if (!openArtifactInStatusRail(desc.src, desc.opts || {})) onFail();
+      } else if (desc.type === 'browser' && desc.url && _isFrameableHostUrl(desc.url)) {
+        // Remembered before its host became frameable: reopen as an iframe.
+        openWebPreviewInRail(desc.url, desc.opts || {});
       } else if (desc.type === 'browser' && desc.url) {
         openBrowserInStatusRail(desc.url, desc.opts || {}).then((ok) => { if (ok === false) onFail(); }).catch(onFail);
       } else if (desc.type === 'text' && desc.url) {
@@ -907,6 +910,15 @@
     return host === 'localhost' || host.endsWith('.localhost') || host === '::1' || host === '[::1]' || /^127\./.test(host);
   }
 
+  function _isFrameableHostUrl(url) {
+    // Hosts the server lists (frameable-hosts file / CCC_FRAMEABLE_HOSTS)
+    // allow this dashboard in their frame-ancestors.
+    try {
+      const u = new URL(url, window.location.origin);
+      return u.protocol === 'https:' && (window.__CCC_FRAMEABLE_HOSTS__ || []).includes((u.hostname || '').toLowerCase());
+    } catch (_) { return false; }
+  }
+
   function _isSelfServedUrl(url) {
     try {
       const u = new URL(url, window.location.origin);
@@ -944,7 +956,7 @@
       openArtifactViewer(rel, frameOpts);
       return;
     }
-    if (u && u.protocol === 'https:' && (window.__CCC_FRAMEABLE_HOSTS__ || []).includes((u.hostname || '').toLowerCase())) {
+    if (_isFrameableHostUrl(url)) {
       // Configured hosts (CCC_FRAMEABLE_HOSTS) allow this dashboard in their
       // frame-ancestors: a real iframe beats the screenshot stream.
       openArtifactViewer(u.href, frameOpts);
