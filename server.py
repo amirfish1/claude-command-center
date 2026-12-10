@@ -36303,13 +36303,32 @@ def _client_build_assets(html):
     return assets
 
 
+_FRAMEABLE_HOSTS_FILE = Path.home() / ".claude" / "command-center" / "frameable-hosts"
+_FRAMEABLE_HOSTS_CACHE = [None, ""]  # [(mtime_ns, size), text]
+
+
 def _frameable_hosts():
     """Public https hosts whose pages allow this dashboard in their
-    frame-ancestors (CCC_FRAMEABLE_HOSTS, space or comma separated). The web
-    preview shows them in a plain iframe instead of the remote browser."""
-    raw = os.environ.get("CCC_FRAMEABLE_HOSTS", "")
-    return [h for h in re.split(r"[\s,]+", raw.lower())
-            if re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+", h)]
+    frame-ancestors. The web preview shows them in a plain iframe instead of
+    the remote browser. Sources: CCC_FRAMEABLE_HOSTS (space or comma
+    separated) plus ~/.claude/command-center/frameable-hosts (one per line,
+    read live, so editing it needs no restart)."""
+    text = ""
+    try:
+        st = _FRAMEABLE_HOSTS_FILE.stat()
+        key = (st.st_mtime_ns, st.st_size)
+        if _FRAMEABLE_HOSTS_CACHE[0] != key:
+            _FRAMEABLE_HOSTS_CACHE[:] = [key, _FRAMEABLE_HOSTS_FILE.read_text(errors="replace")[:4096]]
+        text = _FRAMEABLE_HOSTS_CACHE[1]
+    except OSError:
+        pass
+    raw = (os.environ.get("CCC_FRAMEABLE_HOSTS", "") + " " + text).lower()
+    hosts = []
+    for h in re.split(r"[\s,]+", raw):
+        if re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+", h) and h not in hosts:
+            hosts.append(h)
+    return hosts
+
 
 def _inject_runtime_globals(html, http_port, build=None):
     # The bound port is only known after listen(), so add it to the response

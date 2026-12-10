@@ -98,10 +98,24 @@ def test_assets_query_lists_stamped_urls_of_the_same_build(tmp_path, monkeypatch
     assert 'assets' not in json.loads(_get(server, '/api/client-build')[2])
 
 
-def test_frameable_hosts_global_is_validated(monkeypatch):
+def test_frameable_hosts_global_is_validated(monkeypatch, tmp_path):
     server = _server()
+    monkeypatch.setattr(server, '_FRAMEABLE_HOSTS_FILE', tmp_path / 'frameable-hosts')
     monkeypatch.setenv('CCC_FRAMEABLE_HOSTS', 'Files.Example.dev, bad host javascript:x localhost')
     html = server._inject_runtime_globals('<html><head></head></html>', 8091)
     assert 'window.__CCC_FRAMEABLE_HOSTS__=["files.example.dev"]' in html
     monkeypatch.delenv('CCC_FRAMEABLE_HOSTS')
     assert 'window.__CCC_FRAMEABLE_HOSTS__=[]' in server._inject_runtime_globals('<html><head></head></html>', 8091)
+
+
+def test_frameable_hosts_file_is_read_live(monkeypatch, tmp_path):
+    server = _server()
+    path = tmp_path / 'frameable-hosts'
+    monkeypatch.setattr(server, '_FRAMEABLE_HOSTS_FILE', path)
+    monkeypatch.delenv('CCC_FRAMEABLE_HOSTS', raising=False)
+    assert server._frameable_hosts() == []
+    path.write_text('files.example.dev\n# comment\nfiles.example.dev\n')
+    assert server._frameable_hosts() == ['files.example.dev']
+    path.write_text('other.example.dev\n')
+    os.utime(path, ns=(1, 1))
+    assert server._frameable_hosts() == ['other.example.dev']

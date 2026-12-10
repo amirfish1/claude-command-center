@@ -1,1 +1,1 @@
-- Web previews open hosts listed in `CCC_FRAMEABLE_HOSTS` in a plain iframe instead of the remote browser, for sites that allow the dashboard to frame them.
+- Web previews open hosts listed in `~/.claude/command-center/frameable-hosts` (or `CCC_FRAMEABLE_HOSTS`) in a plain iframe instead of the remote browser, for sites that allow the dashboard to frame them.
