@@ -12,11 +12,16 @@ import server
 from ccc_server import archive_preview, archive_sidebar_pages, archive_store, continuation_topics, engines
 
 
-@pytest.mark.parametrize("edge_limit, byte_limit", [(8192, 512), (1, 512), (8192, 1)])
+@pytest.mark.parametrize("edge_limit, edge_bytes, body_bytes", [
+    (8192, 512, 65536),
+    (1, 512, 65536),
+    (8192, 1, 1),
+])
 def test_indexed_preview_preserves_order_counts_and_live_context(tmp_path, monkeypatch,
-                                                                 edge_limit, byte_limit):
+                                                                 edge_limit, edge_bytes, body_bytes):
     monkeypatch.setattr(archive_preview, "_MAX_BATCHED_EDGES", edge_limit)
-    monkeypatch.setattr(archive_preview, "_MAX_EDGE_BYTES", byte_limit)
+    monkeypatch.setattr(archive_preview, "_MAX_EDGE_BYTES", edge_bytes)
+    monkeypatch.setattr(archive_preview, "_MAX_BATCHED_BODY_BYTES", body_bytes)
     now = 2_000_000_000
     key = server._archive_response_cache_key()
     path = tmp_path / "archive.json"

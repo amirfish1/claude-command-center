@@ -14,6 +14,8 @@ VERSION = 1
 _RECENT_ROWS = 500
 _MAX_BATCHED_EDGES = 8192
 _MAX_EDGE_BYTES = 512
+_BODY_BATCH_SIZE = 64
+_MAX_BATCHED_BODY_BYTES = 64 << 10
 _MAX_PACKED_ROWS = 32768
 _MAX_PACKED_BYTES = 8 << 20
 _PACKED_PAGE_SHIFT = 9
@@ -407,6 +409,27 @@ class Preview:
         self.resolved[offset] = row
         return row
 
+    def _read_cold_rows(self, offsets):
+        # A preview usually needs cold bodies for pinned rows and relatives.
+        # Fetch a bounded group at once so each body does not wait to regain
+        # the GIL after its own SQLite lookup on a busy list reader.
+        cold = {self.items[offset][-1]: offset for offset in offsets
+                if offset not in self.resolved and offset not in self.sources}
+        identities = list(cold)
+        for start in range(0, len(identities), _BODY_BATCH_SIZE):
+            batch = identities[start:start + _BODY_BATCH_SIZE]
+            marks = ",".join("?" for _ in batch)
+            packed, = self.con.execute(f"""
+                SELECT json_group_object(identity, CASE
+                    WHEN typeof(body) = 'text' AND length(CAST(body AS BLOB)) <= ?
+                    THEN body END)
+                FROM rows WHERE variant = ? AND identity IN ({marks})
+            """, (_MAX_BATCHED_BODY_BYTES, self.key, *batch)).fetchone()
+            for identity, body in json.loads(packed).items():
+                # Oversized or legacy bodies still use the single-row read.
+                if body is not None:
+                    self.resolved[cold[identity]] = self.overlay_row(json.loads(body))
+
     def _indexed_children(self):
         # A bounded read avoids stepping SQLite once per selected session,
         # including each newly discovered family member. For larger graphs
@@ -445,19 +468,23 @@ class Preview:
         selected = sorted(recent)
         seen = {self.items[offset][0] for offset in selected}
         cursor = 0
+        self._read_cold_rows(selected)
         while cursor < len(selected):
-            offset = selected[cursor]
-            cursor += 1
-            row = self._row(offset)
-            sid = _sid(row)
-            relatives = [positions[parent] for parent in parent_ids(row, parents) if parent in positions]
-            if indexed_children is None:
-                cold_children = (historical[child] for child, in self.con.execute("""
-                    SELECT identity FROM sidebar_preview_parents WHERE variant=? AND parent=?
-                """, (self.key, sid)) if child in historical)
-            else:
-                cold_children = indexed_children.get(sid, ())
-            relatives.extend(sorted(set(children[sid]).union(cold_children)))
+            frontier = selected[cursor:]
+            cursor = len(selected)
+            relatives = []
+            for offset in frontier:
+                row = self._row(offset)
+                sid = _sid(row)
+                relatives.extend(positions[parent] for parent in parent_ids(row, parents) if parent in positions)
+                if indexed_children is None:
+                    cold_children = (historical[child] for child, in self.con.execute("""
+                        SELECT identity FROM sidebar_preview_parents WHERE variant=? AND parent=?
+                    """, (self.key, sid)) if child in historical)
+                else:
+                    cold_children = indexed_children.get(sid, ())
+                relatives.extend(sorted(set(children[sid]).union(cold_children)))
+            self._read_cold_rows(member for member in relatives if self.items[member][0] not in seen)
             for member in relatives:
                 member_id = self.items[member][0]
                 if member_id in seen:
