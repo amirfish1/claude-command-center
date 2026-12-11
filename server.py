@@ -44212,6 +44212,24 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                 return
             self.send_json({"ok": True, "settings": settings})
             return
+        if path == "/api/client-conversations/contact":
+            # Edit a contact's stage / next step / check date. Written by the
+            # configured contacts CLI, which validates and logs the change.
+            from ccc_server import client_conversations
+            try:
+                length = int(self.headers.get("Content-Length", "0") or 0)
+                if length < 1 or length > 4096:
+                    self.send_json({"ok": False, "error": "Invalid request size"}, 400)
+                    return
+                result = client_conversations.save_contact_status(json.loads(self.rfile.read(length)))
+            except (ValueError, TypeError) as exc:
+                self.send_json({"ok": False, "error": str(exc)}, 400)
+                return
+            except (OSError, subprocess.SubprocessError):
+                self.send_json({"ok": False, "error": "Could not save the contact status"}, 500)
+                return
+            self.send_json({"ok": True, "result": result})
+            return
         if path in ("/api/allowances", "/api/allowances/login/start",
                     "/api/allowances/login/status", "/api/allowances/login/cancel"):
             from ccc_server import allowances

@@ -279,6 +279,154 @@ class CacheTests(Base):
         self.assertEqual(cc.COUNTERS["parse"], 1)
 
 
+def write_contacts(d):
+    """A synthetic contact directory: a business with an owner, a staged
+    prospect with no conversation, and a contact linked by send route."""
+    path = Path(d) / "contacts.sqlite3"
+    con = sqlite3.connect(path)
+    con.executescript("""
+    create table contacts (id text primary key, kind text, name text, role text, org_id text,
+      client text, bym_org_id text, aliases text, notes text, status text, source text,
+      stage text, next_step text, check_date text);
+    create table contact_channels (id integer primary key, contact_id text, channel text,
+      address text, status text);
+    create table contact_routes (client text, name text, channel text, address text);
+    insert into contacts values ('bakery','business','Example Bakery Co','client',null,null,
+      'org-1','','','verified','t','trial','Call about plan','2026-01-02');
+    insert into contacts values ('pat','person','Pat Baker','client-owner','bakery',null,null,
+      '','','verified','t',null,null,null);
+    insert into contacts values ('lee','person','Lee Prospect','other',null,null,'org-2',
+      '','','verified','t','unpaid','Send card link','2099-01-01');
+    insert into contacts values ('rio','person','Rio Route','client-owner',null,'rio-route',null,
+      '','','verified','t',null,null,null);
+    insert into contacts values ('quiet','person','Quiet Person','other',null,null,null,
+      '','','verified','t',null,null,null);
+    insert into contact_channels(contact_id,channel,address,status) values
+      ('pat','phone','+15550101234','verified'),
+      ('lee','email','lee@example.test','verified'),
+      ('quiet','email','quiet@example.test','verified');
+    insert into contact_routes values ('rio-route','Rio','whatsapp','chat-1');
+    """)
+    con.commit()
+    con.close()
+    return path
+
+
+class ContactTests(Base):
+    def setUp(self):
+        super().setUp()
+        d = self.tmp.name
+        self.contacts = write_contacts(d)
+        self.billing = Path(d) / "billing.json"
+        self.billing.write_text(json.dumps({"ok": True, "last_success": "2026-01-01T00:00:00Z", "orgs": {
+            "org-2": {"state": "trial_over_unpaid", "status": "trialing", "trial_active": False,
+                      "has_customer": False, "has_subscription": False, "monthly_cents": None}}}))
+        self.history = Path(d) / "history.json"
+        self.history.write_text(json.dumps({"chats": [
+            {"chat": "iMessage;-;(555) 010-1234", "client": "Unknown label", "messages": [
+                {"timestamp": T0, "direction": "inbound", "text": "Hi from Pat"}]},
+            {"chat": "LEE@example.test", "client": "Lee Prospect", "messages": [
+                {"timestamp": T0 + 50, "direction": "outbound", "text": "Card link"}]},
+            {"chat": "stranger@example.test", "client": "Stranger", "messages": [
+                {"timestamp": T0, "direction": "inbound", "text": "Who am I"}]}]}))
+        self.cfg["sources"].append({"type": "history", "snapshot": str(self.history), "system": "imessage"})
+        self.cfg["contacts"] = {"db": str(self.contacts), "billing": str(self.billing)}
+        self.write_cfg()
+
+    def test_norm_address(self):
+        n = cc.norm_address
+        self.assertEqual(n("iMessage;-;+1 (555) 010-1234"), "+15550101234")
+        self.assertEqual(n("555-010-1234"), "+15550101234")
+        self.assertEqual(n("15550101234@s.whatsapp.net"), "+15550101234")
+        self.assertEqual(n("Mail@Example.TEST"), "mail@example.test")
+        self.assertEqual(n("iMessage;+;chat123"), "iMessage;+;chat123")
+        self.assertEqual(n("chat-1"), "chat-1")
+
+    def test_rows_take_directory_identity_with_label_fallback(self):
+        p = cc.payload(now=T0 + 10 * 86400)
+        rows = {r["chat"]: r for r in p["rows"]}
+        pat = rows["iMessage;-;(555) 010-1234"]
+        self.assertEqual((pat["contact"], pat["client"], pat["system"]), ("pat", "Example Bakery Co", "imessage"))
+        self.assertEqual(rows["stranger@example.test"]["contact"], None)
+        self.assertEqual(rows["stranger@example.test"]["client"], "Stranger")
+        intake = [r for r in p["rows"] if r["system"] == "intake"]
+        self.assertTrue(intake and all(r["contact"] == "rio" and r["client"] == "Rio Route" for r in intake))
+        eve = [r for r in p["rows"] if r["system"] == "eve"]
+        self.assertTrue(all(r["contact"] is None and r["client"] == "Example Bakery" for r in eve))
+
+    def test_contact_entries_status_billing_and_pipeline_without_conversation(self):
+        p = cc.payload(now=T0 + 10 * 86400)
+        by = {e["id"]: e for e in p["contacts"]}
+        self.assertNotIn("quiet", by)  # no stage and no conversation
+        self.assertIn("bakery", by)
+        pat = by["pat"]  # inherits the organisation's status; edits go to the holder
+        self.assertEqual((pat["stage"], pat["status_contact"], pat["check_date"]), ("trial", "bakery", "2026-01-02"))
+        self.assertEqual(pat["conversations"], 1)
+        self.assertEqual(pat["systems"], ["imessage"])
+        self.assertEqual(pat["org"], {"id": "bakery", "name": "Example Bakery Co"})
+        lee = by["lee"]  # outbound-only thread: no conversation, still listed by stage
+        self.assertEqual((lee["stage"], lee["conversations"]), ("unpaid", 0))
+        self.assertEqual(lee["billing"]["state"], "trial_over_unpaid")
+        self.assertFalse(lee["due"])
+        self.assertEqual(p["billing_status"]["ok"], True)
+        self.assertEqual(p["stages"], list(cc.STAGES))
+        self.assertEqual([e["id"] for e in p["contacts"]][:3], ["bakery", "pat", "lee"])  # by check date
+
+    def test_missing_contacts_db_and_billing_still_render(self):
+        self.cfg["contacts"] = {"db": str(Path(self.tmp.name) / "nope.sqlite3"),
+                                "billing": str(Path(self.tmp.name) / "nope.json")}
+        self.write_cfg()
+        p = cc.payload(now=T0 + 10 * 86400)
+        self.assertTrue(p["rows"])
+        self.assertNotIn("contacts", p)
+        self.cfg["contacts"] = {"db": str(self.contacts), "billing": str(Path(self.tmp.name) / "nope.json")}
+        self.write_cfg()
+        p = cc.payload(now=T0 + 10 * 86400)
+        self.assertIsNone(p["billing_status"])
+        self.assertIsNone({e["id"]: e for e in p["contacts"]}["lee"]["billing"])
+
+    def test_contacts_are_parsed_once_and_reparsed_on_change(self):
+        cc.payload(now=T0 + 10 * 86400)
+        before = dict(cc.COUNTERS)
+        for _ in range(3):
+            cc.payload(now=T0 + 10 * 86400)
+        self.assertEqual(cc.COUNTERS, before)
+        con = sqlite3.connect(self.contacts)
+        con.execute("update contacts set stage='paying' where id='lee'")
+        con.commit()
+        con.close()
+        p = cc.payload(now=T0 + 10 * 86400)
+        self.assertEqual(cc.COUNTERS["parse"], before["parse"] + 1)
+        self.assertEqual({e["id"]: e for e in p["contacts"]}["lee"]["stage"], "paying")
+
+    def test_save_contact_status_calls_the_cli_with_source(self):
+        log = Path(self.tmp.name) / "cli-args.json"
+        cli = Path(self.tmp.name) / "contacts-cli"
+        cli.write_text("#!/usr/bin/env python3\nimport json, os, sys\n"
+                       f"open({str(log)!r}, 'w').write(json.dumps([sys.argv[1:], os.environ.get('CONTACTS_ACTOR')]))\n"
+                       "if '--stage' in sys.argv and sys.argv[sys.argv.index('--stage') + 1] == 'paying':\n"
+                       "    print(json.dumps({'ok': False, 'error': 'refused by cli'}), file=sys.stderr); sys.exit(2)\n"
+                       "print(json.dumps({'ok': True, 'changed': {}}))\n")
+        cli.chmod(0o755)
+        self.cfg["contacts"]["cli"] = str(cli)
+        self.write_cfg()
+        out = cc.save_contact_status({"id": "lee", "stage": "Trial", "next_step": " Call\n Monday ",
+                                      "check_date": "2026-12-14"})
+        self.assertTrue(out["ok"])
+        args, actor = json.loads(log.read_text())
+        self.assertEqual(args, ["set", "lee", "--stage", "trial", "--next-step", "Call Monday",
+                                "--check-date", "2026-12-14", "--source", cc.EDIT_SOURCE])
+        self.assertEqual(actor, "ccc-client-inbox")
+        cc.save_contact_status({"id": "lee", "check_date": ""})  # clearing passes an empty value
+        self.assertEqual(json.loads(log.read_text())[0], ["set", "lee", "--check-date", "", "--source", cc.EDIT_SOURCE])
+        with self.assertRaisesRegex(ValueError, "refused by cli"):
+            cc.save_contact_status({"id": "lee", "stage": "paying"})
+        for bad in ({"id": "lee", "stage": "vip"}, {"id": "lee", "check_date": "12/14"},
+                    {"id": "../x", "stage": "trial"}, {"id": "lee"}):
+            with self.assertRaises(ValueError):
+                cc.save_contact_status(bad)
+
+
 class StaticTests(unittest.TestCase):
     def test_page_and_public_hygiene(self):
         html = (ROOT / "static" / "client-conversations" / "index.html").read_text()

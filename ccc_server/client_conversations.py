@@ -14,8 +14,11 @@ repository, in ``<state dir>/client-conversations.json``::
         "requests": "/path/to/requests.jsonl", "team_senders": ["Name"]},
        {"type": "intake", "db": "/path/to/intake.sqlite3",
         "labels": {"client-id": "Display name"}},
-       {"type": "history", "snapshot": "/path/to/message-history.json"}
+       {"type": "history", "snapshot": "/path/to/message-history.json",
+        "system": "email"}
      ],
+     "contacts": {"db": "/path/to/contacts.sqlite3", "cli": "/path/to/contacts",
+                  "billing": "/path/to/billing-snapshot.json"},
      "watchtower_db": "~/.local/share/watchtower/queues.db"}
 
 Adapters:
@@ -28,7 +31,21 @@ Adapters:
   Each chat has a display name (``client``), route address (``chat``), and
   ``messages`` with ``timestamp`` (Unix seconds or ISO 8601), ``direction``
   (``inbound`` or ``outbound``) and ``text``. The producer reads providers
-  independently of dashboard requests.
+  independently of dashboard requests. An optional ``system`` labels the
+  source's rows (for example ``email`` or ``imessage``); default ``history``.
+
+Contacts (optional ``contacts`` block): a contact-directory SQLite store with
+``contacts`` (id, name, kind, role, org_id, client, bym_org_id, stage,
+next_step, check_date) and ``contact_channels`` (contact_id, channel, address,
+status), plus ``contact_routes`` (client, address) when present. Each row's
+chat address is normalised (E.164 phone, lower-case email, provider prefixes
+removed) and matched to a contact; a matched row shows the contact's name and
+the payload's ``contacts`` list carries each contact's stage, next step, check
+date and, from the ``billing`` snapshot (``{"orgs": {<bym_org_id>: {...}}}``,
+written by a separate job), its live billing. Contacts with a stage appear
+even with no conversation. Status edits go through the directory's own CLI
+(``<cli> set <id> --stage --next-step --check-date --source ...``) so its
+validation and change history apply; this module never writes the store.
 
 Cost rules (CLAUDE.md performance gates): every source file is parsed only
 when its ``(mtime, size)`` changes, and parsed results persist to disk so a
@@ -53,7 +70,9 @@ from pathlib import Path
 CONFIG_NAME = "client-conversations.json"
 CACHE_NAME = "client-conversations-cache.json"
 DEFAULT_GAP_MINUTES = 90
-CACHE_VERSION = 5  # bump whenever a parser's output shape changes
+CACHE_VERSION = 6  # bump whenever a parser's output shape changes
+STAGES = ("prospect", "trial", "unpaid", "paying", "churned", "other")
+EDIT_SOURCE = "ccc client-inbox"
 UNANSWERED_AFTER_S = 24 * 3600
 
 _LOCK = threading.RLock()
@@ -427,6 +446,7 @@ def _parse_history(path):
             chat_hash = hashlib.sha256(address.encode()).hexdigest()[:24]
             chats.append({
                 "system": "history", "client": thread["client"], "chat": address,
+                "contact": thread.get("contact") if isinstance(thread.get("contact"), str) else None,
                 "chat_key": "history:" + chat_hash, "session_id": None, "agent": "",
                 "inbound": inbound, "outbound": outbound, "default_model": "",
                 "tickets_at": [], "receipts": [], "cases": {},
@@ -441,10 +461,211 @@ def _history_chats(src, idx, changed, live):
     key = f"history:{path}"
     live.add(key)
     data = _cached(key, path, _parse_history, changed) or {}
-    return data.get("chats", [])
+    system = str(src.get("system") or "history")
+    chats = data.get("chats", [])
+    return chats if system == "history" else [dict(c, system=system) for c in chats]
 
 
 ADAPTERS = {"eve": _eve_chats, "intake": _intake_chats, "history": _history_chats}
+
+
+# ------------------------------------------------------------------ contacts
+
+_PHONE_RE = re.compile(r"^\+?[\d\s().-]{7,20}$")
+
+
+def norm_address(addr):
+    """One comparable key for a chat or channel address.
+
+    Phones become E.164 (10 digits are taken as +1), emails lower-case, and
+    provider wrappers (``iMessage;-;<handle>``, ``<digits>@s.whatsapp.net``,
+    ``<digits>@c.us``) are reduced to the handle. Group ids stay as given."""
+    a = str(addr or "").strip()
+    if not a:
+        return ""
+    if a.startswith(("iMessage;-;", "SMS;-;", "any;-;")):
+        a = a.split(";", 2)[2]
+    for suffix in ("@s.whatsapp.net", "@c.us"):
+        if a.endswith(suffix):
+            a = "+" + a[: -len(suffix)].split(":", 1)[0]
+    if "@" in a and "." in a.rpartition("@")[2] and " " not in a:
+        return a.lower()
+    if _PHONE_RE.match(a):
+        digits = re.sub(r"\D", "", a)
+        if a.startswith("+"):
+            return "+" + digits
+        if len(digits) == 10:
+            return "+1" + digits
+        if len(digits) == 11 and digits.startswith("1"):
+            return "+" + digits
+        return "+" + digits if len(digits) > 7 else a
+    return a
+
+
+def _parse_contacts(path):
+    con = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=2)
+    try:
+        con.row_factory = sqlite3.Row
+        tables = {r[0] for r in con.execute("select name from sqlite_master where type='table'")}
+        if "contacts" not in tables:
+            return {"contacts": [], "channels": [], "routes": []}
+        cols = {r[1] for r in con.execute("pragma table_info(contacts)")}
+        want = ("id", "name", "kind", "role", "org_id", "client", "bym_org_id", "stage", "next_step",
+                "check_date")
+        select = ", ".join(c if c in cols else f"null as {c}" for c in want)
+        contacts = [dict(r) for r in con.execute(f"select {select} from contacts order by id")]
+        channels = []
+        if "contact_channels" in tables:
+            channels = [[r["contact_id"], r["channel"], r["address"], r["status"]] for r in con.execute(
+                "select contact_id, channel, address, status from contact_channels order by contact_id, id")]
+        routes = []
+        if "contact_routes" in tables:
+            routes = [[r["client"], r["address"]] for r in con.execute(
+                "select client, address from contact_routes order by client")]
+        return {"contacts": contacts, "channels": channels, "routes": routes}
+    finally:
+        con.close()
+
+
+def _parse_json(path):
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    return data if isinstance(data, dict) else {}
+
+
+def _contacts_data(cfg, changed, live):
+    block = cfg.get("contacts") if isinstance(cfg.get("contacts"), dict) else {}
+    path = _expand(block.get("db"))
+    if not path:
+        return None, None
+    key = f"contacts:{path}"
+    live.add(key)
+    data = _cached(key, path, _parse_contacts, changed)
+    if not data or "error" in data:
+        return None, None
+    billing = None
+    bpath = _expand(block.get("billing"))
+    if bpath:
+        bkey = f"billing:{bpath}"
+        live.add(bkey)
+        billing = _cached(bkey, bpath, _parse_json, changed)
+        if billing and "error" in billing and "orgs" not in billing:
+            billing = None
+    return data, billing
+
+
+def _today(now):
+    return time.strftime("%Y-%m-%d", time.localtime(now))
+
+
+def _contact_index(data):
+    """address key -> contact id, from the contact's channels then its send routes."""
+    by_id = {c["id"]: c for c in data["contacts"]}
+    index = {}
+    for cid, _channel, address, _status in data["channels"]:
+        k = norm_address(address)
+        if k and cid in by_id:
+            index.setdefault(k, cid)
+    by_client = {c["client"]: c["id"] for c in data["contacts"] if c.get("client")}
+    for client, address in data["routes"]:
+        k = norm_address(address)
+        if k and client in by_client:
+            index.setdefault(k, by_client[client])
+    return by_id, index
+
+
+def _contact_entries(data, billing, rows, now):
+    """Contacts to show: every contact with a stage (own or its organisation's),
+    every contact a conversation matched and every contact linked to a
+    send-route client, with status and billing."""
+    by_id = {c["id"]: c for c in data["contacts"]}
+    today = _today(now)
+    orgs = (billing or {}).get("orgs") if isinstance((billing or {}).get("orgs"), dict) else {}
+    seen = {}
+    for r in rows:
+        if r.get("contact"):
+            s = seen.setdefault(r["contact"], {"conversations": 0, "open": 0, "last_client": 0, "systems": []})
+            s["conversations"] += 1
+            s["open"] += r["outcome"] == "open"
+            s["last_client"] = max(s["last_client"], r["last_client"])
+            if r["system"] not in s["systems"]:
+                s["systems"].append(r["system"])
+    channels = {}
+    for cid, channel, address, status in data["channels"]:
+        channels.setdefault(cid, []).append({"channel": channel, "address": address, "status": status})
+    out = []
+    for c in data["contacts"]:
+        org = by_id.get(c.get("org_id") or "")
+        holder = c if c.get("stage") else (org if org and org.get("stage") else None)
+        if not holder and c["id"] not in seen and not c.get("client"):
+            continue  # linked contacts stay so a view can map its own client ids
+        stats = seen.get(c["id"], {"conversations": 0, "open": 0, "last_client": None, "systems": []})
+        check = (holder or {}).get("check_date")
+        org_id = c.get("bym_org_id") or (org or {}).get("bym_org_id")
+        bill = orgs.get(org_id) if org_id else None
+        out.append({
+            "id": c["id"], "name": c["name"], "kind": c.get("kind"), "role": c.get("role"),
+            "client": c.get("client"),
+            "org": {"id": org["id"], "name": org["name"]} if org else None,
+            "stage": (holder or {}).get("stage"), "next_step": (holder or {}).get("next_step"),
+            "check_date": check, "status_contact": (holder or c)["id"],
+            "due": bool(check) and check <= today, "overdue": bool(check) and check < today,
+            "bym_org_id": org_id, "billing": bill if isinstance(bill, dict) else None,
+            "channels": channels.get(c["id"], []),
+            "conversations": stats["conversations"], "open": stats["open"],
+            "last_client": stats["last_client"] or None, "systems": stats["systems"],
+        })
+    out.sort(key=lambda e: (e["stage"] is None, e["check_date"] is None, e["check_date"] or "", e["name"]))
+    return out
+
+
+def save_contact_status(data):
+    """Write stage / next step / check date through the contacts CLI.
+
+    The CLI validates, logs the change with its source and owns the store;
+    this only checks shape and passes the values on."""
+    if not isinstance(data, dict):
+        raise ValueError("request must be an object")
+    cid = str(data.get("id") or "").strip().lower()
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,63}", cid):
+        raise ValueError("unknown contact id")
+    args = []
+    for field, flag in (("stage", "--stage"), ("next_step", "--next-step"), ("check_date", "--check-date")):
+        if field not in data:
+            continue
+        v = data[field]
+        v = "" if v is None else str(v)
+        v = re.sub(r"\s+", " ", v).strip()
+        if field == "stage" and v and v.lower() not in STAGES:
+            raise ValueError("stage must be one of: " + ", ".join(STAGES))
+        if field == "check_date" and v and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
+            raise ValueError("check date must be YYYY-MM-DD")
+        if field == "next_step" and len(v) > 500:
+            raise ValueError("next step is longer than 500 characters")
+        args += [flag, v.lower() if field == "stage" else v]
+    if not args:
+        raise ValueError("nothing to change")
+    block = load_config().get("contacts") or {}
+    cli = _expand(block.get("cli")) if isinstance(block, dict) else None
+    if not cli or not cli.exists():
+        raise ValueError("contacts CLI is not configured")
+    import subprocess
+    env = dict(os.environ, CONTACTS_ACTOR="ccc-client-inbox")
+    if block.get("db"):
+        env["CONTACTS_DB"] = str(_expand(block["db"]))
+    run = subprocess.run([str(cli), "set", cid, *args, "--source", EDIT_SOURCE],
+                         capture_output=True, text=True, timeout=20, env=env)
+    if run.returncode != 0:
+        try:
+            msg = json.loads(run.stderr.strip().splitlines()[-1]).get("error")
+        except (ValueError, IndexError, AttributeError):
+            msg = None
+        raise ValueError(msg or "contacts CLI refused the change")
+    with _LOCK:
+        _PAYLOAD.update(key=None, value=None)
+    try:
+        return json.loads(run.stdout)
+    except ValueError:
+        return {"ok": True}
 
 
 # ----------------------------------------------------------------- clustering
@@ -589,6 +810,7 @@ def _rows_for_chat(chat, gap_s, topic_split, now):
         rows.append({
             "id": f"{chat['chat_key']}:{int(start)}",
             "system": chat["system"], "client": chat["client"], "agent": chat["agent"],
+            "contact": chat.get("contact"),
             "chat": chat["chat"],
             "session_id": chat["session_id"], "start": start,
             "last_client": msgs[-1]["ts"], "reply_ts": [o["ts"] for o in replies],
@@ -663,6 +885,7 @@ def payload(now=None):
             adapter = ADAPTERS.get(src.get("type"))
             if adapter:
                 chats.extend(adapter(src, idx, changed, live))
+        contacts_data, billing = _contacts_data(cfg, changed, live)
         if changed or set(_PARSED) - live:
             _save_parsed(live)
         source_sig = json.dumps([sorted(live), [_PARSED[k]["sig"] for k in sorted(live) if k in _PARSED]])
@@ -673,6 +896,20 @@ def payload(now=None):
             return _PAYLOAD["value"]
         COUNTERS["build"] += 1
         gap_s = settings["gap_minutes"] * 60
+        if contacts_data:
+            # A matched chat shows the directory's name; the source label stays
+            # the fallback. Copies, because parsed chats live in the cache.
+            by_id, index = _contact_index(contacts_data)
+            matched = []
+            for chat in chats:
+                cid = chat.get("contact") if chat.get("contact") in by_id else index.get(norm_address(chat["chat"]))
+                if cid:
+                    org = by_id.get(by_id[cid].get("org_id") or "")
+                    chat = dict(chat, contact=cid, client=org["name"] if org else by_id[cid]["name"])
+                else:
+                    chat = dict(chat, contact=None)
+                matched.append(chat)
+            chats = matched
         rows = []
         for chat in chats:
             rows.extend(_rows_for_chat(chat, gap_s, settings["topic_split"], now))
@@ -681,6 +918,11 @@ def payload(now=None):
         rows.sort(key=lambda r: r["start"], reverse=True)
         value = {"configured": bool(sources), "settings": settings, "rows": rows,
                  "generated_at": now}
+        if contacts_data is not None:
+            value["contacts"] = _contact_entries(contacts_data, billing, rows, now)
+            value["stages"] = list(STAGES)
+            value["billing_status"] = {k: (billing or {}).get(k) for k in
+                                       ("ok", "error", "last_success", "checked_at")} if billing else None
         _PAYLOAD.update(key=key, value=value)
         return value
 
