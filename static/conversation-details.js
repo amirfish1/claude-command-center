@@ -5147,8 +5147,12 @@
               _perfFetchUrl += '&saved_order=' + requestedOrder;
             }
             const conditionalPoll = _perfKind === 'list_poll' && !!(prevEtag || deltaToken);
+            const cachedRefresh = opts.staleOk === false && !opts.initial && !opts.includePrs
+              && sharedState.archiveLoaded && !sharedState._archiveFromLocalCache
+              && sharedState.archiveDataWindow === params.get('window')
+              && Array.isArray(requestBase) && !!(prevEtag || deltaToken);
             r = await (window.__cccListFetch
-              ? window.__cccListFetch(_perfFetchUrl, init, backgroundApiFetch, conditionalPoll)
+              ? window.__cccListFetch(_perfFetchUrl, init, backgroundApiFetch, conditionalPoll, cachedRefresh)
               : backgroundApiFetch(_perfFetchUrl, init));
             // A reader-served response has the reader's absolute URL.
             if (r && r.url) _perfFetchUrl = r.url;
@@ -5350,8 +5354,8 @@
           _perfListLog(0, 'superseded');
           return null;
         }
+        _perfDirectLeg = e?._cccDirectLeg || _perfDirectLeg;
         if (e?.name === 'ArchivePollTimeout') {
-          _perfDirectLeg = e._cccDirectLeg;
           _perfListLog(0, 'poll_timeout');
         } else {
           _perfListLog(0, 'threw');

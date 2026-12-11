@@ -166,6 +166,7 @@
   const DIRECT_PATIENCE_MS = 2000, DIRECT_PING_MS = 1500, DIRECT_HEDGE_MS = 8000,
     DIRECT_MAX_WAIT_MS = 20000;
   const POLL_HEDGE_MS = 1500, POLL_HEADERS_TIMEOUT_MS = 3000;
+  const REFRESH_BACKUP_MS = 1500;
   async function directAlive(base) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), DIRECT_PING_MS);
@@ -252,10 +253,63 @@
       outer?.removeEventListener('abort', relay);
     }
   }
-  window.__cccListFetch = function (url, init, viaDashboard, conditionalPoll = false) {
+  // With a validated sidebar already on screen, a silent connection shouldn't
+  // hold up a refresh after an action. Try one backup with the same validators.
+  // Leave the first request eligible to win and avoid duplicating a download
+  // that already has usable headers.
+  async function fetchDashboardRefresh(dashboard, init, leg) {
+    const outer = init.signal;
+    if (outer?.aborted) throw outer.reason;
+    const primary = new AbortController();
+    const backup = new AbortController();
+    const startedAt = performance.now();
+    let startBackup, skipBackup;
+    const backupReady = new Promise((resolve, reject) => {
+      startBackup = resolve;
+      skipBackup = reject;
+    });
+    const abort = () => {
+      primary.abort(outer.reason);
+      backup.abort(outer.reason);
+      skipBackup(outer.reason);
+    };
+    outer?.addEventListener('abort', abort, {once: true});
+    const timer = setTimeout(startBackup, REFRESH_BACKUP_MS);
+    const second = backupReady.then(async () => {
+      leg.dashboard_backup_ms = Math.round(performance.now() - startedAt);
+      const response = await dashboard({...init, signal: backup.signal});
+      if (!(response.ok || response.status === 304)) throw new Error('Backup sidebar read failed');
+      return {response, controller: backup};
+    });
+    let winner;
+    try {
+      const first = (async () => {
+        try {
+          const response = await dashboard({...init, signal: primary.signal, cccOnHeaders: headers => {
+            if (headers.ok || headers.status === 304) clearTimeout(timer);
+          }});
+          return {response, controller: primary};
+        } catch (error) {
+          if (error?.name === 'TypeError' && !outer?.aborted) startBackup();
+          else skipBackup(error);
+          throw error;
+        }
+      })();
+      winner = await Promise.any([first, second]).catch(error => { throw error.errors[0]; });
+      if (leg.dashboard_backup_ms !== undefined) leg.dashboard_backup_won = winner.controller === backup;
+      return winner.response;
+    } finally {
+      clearTimeout(timer);
+      skipBackup(new DOMException('Backup fetch was not needed', 'AbortError'));
+      if (winner?.controller !== primary) primary.abort();
+      if (winner?.controller !== backup) backup.abort();
+      outer?.removeEventListener('abort', abort);
+    }
+  }
+  window.__cccListFetch = function (url, init, viaDashboard, conditionalPoll = false, cachedRefresh = false) {
     const dashboard = (dashInit = init) => (viaDashboard || window.fetch)(url, dashInit);
     const base = typeof url === 'string' && url.startsWith('/api/conversations/list?') ? listDirectBase() : null;
-    if (!base && !conditionalPoll) return dashboard();
+    if (!base && !conditionalPoll && !cachedRefresh) return dashboard();
     // Route timeline for list telemetry, including polls during reader cooldown.
     const t0 = performance.now();
     const leg = {ms: 0, headers_ms: null, bytes: 0, pings: 0, ping_fails: 0,
@@ -270,7 +324,12 @@
       }
       return response;
     };
-    if (!base) return fetchDashboardPoll(dashboard, init, finishLeg);
+    const readDashboard = () => cachedRefresh ? fetchDashboardRefresh(dashboard, init, leg) : dashboard();
+    const dashboardError = error => { throw finishLeg(error, 'dashboard-error', 'none'); };
+    if (!base) {
+      if (conditionalPoll) return fetchDashboardPoll(dashboard, init, finishLeg);
+      return readDashboard().then(response => finishLeg(response, 'dashboard-only', 'dashboard'), dashboardError);
+    }
     const outer = init && init.signal;
     const attempt = new AbortController();
     const relay = () => attempt.abort(outer.reason);
@@ -436,8 +495,9 @@
           return;
         }
         settle();
-        (hedge || dashboard()).then(
-          response => resolve(finishLeg(response, result.end, 'dashboard')), reject);
+        (hedge || readDashboard()).then(
+          response => resolve(finishLeg(response, result.end, 'dashboard')),
+          error => reject(finishLeg(error, result.end, 'none')));
       }, err => {
         if (settled) return;
         settle();

@@ -584,6 +584,75 @@ test('conditional background polls release a header stall with or without the re
   }
 });
 
+test('cached sidebar refresh races one backup when the dashboard returns no headers', async () => {
+  const run = start({search:'?ccc_app=demo'});
+  const url = '/api/conversations/list?window=1d&since=token';
+  const headers = {'If-None-Match': '"sidebar"'};
+  const requests = [];
+  const response = new Response(null, {status:304});
+  const read = run.window.__cccListFetch(url, {headers}, (target, init) => {
+    requests.push({target, init});
+    if (requests.length === 2) return Promise.resolve(response);
+    return new Promise((_, reject) => {
+      init.signal.addEventListener('abort', () => reject(init.signal.reason));
+    });
+  }, false, true);
+
+  assert.equal(requests.length, 1);
+  run.timers[0]();
+  assert.equal(await read, response);
+  assert.deepEqual(requests.map(r => r.target), [url, url]);
+  assert.deepEqual(requests.map(r => r.init.headers), [headers, headers]);
+  assert.deepEqual(requests.map(r => r.init.signal.aborted), [true, false]);
+  assert.equal(response._cccDirectLeg.dashboard_backup_won, true);
+});
+
+test('cached sidebar refresh keeps a download with headers and honors caller aborts', async () => {
+  const run = start({search:'?ccc_app=demo'});
+  const url = '/api/conversations/list?window=1d&since=token';
+  const controller = new AbortController();
+  const response = new Response('[]');
+  let requests = 0;
+  let finish;
+  const read = run.window.__cccListFetch(url, {signal:controller.signal}, (target, init) => {
+    requests++;
+    init.cccOnHeaders(response);
+    return new Promise((resolve, reject) => {
+      finish = resolve;
+      init.signal.addEventListener('abort', () => reject(init.signal.reason));
+    });
+  }, false, true);
+  assert.deepEqual(run.cleared, [1], 'headers stop the backup timer while the body downloads');
+  finish(response);
+  assert.equal(await read, response);
+  assert.equal(requests, 1);
+  assert.equal(response._cccDirectLeg.dashboard_backup_won, undefined);
+
+  const aborted = run.window.__cccListFetch(url, {signal:controller.signal}, (target, init) => {
+    requests++;
+    return new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason)));
+  }, false, true);
+  controller.abort();
+  await assert.rejects(aborted, {name:'AbortError'});
+  assert.equal(requests, 2, 'aborts do not start a backup');
+});
+
+test('cached sidebar refresh retries a network error and reports it if the backup fails', async () => {
+  const url = '/api/conversations/list?window=1d&since=token';
+  for (const status of [304, 502]) {
+    const run = start({search:'?ccc_app=demo'});
+    const originalError = new TypeError('Load failed');
+    let requests = 0;
+    const read = run.window.__cccListFetch(url, {}, async () => {
+      if (++requests === 1) throw originalError;
+      return new Response(null, {status});
+    }, false, true);
+    if (status === 304) assert.equal((await read).status, 304);
+    else await assert.rejects(read, error => error === originalError && error._cccDirectLeg.end === 'dashboard-error');
+    assert.equal(requests, 2, 'one retry without waiting for the timer');
+  }
+});
+
 test('dash_boot sets aside time an app covered the dashboard (CCC-751)',async()=>{
   const loader=functions(['_decodeArchiveRowLayouts','_perfListDirect','_sendDashBoot','loadArchiveAll','_perfActiveElapsed']);
   // [covered spans, still covered since, hidden spans] -> [ms, covered_ms, hidden_ms, app_open]
