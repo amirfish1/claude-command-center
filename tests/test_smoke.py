@@ -21692,7 +21692,7 @@ def test_apps_open_inside_the_ccc_window():
     assert "navigationAction.targetFrame?.isMainFrame ?? true" in swift
 
 
-def test_framed_app_warns_when_the_page_needs_a_login():
+def test_framed_app_warns_when_the_page_needs_a_login(tmp_path, monkeypatch):
     """A login-walled page cannot be signed in inside a frame.
 
     Session cookies are near-always SameSite=Lax, which browsers withhold from
@@ -21701,7 +21701,15 @@ def test_framed_app_warns_when_the_page_needs_a_login():
     """
     import server as _server
 
-    _server._LOGIN_PROBE_CACHE.clear()
+    monkeypatch.setattr(_server, "COMMAND_CENTER_STATE_DIR", tmp_path)
+    monkeypatch.setattr(_server, "USER_APPS_DIR", tmp_path / "apps")
+    for label in ("Admin", "Public"):
+        added = _server._apps_add({"label": label, "kind": "url",
+                                  "url": f"https://example.com/{label.lower()}"})
+        assert added["ok"]
+    apps = {app["id"]: app for app in _server._resolve_apps()}
+
+    monkeypatch.setattr(_server, "_LOGIN_PROBE_CACHE", {})
     # Seed the cache directly: the probe itself makes a network call, and the
     # smoke suite must not depend on a remote host being reachable.
     _server._LOGIN_PROBE_CACHE["https://example.com/admin"] = (time.time(), True)
@@ -21710,13 +21718,11 @@ def test_framed_app_warns_when_the_page_needs_a_login():
     # Match the rendered banner, not the stylesheet: `.needs-login` CSS ships
     # on every wrapper page whether or not the warning is shown.
     banner = '<div class="needs-login">'
-    walled = _server._render_app_frame(
-        {"label": "Admin", "url": "https://example.com/admin"})
+    walled = _server._render_app_frame(apps["admin"])
     assert banner in walled
     assert "SameSite=Lax" in walled
 
-    public = _server._render_app_frame(
-        {"label": "Public", "url": "https://example.com/public"})
+    public = _server._render_app_frame(apps["public"])
     assert banner not in public
     # The way out is always present, warning or not.
     assert "Open in browser" in public

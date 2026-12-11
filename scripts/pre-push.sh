@@ -111,6 +111,9 @@ if ! "$PY" -m pytest tests/test_perf_budget.py -q --tb=short; then
 fi
 echo "pre-push: perf gate passed ✓"
 
+echo "pre-push: running app frame gate…"
+"$PY" -m pytest -q --tb=short tests/test_smoke.py::test_framed_app_warns_when_the_page_needs_a_login
+
 # All-tab order: sessions stay newest first. The test slices app.js, so a
 # refactor that moves a declaration breaks it silently unless it runs here
 # (CCC-715). Node-only and ~2 s; clones without node skip with a notice.
