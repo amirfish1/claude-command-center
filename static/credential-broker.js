@@ -6,13 +6,64 @@
   host.id = 'credentialBroker';
   host.setAttribute('aria-label', 'Credential requests');
   host.hidden = true;
+  const header = element('header', '', 'credential-header');
+  header.title = 'Drag to move credential requests';
   const heading = document.createElement('h2');
   heading.id = 'credentialBrokerHeading';
   heading.setAttribute('aria-live', 'polite');
-  host.append(heading);
+  const grip = element('span', '', 'credential-grip');
+  grip.setAttribute('aria-hidden', 'true');
+  header.append(heading, grip);
+  const requests = element('div', '', 'credential-requests');
+  host.append(header, requests);
   document.body.append(host);
   let busy = false;
   let timer;
+  let drag;
+  const viewport = window.visualViewport;
+
+  function movePanel(left, top) {
+    const rect = host.getBoundingClientRect();
+    // Keep the panel within the layout viewport during pinch zoom so users can pan across it.
+    const bounds = viewport?.scale === 1 ? viewport : null;
+    const x = bounds?.offsetLeft ?? 0;
+    const y = bounds?.offsetTop ?? 0;
+    const width = bounds?.width ?? window.innerWidth;
+    const height = bounds?.height ?? window.innerHeight;
+    const margin = 8;
+    host.style.left = `${Math.max(x + margin, Math.min(left, x + width - rect.width - margin))}px`;
+    host.style.top = `${Math.max(y + margin, Math.min(top, y + height - rect.height - margin))}px`;
+    host.style.right = 'auto';
+    host.style.bottom = 'auto';
+  }
+
+  function keepPanelVisible() {
+    if (host.hidden || !host.style.left) return;
+    const {left, top} = host.getBoundingClientRect();
+    movePanel(left, top);
+  }
+
+  header.addEventListener('pointerdown', event => {
+    if (!event.isPrimary || event.button !== 0) return;
+    const {left, top} = host.getBoundingClientRect();
+    header.setPointerCapture(event.pointerId);
+    drag = {id: event.pointerId, x: event.clientX - left, y: event.clientY - top};
+    header.classList.add('is-dragging');
+    event.preventDefault();
+  });
+  header.addEventListener('pointermove', event => {
+    if (drag?.id !== event.pointerId) return;
+    movePanel(event.clientX - drag.x, event.clientY - drag.y);
+  });
+  header.addEventListener('lostpointercapture', event => {
+    if (drag?.id !== event.pointerId) return;
+    drag = null;
+    header.classList.remove('is-dragging');
+  });
+  new ResizeObserver(keepPanelVisible).observe(host);
+  window.addEventListener('resize', keepPanelVisible);
+  viewport?.addEventListener('resize', keepPanelVisible);
+  viewport?.addEventListener('scroll', keepPanelVisible);
 
   function element(tag, text, className) {
     const node = document.createElement(tag);
@@ -190,7 +241,7 @@
           if (!cards.has(request.id)) {
             const card = makeCard(request);
             cards.set(request.id, card);
-            host.append(card);
+            requests.append(card);
           }
         }
         updateCount();

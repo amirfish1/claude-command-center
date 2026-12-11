@@ -6,11 +6,11 @@ const puppeteer = require('../require-puppeteer.js');
 const {findChromePath} = require('../puppeteer-browser-config.js');
 const fake = 'obvious-test-password-XXXX';
 
-async function open(t, width = 1280) {
+async function open(t, width = 1280, mobile = false) {
   const browser = await puppeteer.launch({executablePath:findChromePath(), args:['--no-sandbox']});
   t.after(() => browser.close());
   const page = await browser.newPage();
-  await page.setViewport({width, height:900});
+  await page.setViewport({width, height:900, isMobile:mobile, hasTouch:mobile});
   const posts = [];
   let status = 200;
   let requests = ['first', 'second'].map(id => ({id, name:`Example ${id}`, reason:'Authorize the local example tool.', kind:'password', expires_at:Date.now()/1000+300}));
@@ -31,6 +31,55 @@ async function open(t, width = 1280) {
   await page.waitForSelector('#credential-first');
   return {page, posts, fail:() => {status = 500;}, remove:() => {requests = [];}};
 }
+
+test('dragging the credential header moves the panel and keeps it reachable', async t => {
+  const {page, posts} = await open(t);
+  const panel = '#credentialBroker';
+  const value = '#credential-first';
+  const position = () => page.$eval(panel, el => {
+    const {left, top} = el.getBoundingClientRect();
+    return {left, top};
+  });
+  await page.type(value, fake);
+  const before = await position();
+  const handle = await page.$('.credential-header');
+  const {x, y} = await handle.boundingBox();
+  await page.mouse.move(x + 25, y + 16);
+  await page.mouse.down();
+  await page.mouse.move(x - 245, 0, {steps:10});
+  await page.mouse.up();
+  const after = await position();
+  assert.equal(after.left, before.left - 270);
+  assert.equal(after.top, 8);
+  await page.mouse.move(0, 899);
+  assert.deepEqual(await position(), after);
+  assert.equal(await page.$eval(value, el => el.value), fake);
+  await page.setViewport({width:800, height:420});
+  await page.waitForFunction(() => {
+    const panel = document.querySelector('#credentialBroker');
+    const {top, right, bottom} = panel.getBoundingClientRect();
+    return top >= 0 && right <= innerWidth && bottom <= innerHeight;
+  });
+  const headerTop = await handle.evaluate(el => el.getBoundingClientRect().top);
+  await page.$eval('.credential-requests', el => { el.scrollTop = el.scrollHeight; });
+  assert.ok(await page.$eval('.credential-requests', el => el.scrollTop > 0));
+  assert.equal(await handle.evaluate(el => el.getBoundingClientRect().top), headerTop);
+  assert.deepEqual(posts, []);
+});
+
+test('the credential header also moves the panel on touch screens', async t => {
+  const {page, posts} = await open(t, 390, true);
+  const header = await page.$('.credential-header');
+  const {x, y} = await header.boundingBox();
+  await page.touchscreen.touchStart(x + 25, y + 16);
+  await page.touchscreen.touchMove(x + 25, 0);
+  await page.touchscreen.touchEnd();
+  const rect = await page.$eval('#credentialBroker', el => el.getBoundingClientRect().toJSON());
+  assert.equal(rect.top, 8);
+  assert.equal(rect.left, 8);
+  assert.equal(rect.right, 382);
+  assert.deepEqual(posts, []);
+});
 
 for (const width of [1280, 390]) test(`secret visibility is explicit, reversible and local to one request at ${width}px`, async t => {
   const {page, posts} = await open(t, width);
@@ -91,8 +140,12 @@ test('denying a revealed request never sends its value and clears the detached f
   await page.click('[data-request-id="first"] .credential-visibility input');
   await page.evaluate(() => {window.detachedCredential=document.getElementById('credential-first');});
   await page.click('[data-request-id="first"] button[type="button"]');
+  await page.waitForSelector('#credential-denial-first', {visible:true});
+  await page.type('#credential-denial-first', 'Example denial.');
+  await page.evaluate(() => [...document.querySelectorAll('[data-request-id="first"] button')]
+    .find(button => button.textContent === 'Deny request').click());
   await page.waitForFunction(() => !document.getElementById('credential-first'));
-  assert.deepEqual(posts, [{id:'first', deny:true}]);
+  assert.deepEqual(posts, [{id:'first', deny:true, note:'Example denial.'}]);
   assert.equal(await page.evaluate(() => detachedCredential.value), '');
   await page.type('#credential-second', fake);
   await page.click('[data-request-id="second"] .credential-visibility input');
