@@ -673,6 +673,36 @@ async function seed(page,delta) {
   await waitForSnapshot(page, delta);
 }
 
+test('the dashboard mounted from an app shell validates saved rows only on demand', async () => {
+  const context = await browser.createBrowserContext(), page = await context.newPage();
+  try {
+    await page.evaluateOnNewDocument(() => {
+      if (!new URLSearchParams(location.search).has('ccc_app')) return;
+      window.__cccEnsureDashboard = async () => {};
+      window.archiveRequests = [];
+      const fetch = window.fetch.bind(window);
+      window.fetch = (url, options) => {
+        window.archiveRequests.push(url);
+        return fetch(url, options);
+      };
+    });
+    await page.goto(origin);
+    await seed(page, 'valid');
+    await page.goto(origin + '/?ccc_app=example');
+    assert.deepEqual(await page.evaluate(async () => {
+      const snapshot = window.__cccArchiveSnapshot;
+      const saved = await snapshot.read;
+      const whileCovered = [...window.archiveRequests];
+      const response = await snapshot.fetch;
+      return {rows:saved.rows, whileCovered, status:response.status,
+        requests:window.archiveRequests, skippedRecent:snapshot.skippedRecent};
+    }), {
+      rows, whileCovered:[], status:304,
+      requests:[fullUrl + '&since=valid&row_layouts=1&order_spans=1'], skippedRecent:true,
+    });
+  } finally { await context.close(); }
+});
+
 test('a seven-day delta queued before the first save retains the packed base', async () => {
   const context = await browser.createBrowserContext(), page = await context.newPage();
   try {

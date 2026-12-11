@@ -510,8 +510,11 @@
   if (window.self !== window.top) return;
   const params = new URLSearchParams(location.search);
   const app = params.get('ccc_app');
-  if (params.get('ccc_popout') === 'conversation' || params.get('popout') === 'conversation'
-      || (app && app !== 'sessions' && app !== 'queues')) return;
+  if (params.get('ccc_popout') === 'conversation' || params.get('popout') === 'conversation') return;
+  const appShell = !!(app && app !== 'sessions' && app !== 'queues');
+  // An app shell replays this script when it mounts the dashboard. Open
+  // the saved snapshot then, with requests held for the active sidebar.
+  if (appShell && typeof window.__cccEnsureDashboard !== 'function') return;
   let windowName = '7d';
   try {
     const saved = localStorage.getItem('ccc-archive-window');
@@ -536,7 +539,7 @@
   const bootId = windowName === '7d' ? window.crypto?.randomUUID?.().replaceAll('-', '') : null;
   let started = false, skipped = false, finishRecent, recentController, recentStart, recentTimer;
   let snapshot, baseAvailable = false, recentWanted = false;
-  let allowRecent = !useTitlePreview;
+  let allowRecent = !appShell && !useTitlePreview;
   const promise = new Promise(resolve => { finishRecent = resolve; });
   const startRecent = (demanded = false) => {
     if (started || skipped) return;
@@ -912,10 +915,8 @@
     // unconditional history body competes with the startup scripts and the
     // recent-row preview. Start the preview now and the full read when the
     // active archive loader can use it.
-    if (!value) {
-      startRecent();
-      await fullDemand;
-    }
+    if (!value) startRecent();
+    if (appShell || !value) await fullDemand;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 45000);
     const start = performance.now();
