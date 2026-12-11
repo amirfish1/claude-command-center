@@ -1041,6 +1041,29 @@ def test_archive_projection_inputs_capture_topic_and_native_title_sources(store,
     ).fetchone() == ('External',)
 
 
+def test_archive_topic_snapshot_can_exceed_sidebar_membership_limit(store, monkeypatch):
+    topics._connection(store)
+    monkeypatch.setattr(topics, '_archive_fallback_titles', lambda: {})
+    old_sessions = (f'old-{i}' for i in range(archive_history_layer.MAX_ROWS))
+    with store:
+        store.executemany(
+            "INSERT INTO continuation_topics VALUES (?, '', ?, '', 0)",
+            ((sid, sid) for sid in old_sessions),
+        )
+        store.executemany("INSERT INTO continuation_topics VALUES (?, ?, ?, ?, 0)", [
+            ('root', '', 'root', 'Original title'),
+            ('child', 'root', 'root', ''),
+        ])
+
+    inputs, edges, version = topics.archive_projection_inputs(store)
+    assert len(inputs[0]) == archive_history_layer.MAX_ROWS + 2
+    assert ('child', 'root') in edges
+    rows = [row('child')]
+    topics.attach_archive_topics(rows, conn=store, names={}, inputs=inputs, version=version, persist=False)
+    assert rows[0]['continuation_topic_title'] == 'Original title'
+    assert topics.archive_projection_inputs(store, max_rows=archive_history_layer.MAX_ROWS) is None
+
+
 def test_archive_projection_cannot_persist_after_indexed_origin_changes(store):
     from contextlib import closing
 

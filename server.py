@@ -20178,7 +20178,7 @@ def _archive_history_read_cut(key, cache_options, now, *, phases=None, check_cli
                     connection = continuation_topics.archive_connection()
             guard_transitions = {}
             topics = continuation_topics.archive_projection_inputs(
-                connection, max_rows=archive_history_layer.MAX_ROWS, diagnostics=phases,
+                connection, diagnostics=phases,
                 guard_transitions=guard_transitions)
         if topics is None:
             yield None
@@ -20553,7 +20553,7 @@ def _archive_seven_day_cut(key, captured, rows, cached, reader, now, phases, del
     with _archive_history_timing(phases, "topics"):
         guard_transitions = {}
         topics = continuation_topics.archive_projection_inputs(
-            reader, max_rows=layer.MAX_ROWS, diagnostics=phases,
+            reader, diagnostics=phases,
             guard_transitions=guard_transitions)
     if topics is None:
         return None
@@ -20964,7 +20964,7 @@ def _archive_history_warm_scoped_basis():
         try:
             reader = continuation_topics.archive_connection()
             prepared = continuation_topics.archive_projection_inputs(
-                reader, max_rows=archive_history_layer.MAX_ROWS, diagnostics=diagnostics,
+                reader, diagnostics=diagnostics,
             )
         except (OSError, sqlite3.Error):
             prepared = None

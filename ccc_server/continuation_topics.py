@@ -24,6 +24,9 @@ from ccc_server.log_parse import _metadata_session_id
 from ccc_server.sqlite_batch import fetch_rows as _sqlite_fetch_rows
 
 MAX_HOPS = 64
+# Topic records include durable titles and ancestors outside the sidebar
+# inventory. Bound the topic snapshot independently of the wire row limit.
+_ARCHIVE_TOPIC_MAX_ROWS = 65_536
 _NATIVE_ID_RE = re.compile(r'[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\Z')
 _ORIG_GET_CONNECTION = _sg._get_connection
 _CACHE_LOCK = threading.RLock()
@@ -683,7 +686,7 @@ def _read_archive_topic_inserts(conn, snapshot, previous, current):
     return (MappingProxyType(records | updates), indexed, roots, edges), tuple(updates)
 
 
-def archive_projection_inputs(conn, *, max_rows, max_native_roots=32, diagnostics=None,
+def archive_projection_inputs(conn, *, max_rows=_ARCHIVE_TOPIC_MAX_ROWS, max_native_roots=32, diagnostics=None,
                               guard_transitions=None):
     """Read topic records and external titles needed to guard an archive layer.
 
