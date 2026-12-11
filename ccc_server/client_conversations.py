@@ -927,6 +927,140 @@ def payload(now=None):
         return value
 
 
+# ------------------------------------------------------------------- activity
+
+_TICKET_EVENTS = {"filed": "Filed", "claim": "Claimed by a worker", "comment": "Comment", "block": "Blocked",
+                  "answer": "Answered", "close": "Closed", "reopen": "Reopened", "progress": "Progress",
+                  "park": "Parked", "superseded": "Superseded", "release": "Released"}
+
+
+def _eve_activity(path, start, end):
+    """What the Eve agent did in one conversation window: reads, writes, replies."""
+    out, results, req_refs = [], {}, {}
+    calls = []
+    with open(path, encoding="utf-8") as fh:
+        for line in fh:
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            ts = _iso_ts(d.get("timestamp"))
+            msg = d.get("message") or {}
+            blocks = msg.get("content") if isinstance(msg, dict) else None
+            if ts is None or not isinstance(blocks, list):
+                continue
+            for b in blocks:
+                if not isinstance(b, dict):
+                    continue
+                if b.get("type") == "tool_result":
+                    raw = b.get("content")
+                    if isinstance(raw, list):
+                        raw = "".join(x.get("text", "") for x in raw if isinstance(x, dict))
+                    try:
+                        res = json.loads(raw) if isinstance(raw, str) else {}
+                    except ValueError:
+                        res = {}
+                    results[b.get("tool_use_id")] = res if isinstance(res, (dict, list)) else {}
+                    if isinstance(res, dict) and res.get("requestId") and res.get("ticketRef"):
+                        req_refs[res["requestId"]] = res["ticketRef"]
+                    if isinstance(res, dict) and res.get("id") and res.get("ticketRef"):
+                        req_refs[res["id"]] = res["ticketRef"]
+                elif b.get("type") == "tool_use":
+                    calls.append((ts, b))
+                elif b.get("type") == "text" and d.get("type") == "assistant" and start - 1 <= ts <= end:
+                    text = (b.get("text") or "").strip()
+                    if "stayed silent" in text:
+                        out.append({"at": ts, "kind": "silent", "label": "Stayed silent", "text": ""})
+                    elif text:
+                        out.append({"at": ts, "kind": "reply", "label": "Replied in the chat",
+                                    "text": _short(re.sub(r"^TO_CHAT:\s*", "", text), 600)})
+    refs = set()
+    for ts, b in calls:
+        if not start - 1 <= ts <= end:
+            continue
+        name, inp = b.get("name") or "", b.get("input") or {}
+        res = results.get(b.get("id")) or {}
+        ref = ""
+        if name == "add_to_request":
+            ref = req_refs.get(inp.get("requestId")) or (res.get("ticketRef") if isinstance(res, dict) else "") or ""
+            out.append({"at": ts, "kind": "write", "ref": ref, "label": "Added a note to " + (ref or "a request"),
+                        "text": _short(inp.get("note"), 600)})
+        elif name == "file_request":
+            ref = (res.get("ticketRef") if isinstance(res, dict) else "") or ""
+            out.append({"at": ts, "kind": "write", "ref": ref, "label": "Filed " + (ref or "a request"),
+                        "text": _short(inp.get("title"), 200)})
+        elif name == "list_my_requests":
+            n = len(res) if isinstance(res, list) else len((res or {}).get("requests") or [])
+            out.append({"at": ts, "kind": "read", "ref": "", "label": "Read the request list", "text": f"{n} request(s)"})
+        else:
+            out.append({"at": ts, "kind": "tool", "ref": "", "label": "Used " + name, "text": ""})
+        if ref:
+            refs.add(ref)
+    out.sort(key=lambda e: e["at"])
+    return out, refs
+
+
+def _ticket_events(cfg, refs, since):
+    path = _wt_path(cfg)
+    if not refs or _stat_sig(path) is None:
+        return {}, []
+    tickets, events = {}, []
+    try:
+        con = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=2)
+        try:
+            marks = ",".join("?" * len(refs))
+            for ref, status, raw, closed_ts in con.execute(
+                    f"select ref, status, item_json, closed_ts from items where ref in ({marks})", sorted(refs)):
+                try:
+                    item = json.loads(raw)
+                except ValueError:
+                    continue
+                tickets[ref] = dict(_ticket_summary(status, item, closed_ts), ref=ref)
+                for h in (item.get("history") or [])[-80:]:
+                    ts = _iso_ts(h.get("at"))
+                    kind = h.get("event")
+                    if ts is None or ts < since - 5 or kind not in _TICKET_EVENTS:
+                        continue
+                    who = (h.get("by") or {}).get("kind") or ""
+                    text = h.get("text") or h.get("question") or h.get("summary") or ""
+                    if kind == "close":
+                        text = (h.get("resolution") or {}).get("summary") or text if isinstance(h.get("resolution"), dict) else text
+                    events.append({"at": ts, "kind": "ticket", "ref": ref,
+                                   "label": f"{ref} · {_TICKET_EVENTS[kind]}" + (f" ({who})" if who else ""),
+                                   "text": _short(text, 600)})
+        finally:
+            con.close()
+    except sqlite3.Error:
+        pass
+    return tickets, events
+
+
+def activity(row_id, now=None):
+    """WatchTower and agent activity for one conversation (read-only), oldest first."""
+    now = time.time() if now is None else now
+    rows = payload(now)["rows"]
+    row = next((r for r in rows if r["id"] == row_id), None)
+    if row is None:
+        return None
+    cfg = load_config()
+    refs = {t["ref"] for t in row["tickets"]}
+    events = []
+    if row["system"] == "eve" and row.get("session_id"):
+        src = next((x for x in cfg.get("sources") or [] if isinstance(x, dict) and x.get("type") == "eve"), {})
+        d = _expand(src.get("sessions_dir") or "~/.claude/command-center/eve-sessions")
+        sid = re.sub(r"[^0-9a-fA-F-]", "", str(row["session_id"]))
+        path = d / f"{sid}.jsonl"
+        end = max(row["last_client"], row.get("last_reply") or 0) + 180
+        if path.is_file():
+            got, more = _eve_activity(path, row["start"], end)
+            events.extend(got)
+            refs |= more
+    tickets, tevents = _ticket_events(cfg, refs, row["start"])
+    events.extend(tevents)
+    events.sort(key=lambda e: e["at"])
+    return {"id": row_id, "tickets": [tickets[r] for r in sorted(tickets)], "events": events}
+
+
 def reset_for_tests():
     global _PARSED_LOADED
     with _LOCK:

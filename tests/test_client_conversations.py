@@ -451,3 +451,29 @@ class StaticTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EveActivityTests(unittest.TestCase):
+    def test_reads_writes_replies_and_silence_in_the_window(self):
+        import tempfile
+        rows = [
+            {"type": "assistant", "timestamp": "2026-01-01T00:00:10Z", "message": {"content": [
+                {"type": "tool_use", "id": "a", "name": "file_request", "input": {"title": "Ask"}}]}},
+            {"type": "user", "timestamp": "2026-01-01T00:00:11Z", "message": {"content": [
+                {"type": "tool_result", "tool_use_id": "a",
+                 "content": json.dumps({"id": "REQ-1", "ticketRef": "ABC-1"})}]}},
+            {"type": "assistant", "timestamp": "2026-01-01T00:00:20Z", "message": {"content": [
+                {"type": "tool_use", "id": "b", "name": "add_to_request",
+                 "input": {"requestId": "REQ-1", "note": "more detail"}}]}},
+            {"type": "assistant", "timestamp": "2026-01-01T00:00:30Z", "message": {"content": [
+                {"type": "text", "text": "_(stayed silent: NO_REPLY)_"}]}},
+            {"type": "assistant", "timestamp": "2026-01-01T09:00:00Z", "message": {"content": [
+                {"type": "tool_use", "id": "c", "name": "list_my_requests", "input": {}}]}},
+        ]
+        with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False) as fh:
+            fh.write("\n".join(json.dumps(r) for r in rows))
+        t0 = cc._iso_ts("2026-01-01T00:00:05Z")
+        out, refs = cc._eve_activity(fh.name, t0, t0 + 60)
+        self.assertEqual([e["kind"] for e in out], ["write", "write", "silent"])
+        self.assertEqual(out[1]["ref"], "ABC-1")
+        self.assertEqual(refs, {"ABC-1"})

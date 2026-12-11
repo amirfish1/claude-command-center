@@ -60,3 +60,5 @@ Each source file is parsed only when its modification time or size changes;
 parsed results persist to `~/.claude/command-center/cache/`. Tickets come from
 one batched read of the WatchTower store. The page refreshes itself every
 minute and when it becomes visible.
+
+`GET /api/client-conversations/activity?id=<row id>` returns the tickets a conversation touched and a time-ordered list of what the agent and WatchTower did (read, write, reply, stayed silent, ticket events). Read-only; it reads one session file and the ticket store.

@@ -38010,6 +38010,15 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
             # chat sources, joined to its WatchTower tickets. Read-only.
             from ccc_server import client_conversations
             self.send_json(client_conversations.payload())
+        elif path == "/api/client-conversations/activity":
+            # Agent and WatchTower actions behind one conversation. Read-only.
+            from ccc_server import client_conversations
+            rid = urllib.parse.parse_qs(parsed.query).get("id", [""])[0]
+            found = client_conversations.activity(rid)
+            if found is None:
+                self.send_json({"error": "unknown conversation"}, status=404)
+            else:
+                self.send_json(found)
         elif path == "/api/plan-usage":
             self.send_json(get_cached_plan_usage())
         elif path == "/api/usage/snapshots":
