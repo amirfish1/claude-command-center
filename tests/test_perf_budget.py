@@ -2014,6 +2014,47 @@ def test_headless_overlay_reuses_transcript_until_archive_catches_up(monkeypatch
     assert calls == [[transcript]]
 
 
+def test_headless_overlay_gets_worker_title_without_waiting_for_ticket_refresh(monkeypatch, tmp_path):
+    from ccc_server import headless_transcripts, wt_snapshot
+
+    state = tmp_path / "state"
+    projects = tmp_path / "projects"
+    cwd = tmp_path / "repo"
+    cwd.mkdir()
+    sid = "new-headless"
+    transcript = projects / server._encode_project_slug(cwd) / f"{sid}.jsonl"
+    transcript.parent.mkdir(parents=True)
+    transcript.write_text(json.dumps({
+        "type": "user", "cwd": str(cwd), "sessionId": sid,
+        "message": {"role": "user", "content": "Inspect this example."},
+    }) + "\n")
+    headless_transcripts.record(state, sid, cwd)
+
+    snapshot = tmp_path / "tickets.json"
+    wt_snapshot._persist([{
+        "ref": "TEST-1", "project": "TEST", "status": "in_progress",
+        "claimed_session_id": sid, "title": "Example ticket",
+        "history": [{"event": "claim", "by": {"session_id": sid}}],
+    }], snapshot)
+    monkeypatch.setattr(server, "COMMAND_CENTER_STATE_DIR", state)
+    monkeypatch.setattr(server, "PROJECTS_ROOT", projects)
+    monkeypatch.setattr(server, "_ARCHIVE_HEADLESS_ROWS", {})
+    monkeypatch.setattr(server, "_WT_DISPLAY_SNAPSHOT_ONLY", False)
+    monkeypatch.setattr(server, "_WT_ITEMS_SNAPSHOT_FILE", snapshot)
+    monkeypatch.setattr(server, "_wt_detached_title_memo", {"key": None, "items": []})
+    monkeypatch.setattr(server, "_wt_read_worker_session_ids", lambda: {sid})
+    monkeypatch.setattr(server, "_wt_read_workers", lambda **kwargs: [])
+    monkeypatch.setattr(server, "_wt_read_session_origins", lambda: {})
+    monkeypatch.setattr(server, "_wt_list_items_display_cached",
+                        lambda: pytest.fail("headless overlay entered the synchronous ticket refresh"))
+
+    row, = server._archive_overlay_headless_claude_sessions(set())
+    assert row["session_id"] == sid
+    assert row["first_message"] == "Inspect this example."
+    assert row["is_watchtower_worker"] is True
+    assert row["display_name"] == server._wt_display_name("TEST", "TEST-1", "Example ticket")
+
+
 def test_claude_registry_overlay_reads_registry_only_on_dir_change(monkeypatch, tmp_path):
     """CCC-153: the /list overlay for terminal-started Claude sessions runs on
     every poll; an unchanged ~/.claude/sessions dir must not re-read it."""

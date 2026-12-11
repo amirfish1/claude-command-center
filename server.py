@@ -4040,7 +4040,7 @@ def _wt_detached_title_items():
     return items
 
 
-def _watchtower_worker_display_inputs():
+def _watchtower_worker_display_inputs(*, snapshot_only=False):
     # The persistent ledger is the only source that still knows about a WT
     # worker after it has been reaped. Stamp rows here, alongside the existing
     # WT display overlay, so Current Sessions can exclude them on its *first*
@@ -4062,7 +4062,7 @@ def _watchtower_worker_display_inputs():
             sid_to_worker[sid] = w
         if wid and sid:
             worker_ids[wid] = sid
-    items = (_wt_detached_title_items() if _WT_DISPLAY_SNAPSHOT_ONLY
+    items = (_wt_detached_title_items() if snapshot_only or _WT_DISPLAY_SNAPSHOT_ONLY
              else _wt_list_items_display_cached())
     try:
         origins = _wt_read_session_origins()
@@ -16963,7 +16963,12 @@ def find_all_conversations(
                 if url:
                     r["pr_state"] = _get_pr_state(url)
         _apply_pinned_conversation_fields(out, pinned_list)
-        _apply_watchtower_worker_display_names(out)
+        if out:
+            # The sidebar can reach this path for a new headless session even
+            # while WatchTower is refreshing tickets. Its published titles
+            # are enough to display the row without waiting on that refresh.
+            _apply_watchtower_worker_display_names(
+                out, inputs=_watchtower_worker_display_inputs(snapshot_only=True))
         _apply_session_lane_overrides(out)
         _apply_spawn_markers(out, markers=spawn_markers)
         return out
