@@ -45,6 +45,7 @@ import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
+from contextlib import closing
 from datetime import datetime, timezone
 
 try:
@@ -420,11 +421,11 @@ class IdempotencyStore:
         self._init_db()
 
     def _connect(self):
-        conn = sqlite3.connect(self.path, timeout=5)
-        return conn
+        # The SQLite transaction context commits or rolls back. closing() releases the handle.
+        return sqlite3.connect(self.path, timeout=5)
 
     def _init_db(self):
-        with self._lock, self._connect() as conn:
+        with self._lock, closing(self._connect()) as conn, conn:
             conn.execute(
                 "CREATE TABLE IF NOT EXISTS idem ("
                 "request_id TEXT PRIMARY KEY, result_json TEXT, ts REAL)"
@@ -446,7 +447,7 @@ class IdempotencyStore:
     def get_result(self, request_id: str) -> dict | None:
         if not request_id:
             return None
-        with self._lock, self._connect() as conn:
+        with self._lock, closing(self._connect()) as conn, conn:
             row = conn.execute(
                 "SELECT result_json FROM idem WHERE request_id = ?", (request_id,)
             ).fetchone()
@@ -465,7 +466,7 @@ class IdempotencyStore:
         if not request_id:
             return True
         now = time.time()
-        with self._lock, self._connect() as conn:
+        with self._lock, closing(self._connect()) as conn, conn:
             conn.execute(
                 "DELETE FROM inprogress WHERE ts < ?", (now - self.RETENTION_S,))
             if conn.execute(
@@ -480,7 +481,7 @@ class IdempotencyStore:
     def is_reserved(self, request_id: str) -> bool:
         if not request_id:
             return False
-        with self._lock, self._connect() as conn:
+        with self._lock, closing(self._connect()) as conn, conn:
             row = conn.execute(
                 "SELECT 1 FROM inprogress WHERE request_id = ?", (request_id,)
             ).fetchone()
@@ -490,7 +491,7 @@ class IdempotencyStore:
         if not request_id:
             return
         now = time.time()
-        with self._lock, self._connect() as conn:
+        with self._lock, closing(self._connect()) as conn, conn:
             conn.execute(
                 "INSERT OR REPLACE INTO idem (request_id, result_json, ts) "
                 "VALUES (?, ?, ?)",
@@ -502,7 +503,7 @@ class IdempotencyStore:
             conn.execute("DELETE FROM idem WHERE ts < ?", (now - self.RETENTION_S,))
 
     def get_last_seq(self) -> int:
-        with self._lock, self._connect() as conn:
+        with self._lock, closing(self._connect()) as conn, conn:
             row = conn.execute(
                 "SELECT v FROM meta WHERE k = 'last_seq'"
             ).fetchone()
@@ -514,7 +515,7 @@ class IdempotencyStore:
             return 0
 
     def set_last_seq(self, seq: int) -> None:
-        with self._lock, self._connect() as conn:
+        with self._lock, closing(self._connect()) as conn, conn:
             conn.execute(
                 "INSERT OR REPLACE INTO meta (k, v) VALUES ('last_seq', ?)",
                 (str(int(seq)),),

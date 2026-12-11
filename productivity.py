@@ -19,6 +19,7 @@ import sys
 import threading
 import time
 from collections import defaultdict
+from contextlib import closing
 from datetime import date, datetime, time as datetime_time, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlparse
@@ -745,13 +746,14 @@ class ProductivityStore:
             self.available = False
 
     def _connect(self):
+        # The SQLite transaction context commits or rolls back. closing() releases the handle.
         return sqlite3.connect(str(self.path), timeout=5)
 
     def _read_schema_version(self) -> int | None:
         if not self.path.is_file():
             return None
         try:
-            with self._connect() as conn:
+            with closing(self._connect()) as conn, conn:
                 row = conn.execute(
                     "SELECT value FROM meta WHERE key = 'schema_version'"
                 ).fetchone()
@@ -771,7 +773,7 @@ class ProductivityStore:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             if self.path.exists() and self._read_schema_version() != self.SCHEMA_VERSION:
                 self._reset_files()
-            with self._connect() as conn:
+            with closing(self._connect()) as conn, conn:
                 conn.execute(
                     "CREATE TABLE IF NOT EXISTS meta ("
                     " key TEXT PRIMARY KEY, value TEXT NOT NULL)"
@@ -802,7 +804,7 @@ class ProductivityStore:
             with self._lock:
                 self._memory_payload = (generated_at, encoded)
             return
-        with self._lock, self._connect() as conn:
+        with self._lock, closing(self._connect()) as conn, conn:
             conn.execute(
                 "INSERT OR REPLACE INTO cache(key, generated_at, payload_json)"
                 " VALUES (?, ?, ?)",
@@ -817,7 +819,7 @@ class ProductivityStore:
                 generated_at, encoded = self._memory_payload
             return {"generated_at": generated_at, "payload": json.loads(encoded)}
         try:
-            with self._lock, self._connect() as conn:
+            with self._lock, closing(self._connect()) as conn, conn:
                 row = conn.execute(
                     "SELECT generated_at, payload_json FROM cache WHERE key = ?",
                     (self.CACHE_KEY,),
@@ -845,7 +847,7 @@ class ProductivityStore:
         minute_epoch = int(epoch // 60) * 60
         if not self.available:
             return
-        with self._lock, self._connect() as conn:
+        with self._lock, closing(self._connect()) as conn, conn:
             conn.execute(
                 "INSERT OR REPLACE INTO presence("
                 " minute_epoch, active, idle_seconds, sampled_at) VALUES (?, ?, ?, ?)",
@@ -862,7 +864,7 @@ class ProductivityStore:
         start = datetime.combine(start_date, datetime_time.min, tzinfo=tzinfo)
         end = datetime.combine(end_date + timedelta(days=1), datetime_time.min, tzinfo=tzinfo)
         try:
-            with self._lock, self._connect() as conn:
+            with self._lock, closing(self._connect()) as conn, conn:
                 rows = conn.execute(
                     "SELECT minute_epoch, active, idle_seconds FROM presence"
                     " WHERE minute_epoch >= ? AND minute_epoch < ? ORDER BY minute_epoch",
@@ -883,7 +885,7 @@ class ProductivityStore:
         now = _parse_timestamp(now or datetime.now(timezone.utc))
         cutoff = int((now - timedelta(weeks=weeks)).timestamp())
         try:
-            with self._lock, self._connect() as conn:
+            with self._lock, closing(self._connect()) as conn, conn:
                 cursor = conn.execute(
                     "DELETE FROM presence WHERE minute_epoch < ?", (cutoff,)
                 )
