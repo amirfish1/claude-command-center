@@ -443,3 +443,12 @@ test('each lane model snapshots preferences and the next model adopts changes', 
   assert.equal(engineReads, 2);
   assert.equal(cutoffReads, 2);
 });
+
+test('client sessions filter keeps only EVE conversations in Other', () => {
+  const client = row('client', {source: 'eve', engine: 'eve'});
+  const message = row('message', {source: 'hermes', engine: 'hermes'});
+  const {model} = setup([message, client], {engine: 'eve'});
+  assert.equal(model.matches(client, 'archived', false), true);
+  assert.equal(model.matches(message, 'archived', false), false);
+  assert.equal(model.otherCount, 1);
+});

@@ -6301,6 +6301,8 @@
   function _archiveEngineFilter() {
     try {
       const value = String(localStorage.getItem(ARCHIVE_ENGINE_FILTER_KEY) || '').toLowerCase();
+      // Client conversations only live in Other. Keep other tabs usable.
+      if (value === 'eve') return normalizeSidebarTabKey(window.CCCNavigation.getTab()) === 'archived' ? value : '';
       if (value === 'claude' || value === 'codex' || value === 'kimi' || value === 'devin'
         || value === 'antigravity' || value === 'grok') return value;
     } catch (_) {}
@@ -9927,7 +9929,7 @@
     ev.stopPropagation();
     const value = String(opt.getAttribute('data-archive-engine') || '').toLowerCase();
     if (value !== 'claude' && value !== 'codex' && value !== 'kimi' && value !== 'devin'
-      && value !== 'antigravity' && value !== 'grok') return;
+      && value !== 'antigravity' && value !== 'grok' && value !== 'eve') return;
     const current = _archiveEngineFilter();
     const next = current === value ? '' : value;
     try {
@@ -27471,6 +27473,7 @@
     const _arcEngineFilterLabel = {
       codex: 'Codex', kimi: 'Kimi', devin: 'Devin',
       antigravity: 'Antigravity', grok: 'Grok',
+      eve: 'Client',
     }[_arcEngineFilter] || 'Claude';
     const _trashConvs = _archivedConvs.filter(c => !!c.trashed);
     const _mainArchivedConvs = _archivedConvs.filter(c => !c.trashed);
@@ -28438,13 +28441,19 @@
             + '</button>').join('')
           + '</span></span>'
         : '';
-      const _arcDisplayControls = _sessionStateTools
+      const clientsOnly = _arcEngineFilter === 'eve';
+      const clientOption = _sidebarTab === 'archived'
+        ? '<button type="button" class="conv-menu-check-opt' + (clientsOnly ? ' is-active' : '')
+          + '" data-archive-engine="eve" role="menuitemcheckbox" aria-checked="' + clientsOnly + '">'
+          + '<span class="conv-check" aria-hidden="true">' + (clientsOnly ? '&#10003;' : '') + '</span>Client sessions</button>'
+        : '';
+      const _arcDisplayControls = clientOption + _sessionStateTools
         + _arcGroupingToggle
         + _arcDenseToggle
         + _arcWindowToggle.replace('class="conv-grouping-toggle conv-window-toggle"', 'class="conv-grouping-toggle conv-window-toggle is-phone-menu-only"')
         + _arcTrackedTableOpt
         + '<details class="sidebar-engine-options"><summary>Filter by engine'
-        + (_arcEngineFilter ? ' · ' + _arcEngineFilterLabel : '') + '</summary>' + _arcEngineMenuRow + '</details>'
+        + (_arcEngineFilter && !clientsOnly ? ' · ' + _arcEngineFilterLabel : '') + '</summary>' + _arcEngineMenuRow + '</details>'
         + _arcOtherMachinesOpt;
       const _arcOverflow = _arcDisplayControls
         ? '<details class="conv-archived-overflow" data-role="archived-overflow" data-sidebar-tab="' + _sidebarTab + '">'
