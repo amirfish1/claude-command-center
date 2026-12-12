@@ -50551,7 +50551,22 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                     _log_activity("inject", "LINEAGE_FORWARD", f"{sid} -> {forwarded}")
                     sid = forwarded
             text = payload.get("text", "")
-            mode = (payload.get("mode") or ("steer" if payload.get("steer") else "send") or "send")
+            peer_sender_sid = (
+                payload.get("peer_sender_sid")
+                or payload.get("sender_session_id")
+                or payload.get("from_session_id")
+                or payload.get("sender_id")
+            )
+            # Match ccc send for direct peer requests, preserving explicit
+            # delivery choices and separate composer, announce and worker paths.
+            default_steer = (
+                "steer" not in payload and not payload.get("force_queue")
+                and peer_sender_sid and peer_sender_sid not in (sid, continuation_origin)
+                and (str(payload.get("source") or "").strip() or "api") == "api"
+                and not payload.get("announced_from")
+                and str(payload.get("origin") or "").lower() != "wt"
+            )
+            mode = payload.get("mode") or ("steer" if payload.get("steer") or default_steer else "send")
             mode = str(mode).strip().lower()
             # CCC-1000 Phase 2: `mode` may be a legacy value or a delivery verb.
             # Verbs are translated down to the legacy mode the router already
@@ -50664,12 +50679,6 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                         # Keep retries in the original request's dedupe bucket,
                         # including while its worker-owned spawn is in flight.
                         inject_options["_dedupe_session_id"] = continuation_origin
-                    peer_sender_sid = (
-                        payload.get("peer_sender_sid")
-                        or payload.get("sender_session_id")
-                        or payload.get("from_session_id")
-                        or payload.get("sender_id")
-                    )
                     source = (
                         str(payload.get("source") or "").strip()
                         or _inject_source_for_request(announced_from, inject_options["wt_origin"])

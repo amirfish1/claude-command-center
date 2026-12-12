@@ -615,11 +615,26 @@ def test_inject_endpoint_forwards_source_and_peer_sender(monkeypatch):
         assert calls[-1]["kw"]["source"] == "api"
         assert calls[-1]["kw"]["peer_sender_sid"] is None
 
+        assert calls[-1]["kw"]["mode"] == "send"
+
         # 2. Call with peer_sender_sid passes peer_sender_sid
         res = post({"session_id": "target-sid", "text": "peer message", "peer_sender_sid": "sender-sid-1"})
         assert res["ok"] is True
         assert calls[-1]["kw"]["source"] == "api"
         assert calls[-1]["kw"]["peer_sender_sid"] == "sender-sid-1"
+
+        assert calls[-1]["kw"]["mode"] == "steer"
+        for options, expected in [
+            ({"mode": "queue"}, "send"),
+            ({"mode": "send"}, "send"),
+            ({"steer": False}, "send"),
+            ({"force_queue": True}, "send"),
+            ({"peer_sender_sid": "target-sid"}, "send"),
+            ({"origin": "wt"}, "send"),
+        ]:
+            post({"session_id": "target-sid", "text": "update", "peer_sender_sid": "peer", **options})
+            assert calls[-1]["kw"]["mode"] == expected, options
+            assert calls[-1]["kw"]["force_queue"] == (options.get("mode") == "queue" or bool(options.get("force_queue")))
 
         # 3. Call with sender_session_id alias passes peer_sender_sid
         res = post({"session_id": "target-sid", "text": "alias message", "sender_session_id": "sender-sid-2"})
