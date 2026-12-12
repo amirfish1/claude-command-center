@@ -10779,6 +10779,18 @@
     return id && !/^(?:backlog-issue-|xrepo-issue-|spawning-|__)/.test(id) ? id : '';
   }
 
+  function renameMobileSession(row) {
+    if (!row || !row.id) return;
+    startStatusRailTitleRename({
+      row, dialog: true, name: row.display_name || rowRawTitle(row).rawTitle || '',
+      onSaved() {
+        if (currentConversation !== row.id && currentConversation !== row.session_id) return;
+        updatePaneHeader(activePaneId(), row);
+        _simpleUpdateConvTitle(row.id);
+      },
+    });
+  }
+
   // Show only the actions that apply to the open session.
   function _syncSessionMenuItems(menu) {
     const row = _openConversationRow();
@@ -10789,6 +10801,7 @@
     const isSession = !!row && !String(row.id || '').startsWith('backlog-issue-')
       && !String(row.id || '').startsWith('xrepo-issue-');
     show('locate', !!_sessionLocationId(menu));
+    if (menu.id === 'convSimpleActionsMenu') show('rename', isSession);
     const explicitlyArchived = row && row.idea_ticket ? (row.explicitly_archived ?? row.idea_ticket.explicitly_archived) : row && row.archived;
     show('archive', isSession && !explicitlyArchived && !row.trashed);
     // Ticket sessions only ever say "Archived": Unarchive clears Trash too.
@@ -10877,7 +10890,7 @@
         const btn = document.getElementById('fontPlus');
         if (btn) btn.click();
       } else if (action === 'rename') {
-        _revealStatusRailThenClick('statusRailTitleRenameBtn');
+        renameMobileSession(_openConversationRow());
       } else if (action === 'move-to-project') {
         _revealStatusRailThenClick('statusRailAddObjectBtn');
       } else if (action === 'change-model') {
@@ -30603,28 +30616,36 @@
     });
     // Click on the title element: inactive row titles open the
     // conversation; clicking the already-active title starts inline rename.
-    $convList.querySelectorAll('[data-role="title"]').forEach(el => {
+    $convList.querySelectorAll('[data-role="title"], .wa-title').forEach(el => {
       // Touch: long-press the title to rename. Single tap always OPENS (below),
       // so mobile no longer needs two taps to enter a session; the rename
       // affordance the tap-to-open behavior displaced comes back as a ~500ms
       // hold. Desktop keeps click-the-active-title-to-rename.
-      let _lpTimer = null, _lpFired = false;
-      const _lpClear = () => { if (_lpTimer) { clearTimeout(_lpTimer); _lpTimer = null; } };
-      el.addEventListener('touchstart', () => {
+      let holdStart = null, _lpFired = false;
+      el.addEventListener('touchstart', ev => {
         _lpFired = false;
-        _lpClear();
-        _lpTimer = setTimeout(() => {
-          _lpFired = true;
-          const item = el.closest('.conv-item');
-          if (item && item.dataset.id) {
-            try { if (navigator.vibrate) navigator.vibrate(10); } catch (_) {}
-            startInlineRename(item);
-          }
-        }, 500);
+        const touch = ev.touches[0];
+        holdStart = ev.touches.length === 1
+          ? { x: touch.clientX, y: touch.clientY, time: performance.now() } : null;
       }, { passive: true });
-      el.addEventListener('touchmove', _lpClear, { passive: true });
-      el.addEventListener('touchend', _lpClear, { passive: true });
-      el.addEventListener('touchcancel', _lpClear, { passive: true });
+      el.addEventListener('touchmove', ev => {
+        const touch = ev.touches[0];
+        if (holdStart && (ev.touches.length !== 1 ||
+            Math.hypot(touch.clientX - holdStart.x, touch.clientY - holdStart.y) > 10)) holdStart = null;
+      }, { passive: true });
+      el.addEventListener('touchcancel', () => { holdStart = null; }, { passive: true });
+      // Open on release so phone browsers can focus the dialog in a user gesture.
+      el.addEventListener('touchend', ev => {
+        const start = holdStart;
+        holdStart = null;
+        if (!start || performance.now() - start.time < 500) return;
+        const id = el.closest('.conv-item')?.dataset.id;
+        const row = id && (rowForConversationId(id) || (archiveData || []).find(r => r.id === id));
+        if (!row) return;
+        if (ev.cancelable) ev.preventDefault();
+        _lpFired = true;
+        renameMobileSession(row);
+      }, { passive: false });
       el.addEventListener('click', (ev) => {
         ev.stopPropagation();
         // A long-press already opened the rename editor — swallow the click

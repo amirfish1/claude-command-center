@@ -27,3 +27,12 @@ test('proxied font clicks do not close the ⋮ menu', () => {
   assert.match(wire, /#fontMinus, #fontPlus/);
   assert.match(wire, /action !== 'font-minus' && action !== 'font-plus'/);
 });
+
+test('phone rename opens a dialog in both modes and binds the visible row title', () => {
+  const action = menu.match(/<button[^>]*data-simple-action="rename"[^>]*>/);
+  assert.ok(action);
+  assert.doesNotMatch(action[0], /data-simple-only/);
+  assert.match(js, /renameMobileSession\(_openConversationRow\(\)\)/);
+  assert.match(js, /querySelectorAll\('\[data-role="title"\], \.wa-title'\)[\s\S]*?renameMobileSession\(row\);/);
+  assert.match(js, /promptModal\('Rename session', currentText\)/);
+});

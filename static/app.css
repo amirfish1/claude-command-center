@@ -13088,6 +13088,11 @@
   .upd-overlay { position: fixed; inset: 0; z-index: 9999;
     display: none; align-items: center; justify-content: center; }
   .upd-overlay.open { display: flex; }
+  #promptModal { background: rgba(0,0,0,.6); }
+  #promptModal .upd-header { display: flex; justify-content: space-between; align-items: center; }
+  #promptModal button { min-height: 44px; min-width: 44px; font-size: 16px; }
+  #promptInput { width: 100%; padding: 10px; font: inherit; font-size: 16px;
+    color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; }
   .upd-backdrop { position: absolute; inset: 0; background: rgba(0,0,0,0.65);
     backdrop-filter: blur(4px); }
   .upd-dialog { position: relative; width: min(500px, 92vw);
@@ -34702,6 +34707,9 @@ body.has-img-lightbox-open .ffv-overlay { visibility: hidden; }
   }
   .wa-line1 { display: flex; align-items: flex-start; gap: 8px; min-width: 0; flex: 0 0 auto; }
   .wa-title {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
     flex: 1 1 auto;
     min-width: 0;
     overflow: hidden;

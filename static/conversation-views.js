@@ -221,32 +221,24 @@ document.addEventListener('click', (ev) => {
   function startStatusRailTitleRename(opts = {}) {
     const row = opts.row || sharedState._statusRailActiveRow;
     if (!row || !row.id) return;
-    const titleEl = opts.titleEl || document.getElementById('statusRailTitle');
-    if (!titleEl || titleEl.querySelector('input')) return;
-    titleEl.classList.remove('is-expanded');
-    const currentText = titleEl.textContent;
-    const input = document.createElement('input');
-    input.type = 'text';
-    input.className = 'status-rail-title-input';
-    input.value = row.display_name || currentText;
-    titleEl.textContent = '';
-    titleEl.appendChild(input);
-    input.focus();
-    input.select();
+    const titleEl = opts.dialog ? null : (opts.titleEl || document.getElementById('statusRailTitle'));
+    if (!opts.dialog && (!titleEl || titleEl.querySelector('input'))) return;
+    const currentText = opts.dialog ? opts.name : titleEl.textContent;
     let done = false;
-    async function commit(save) {
+    async function commit(save, value) {
       if (done) return;
       done = true;
       let finalText = currentText;
       if (save) {
-        const newName = input.value.trim();
+        const newName = value.trim();
         if (newName !== currentText) {
           try {
-            await fetch('/api/conversations/' + row.id + '/rename', {
+            const response = await fetch('/api/conversations/' + row.id + '/rename', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ session_id: row.session_id, name: newName }),
             });
+            if (!response.ok || !(await response.json()).ok) throw new Error('Rename failed');
             row.display_name = newName || null;
             row.name_overridden = !!newName;
             const _railSid = row.session_id || row.id;
@@ -267,12 +259,13 @@ document.addEventListener('click', (ev) => {
             }
             _rememberRenameOverride(_railSid, newName || null, !!newName);
             finalText = newName || currentText;
+            opts.onSaved?.();
           } catch (_) {
             (0, sharedState.showOpToast)('Rename failed', 'error');
           }
         }
       }
-      titleEl.textContent = finalText;
+      if (titleEl) titleEl.textContent = finalText;
       if (opts.titleEl) titleEl.title = finalText;
       const _railTitleEl = document.getElementById('statusRailTitle');
       if (_railTitleEl && _railTitleEl !== titleEl && sharedState._statusRailActiveRow
@@ -282,12 +275,28 @@ document.addEventListener('click', (ev) => {
       // defer this exact paint — the rename the user is watching for.
       (0, hostServices.renderSidebar)((0, sharedState.filterConversations)(sharedState.$convSearch.value), { force: true });
     }
+    if (opts.dialog) {
+      const result = promptModal('Rename session', currentText);
+      const field = document.getElementById('promptInput');
+      if (field) { field.focus(); field.select(); }
+      result.then(value => { if (value !== null) commit(true, value); });
+      return;
+    }
+    titleEl.classList.remove('is-expanded');
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'status-rail-title-input';
+    input.value = row.display_name || currentText;
+    titleEl.textContent = '';
+    titleEl.appendChild(input);
+    input.focus();
+    input.select();
     input.addEventListener('keydown', (e) => {
       if ((0, sharedState.isImeKey)(e)) return;
-      if (e.key === 'Enter') { e.preventDefault(); commit(true); }
+      if (e.key === 'Enter') { e.preventDefault(); commit(true, input.value); }
       else if (e.key === 'Escape') { e.preventDefault(); commit(false); }
     });
-    input.addEventListener('blur', () => commit(true));
+    input.addEventListener('blur', () => commit(true, input.value));
     input.addEventListener('click', (e) => e.stopPropagation());
   }
 
