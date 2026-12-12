@@ -6350,7 +6350,8 @@
   }
   function _archiveWindowAllowsRow(row, cutoff = _archiveWindowCutoff()) {
     if (!cutoff) return true;
-    if (row && (row.pinned || row.source === 'hermes' || row.engine === 'hermes')) return true;
+    if (row && (row.pinned || row.source === 'hermes' || row.engine === 'hermes'
+        || row.source === 'eve' || row.engine === 'eve')) return true;
     return _archiveWindowRowTs(row) >= cutoff;
   }
   const OPEN_ASK_RECENT_S = 48 * 3600;
@@ -28093,7 +28094,7 @@
       // showing it there would be a dead control. Mirrors the In Progress
       // window toggle's markup/classes (grouping-opt + data-window).
       const _arcWindowCur = _archiveWindow();
-      const _arcWindowToggle = '<span class="conv-grouping-toggle conv-window-toggle" data-role="archived-window-toggle" title="Limit all rows by recent activity">'
+      const _arcWindowToggle = _arcEngineFilter === 'eve' ? '' : '<span class="conv-grouping-toggle conv-window-toggle" data-role="archived-window-toggle" title="Limit all rows by recent activity">'
           + '<span class="grouping-opt' + (_arcWindowCur === '8h' ? ' is-active' : '') + '" data-window="8h" title="Last 8 hours">8h</span>'
           + '<span class="grouping-opt' + (_arcWindowCur === '1d' ? ' is-active' : '') + '" data-window="1d">1d</span>'
           + '<span class="grouping-opt' + (_arcWindowCur === '7d' ? ' is-active' : '') + '" data-window="7d">7d</span>'
@@ -28451,7 +28452,7 @@
         + '" aria-label="Clear ' + _arcEngineFilterLabel + ' filter">' + _arcEngineFilterLabel + ' ×</button>'
       : '';
     const _windowLabel = {'8h': 'Last 8 hours', '1d': 'Last 24 hours'}[_archiveWindow()];
-    const _windowChip = !_ipSearchActive && _windowLabel && _sessionList
+    const _windowChip = !_ipSearchActive && !clientDestination && _windowLabel && _sessionList
       ? '<button type="button" class="sidebar-engine-chip sidebar-window-chip" aria-label="Show all dates">'
         + _windowLabel + ' ×</button>' : '';
     const _toolSearch = _ipSearchActive && ['jobs', 'queues', 'log', 'ask', 'decisions', 'decisions2', 'launchpad'].includes(_sidebarTab);

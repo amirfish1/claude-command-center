@@ -386,10 +386,13 @@ def _eve_build_row(path, stat):
     records = _eve_read_records(path)
     meta = _eve_metadata(records)
     sid = meta.get("session_id")
-    if not sid:
+    # Older runs keep working by permalink, but only the current chat is listed.
+    if not sid or meta.get("history_only"):
         return None
     first = next((_eve_text(r) for r in records if r.get("type") == "user" and _eve_text(r)), "")
     last = next((_eve_text(r) for r in reversed(records) if r.get("type") == "assistant" and _eve_text(r)), "")
+    if meta.get("awaiting_first_turn") and not first and not last:
+        last = "Linked chat · No EVE messages yet"
     last_type = next((r.get("type") for r in reversed(records) if r.get("type") in ("user", "assistant")), "user")
     cwd = meta.get("cwd") or ""
     modified = stat.st_mtime

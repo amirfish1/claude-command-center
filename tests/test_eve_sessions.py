@@ -375,3 +375,24 @@ def test_eve_visibility_preserves_source_and_incremental_replies(tmp_path, monke
     assert events[1]["blocks"][0]["text"] == "answer"
     assert events[1]["eve"]["kind"] == "sent"
     assert server._parse_eve_conversation(SID, after_line=1)["events"] == events[1:]
+
+
+def test_eve_directory_keeps_quiet_chats_without_listing_previous_runs(tmp_path, monkeypatch):
+    server = _fresh_server()
+    monkeypatch.setattr(server, "EVE_SESSIONS_DIR", tmp_path)
+    _write_session(tmp_path)
+    old = tmp_path / (SID + ".jsonl")
+    lines = old.read_text().splitlines()
+    lines[0] = json.dumps({**json.loads(lines[0]), "history_only": True})
+    old.write_text("\n".join(lines) + "\n")
+    current = "615dfb2b-3bdd-437d-806b-99fb69fa98c4"
+    (tmp_path / (current + ".jsonl")).write_text(json.dumps({
+        "type": "eve_session_meta", "session_id": current, "awaiting_first_turn": True,
+        "name": "Studio group",
+    }) + "\n")
+    rows = server.find_eve_conversations(repo_only=False)
+    assert [r["session_id"] for r in rows] == [current]
+    assert "No EVE messages" in rows[0]["last_assistant_text"]
+    assert server._parse_eve_conversation(SID)["events"]
+    assert server._archive_list_window_allows_row({"engine": "eve", "modified": 1}, 500)
+    assert not server._archive_list_window_allows_row({"engine": "codex", "modified": 1}, 500)

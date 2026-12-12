@@ -19767,7 +19767,7 @@ def _archive_list_window_allows_row(row, cutoff, idea_tickets_by_sid=None, *, ac
     if not cutoff:
         return True
     engine = ((row or {}).get("engine") or (row or {}).get("source") or "").lower()
-    if bool((row or {}).get("pinned")) or engine == "hermes" or activity(row) >= cutoff:
+    if bool((row or {}).get("pinned")) or engine in ("hermes", "eve") or activity(row) >= cutoff:
         return True
     ticket = (idea_tickets_by_sid or {}).get(_archive_row_sid(row))
     return bool(ticket) and _archive_preview.ticket_activity(ticket) >= cutoff
@@ -22713,7 +22713,7 @@ def _archive_list_initial_selection(rows, window, now, parents, ideas, version, 
         earliest = float("inf")
         for row in source_rows:
             engine = (row.get("engine") or row.get("source") or "").lower()
-            if row.get("pinned") or engine == "hermes":
+            if row.get("pinned") or engine in ("hermes", "eve"):
                 direct.append(row)
                 continue
             stamp = remember_activity(row)
