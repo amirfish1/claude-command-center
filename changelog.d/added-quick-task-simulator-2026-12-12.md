@@ -1,0 +1,1 @@
+Choose a project from Quick task, launch it with an optional macOS global shortcut, and preview snapshots from booted iOS simulators in Artifacts. See the [session workspace guide](docs/session-workspace.md).

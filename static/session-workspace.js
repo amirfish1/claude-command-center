@@ -51,6 +51,8 @@
     const id = generation;
     const active = () => generation === id;
     if (!panel.open) current = window.cccWorkspaceContext();
+    if (arg.taskRepo) current = { ...current, repo: arg.taskRepo, cwd: arg.taskRepo,
+      input: null, sid: null, engine: null };
     const { sid, repo, cwd, engine } = current;
     panel.replaceChildren();
     const header = element(panel, 'header');
@@ -157,11 +159,13 @@
       const key = 'ccc.taskDraft:' + (side ? sid : repo);
       note(side ? 'Starts a separate agent with the editable excerpt below. It shares this folder and its usual permissions. The main chat keeps running.' :
         'Start a separate task in ' + (cwd || repo) + '.');
+      if (!side) button(body, 'Choose project', () => show('Quick task', { choose: true }));
       const question = field(side ? 'Ask about this session' : 'Describe a task', sessionStorage.getItem(key) || '', 'textarea');
       question.oninput = () => sessionStorage.setItem(key, question.value);
       const row = tools();
       const select = element(row, 'select');
       select.setAttribute('aria-label', 'Agent');
+      if (!engine) element(select, 'option', 'Default agent').value = '';
       for (const name of new Set([engine, 'claude', 'codex'].filter(Boolean))) element(select, 'option', name);
       const context = field('Context to include', '', 'textarea');
       context.setAttribute('aria-label', 'Editable context sent to the selected agent');
@@ -425,6 +429,30 @@
       button(controls, 'Search chats', () => search(false));
     }
 
+    async function simulator() {
+      body.replaceChildren();
+      const row = tools();
+      button(row, 'Library', () => show());
+      button(row, 'Refresh devices', simulator);
+      note('Choose a booted iOS simulator to capture a snapshot. Only the selected simulator is captured.');
+      const data = await action('simulator');
+      if (!active() || !row.isConnected) return;
+      if (!data.devices.length) return note('Start an iOS simulator in Xcode, then refresh devices.');
+      const devices = tools();
+      const image = element(body, 'img');
+      image.hidden = true;
+      image.style.cssText = 'min-height:0;flex:1;object-fit:contain;width:100%';
+      const download = element(body, 'a', 'Download screenshot');
+      download.download = 'simulator.png';
+      download.hidden = true;
+      for (const device of data.devices) button(devices, 'Capture ' + device.name, async () => {
+        const result = await action('simulator', { device: device.id });
+        image.src = download.href = result.image;
+        image.alt = device.name;
+        image.hidden = download.hidden = false;
+      });
+    }
+
     function artifacts() {
       const { source, lang, title, url } = arg;
       function store(item) {
@@ -507,6 +535,7 @@
         } catch { say('Could not read this file.'); }
       };
       button(row, 'Import file', () => upload.click());
+      if (repo) button(row, 'iOS simulator', simulator);
       button(row, 'Annotate page', () => { close(); document.getElementById('annotationStartBtn')?.click(); });
       note('Open published Claude artifacts here, or preview HTML, SVG, JSX and TSX blocks directly from chat. React previews load pinned libraries from jsDelivr. Run only trusted content.');
       element(body, 'strong', 'Saved links and versions');
@@ -524,6 +553,23 @@
     }
     async function render() {
       if (tab === 'Artifacts') return artifacts();
+      if (tab === 'Quick task' && (arg.choose || !repo)) {
+        const query = field('Filter local projects');
+        query.focus();
+        const list = element(body, 'div', '', 'sw-row');
+        const result = await request('/api/repo/list');
+        query.oninput = () => {
+          list.replaceChildren();
+          for (const project of result.repos || []) {
+            if (project.path?.toLowerCase().includes(query.value.toLowerCase())) {
+              button(list, project.path, () => show('Quick task', { taskRepo: project.path }));
+            }
+          }
+          if (!list.children.length) note('No matching projects.', list);
+        };
+        query.oninput();
+        return;
+      }
       if (!repo) return note('Open a session in a local project first.');
       if (tab === 'Side chat' && !sid) return note('Open a conversation first.');
       if (tab === 'Side chat' || tab === 'Quick task') return compose(tab === 'Side chat');
@@ -561,6 +607,9 @@
     const tab = e.key === ';' ? 'Side chat' : e.shiftKey && e.code === 'Period' ? 'Quick task' : '';
     if (tab) { e.preventDefault(); e.stopPropagation(); show(tab); }
   }, true);
+  if (new URLSearchParams(location.search).get('quick-task') === '1') {
+    window.addEventListener('load', () => show('Quick task', { choose: true }), { once: true });
+  }
   window.addEventListener('beforeunload', e => {
     if (dirty) { e.preventDefault(); e.returnValue = ''; }
   });

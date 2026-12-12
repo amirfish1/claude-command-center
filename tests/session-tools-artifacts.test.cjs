@@ -137,3 +137,21 @@ test('legacy artifact markup and fenced code stay inert until preview', () => {
   assert.match(renderer.renderMarkdown('```svg\n<svg><script>alert(1)</script></svg>\n```'), /data-lang="svg"/);
   assert.doesNotMatch(renderer.renderMarkdown('```js\nalert(1)\n```'), /sw-preview/);
 });
+
+test('quick entry waits for an explicit project and submit', async t => {
+  const p = await setup(t);
+  await p.evaluate(() => {
+    const original = window.fetch;
+    window.fetch = (url, options) => url === '/api/repo/list'
+      ? Promise.resolve(Response.json({ repos: [{ path: '/second' }] })) : original(url, options);
+  });
+  await p.click('[data-session-work]');
+  await click(p, 'Quick task');
+  await click(p, 'Choose project');
+  await p.waitForFunction(() => Array.from(document.querySelectorAll('dialog button')).some(b => b.textContent === '/second'), {timeout: 3000});
+  await click(p, '/second');
+  assert.equal(await p.evaluate(() => window.spawn), undefined);
+  await p.type('dialog textarea', 'Read my project');
+  await click(p, 'Start task');
+  assert.equal(await p.evaluate(() => window.spawn.cwd), '/second');
+});

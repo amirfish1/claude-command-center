@@ -71,3 +71,21 @@ def test_extension_inventory_exposes_names_only(repo, monkeypatch):
     data = call(repo, action="extensions")[1]
     assert ("Project", "claude", "MCP", "sample") in data["extensions"]
     assert "private" not in str(data)
+
+
+def test_simulator_never_accepts_shell_input(repo, monkeypatch):
+    monkeypatch.setenv("CCC_SIMULATOR_HOST", "test-device")
+    commands = []
+
+    def capture(args, **kwargs):
+        from types import SimpleNamespace
+        commands.append(args)
+        return SimpleNamespace(returncode=0, stdout=b'{"devices":{}}')
+
+    monkeypatch.setattr(sw.subprocess, "run", capture)
+    assert call(repo, action="simulator", device="arg --extra")[0] == 400
+    assert not commands
+    assert call(repo, action="simulator", host="ignored")[1] == {"devices": []}
+    assert commands[0][-7:] == ["test-device", "xcrun", "simctl", "list", "devices", "booted", "--json"]
+    monkeypatch.setenv("CCC_SIMULATOR_HOST", "-invalid")
+    assert call(repo, action="simulator")[0] == 400

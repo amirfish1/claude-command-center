@@ -1,12 +1,15 @@
 """On-demand repository tools for a session. Never stage, commit or merge."""
+import base64
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import secrets
+import shlex
 import stat
 import subprocess
+import sys
 import threading
 
 LIMIT = 512 * 1024
@@ -158,6 +161,49 @@ def extensions(root):
     return {"extensions": sorted(set(tuple(item) for item in items))}
 
 
+def simulator(device):
+    # Only an operator-set SSH alias can select a remote host. Never accept a
+    # hostname, app identifier, path, or simulator command from the client.
+    alias = os.environ.get("CCC_SIMULATOR_HOST", "")
+    command = []
+    if alias:
+        if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", alias):
+            raise ValueError("Configure a valid SSH alias for the simulator.")
+        command = ["ssh", "-T", "-oBatchMode=yes", "-oConnectTimeout=5", alias]
+    elif sys.platform != "darwin":
+        raise ValueError("Use CCC on a Mac with Xcode or set CCC_SIMULATOR_HOST to its SSH alias.")
+    def read(*args):
+        argv = [*command, "xcrun", "simctl", *args]
+        if not args:
+            # Some Xcode versions write a literal file named "-" for stdout.
+            # Keep the temporary file on the simulator host, even over SSH.
+            capture = """set -eu
+dir=$(mktemp -d)
+trap 'rm -f "$dir/frame.png"; rmdir "$dir"' EXIT
+xcrun simctl io "$1" screenshot --type=png "$dir/frame.png"
+cat "$dir/frame.png"
+"""
+            shell = ["/bin/sh", "-c", capture, "capture", str(device)]
+            argv = [*command, shlex.join(shell)] if command else shell
+        result = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                stdin=subprocess.DEVNULL, timeout=15, check=False)
+        if result.returncode:
+            raise ValueError("Check Xcode and the booted simulator on the selected Mac.")
+        return result.stdout
+
+    if not device:
+        rows = json.loads(read("list", "devices", "booted", "--json")).get("devices", {})
+        return {"devices": [{"name": item["name"], "id": item["udid"]}
+                            for runtime, devices in rows.items() if ".iOS-" in runtime
+                            for item in devices if item.get("state") == "Booted"]}
+    if not re.fullmatch(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", str(device)):
+        raise ValueError("Choose a booted iOS simulator.")
+    png = read()
+    if not png.startswith(b"\x89PNG\r\n\x1a\n") or len(png) > 16 * 1024 * 1024:
+        raise ValueError("The simulator did not provide a usable PNG.")
+    return {"image": "data:image/png;base64," + base64.b64encode(png).decode("ascii")}
+
+
 def handle(handler, known):
     try:
         length = int(handler.headers.get("Content-Length", 0))
@@ -168,7 +214,9 @@ def handle(handler, known):
             raise ValueError("Select a known local repository.")
         root = Path(data["repo_path"])
         action = data.get("action")
-        if action == "extensions":
+        if action == "simulator":
+            result = simulator(data.get("device"))
+        elif action == "extensions":
             result = extensions(root)
         elif action == "pulls":
             result = pulls(root, data.get("number"))
