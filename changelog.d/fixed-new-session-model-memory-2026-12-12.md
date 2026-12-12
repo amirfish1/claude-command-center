@@ -1,0 +1,1 @@
+New session remembers a model and effort after two successful manual launches in the same browser and task depth. Use auto clears that preference. On phones, the model controls collapse while typing and scroll above the draft.

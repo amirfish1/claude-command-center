@@ -43,7 +43,7 @@ class TestNewSessionModelPanelLayering(unittest.TestCase):
     def test_open_panel_is_not_clipped_by_the_scrolling_strip(self):
         body = _rule_body(
             self.css,
-            ".conv-model-picker-strip:has(> #nsModelOverrides[open]:not(.is-legacy))",
+            ".conv-model-picker-strip:has(> #nsModelOverrides.is-usage-open)",
         )
         self.assertIn("overflow: visible !important", body)
 

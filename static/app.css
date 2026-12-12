@@ -35511,6 +35511,18 @@ body.ccc-spawn-cwd-collapsed .spawn-cwd-row > :not(#spawnCwdSummary, #spawnCwdGu
 body.ccc-spawn-cwd-collapsed .spawn-cwd-guess-note { display: none !important; }
 body.ccc-spawn-cwd-collapsed .conv-input-context.visible.is-new-session { grid-template-areas: "cwd worktree"; }
 
+@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
+  body.ccc-spawn-cwd-collapsed .conv-input-context.visible.is-new-session {
+    grid-template-areas: "chips";
+    grid-template-columns: minmax(0, 1fr);
+  }
+  body.ccc-spawn-cwd-collapsed .spawn-cwd-row { flex-wrap: wrap; justify-content: flex-start; }
+  #spawnCwdSummary { flex: 1 1 0; }
+  #spawnCwdSummary .spawn-cwd-change { flex-shrink: 0; }
+  body.ccc-spawn-cwd-collapsed #spawnCwdGuessChip { flex-basis: 100%; min-width: 0; }
+  #spawnCwdGuessChip .spawn-cwd-guess-btn { overflow: hidden; text-overflow: ellipsis; }
+}
+
 /* Workload and available capacity, kept visible above filtered ticket rows. */
 .fq-workload-summary {
   padding: 8px 10px;
@@ -37313,10 +37325,18 @@ body.mobile-home-measuring .mobile-home-quick { transition: none !important; }
 #nsModelOverrides:not(.is-legacy) .conv-model-picker-inner { display: block; margin: 0; padding: 0; border: 0; }
 #nsModelOverrides:not(.is-legacy) > .ns-model-panel > * { flex: 0 0 auto; }
 #nsModelOverrides:not(.is-legacy) > .ns-model-panel > .conv-model-picker-inner { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-/* <=1200px the strip scrolls (overflow-y:auto, for the keyboard-up composer),
-   which clipped the absolutely positioned panel to nothing. While the panel is
-   open nothing is being typed (tapping the composer dismisses it). */
-.conv-model-picker-strip:has(> #nsModelOverrides[open]:not(.is-legacy)) { overflow: visible !important; }
+/* Inline controls scroll inside the space above the composer. Only the
+   floating usage dialog needs to escape the strip. */
+.conv-model-picker-strip:has(> #nsModelOverrides.is-usage-open) { overflow: visible !important; }
+@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
+  .conv-model-picker-strip.has-depth-control > * { flex-shrink: 0; }
+  #nsModelOverrides > summary { width: 100%; gap: 8px; font-size: 12px; }
+  #nsSelectedModel { flex: 1; align-items: start; flex-direction: column; gap: 2px; }
+  #nsSelectedModel .ns-selection-name { white-space: normal; overflow-wrap: anywhere; color: var(--text); }
+  #nsUsageOpenBtn { max-width: 80px; min-height: 36px; }
+  #nsModelOverrideSelects { gap: 6px !important; }
+  .conv-pane:has(> .conv-model-picker-strip #nsModelOverrides[open]:not(.is-legacy)) > .conv-input-bar textarea:not(:focus) { max-height: 4.5em !important; }
+}
 #nsModelOverrides:not(.is-legacy) .conv-model-picker-label { display: none; }
 #nsModelOverrides:not(.is-legacy) > .ns-model-override-selects { margin: 4px 0 2px; }
 .conv-model-picker-chips.is-depth-ranked { width: 100%; min-width: 0; gap: 4px 6px; container-type: inline-size; }

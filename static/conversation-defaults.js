@@ -3412,6 +3412,31 @@
       },
       nsAdvisor() {
         const nsAdvisor = { data: null, error: '', loading: false, loadedAt: 0, manual: false, applying: false, editing: false, draft: null, depth: 'routine', applied: null };
+        // Click history also counts intermediate slider positions. Learn only
+        // from confirmed launches, independently for each browser and depth.
+        const key = depth => 'ccc-spawn-preference-' + depth;
+        function read(depth) {
+          try { return JSON.parse(localStorage.getItem(key(depth))); } catch (_) { return null; }
+        }
+        nsAdvisor.rememberLaunch = (depth, body, manual) => {
+          const previous = read(depth);
+          const choice = { engine: body.engine, model: body.model, effort: body.reasoning_effort || '' };
+          const same = previous?.engine === choice.engine && previous?.model === choice.model && previous?.effort === choice.effort;
+          try {
+            if (!manual || !body.model || body.runtime) {
+              if (previous && !previous.repeated) localStorage.removeItem(key(depth));
+              return;
+            }
+            localStorage.setItem(key(depth), JSON.stringify({ ...choice, repeated: same }));
+          } catch (_) {}
+        };
+        nsAdvisor.preference = depth => {
+          const choice = read(depth);
+          return choice?.repeated ? choice : null;
+        };
+        nsAdvisor.forget = depth => {
+          try { localStorage.removeItem(key(depth)); } catch (_) {}
+        };
         return nsAdvisor;
       },
       _spawnEngineChosenByUser() {

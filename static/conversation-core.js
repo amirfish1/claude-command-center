@@ -22678,7 +22678,7 @@
     finally { sharedState.nsAdvisor.loading = false; renderNsAdvisor(); }
   }
 
-  function nsAdvisorChoices() {
+  function nsAdvisorChoices(preference) {
     const engines = {};
     for (const option of Array.from(sharedState.$convInputEngineSelect?.options || [])) {
       engines[option.value] = {
@@ -22692,7 +22692,11 @@
       catalog[engine] = models.map(m => ({ ...m, policy_blocked: m.policy_blocked
         || sharedState.spawnDefaultsState.blockedModels.has(String(m.id).toLowerCase()) }));
     }
-    return rankNsAdvisorChoices(sharedState.nsAdvisor.data?.config, sharedState.nsAdvisor.depth, catalog, engines, sharedState.nsAdvisor.data?.headroom, Date.now());
+    const { data, depth } = sharedState.nsAdvisor;
+    // A manual model may be outside the ranking. Run the same catalog,
+    // policy, effort and allowance checks before restoring it.
+    const config = preference ? { ...data?.config, rankings: { [depth]: [preference] } } : data?.config;
+    return rankNsAdvisorChoices(config, depth, catalog, engines, data?.headroom, Date.now());
   }
 
   function applyNsAdvisorChoice(choice, opts) {
@@ -22980,7 +22984,15 @@
     // pick. Re-applying on every render let a transient eligibility flap
     // silently swap the engine the user was about to spawn under; an
     // auto-applied or manual pick only changes through the suggestion below.
-    if (config?.enabled && !sharedState.nsAdvisor.manual && !sharedState.nsAdvisor.applied && best) applyNsAdvisorChoice(best, { auto: true });
+    const advisor = sharedState.nsAdvisor;
+    const preferred = advisor.preference?.(advisor.depth);
+    if (config?.enabled && !advisor.manual && !advisor.applied) {
+      const saved = preferred && nsAdvisorChoices(preferred)[0];
+      if (saved && !saved.unavailable) {
+        markNsAdvisorManual();
+        applyNsAdvisorChoice(saved);
+      } else if (best) applyNsAdvisorChoice(best, { auto: true });
+    }
     const label = c => spawnEngineLabel(c.engine) + ' · ' + getModelPillLabel(c.engine, c.model, c.effort);
     const automatic = config?.enabled && !sharedState.nsAdvisor.manual && !!best;
     const strip = document.getElementById('convModelPickerStrip');
@@ -23011,7 +23023,8 @@
     }
     const selectedLabel = window.CCCFreeRuntime?.runtimeForSpawn?.(held.engine) === 'free'
       ? 'Free · ' + spawnEngineLabel(held.engine) : label(held);
-    if (selected) selected.innerHTML = '<span class="ns-selection-mode">' + (automatic ? 'Auto' : sharedState.nsAdvisor.manual ? 'Custom' : 'Model')
+    const remembered = preferred && preferred.engine === held.engine && preferred.model === held.model && preferred.effort === held.effort;
+    if (selected) selected.innerHTML = '<span class="ns-selection-mode">' + (automatic ? 'Auto' : remembered ? 'Saved' : advisor.manual ? 'Custom' : 'Model')
       + '</span><span class="ns-selection-name">' + (0, sharedState.escapeHtml)(selectedLabel) + '</span>';
     host.innerHTML = '<div class="ns-advisor-top"><div class="ns-advisor-depth" role="group" aria-label="Task depth">'
       + ['routine', 'deep'].map(depth => '<button type="button" data-depth="' + depth + '" aria-pressed="' + (sharedState.nsAdvisor.depth === depth) + '" title="'
@@ -23036,7 +23049,12 @@
       try { localStorage.setItem('ccc-spawn-depth', sharedState.nsAdvisor.depth); } catch (_) {}
       renderNsAdvisor();
     }));
-    host.querySelector('[data-advisor-use]')?.addEventListener('click', () => { sharedState.nsAdvisor.manual = false; sharedState.nsAdvisor.applied = null; renderNsAdvisor(); });
+    host.querySelector('[data-advisor-use]')?.addEventListener('click', () => {
+      advisor.forget?.(advisor.depth);
+      advisor.manual = false;
+      advisor.applied = null;
+      renderNsAdvisor();
+    });
     host.querySelector('[data-advisor-switch]')?.addEventListener('click', () => {
       const suggestion = nsAdvisorChoices().find(c => !c.unavailable);
       if (suggestion) applyNsAdvisorChoice(suggestion);
@@ -23169,6 +23187,16 @@
       if (overrides) {
         sharedState.nsAdvisor.overridesListener = true;
         overrides.addEventListener('toggle', syncNsModelOverrideSelects);
+        const collapseWhileTyping = event => {
+          if (overrides.open && !overrides.classList.contains('is-legacy')
+              && event.target.matches?.('.conv-input-bar textarea')
+              && event.target.closest('.conv-pane') === overrides.closest('.conv-pane')
+              && window.matchMedia('(max-width: 1200px) and (pointer: coarse), (max-width: 700px)').matches) {
+            overrides.open = false;
+          }
+        };
+        document.addEventListener('focusin', collapseWhileTyping);
+        document.addEventListener('input', collapseWhileTyping);
         // "Optimize usage" opens the ranked list as a popup; the inline
         // engine/model/effort controls stay put until Collapse.
         const usageBtn = document.getElementById('nsUsageOpenBtn');
@@ -23199,6 +23227,7 @@
     }
     if (sharedState.currentConversation !== '__new__') {
       sharedState.nsAdvisor.manual = false;
+      sharedState.nsAdvisor.applied = null;
       sharedState.nsAdvisor.editing = false;
       sharedState._nsModelComparisonOpen = false;
       const overrides = document.getElementById('nsModelOverrides');

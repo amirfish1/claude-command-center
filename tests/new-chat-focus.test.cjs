@@ -23,7 +23,7 @@ function harness(engine = 'codex') {
     Date: { now: () => ++now }, Map, Set, Number, console: { error() {} },
     document: { hidden: false, getElementById: () => null },
     window: { CCCProjectContext: { prepareLaunch: async () => {} } },
-    localStorage: { getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value) },
+    localStorage: { removeItem: key => store.delete(key), getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value) },
     activePane: 'p1', activePaneId: () => ctx.activePane, paneByPaneId: id => panes[id],
     currentConversation: '__new__', conversationsData: [], pendingSpawns: new Map(), columnOverrides: {},
     splitState: { panes: [panes.p1, panes.p2], activeIndex: 0 },
@@ -83,6 +83,8 @@ function harness(engine = 'codex') {
     startSpawnStream: (_id, paneId) => streams.push({ kind: 'start', paneId }),
     showOpToast() {}, showErrorWithFix() {}, flashRed() {}, refreshConversationList() {}, chasePendingSpawn() {},
   });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../static/conversation-defaults.js'), 'utf8'), ctx);
+  ctx.nsAdvisor = ctx.window.CCCConversationDefaults.createInitializers({}).nsAdvisor();
   const start = app.indexOf('  let newSessionComposerRevision = 0;');
   const end = app.indexOf('  function insertPendingSpawnCard(', start);
   assert.ok(start >= 0 && end > start);
@@ -238,4 +240,27 @@ test('opening a new composer during launch preparation preserves its draft and s
   h.held[0].reply(accepted('first-chat')); await launch;
   assert.equal(h.ctx.currentConversation, '__new__');
   assert.equal(h.input.value, 'Typed during preparation');
+});
+
+test('only repeated accepted manual launches teach a depth-specific model and effort', async () => {
+  const h = harness();
+  const advisor = h.ctx.nsAdvisor;
+  for (let i = 1; i <= 3; i++) {
+    h.ctx.enterNewSessionMode();
+    advisor.depth = 'deep';
+    advisor.manual = true;
+    const pending = h.launch('Task ' + i);
+    await waitForPost(h, i);
+    advisor.depth = 'routine';
+    advisor.manual = false;
+    h.held[i - 1].reply(i === 2 ? { ok: false, error: 'Failed' } : accepted(String(i)));
+    await pending;
+    if (i < 3) assert.equal(advisor.preference('deep'), null);
+  }
+  assert.equal(advisor.preference('routine'), null);
+  const fresh = h.ctx.window.CCCConversationDefaults.createInitializers({}).nsAdvisor();
+  assert.equal(fresh.preference('deep').model, 'model-one');
+  assert.equal(fresh.preference('deep').effort, 'high');
+  fresh.forget('deep');
+  assert.equal(advisor.preference('deep'), null);
 });

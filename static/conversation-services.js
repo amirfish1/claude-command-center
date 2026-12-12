@@ -2186,6 +2186,9 @@
   }
 
   async function spawnFromInlineInput(body) {
+    const advisor = sharedState.nsAdvisor;
+    const depth = advisor?.depth;
+    const manual = advisor?.manual;
     const launchSelection = (0, sharedState.buildSpawnBody)({
       ...(0, sharedState.currentSpawnChoice)(),
       effortExplicit: sharedState.spawnEffortChoiceDirty,
@@ -2329,6 +2332,7 @@
       let data = await res.json().catch(() => ({ ok: false, error: 'invalid JSON response' }));
       if (engine === 'codex') data = await awaitQueuedSpawnResult(data);
       if (data.ok) {
+        advisor?.rememberLaunch?.(depth, spawnBody, manual);
         // An auto-picked folder becomes the last-used one only now that a
         // session actually launched in it.
         if (autoPickedCwd) { try { localStorage.setItem(sharedState.SPAWN_CWD_KEY, autoPickedCwd); } catch (_) {} }

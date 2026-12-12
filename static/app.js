@@ -2221,6 +2221,7 @@
       get $convInputEffortSelect() { return $convInputEffortSelect; },
       get buildSpawnBody() { return buildSpawnBody; },
       get currentSpawnChoice() { return currentSpawnChoice; },
+      get nsAdvisor() { return nsAdvisor; },
       get spawnEffortChoiceDirty() { return spawnEffortChoiceDirty; },
       get composerInputForPane() { return composerInputForPane; },
       get $convSendBtn() { return $convSendBtn; },
