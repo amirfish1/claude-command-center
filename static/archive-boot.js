@@ -166,6 +166,7 @@
   const DIRECT_PATIENCE_MS = 2000, DIRECT_PING_MS = 1500, DIRECT_HEDGE_MS = 8000,
     DIRECT_MAX_WAIT_MS = 20000;
   const POLL_HEDGE_MS = 1500, POLL_HEADERS_TIMEOUT_MS = 3000;
+  const DIRECT_REFRESH_HEDGE_MS = 600;
   const REFRESH_BACKUP_MS = 1500;
   async function directAlive(base) {
     const controller = new AbortController();
@@ -338,6 +339,10 @@
       else outer.addEventListener('abort', relay, {once: true});
     }
     let hedge = null, hedgeController = null, headerTimer, directFailure;
+    let earlyRefreshHedge = false;
+    const refreshQuery = cachedRefresh ? new URLSearchParams(url.split('?')[1]) : null;
+    const canHedgeRefreshEarly = !!refreshQuery?.get('since')
+      && ['8h', '1d', '7d'].includes(refreshQuery.get('window'));
     const noteHeaders = response => {
       if (response && (response.ok || response.status === 304)) clearTimeout(headerTimer);
     };
@@ -387,10 +392,16 @@
     const watch = () => {
       clearTimeout(timer);
       if (settled) return;
-      const silentPoll = conditionalPoll && leg.headers_ms === null && !hedge;
+      const waitingForHeaders = leg.headers_ms === null && !hedge;
+      const silentPoll = waitingForHeaders && conditionalPoll;
+      const silentRefresh = waitingForHeaders && canHedgeRefreshEarly;
       timer = setTimeout(async () => {
         if (settled) return;
-        if (silentPoll) {
+        if (silentPoll || silentRefresh) {
+          // The short race is for a validated, bounded refresh with no
+          // headers. Cold reads and responses already downloading keep
+          // the regular body-progress watchdog.
+          earlyRefreshHedge = silentRefresh;
           startHedge();
           watch();
           return;
@@ -413,7 +424,7 @@
         }
         if (!alive) startHedge();
         watch();
-      }, silentPoll ? POLL_HEDGE_MS : DIRECT_PATIENCE_MS);
+      }, silentRefresh ? DIRECT_REFRESH_HEDGE_MS : silentPoll ? POLL_HEDGE_MS : DIRECT_PATIENCE_MS);
     };
     const progress = bytes => {
       lastProgress = performance.now();
@@ -466,7 +477,8 @@
         }, POLL_HEADERS_TIMEOUT_MS);
       }
       hedgeWon = response => {
-        listDirect.downUntil = Date.now() + (directFailure?.retryMs ?? 60000);
+        // A short race can recover one slow response on a healthy reader.
+        if (!earlyRefreshHedge) listDirect.downUntil = Date.now() + (directFailure?.retryMs ?? 60000);
         resolve(finishLeg(response, directFailure?.end ?? 'hedged', 'dashboard'));
       };
       direct.then(result => {

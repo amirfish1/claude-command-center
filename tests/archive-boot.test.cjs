@@ -607,6 +607,61 @@ test('cached sidebar refresh races one backup when the dashboard returns no head
   assert.equal(response._cccDirectLeg.dashboard_backup_won, true);
 });
 
+test('a delayed reader refresh races the dashboard only for a validated bounded window', async () => {
+  const setup = () => {
+    const scheduled = new Map();
+    const run = start({search:'?ccc_app=demo', clock:{
+      setTimeout(fn, ms) {
+        const id = Symbol();
+        scheduled.set(id, {fn, ms});
+        return id;
+      },
+      clearTimeout: id => scheduled.delete(id),
+    }});
+    run.window.location = {protocol:'https:', hostname:'box.example', origin:'https://box.example'};
+    run.window.__CCC_LIST_READER_PORT__ = 18091;
+    return {run, scheduled};
+  };
+  const headers = {'If-None-Match': '"sidebar"'};
+  const url = '/api/conversations/list?window=7d&since=token';
+  const {run, scheduled} = setup();
+  const response = new Response(null, {status:304});
+  run.window.__fetchImpl = (_, init) => new Promise((_, reject) => {
+    init.signal.addEventListener('abort', () => reject(init.signal.reason), {once:true});
+  });
+  const dashboards = [];
+  const read = run.window.__cccListFetch(url, {headers}, (target, init) => {
+    dashboards.push({target, headers:init.headers});
+    return Promise.resolve(response);
+  }, false, true);
+  const [timerId, timer] = [...scheduled][0];
+  assert.equal(timer.ms, 600);
+  assert.equal(dashboards.length, 0);
+  scheduled.delete(timerId);
+  timer.fn();
+  assert.equal(await read, response);
+  assert.equal(response._cccDirectLeg.winner, 'dashboard');
+  assert.equal(run.reads[0].init.signal.aborted, true);
+  assert.deepEqual(dashboards, [{target:url, headers}]);
+  assert.equal(scheduled.size, 0);
+
+  run.window.__fetchImpl = () => Promise.resolve(new Response(null, {status:304}));
+  assert.equal((await run.window.__cccListFetch(url, {headers}, null, false, true))._cccDirectLeg.winner, 'direct');
+  assert.equal(scheduled.size, 0, 'usable headers prevent a backup');
+
+  for (const [target, cached] of [[url, false], [url.replace('7d', 'all'), true], [url.split('&')[0], true]]) {
+    const ordinary = setup();
+    const controller = new AbortController();
+    ordinary.run.window.__fetchImpl = (_, init) => new Promise((_, reject) => {
+      init.signal.addEventListener('abort', () => reject(init.signal.reason), {once:true});
+    });
+    const result = ordinary.run.window.__cccListFetch(target, {headers, signal:controller.signal}, null, false, cached);
+    assert.equal([...ordinary.scheduled.values()][0].ms, 2000);
+    controller.abort();
+    await assert.rejects(result, {name:'AbortError'});
+  }
+});
+
 test('cached sidebar refresh keeps a download with headers and honors caller aborts', async () => {
   const run = start({search:'?ccc_app=demo'});
   const url = '/api/conversations/list?window=1d&since=token';

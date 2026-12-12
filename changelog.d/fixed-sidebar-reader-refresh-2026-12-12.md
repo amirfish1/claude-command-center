@@ -1,0 +1,1 @@
+- Recover faster when a conversation sidebar refresh is waiting for the reader to respond.
