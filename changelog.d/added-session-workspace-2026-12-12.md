@@ -1,0 +1,1 @@
+Open Artifacts & workspace from the conversation actions menu to preview Claude artifacts, save local versions, ask a separate agent, inspect PR blockers, edit tracked text files, keep project notes and discover extensions. Use Ctrl/Cmd + semicolon for side chat or Ctrl/Cmd + Shift + period for a quick task.

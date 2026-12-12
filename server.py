@@ -42430,6 +42430,10 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
         path = urllib.parse.urlparse(self.path).path.rstrip("/")
         if self._phone_pin_blocked(path):
             return
+        if path == "/api/session-workspace":
+            from ccc_server import session_workspace
+            session_workspace.handle(self, _known_repo_paths)
+            return
         if path.startswith("/api/browser-voice/"):
             from ccc_server import browser_voice
             browser_voice.handle(self, "POST")

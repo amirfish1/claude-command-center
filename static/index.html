@@ -1473,6 +1473,8 @@
           <button type="button" class="mobile-actions-item" data-simple-action="idea-IDEAS" role="menuitem" hidden><span aria-hidden="true">&#128161;&nbsp;</span>Move to Features</button>
           <button type="button" class="mobile-actions-item" data-simple-action="idea-SMALL-BUGS" role="menuitem" hidden><span aria-hidden="true">&#128027;&nbsp;</span>Move to Small bugs</button>
           <button type="button" class="mobile-actions-item" data-simple-action="codex-handover" id="mobileCodexHandoverItem" role="menuitem" hidden><span aria-hidden="true">&#8599;&nbsp;</span>Hand over to Codex Desktop</button>
+          <button type="button" class="mobile-actions-item" data-act="workspace" data-session-work="Artifacts" role="menuitem">Artifacts &amp; workspace</button>
+          <button type="button" class="mobile-actions-item" data-act="workspace" data-session-work="Side chat" role="menuitem">Side chat</button>
           <button type="button" class="mobile-actions-item" data-simple-action="annotate" role="menuitem"><span aria-hidden="true">&#9873;&nbsp;</span>Annotate</button>
           <button type="button" class="mobile-actions-item" data-simple-action="reload-app" role="menuitem" title="Reload CCC to pick up a new version (a Home Screen app has no browser reload)"><span aria-hidden="true">&#8635;&nbsp;</span>Reload app</button>
           <!-- Text size: one row, menu stays open so several steps take one open. -->
@@ -2071,6 +2073,8 @@
                 <button type="button" class="conv-actions-item" data-act="esc" role="menuitem" hidden>Esc - stop the current reply</button>
                 <button type="button" class="conv-actions-item" data-act="compact" role="menuitem" hidden>Compact conversation</button>
                 <button type="button" class="conv-actions-item" data-act="steer" role="menuitem" hidden>Steer the running turn</button>
+                <button type="button" class="conv-actions-item" data-act="workspace" data-session-work="Artifacts" role="menuitem">Artifacts &amp; workspace</button>
+                <button type="button" class="conv-actions-item" data-act="workspace" data-session-work="Side chat" role="menuitem">Side chat</button>
                 <button type="button" class="conv-actions-item" data-act="attach" role="menuitem">Attach file or photo</button>
                 <button type="button" class="conv-actions-item" data-act="continue" role="menuitem">Continue in new session</button>
                 <div class="conv-actions-heading">Work with other agents</div>
@@ -4507,7 +4511,10 @@
 <script src="/static/conversation-services.js"></script>
 <script src="/static/conversation-views.js"></script>
 <script src="/static/conversation-host.js"></script>
+<link rel="stylesheet" href="/static/session-workspace.css">
+<script src="/static/session-artifacts.js"></script>
 <script src="/static/app.js"></script>
+<script src="/static/session-workspace.js"></script>
 <script src="/static/dashboard-chrome.js"></script>
 <script src="/static/worker-activity.js" defer fetchpriority="low"></script>
 <script src="/static/mobile-ticket-record.js"></script>

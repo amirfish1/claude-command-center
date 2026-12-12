@@ -3309,6 +3309,14 @@
     return result;
   };
   window.cccRenderMarkdown = function (t) { try { return renderMarkdown(t); } catch (_) { return null; } };
+  window.cccWorkspaceContext = function () {
+    const sid = window.cccFrontSessionId();
+    const session = window.currentSession?.id === sid ? window.currentSession : null;
+    const repo = activeConvRepoPath();
+    return { sid, repo, cwd: session?.cwd || repo, engine: session?.engine,
+      input: getConvInputBarForPane(activePaneId())?.querySelector('textarea'),
+      browser: openWebPreviewInRail, select: selectConversation };
+  };
   // Session shown in the active pane; notify.js skips banners for it.
   window.cccFrontSessionId = function () {
     try { return splitState.panes[splitState.activeIndex].conversationId || ''; } catch (_) { return ''; }

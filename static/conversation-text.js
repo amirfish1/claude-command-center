@@ -640,6 +640,20 @@
         out.push(renderDevinSummaryBlock(body));
         continue;
       }
+      // Legacy Claude artifact markup. Keep source inert until Preview is clicked.
+      if (/^\s*<antArtifact\s/i.test(line)) {
+        let end = i;
+        while (end < lines.length && !/<\/antArtifact>/i.test(lines[end])) end++;
+        const match = lines.slice(i, end + 1).join('\n').match(/^\s*<antArtifact\s+([^>]+)>([\s\S]*?)<\/antArtifact>\s*$/i);
+        const type = match?.[1].match(/\btype=["']([^"']+)["']/i)?.[1];
+        const lang = ({ 'application/vnd.ant.react': 'jsx', 'text/html': 'html',
+          'image/svg+xml': 'svg', 'application/vnd.ant.mermaid': 'mermaid' })[type];
+        if (match && typeof lang === 'string') {
+          out.push(renderCodeBlock(match[2], lang));
+          i = end + 1;
+          continue;
+        }
+      }
       // Fenced code block: ```lang\n...code...\n```
       // Runs BEFORE table/header detection so ``` inside code doesn't get
       // misinterpreted as markdown.
@@ -963,6 +977,9 @@
     return (
       '<div class="cb-wrap">' +
         '<div class="cb-head">' + langLabel +
+          (/^(html|svg|jsx|tsx|react)$/i.test(lang) ? '<button type="button" class="sw-preview" data-lang="' +
+            (lang.toLowerCase() === 'react' ? 'jsx' : lang.toLowerCase()) +
+            '" title="Run trusted content in a sandbox. React loads pinned libraries from jsDelivr.">Preview</button>' : '') +
           '<button class="cb-copy" type="button" title="Copy">Copy</button>' +
         '</div>' +
         '<pre class="cb"><code>' + _linkifyEscapedUrls(highlightCode(code, lang)) + '</code></pre>' +
