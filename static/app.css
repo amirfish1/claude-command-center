@@ -9331,7 +9331,7 @@
     pointer-events: auto;
     box-shadow: none;
   }
-  #convList .conv-menu-check-opt {
+  :is(#convList, #sidebarMoreFilters) .conv-menu-check-opt {
     display: inline-flex;
     align-items: center;
     justify-content: flex-start;
@@ -9347,7 +9347,7 @@
     cursor: pointer;
   }
   #convList .conv-menu-check-opt:hover { background: var(--bg-hover, rgba(255,255,255,0.06)); }
-  #convList .conv-menu-check-opt .conv-check {
+  :is(#convList, #sidebarMoreFilters) .conv-menu-check-opt .conv-check {
     display: inline-flex;
     width: 14px;
     justify-content: center;
@@ -34860,7 +34860,7 @@ body.ccc-hide-other-machines .fed-peer-section { display: none !important; }
   }
   #convList .conv-archived-engine-filter.is-menu-row .conv-archived-engine-btn svg,
   #convList .conv-archived-engine-filter.is-menu-row .conv-archived-engine-btn .conv-session-svg { width: 20px; height: 20px; }
-  #convList .conv-menu-check-opt { min-height: 44px; padding: 0 10px; border-radius: 8px; font-size: 15px; gap: 10px; }
+  :is(#convList, #sidebarMoreFilters) .conv-menu-check-opt { min-height: 44px; padding: 0 10px; border-radius: 8px; font-size: 15px; gap: 10px; }
   #convList .conv-other-machines-opt {
     align-items: center;
     gap: 10px;
@@ -37709,4 +37709,75 @@ body.has-start-view #popoutSidePanelBtn { display: none; }
   }
   .conv-pane .conversations-view .assistant-text > :first-child { margin-top: 0; }
   .conv-pane .conversations-view .assistant-text > :last-child { margin-bottom: 0; }
+}
+
+/* Secondary destinations open above the list, outside the scrolling tab strip. */
+.sidebar #convList > .conv-tab-bar:has(.sidebar-destinations) {
+  overflow: visible;
+  flex-wrap: wrap;
+  mask-image: none;
+  padding-inline: 6px;
+  z-index: 15;
+}
+.sidebar-destinations { display: block; flex: 1; }
+.sidebar-destinations > summary.is-current { color: var(--accent); border-bottom-color: var(--accent); }
+.sidebar-destinations:has([data-conv-tab="jobs"] .conv-tab-count) > summary::after {
+  content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--orange, #e99b28);
+}
+.sidebar-engine-chip {
+  margin: 4px 10px;
+  padding: 5px 10px;
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  cursor: pointer;
+}
+.sidebar-destinations > summary { box-sizing: border-box; width: 100%; list-style: none; }
+.sidebar-destinations > summary::-webkit-details-marker { display: none; }
+.sidebar-destination-list {
+  position: absolute;
+  top: 100%;
+  right: 6px;
+  width: min(260px, calc(100% - 12px));
+  max-height: min(55vh, 440px);
+  overflow: auto;
+  display: grid;
+  padding: 5px;
+  box-sizing: border-box;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px #0003;
+}
+#convList .sidebar-destination-list .conv-tab {
+  justify-content: start;
+  flex-wrap: wrap;
+  text-align: left;
+  white-space: normal;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 13px;
+}
+#convList .sidebar-destination-list .conv-tab.is-active { background: var(--surface-2); color: var(--accent); }
+.sidebar-destination-list small { flex-basis: 100%; font-size: 12px; font-weight: 400; color: var(--text-muted); }
+#convList .sidebar-ticket-filter { justify-content: space-between; padding: 6px 10px; }
+#convList .sidebar-ticket-filter select { border-color: var(--border); }
+#convList .conv-archived-section > .conv-archived-tools:has(.conv-archived-overflow[open]) { z-index: 14; }
+
+:is(.conv-archived-overflow-menu, #sidebarMoreFilters) #contextListPreferences > h3 { display: none; }
+.sidebar-engine-options > summary, #contextListPreferences .settings-context-advanced > summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--text);
+  padding: 5px 2px;
+}
+
+#sidebarMoreFilters .conv-menu-check-opt,
+#sidebarMoreFilters .sidebar-engine-options > summary,
+#sidebarMoreFilters #contextListPreferences .settings-context-advanced > summary {
+  font-size: 14px;
+  padding: 11px 8px;
 }

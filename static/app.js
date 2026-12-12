@@ -9971,7 +9971,20 @@
     $convList.addEventListener('click', _handleArchiveEngineFilterClick);
     $convList.addEventListener('mouseover', _handleArchiveEngineFilterHover);
     $convList.addEventListener('mouseout', _handleArchiveEngineFilterHover);
+    // A background refresh can leave focus on the document while a menu is open.
+    document.addEventListener('keydown', ev => {
+      if (ev.key !== 'Escape') return;
+      const menu = $convList.querySelector('.sidebar-destinations[open], .conv-archived-overflow[open]');
+      if (!menu || (ev.target !== document.body && !menu.contains(ev.target))) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      menu.open = false;
+      menu.querySelector('summary').focus();
+    }, true);
     document.addEventListener('click', ev => {
+      for (const menu of $convList.querySelectorAll('.sidebar-destinations[open], .conv-archived-overflow[open]')) {
+        if (!menu.contains(ev.target)) menu.open = false;
+      }
       if (!ev.target.closest?.('.conv-archived-engine-filter')) _closeArchiveEngineFilters();
     }, true); // Close even when the clicked control stops propagation.
     // CCC-1207: the ⋮ menu lives inside #convList's scroll box, so when the
@@ -13148,9 +13161,12 @@
     // Mobile view hides the list's own ⋮ row (phone CSS), so mirror here too.
     const src = (_phoneMenusMQ.matches || isMobileListView())
       && document.querySelector('#convList .conv-archived-overflow-menu');
+    const engineOpen = box.querySelector('.sidebar-engine-options')?.open;
     const mirror = src ? src.cloneNode(true) : null;
     mirror?.querySelectorAll('[data-context-preferences]').forEach(node => node.remove());
     box.innerHTML = mirror ? mirror.innerHTML : '';
+    const engine = box.querySelector('.sidebar-engine-options');
+    if (engine && engineOpen) engine.open = true;
     box.hidden = !src;
     window.cccSettingsContext?.syncList();
   }
@@ -13158,18 +13174,20 @@
     const box = document.getElementById('sidebarMoreFilters');
     if (!box) return;
     box.addEventListener('click', (ev) => {
-      if (ev.target.closest('[data-context-preferences]')) return;
+      if (ev.target.closest('[data-context-preferences], .sidebar-engine-options > summary')) return;
       const src = document.querySelector('#convList .conv-archived-overflow-menu');
       if (!src) return;
+      // A tap on an engine glyph can target SVG <use>, which has no click().
+      const control = ev.target.closest('button, [data-grouping], [data-window]') || ev.target;
       const path = [];
-      for (let n = ev.target; n && n !== box; n = n.parentElement) {
+      for (let n = control; n && n !== box; n = n.parentElement) {
         path.unshift(Array.prototype.indexOf.call(n.parentElement.children, n));
       }
       let orig = src;
       for (const i of path) { orig = orig && orig.children[i]; }
       ev.preventDefault();
       ev.stopPropagation();
-      if (orig) orig.click();
+      orig?.click?.();
       setTimeout(_syncSidebarMoreFilters, 150);
       setTimeout(_syncSidebarMoreFilters, 600);
     });
@@ -28276,8 +28294,7 @@
           + ' aria-label="' + escapeAttr(title) + '" aria-pressed="' + active + '"'
           + ' title="' + escapeAttr(title) + '">' + svg + '</button>';
       };
-      // The engine filter lives in the ⋮ menu as an always-open row of engine
-      // buttons (CCC-283; it used to be a hover-popup icon in the toolbar).
+      // Keep the engine picker behind a labeled disclosure in View.
       // Expand-all lives in its own left-hand slot, separate from the
       // window/engine/grouping group on the right. It only renders when
       // grouped by project with multiple folders, so its own slot can
@@ -28416,12 +28433,13 @@
         + _arcGroupingToggle
         + _arcDenseToggle
         + _arcWindowToggle.replace('class="conv-grouping-toggle conv-window-toggle"', 'class="conv-grouping-toggle conv-window-toggle is-phone-menu-only"')
-        + _arcEngineMenuRow
         + _arcTrackedTableOpt
+        + '<details class="sidebar-engine-options"><summary>Filter by engine'
+        + (_arcEngineFilter ? ' · ' + _arcEngineFilterLabel : '') + '</summary>' + _arcEngineMenuRow + '</details>'
         + _arcOtherMachinesOpt;
       const _arcOverflow = _arcDisplayControls
         ? '<details class="conv-archived-overflow" data-role="archived-overflow" data-sidebar-tab="' + _sidebarTab + '">'
-          + '<summary class="conv-archived-overflow-trigger" aria-label="View options" title="View options">&#8942;</summary>'
+          + '<summary class="conv-archived-overflow-trigger" aria-label="View options" title="View options">View ▾</summary>'
           + '<span class="conv-archived-overflow-menu">' + _arcDisplayControls + '</span>'
           + '</details>'
         : '';
@@ -28505,20 +28523,47 @@
     const _showTicketFilter = _ideaTicketsOn && !_ticketView && _ticketViewRetiredTab(_sidebarTab);
     const _activeTab = _showTicketFilter ? 'alltickets' : _sidebarTab;
     const _ticketFilterHtml = _showTicketFilter
-      ? '<div class="sidebar-ticket-filter"><label for="ticketTypeFilter">Type</label>'
+      ? '<div class="sidebar-ticket-filter"><label for="ticketTypeFilter">Filter tickets</label>'
         + '<select id="ticketTypeFilter">'
         + [['alltickets', 'All tickets'], ['ideas', 'Features only'], ['smallbugs', 'Small bugs only']]
           .map(([key, label]) => '<option value="' + key + '"' + (key === _sidebarTab ? ' selected' : '')
             + '>' + label + '</option>').join('')
         + '</select></div>'
       : '';
-    const _tabBarHtml = '<div class="conv-tab-bar" data-role="conv-tab-bar">'
-      + _tabDefs.map(([k, label, n]) =>
-        '<button type="button" class="conv-tab' + (k === _activeTab ? ' is-active' : '') + '" data-conv-tab="' + k + '"'
+    // Keep the same tab targets for keyboard shortcuts, deep links and badges.
+    // Only session lists belong in the primary switcher.
+    const _destinationNames = {
+      alltickets: 'My work', jobs: 'Scheduled jobs', queues: 'Task queues',
+      archived: 'Other sessions', launchpad: 'Apps', log: 'Activity log',
+    };
+    const _destinationHints = {
+      alltickets: 'Your sessions, features and small bugs',
+      workers: _ticketView ? 'All tickets and worker runs' : 'Follow work delegated to agents',
+      jobs: 'Check schedules and recent runs', queues: 'Manage tickets waiting for workers',
+      archived: 'Find chats and sessions outside your tickets', launchpad: 'Open an app',
+    };
+    const _primaryKeys = ['alltickets', 'workers', 'inprogress', 'coding', 'issues', 'decisions', 'decisions2'];
+    const _mainTabs = _tabDefs.filter(([key]) => _primaryKeys.includes(key));
+    const _moreTabs = _tabDefs.filter(([key]) => !_primaryKeys.includes(key));
+    const _currentMore = _moreTabs.find(([key]) => key === _activeTab);
+    const _navButton = ([k, label, n], secondary) => {
+      const hint = _destinationHints[k];
+      return '<button type="button" class="conv-tab' + (k === _activeTab ? ' is-active' : '') + '" data-conv-tab="' + k + '"'
+        + (k === _activeTab ? ' aria-current="page"' : '')
+        + (hint ? ' title="' + escapeHtml(hint) + '"' : '')
         + (k === 'workers' ? ' data-tour="workers"' : '') + '>'
-        + escapeHtml(simpleLabel(label))
+        + escapeHtml(_destinationNames[k] || simpleLabel(label))
         + (n ? '<span class="conv-tab-count">' + n + '</span>' : '')
-        + '</button>').join('')
+        + (secondary && hint ? '<small>' + escapeHtml(hint) + '</small>' : '')
+        + '</button>';
+    };
+    const _tabBarHtml = '<div class="conv-tab-bar" data-role="conv-tab-bar" role="navigation" aria-label="Workspace">'
+      + _mainTabs.map(tab => _navButton(tab, false)).join('')
+      + (_moreTabs.length ? '<details class="sidebar-destinations"><summary class="conv-tab'
+        + (_currentMore ? ' is-current' : '') + '">'
+        + escapeHtml(_currentMore ? _destinationNames[_activeTab] || _currentMore[1] : 'More')
+        + ' <span aria-hidden="true">▾</span></summary><div class="sidebar-destination-list">'
+        + _moreTabs.map(tab => _navButton(tab, true)).join('') + '</div></details>' : '')
       + '</div>';
     const _tabEmpty = (what) => '<div class="archive-empty-state">No ' + what + '.</div>';
     // The active tab's section always renders EXPANDED — a tab opening
@@ -28578,7 +28623,11 @@
         + escapeHtml(_sidebarLoadNotice || 'Sessions inside collapsed groups stay grouped.') + '</div></div>'
       : '';
     const _searchRowsHtml = _idSearchRowsHtml + _repoSearchRowsHtml + _textSearchRowsHtml;
-    const _convListHtml = _tabBarHtml + _ticketFilterHtml
+    const _engineChip = !_ipSearchActive && _arcEngineFilter && _allTabView
+      ? '<button type="button" class="sidebar-engine-chip" data-archive-engine="' + _arcEngineFilter
+        + '" aria-label="Clear ' + _arcEngineFilterLabel + ' filter">' + _arcEngineFilterLabel + ' ×</button>'
+      : '';
+    const _convListHtml = _tabBarHtml + _ticketFilterHtml + _engineChip
       + (_ipSearchActive ? (_searchRowsHtml || _tabEmpty('matching sessions in this tab')) : _tabBody)
       + _showMoreRowsHtml;
     const _objectsSplitActive = !_ipSearchActive && _sidebarTab === 'inprogress' && _shouldGroupByObjects;
@@ -28703,6 +28752,7 @@
       : null;
     const _currentSessionsScrollTop = _currentSessionsScrollBefore ? _currentSessionsScrollBefore.scrollTop : 0;
     const _projectTreeScrollTop = _projectTreeScrollBefore ? _projectTreeScrollBefore.scrollTop : 0;
+    const _openDestinations = $convList.querySelector('.sidebar-destinations[open]');
     const _openViewOptions = $convList.querySelector('[data-role="archived-overflow"][open]');
     const _viewOptionsHadFocus = _openViewOptions?.contains(_activeEl);
     _parkSharedQueuePanelForSidebarRender();
@@ -28716,6 +28766,9 @@
       const viewOptions = $convList.querySelector('[data-role="archived-overflow"]');
       if (viewOptions) {
         viewOptions.open = true;
+        if (_openViewOptions.querySelector('.sidebar-engine-options[open]')) {
+          viewOptions.querySelector('.sidebar-engine-options').open = true;
+        }
         window.cccSettingsContext?.syncList();
         if (_viewOptionsHadFocus) {
           const focused = viewOptions.contains(_activeEl) ? _activeEl
@@ -29887,6 +29940,7 @@
       ticketFilter.addEventListener('change', () => {
         if (typeof _mobileLastSessionTab !== 'undefined') _mobileLastSessionTab = ticketFilter.value;
         window.CCCNavigation.setTab(ticketFilter.value);
+        $convList.scrollTop = 0;
         renderArchiveList(document.getElementById('convSearch')?.value || '', { force: true });
       });
       if (_activeEl?.id === 'ticketTypeFilter') ticketFilter.focus({ preventScroll: true });
@@ -29894,10 +29948,21 @@
     // Sidebar tab bar (CCC-85): switch the visible section.
     const $convTabBar = $convList.querySelector('[data-role="conv-tab-bar"]');
     if ($convTabBar) {
+      const more = $convTabBar.querySelector('.sidebar-destinations');
+      if (more && _openDestinations && _openDestinations.dataset.tab === _sidebarTab) {
+        more.open = true;
+        if (_openDestinations.contains(_activeEl)) {
+          const key = _activeEl.dataset.convTab;
+          (key ? more.querySelector('[data-conv-tab="' + key + '"]') : more.querySelector('summary'))?.focus({ preventScroll: true });
+        }
+      }
+      if (more) more.dataset.tab = _sidebarTab;
       $convTabBar.addEventListener('click', (ev) => {
         const tab = ev.target.closest('[data-conv-tab]');
         if (!tab) return;
         ev.stopPropagation();
+        if (more) more.open = false;
+        $convList.scrollTop = 0;
         const nextTab = tab.getAttribute('data-conv-tab');
         if (nextTab === 'queues') {
           try {

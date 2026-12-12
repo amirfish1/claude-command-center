@@ -45,6 +45,8 @@ body{display:block;margin:0;overflow:auto}.fixture-header{display:flex;gap:12px;
 @media(max-width:1200px){.fixture-grid{display:block}.fixture-sidebar{width:100%}.fixture-main{padding:12px}#convList .conv-archived-tools{display:flex!important}}
 </style></head><body><header class="fixture-header"></header><div class="fixture-grid"><aside class="fixture-sidebar"><div id="convList"></div></aside><main class="fixture-main"><div id="convSplit"></div><div id="queueParking"></div></main></div><div class="fixture-dormant"></div>
 <script src="/sidebar-navigation.js"></script><script>
+function newUserPreviewOn(){return false;}
+function _syncPortableRailAwayLabels(){}
 const parsed=new DOMParser().parseFromString(${encoded},'text/html');
 document.body.append(parsed.getElementById('settingsModal'));
 const header=document.querySelector('.fixture-header');header.append(parsed.getElementById('settingsBtn'),parsed.getElementById('sidebarMoreBtn').closest('.sh-more-wrap'));
@@ -183,7 +185,7 @@ for(const width of [1440,390]){
   assert.equal(await page.$$eval('#settingsGhIssuesToggle',els=>els.length),1);
   assert.equal(await page.$eval('#settingsGhIssuesToggle',el=>!!el.closest(innerWidth<=1200?'#sidebarMoreFilters':'.conv-archived-overflow-menu')),true);
   await page.screenshot({path:path.join(scratch,`list-${width}.png`)});
-  await page.click('#contextListPreferences > button.settings-action-btn');
+  await page.click('#contextListPreferences [data-reset-list]');
   assert.deepEqual(await page.evaluate(()=>['ccc-view-gh','ccc-separate-tabs','ccc-chips-mode'].map(key=>localStorage.getItem(key))),[null,null,null]);
  });
  test(`reader text size and reset operate in reader actions at ${width}px`,async t=>{
@@ -210,7 +212,13 @@ for(const width of [1440,390]){
   await page.keyboard.press('Escape');
   assert.equal(await page.evaluate(()=>innerWidth<=1200?document.activeElement.id==='sidebarMoreBtn':document.activeElement.matches('.conv-archived-overflow summary')),true);
   await listMenu(page);
-  await page.click(width<=1200?'#sidebarMoreFilters [data-native-view]':'#convList [data-native-view]');
+  if (width <= 1200) {
+    // A tap may land on an SVG child of the mirrored button.
+    await page.evaluate(() => {
+      document.querySelector('#sidebarMoreFilters [data-native-view]').innerHTML = '<svg><use/></svg>';
+      document.querySelector('#sidebarMoreFilters use').dispatchEvent(new MouseEvent('click', {bubbles: true}));
+    });
+  } else await page.click('#convList [data-native-view]');
   assert.equal(await page.evaluate(()=>document.body.dataset.nativeView),'clicked');
  });
  test(`repositories page lists every repository with avatar mode and inline actions at ${width}px`,async t=>{

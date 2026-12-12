@@ -278,6 +278,9 @@ test('All stays selected for both ticket filters and Workers has no filter', () 
       _jobsTabCount: () => 0, _uxqHealthCache: null, portableRailTabKeys: () => [],
       ff: () => false, window: {}, escapeHtml: String, simpleLabel: String,
     });
+    assert.match(bar, /My work/);
+    assert.match(bar, /sidebar-destinations[\s\S]*More[\s\S]*Task queues/);
+    assert.doesNotMatch(bar.split('sidebar-destinations')[0], /data-conv-tab="queues"/);
     assert.doesNotMatch(bar, /data-conv-tab="(ideas|smallbugs)"/);
     if (key === 'workers') assert.equal(filter, '');
     else {

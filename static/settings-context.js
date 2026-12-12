@@ -165,7 +165,7 @@
       #settingsModalFontSlot .font-size-controls {display:flex!important}
       #settingsModalFontSlot p {flex-basis:100%;margin:0;color:var(--text-muted);font-size:12px}
       [data-context-singleton][hidden] {display:none!important}
-      #convList .conv-archived-overflow-menu {width:min(340px,calc(100vw - 16px));min-width:0;max-width:calc(100vw - 16px);max-height:70vh;overflow-y:auto;overscroll-behavior:contain}
+      #convList .conv-archived-overflow-menu {width:min(300px,calc(100cqi - 16px));min-width:0;max-width:calc(100vw - 16px);max-height:52vh;overflow-y:auto;overscroll-behavior:contain}
       [data-context-preferences] .settings-segmented {flex-wrap:wrap}
       #settingsPane [data-settings-context] {max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;box-sizing:border-box;text-align:left}
       #settingsPane .settings-context-home {display:block}
@@ -203,12 +203,9 @@
     list = singleton(make('section'), 'contextListPreferences');
     list.setAttribute('aria-label', 'List presentation · This browser'); list.append(make('h3', 'List presentation · This browser'));
     const chipRow = document.querySelector('[data-segmented-group="chips"]')?.closest('.settings-row');
-    if (chipRow) list.append(chipRow);
-    // The everyday surface of this card is the chips picker; the GitHub-issues
-    // and separate-tabs toggles plus the reset button are advanced reshaping
-    // of the list, so they live under a collapsed "Advanced" disclosure.
     advanced = make('details'); advanced.className = 'settings-context-advanced';
-    advanced.append(make('summary', 'Advanced'));
+    advanced.append(make('summary', 'List settings'));
+    if (chipRow) advanced.append(chipRow);
     for (const id of ['settingsGhIssuesToggle', 'settingsSeparateTabsToggle']) { const element = row(id); if (element) {
       const description = element.querySelector('.settings-row-desc');
       if (description) description.textContent = id === 'settingsGhIssuesToggle' ? 'Include GitHub issues in the session list.' : 'Show Issues and Queues tabs instead of Coding and Workers.';
@@ -282,7 +279,7 @@
         event.preventDefault(); event.stopPropagation(); get('sidebarMoreMenu').hidden = true;
         get('sidebarMoreBtn').setAttribute('aria-expanded', 'false'); get('sidebarMoreBtn').focus(); return;
       }
-      const details = event.target.closest('details[open]');
+      const details = list.contains(event.target) ? list.closest('details[open]') : event.target.closest('details[open]');
       if (details && (details === branding || details.contains(reader) || details.contains(list))) {
         event.preventDefault(); event.stopPropagation(); details.open = false; details.querySelector('summary')?.focus();
       }
