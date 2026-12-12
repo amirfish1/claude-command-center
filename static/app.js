@@ -28420,7 +28420,7 @@
         + _arcTrackedTableOpt
         + _arcOtherMachinesOpt;
       const _arcOverflow = _arcDisplayControls
-        ? '<details class="conv-archived-overflow" data-role="archived-overflow">'
+        ? '<details class="conv-archived-overflow" data-role="archived-overflow" data-sidebar-tab="' + _sidebarTab + '">'
           + '<summary class="conv-archived-overflow-trigger" aria-label="View options" title="View options">&#8942;</summary>'
           + '<span class="conv-archived-overflow-menu">' + _arcDisplayControls + '</span>'
           + '</details>'
@@ -28694,11 +28694,28 @@
       : null;
     const _currentSessionsScrollTop = _currentSessionsScrollBefore ? _currentSessionsScrollBefore.scrollTop : 0;
     const _projectTreeScrollTop = _projectTreeScrollBefore ? _projectTreeScrollBefore.scrollTop : 0;
+    const _openViewOptions = $convList.querySelector('[data-role="archived-overflow"][open]');
+    const _viewOptionsHadFocus = _openViewOptions?.contains(_activeEl);
     _parkSharedQueuePanelForSidebarRender();
     _parkPortableRailPanes();
     _readTiming?.mark('before_dom');
     $convList.innerHTML = _convListHtml;
     _readTiming?.mark('dom');
+    // Background updates rebuild the toolbar along with the rows. Keep its
+    // disclosure open on the same tab so the user can finish using it.
+    if (_openViewOptions?.dataset.sidebarTab === _sidebarTab) {
+      const viewOptions = $convList.querySelector('[data-role="archived-overflow"]');
+      if (viewOptions) {
+        viewOptions.open = true;
+        window.cccSettingsContext?.syncList();
+        if (_viewOptionsHadFocus) {
+          const focused = viewOptions.contains(_activeEl) ? _activeEl
+            : Array.from(viewOptions.querySelectorAll('button, summary'))
+              .find(option => option.isEqualNode(_activeEl)) || viewOptions.querySelector('summary');
+          focused?.focus({ preventScroll: true });
+        }
+      }
+    }
     try { if (typeof _dedupeFamilyNestRows === 'function') _dedupeFamilyNestRows($convList); } catch (_) {}
     _convListRenderVersion++;
     // Re-apply decorator overlays in the SAME task, before the first paint of

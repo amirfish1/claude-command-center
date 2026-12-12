@@ -1,0 +1,1 @@
+- Keep the session sidebar’s View options menu open while the session list refreshes.
