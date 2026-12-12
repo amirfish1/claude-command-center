@@ -19,17 +19,23 @@ const css = fs.readFileSync(path.join(root, 'static/app.css'), 'utf8');
 const rows = Array.from({length:45}, (_, i) => `<div class="test-row">Session ${i + 1}</div>`).join('');
 const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/app.css"><style>
-body {display:block;padding:0} .sidebar {width:100%;height:100dvh;max-width:none;overflow:hidden;display:flex;flex-direction:column}
+body {display:block;padding:0} .sidebar {width:100%;height:var(--app-vh, 100dvh);max-width:none;overflow:hidden;display:flex;flex-direction:column}
 #convListPanel {flex:1;min-height:0;display:flex;flex-direction:column} .test-row {padding:20px;border-bottom:1px solid var(--border)}
-</style><div class="sidebar"><div class="sidebar-header">
+</style><body class="has-mobile-bottom-nav"><div class="sidebar"><div class="sidebar-header">
 <div class="sidebar-header-brand"><div class="sh-title-row"><a class="sh-title-link"><span class="sh-title-main">Claude Command Center</span></a></div></div>
 <div class="mobile-home-status"><div id="localCiMobileList"><button class="local-ci-mobile-toggle" aria-expanded="false">CI: checks passing</button></div></div>
 <div class="worker-activity-line"><span>Workers: 2 live</span></div></div>
-<div class="new-session-panel"><button class="new-session-btn" id="sidebarNewBtn">+ New session</button><button id="sidebarSearchBtn">Search sessions</button><input id="convSearch" aria-label="Search sessions"></div>
+<div class="new-session-panel"><div class="new-session-primary-row">
+<button class="new-session-btn" id="sidebarNewBtn">+ New session</button><button id="sidebarSearchBtn">Search sessions</button>
+<div class="search-wrap" id="sidebarSearchField"><input id="convSearch" class="conv-search-input" aria-label="Search sessions"></div></div></div>
 <div id="convListPanel" class="conv-list-panel"><div class="today-tray" id="todayTray" hidden></div>
 <div class="conv-ptr" id="convPtr" hidden></div>
 <div class="log-list" id="convList" style="overflow-y:auto;flex:1;min-height:0;max-height:none;">${rows}</div></div></div>
-<script>document.querySelector('#sidebarNewBtn').onclick=()=>window.newClicks=(window.newClicks||0)+1;</script>
+<nav id="mobileBottomNav" class="mobile-bottom-nav" aria-label="Main"><button class="mobile-nav-btn">All</button></nav>
+<script>
+document.querySelector('#sidebarNewBtn').onclick=()=>window.newClicks=(window.newClicks||0)+1;
+document.querySelector('#sidebarSearchBtn').onclick=(event) => event.currentTarget.parentElement.classList.add('is-search-open');
+</script>
 <script>${controller}</script>`;
 
 (async () => {
@@ -65,7 +71,7 @@ body {display:block;padding:0} .sidebar {width:100%;height:100dvh;max-width:none
         travel:Math.ceil(document.querySelector('.new-session-panel').getBoundingClientRect().bottom - document.querySelector('.sidebar-header-brand').getBoundingClientRect().bottom)};
     });
     for (const width of [390, 320, 768]) {
-      await page.setViewport({width, height:844});
+      await page.setViewport({width, height:844, hasTouch:true});
       await page.goto(url, {waitUntil:'load'});
       await page.waitForFunction(() => document.body.classList.contains('mobile-home-scrollaway'));
       await frame();
@@ -158,6 +164,32 @@ body {display:block;padding:0} .sidebar {width:100%;height:100dvh;max-width:none
     await page.evaluate(() => { document.querySelector('.mobile-home-status').style.height = '90px'; });
     await page.waitForFunction(h => parseFloat(getComputedStyle(document.querySelector('#convList'), '::before').height) > h + 20, {}, before.spacer);
     assert.equal((await geometry()).scrollTop, 0, 'new header space stays visible at the top');
+
+    // A short keyboard viewport leaves room for rows and keeps them stable
+    // when tapping a result moves focus away from the search field.
+    await page.evaluate(() => {
+      document.querySelector('#sidebarSearchBtn').click();
+      document.querySelector('#convSearch').focus();
+      document.documentElement.style.setProperty('--app-vh', '320px');
+      document.documentElement.classList.add('ccc-software-keyboard-open');
+    });
+    await page.waitForFunction(() => !document.body.classList.contains('mobile-home-scrollaway'));
+    const compact = await geometry();
+    assert.ok(compact.clientHeight >= 200);
+    assert.equal(await page.$eval('#mobileBottomNav', el => el.offsetHeight), 0);
+    await scroll(90);
+    assert.ok(await page.$eval('#convSearch', el => el.matches(':focus')));
+    const rowTop = (await geometry()).row.top;
+    await page.$eval('#convSearch', el => el.blur());
+    await frame();
+    assert.equal((await geometry()).row.top, rowTop);
+    await page.evaluate(() => {
+      document.documentElement.style.removeProperty('--app-vh');
+      document.documentElement.classList.remove('ccc-software-keyboard-open');
+    });
+    await page.waitForFunction(() => document.body.classList.contains('mobile-home-scrollaway'));
+    assert.ok(await page.$eval('#mobileBottomNav', el => el.offsetHeight > 0));
+
     // Opening a session or widening to desktop restores the normal layout.
     await page.evaluate(() => document.body.classList.add('mobile-show-main'));
     await page.waitForFunction(() => !document.body.classList.contains('mobile-home-scrollaway'));

@@ -35901,6 +35901,21 @@ body.has-mobile-bottom-nav .pwa-install-banner {
     min-width: 0;
   }
   .sidebar .new-session-primary-row.is-search-open .conv-search-input { width: 100%; }
+
+  /* Make room for results when the keyboard shortens the session list.
+     Use the open field until the viewport grows again so tapping a result
+     or the Clear button can blur the input without moving the tap target. */
+  html.ccc-software-keyboard-open body:not(.ccc-simple-mode, .mobile-show-main):has(.is-search-open > #sidebarSearchField)
+    :is(.sidebar > .sidebar-header, .sidebar > .sidebar-footer, #mobileBottomNav,
+        .new-session-primary-row > :not(#sidebarSearchField, #sidebarSearchBtn)) {
+    display: none !important;
+  }
+  html.ccc-software-keyboard-open .new-session-primary-row.is-search-open > #sidebarSearchField {
+    flex: 1 1 0;
+  }
+  html.ccc-software-keyboard-open body:has(.is-search-open > #sidebarSearchField) #convList {
+    padding-bottom: 0;
+  }
 }
 
 /* Keep the sidebar toggle beside its divider, outside the wrapping actions. */

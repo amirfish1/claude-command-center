@@ -5,6 +5,9 @@
   if (!sidebar || !title) return;
   const query = matchMedia('(max-width: 1200px) and (pointer: coarse), (max-width: 700px)');
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const searchRow = sidebar.querySelector('.new-session-primary-row');
+  const keyboardSearch = () => document.documentElement.classList.contains('ccc-software-keyboard-open')
+    && searchRow?.matches('.is-search-open:has(> #sidebarSearchField)');
   let folds = [];
   let progress = 0;
   const bands = () => [sidebar.querySelector('.mobile-home-status'), sidebar.querySelector('.worker-activity-line'), sidebar.querySelector(':scope > .new-session-panel')].filter(Boolean);
@@ -128,7 +131,7 @@
   }
   sidebar.addEventListener('scroll', event => {
     if (!query.matches || document.body.classList.contains('mobile-show-main')) return;
-    if (document.body.classList.contains('mobile-home-scrollaway')) return;
+    if (document.body.classList.contains('mobile-home-scrollaway') || keyboardSearch()) return;
     const scroller = event.target;
     if (!scroller.matches('#convList, #simpleHome, #simpleHistory, .conv-archived-list, [data-role="current-sessions-scroll"], .fq-recent-rows')) return;
     if (document.activeElement?.matches('input,textarea,select')) return;
@@ -175,7 +178,7 @@
     sidebar.querySelector('.sidebar-header .worker-activity-line'),
     sidebar.querySelector(':scope > .new-session-panel')].filter(el => el && el.getClientRects().length);
   const wanted = () => query.matches && !body.classList.contains('mobile-show-main')
-    && !body.classList.contains('ccc-simple-mode') && panel.getClientRects().length > 0
+    && !body.classList.contains('ccc-simple-mode') && !keyboardSearch() && panel.getClientRects().length > 0
     && document.getElementById('todayTray')?.hidden !== false;
   const leave = () => {
     body.classList.remove('mobile-home-scrollaway');
@@ -262,14 +265,18 @@
   // Only view switches matter; other body classes change often and a
   // remeasure mid-flick would end the momentum this mode protects.
   const viewKey = () => query.matches
-    ? [body.classList.contains('mobile-show-main'), body.classList.contains('ccc-simple-mode'), panel.getClientRects().length > 0].join()
+    ? [body.classList.contains('mobile-show-main'), body.classList.contains('ccc-simple-mode'), keyboardSearch(), panel.getClientRects().length > 0].join()
     : '';
   let lastViewKey = viewKey();
-  new MutationObserver(() => {
+  const viewChanges = new MutationObserver(() => {
     if (measuring) return;
     const key = viewKey();
     if (key !== lastViewKey) { lastViewKey = key; remeasure(); }
-  }).observe(body, {attributes:true, attributeFilter:['class']});
+  });
+  const viewAttributes = {attributes:true, attributeFilter:['class']};
+  viewChanges.observe(body, viewAttributes);
+  viewChanges.observe(document.documentElement, viewAttributes);
+  if (searchRow) viewChanges.observe(searchRow, viewAttributes);
   const header = sidebar.querySelector('.sidebar-header');
   if (header) new MutationObserver(remeasure).observe(header, {childList:true});
   const tray = document.getElementById('todayTray');
