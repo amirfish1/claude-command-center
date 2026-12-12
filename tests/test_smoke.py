@@ -13143,7 +13143,7 @@ class TestRepoContextHelpers(unittest.TestCase):
 
         def fake_request(method, params=None, timeout=20):
             self.assertEqual(method, "thread/read")
-            self.assertEqual(params, {"threadId": sid, "includeTurns": True})
+            self.assertEqual(params, {"threadId": sid, "includeTurns": False})
             return {
                 "result": {
                     "thread": {

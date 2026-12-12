@@ -5999,9 +5999,11 @@ def _codex_app_server_thread_is_active(session_id, *, start_if_needed=False):
         if not start_if_needed or _core._ensure_codex_app_server() is None:
             return False
     try:
+        # Never ask for the whole history here: a long thread serializes to
+        # tens of MB, and polling it starves every other app-server request.
         resumed = _core._codex_app_server_request(
             "thread/read",
-            {"threadId": session_id, "includeTurns": True},
+            {"threadId": session_id, "includeTurns": False},
             timeout=5,
         )
     except Exception:
@@ -6012,6 +6014,21 @@ def _codex_app_server_thread_is_active(session_id, *, start_if_needed=False):
         return bool(state.get("active_turn_id") or str(state.get("status") or "").lower() == "active")
     thread = ((resumed.get("result") or {}).get("thread") or {})
     status = ((thread.get("status") or {}).get("type") or "").lower()
+    if status != "active":
+        try:
+            page = _core._codex_app_server_request(
+                "thread/turns/list",
+                {"threadId": session_id, "limit": 1, "sortDirection": "desc"},
+                timeout=5,
+            )
+        except Exception:
+            page = None
+        if page is not None and _core._codex_response_succeeded(page):
+            thread = dict(thread, turns=(page.get("result") or {}).get("data") or [])
+        elif status != "idle":
+            state = _core._codex_app_server_thread_state(session_id)
+            if state.get("active_turn_id") or str(state.get("status") or "").lower() == "active":
+                return True
     if status == "active" or bool(_codex_latest_active_turn(thread)):
         return True
     if status != "idle":

@@ -1,0 +1,1 @@
+- Codex messages and new Codex sessions no longer stall when one conversation grows very long: the busy check now reads only the thread status and latest turn, not the whole history.
