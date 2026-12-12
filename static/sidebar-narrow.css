@@ -31,7 +31,7 @@
 
 /* Tabs: tighter, and a soft right edge so a clipped tab reads as "scroll". */
 .sidebar.is-narrow #convList { padding-inline: 8px; }
-.sidebar.is-narrow #convList .conv-tab-bar {
+.sidebar.is-narrow #convList .conv-tab-bar:not(:has(.sidebar-destinations)) {
   padding-right: 22px;
   -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent);
   mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent);

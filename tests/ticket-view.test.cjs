@@ -297,3 +297,19 @@ test('the ticket filter follows its destination, including merged Workers', () =
     }
   }
 });
+
+test('client sessions appear directly in More and identify the filtered destination', () => {
+  const render = slice('  function _ticketViewRetiredTab(', '  function setTicketView(')
+    + slice('    const _tabDefs = _ticketView', '    const _tabEmpty =') + '\n_tabBarHtml';
+  for (const hasClients of [true, false]) {
+    const bar = vm.runInNewContext(render, {
+      _sidebarTab: 'archived', _ticketView: false, _ideaTicketsOn: true, _otherTabDef: ['archived', 'Other', 1],
+      _sidebarLanes: {hasClients, counts: {}}, _otherTabCount: 1, _arcEngineFilter: 'eve',
+      _jobsTabCount: () => 0, _uxqHealthCache: null, portableRailTabKeys: () => [],
+      ff: () => false, window: {}, escapeHtml: String, simpleLabel: String,
+    });
+    assert.equal(bar.includes('data-conv-tab="clients"'), hasClients);
+    assert.equal(bar.includes('is-current">Client sessions'), hasClients);
+    assert.match(bar, /data-conv-tab="archived"/);
+  }
+});

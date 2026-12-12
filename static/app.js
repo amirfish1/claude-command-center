@@ -23089,9 +23089,11 @@
     // Badges describe the whole filtered archive, before the selected tab
     // chooses which rows to mount. Ticket tabs count distinct open tickets.
     const tickets = {alltickets: new Set(), ideas: new Set(), smallbugs: new Set()};
-    let workers = 0;
+    let workers = 0, hasClients = false;
     for (const row of rows) {
-      if (!sessionAllowed(row) || row.trashed || !_archiveEngineAllowsRow(row, engineFilter)
+      if (!sessionAllowed(row) || row.trashed) continue;
+      if (row.source === 'eve' || row.engine === 'eve') hasClients = true;
+      if (!_archiveEngineAllowsRow(row, engineFilter)
           || !_archiveWindowAllowsRow(row, windowCutoff)) continue;
       const lane = laneFor(row);
       const inTickets = _ideaTicketsOn && ticketViewLane(row, lane);
@@ -23105,7 +23107,7 @@
     }
     return { counts: {alltickets: tickets.alltickets.size, ideas: tickets.ideas.size,
       smallbugs: tickets.smallbugs.size, workers, coding: codingCount}, sessionId: _allTabSessionId, parentId: _allTabParentId,
-      byId: _allTabById, laneFor, ticketFor: _ideaTicketFor, parentIds, workerSessionIds: _wtWorkerSessionIds,
+      hasClients, byId: _allTabById, laneFor, ticketFor: _ideaTicketFor, parentIds, workerSessionIds: _wtWorkerSessionIds,
       ideaTicketsOn: _ideaTicketsOn, ticketlessInAll, ticketView, ticketViewLane, otherLane, explicitlyOther, matches,
       // Ticket view: the owner's own tickets share the page with the worker
       // fleet, so a busy queue cannot push a Features ticket off it.
@@ -28317,7 +28319,8 @@
     // The selected category narrows the rendered lane while navigation stays put.
     const _showTicketFilter = _ideaTicketsOn && (_ticketViewRetiredTab(_sidebarTab)
       || (_ticketView && _sidebarTab === 'workers'));
-    const _activeTab = _showTicketFilter ? (_ticketView ? 'workers' : 'alltickets') : _sidebarTab;
+    const clientDestination = _sidebarLanes.hasClients && _sidebarTab === 'archived' && _arcEngineFilter === 'eve';
+    const _activeTab = clientDestination ? 'clients' : _showTicketFilter ? (_ticketView ? 'workers' : 'alltickets') : _sidebarTab;
     const _selectedCategory = _sidebarTab === 'workers' ? 'alltickets' : _sidebarTab;
     const _ticketFilterHtml = _showTicketFilter
       ? '<div class="sidebar-ticket-filter"><label for="ticketTypeFilter">Filter by type</label>'
@@ -28337,11 +28340,13 @@
       alltickets: 'Your sessions, features and small bugs',
       workers: _ticketView ? 'All tickets and worker runs' : 'Follow work delegated to agents',
       jobs: 'Check schedules and recent runs', queues: 'Manage tickets waiting for workers',
+      clients: 'Open client chats and send private notes',
       archived: 'Find chats and sessions outside your tickets', launchpad: 'Open an app',
     };
     const _primaryKeys = ['alltickets', 'workers', 'inprogress', 'coding', 'issues', 'decisions', 'decisions2'];
     const _mainTabs = _tabDefs.filter(([key]) => _primaryKeys.includes(key));
     const _moreTabs = _tabDefs.filter(([key]) => !_primaryKeys.includes(key));
+    if (_sidebarLanes.hasClients) _moreTabs.unshift(['clients', 'Client sessions']);
     const _currentMore = _moreTabs.find(([key]) => key === _activeTab);
     const _navButton = ([k, label, n], secondary) => {
       const hint = _destinationHints[k];
@@ -29785,7 +29790,14 @@
         ev.stopPropagation();
         if (more) more.open = false;
         $convList.scrollTop = 0;
-        const nextTab = tab.getAttribute('data-conv-tab');
+        const destination = tab.getAttribute('data-conv-tab');
+        const nextTab = destination === 'clients' ? 'archived' : destination;
+        try {
+          if (destination === 'clients') localStorage.setItem(ARCHIVE_ENGINE_FILTER_KEY, 'eve');
+          else if (destination === 'archived' && localStorage.getItem(ARCHIVE_ENGINE_FILTER_KEY) === 'eve') {
+            localStorage.removeItem(ARCHIVE_ENGINE_FILTER_KEY);
+          }
+        } catch (_) {}
         if (nextTab === 'queues') {
           try {
             const cur = window.CCCNavigation.getTab();
