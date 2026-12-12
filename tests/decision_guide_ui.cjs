@@ -258,6 +258,17 @@ const summary = (state, text=exact, aid=answerId) => ({answer_id:aid, state, tex
       setHandler(req=>reply(req,'accepted')); await click('Send saved answer'); await idle();
       assert.equal(posts.length,1); assert.equal(posts[0].url,'/api/decision-inbox/answers/send');
     });
+    await fixture('GitHub plan gates show CLI guidance and disable generic answer retries',async ({page,model,refresh,posts,click,idle,wait})=>{
+      const ordinary = {...base,adapter:'watchtower-github',reply_supported:true};
+      model.requests=[ordinary]; await refresh();
+      await page.type('textarea',exact); await click('Send'); await idle();
+      const guidance = 'Run wt plan decide TASK-1 --accept or wt plan decide TASK-1 --retry.';
+      model.requests=[{...ordinary,reply_supported:false,can_answer:false,answer_unavailable_reason:guidance}];
+      await refresh(); await wait(guidance);
+      assert.equal(await page.$eval('#answerFields',el=>el.hidden),true);
+      assert.equal(await page.$eval('#recovery button',el=>el.disabled),true);
+      assert.equal(posts.length,1);
+    });
     await fixture('lost-record same-key replay survives unavailable and withdrawn source, without sending',async ({page,model,posts,click,idle,load,refresh,setHandler,reply,wait})=>{
       await page.type('textarea',exact); await click('Send'); await idle();
       model.source_current=false; model.requests=[{...base,status:'withdrawn',revision:5,can_answer:false}];

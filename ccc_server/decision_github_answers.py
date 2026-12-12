@@ -12,11 +12,11 @@ import uuid
 from ccc_server.decision_requests import github_requests
 
 
-def _still_waiting(ticket, row):
-    return (isinstance(ticket, dict) and ticket.get('needs_input') is True
-            and github_requests([ticket]) != []
-            and str(ticket.get('blocked_at') or '') == row['generation']
-            and str(ticket.get('block_question') or '').strip() == row['body'])
+def _matching_live_wait(ticket, row):
+    if not isinstance(ticket, dict) or ticket.get('needs_input') is not True:
+        return None
+    return next((live for live in github_requests([ticket])
+                 if live['request_id'] == row['request_id'] and live['body'] == row['body']), None)
 
 
 def answer_github_wait(body, tickets, *, executable, runner=subprocess.run):
@@ -31,6 +31,8 @@ def answer_github_wait(body, tickets, *, executable, runner=subprocess.run):
     row = next((r for r in github_requests(tickets) if r['request_id'] == request_id), None)
     if row is None:
         return None
+    if not row['reply_supported']:
+        return {'ok': False, 'error': 'unsupported'}, 409
     text, key = data.get('text'), data.get('idempotency_key')
     if (not isinstance(text, str) or not text.strip() or not isinstance(key, str) or not key
             or data.get('expected_revision') != row['revision']):
@@ -44,8 +46,11 @@ def answer_github_wait(body, tickets, *, executable, runner=subprocess.run):
         ticket = json.loads(found.stdout) if found.returncode == 0 else None
     except (OSError, ValueError, subprocess.SubprocessError):
         return {'ok': False, 'error': 'source_unavailable'}, 503
-    if not _still_waiting(ticket, row):
+    live = _matching_live_wait(ticket, row)
+    if live is None:
         return {'ok': False, 'error': 'conflict'}, 409
+    if not live['reply_supported']:
+        return {'ok': False, 'error': 'unsupported'}, 409
     try:
         answered = runner([executable, 'answer', '--by', 'human', '--', ref, text],
                           capture_output=True, text=True, timeout=60)

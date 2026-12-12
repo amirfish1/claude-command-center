@@ -59,9 +59,10 @@
   function current() { return rows.find(row => row.request_id === state.selected) || state.snapshots[state.selected]; }
   function openRows() { return rows.filter(row => row.status === 'open' && row.kind === 'question' && !state.closed[row.request_id]
     && state.entries[row.request_id]?.saved?.state !== 'accepted' && row.answer?.state !== 'accepted'); }
-  function supported(row) { return row?.adapter === 'watchtower-block' || row?.adapter === 'watchtower-github' || (row?.adapter === 'session-question' && row.reply_supported === true); }
+  function supported(row) { return row?.adapter === 'watchtower-block' || (row?.adapter === 'watchtower-github' && row.reply_supported !== false) || (row?.adapter === 'session-question' && row.reply_supported === true); }
   function currentSource(row) { return row?.source_current === true || model?.source_current === true; }
   function gate(row) {
+    if (row?.adapter === 'watchtower-github' && !supported(row)) return row.answer_unavailable_reason;
     if (!storageReady) return 'Session storage is unavailable or unreadable. Answers are blocked to protect recovery.';
     if (!model || readError || !currentSource(row)) return 'Could not confirm this list is current. Use Try again before answering.';
     if (model.answers_enabled !== true) return 'Source answers are not enabled. This question is read-only.';
@@ -72,6 +73,7 @@
     return '';
   }
   function frozenGate(action, row) {
+    if (row?.adapter === 'watchtower-github' && !supported(row)) return row.answer_unavailable_reason;
     if (!storageReady) return 'Session storage is unavailable or unreadable. Recovery is blocked to protect the frozen answer.';
     if (model?.answers_enabled !== true) return 'Source answers are not enabled. This question is read-only.';
     // The immutable key is replayed before backend freshness checks. A save retry

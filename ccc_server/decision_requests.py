@@ -6,6 +6,7 @@ the last observed questions visible and never becomes a verified empty inbox.
 """
 import json
 import re
+import shlex
 import sqlite3
 import uuid
 from datetime import datetime, timezone
@@ -113,6 +114,18 @@ def read_requests(database, *, answers_enabled=False, source_current=False):
         connection.close()
 
 
+def _plan_decision_instructions(item, ref):
+    origin = item.get('block_origin')
+    plan = item.get('plan')
+    if origin != 'plan_gate' and (origin or not isinstance(plan, dict) or plan.get('status') != 'blocked'):
+        return ''
+    command = f'wt plan decide {shlex.quote(ref)}'
+    group = item.get('group')
+    if isinstance(group, dict) and group.get('role') == 'parent':
+        command += f" --mv {shlex.quote(str(group.get('membership_version') or 0))}"
+    return f'Plan decision required in WatchTower. Run {command} --accept or {command} --retry.'
+
+
 def github_requests(tickets, *, answers_enabled=False):
     """Owner waits on GitHub-backed tickets, which the local export can't see.
 
@@ -127,15 +140,19 @@ def github_requests(tickets, *, answers_enabled=False):
             continue
         blocked_at = str(item.get('blocked_at') or '')
         tag = _LEADING_TAG.match(body)
+        plan_instructions = _plan_decision_instructions(item, ref)
+        unavailable_reason = plan_instructions
+        if not unavailable_reason and not answers_enabled:
+            unavailable_reason = 'Source answers are not enabled in this phase.'
         rows.append(dict(
             request_id=str(uuid.uuid5(uuid.NAMESPACE_URL, f'ccc-github-wait:{ref}:{blocked_at}')),
             revision=1, adapter='watchtower-github', origin_id=ref, generation=blocked_at,
             title=item.get('title') or ref, body=body, aliases=[tag.group(1)] if tag else [],
             kind='question', status='open', session_id=None, episode_provenance=None,
             answer_state='none', delivery_state='none', delivery_owner=None, answer=None,
-            source_current=True, reply_supported=True, needs_answer=True, observed_at=blocked_at,
-            can_answer=bool(answers_enabled), can_close=False,
-            answer_unavailable_reason='' if answers_enabled else 'Source answers are not enabled in this phase.'))
+            source_current=True, reply_supported=not plan_instructions, needs_answer=True, observed_at=blocked_at,
+            can_answer=bool(answers_enabled and not plan_instructions), can_close=False,
+            answer_unavailable_reason=unavailable_reason))
     return rows
 
 

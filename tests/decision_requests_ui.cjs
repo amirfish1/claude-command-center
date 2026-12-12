@@ -55,6 +55,17 @@ const base = {request_id:id, revision:4, adapter:'watchtower-block', origin_id:'
       assert.match(await page.$eval('#requestRows',el=>el.textContent), /Episode initialized/);
       assert.match(await page.$eval('#requestRows time',el=>el.textContent), /PST|PDT/);
     });
+    await fixture(async ({page,model,refresh,posts,click,waitText}) => {
+      const ordinary = {...base,adapter:'watchtower-github',reply_supported:true};
+      model.requests=[ordinary]; await refresh();
+      await page.type('textarea','Retained draft'); await click('Save answer'); await waitText('Retry saving same answer');
+      const guidance = 'Run wt plan decide TASK-1 --accept or wt plan decide TASK-1 --retry.';
+      model.requests=[{...ordinary,reply_supported:false,can_answer:false,answer_unavailable_reason:guidance}];
+      await refresh(); await waitText(guidance);
+      assert.equal(await page.$('#requestRows textarea'),null);
+      assert.equal(await page.$('#requestRows button'),null);
+      assert.equal(posts.length,1);
+    });
     await fixture(async ({page,model,refresh,posts}) => {
       model.answers_enabled=false;
       model.requests=[{...base,origin_id:'TASK SPACE/1',aliases:['[Q1:region]','D-12']}]; await refresh();

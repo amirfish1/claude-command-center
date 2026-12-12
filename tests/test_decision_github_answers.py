@@ -43,6 +43,32 @@ def test_answers_a_live_wait_as_the_human_with_a_receipt_the_ui_accepts():
     assert wt.calls[-1] == ['answer', '--by', 'human', '--', 'OPS-7', '-yes, go ahead']
 
 
+def test_plan_gate_stays_visible_with_cli_instructions_but_disallows_replies():
+    for ticket, command in (
+        (_ticket(block_origin='plan_gate'), 'wt plan decide OPS-7'),
+        (_ticket(plan={'status': 'blocked'}), 'wt plan decide OPS-7'),
+        (_ticket(block_origin='plan_gate', group={'role': 'parent', 'membership_version': 3}),
+         'wt plan decide OPS-7 --mv 3'),
+    ):
+        for enabled in (False, True):
+            row, = github_requests([ticket], answers_enabled=enabled)
+            assert row['needs_answer'] and not row['can_close']
+            assert not row['can_answer'] and not row['reply_supported']
+            assert f'{command} --accept' in row['answer_unavailable_reason']
+            assert f'{command} --retry' in row['answer_unavailable_reason']
+        wt = Wt(ticket)
+        payload, status = answer_github_wait(_body(), [ticket], executable='wt', runner=wt)
+        assert (status, payload['error']) == (409, 'unsupported')
+        assert wt.calls == []
+
+
+def test_live_plan_gate_prevents_answer_from_stale_cache():
+    wt = Wt(_ticket(block_origin='plan_gate'))
+    payload, status = answer_github_wait(_body(), [_ticket()], executable='wt', runner=wt)
+    assert (status, payload['error']) == (409, 'unsupported')
+    assert wt.calls == [['find', 'OPS-7', '--json']]
+
+
 def test_a_changed_ticket_is_never_answered():
     for live in (_ticket(needs_input=False), _ticket(blocked_at='2026-02-02T00:00:00Z'),
                  _ticket(block_question='[Q9:repair] A different question?'),
