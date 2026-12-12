@@ -13153,7 +13153,7 @@
   })();
   // Mirror the session list's ⋮ view-options into the sidebar ⋮ (phones).
   // The originals' handlers are delegated on #convList, so clicks on the
-  // copy are forwarded to the same-position original, then the copy is
+  // copy are forwarded to the matching original, then the copy is
   // refreshed from the re-rendered list.
   function _syncSidebarMoreFilters() {
     const box = document.getElementById('sidebarMoreFilters');
@@ -13177,14 +13177,15 @@
       if (ev.target.closest('[data-context-preferences], .sidebar-engine-options > summary')) return;
       const src = document.querySelector('#convList .conv-archived-overflow-menu');
       if (!src) return;
-      // A tap on an engine glyph can target SVG <use>, which has no click().
-      const control = ev.target.closest('button, [data-grouping], [data-window]') || ev.target;
-      const path = [];
-      for (let n = control; n && n !== box; n = n.parentElement) {
-        path.unshift(Array.prototype.indexOf.call(n.parentElement.children, n));
-      }
-      let orig = src;
-      for (const i of path) { orig = orig && orig.children[i]; }
+      // Match actions by value. Disclosures and SVG children can change the
+      // structure of the phone copy without changing which action was tapped.
+      const actions = ['data-archive-engine', 'data-window', 'data-grouping', 'data-session-density',
+        'data-session-state-grouping', 'data-other-machines-toggle', 'data-tracked-table-toggle'];
+      const control = ev.target.closest(actions.map(name => '[' + name + ']').join(','));
+      if (!control) return;
+      const action = actions.find(name => control.hasAttribute(name));
+      const orig = Array.from(src.querySelectorAll('[' + action + ']'))
+        .find(item => item.getAttribute(action) === control.getAttribute(action));
       ev.preventDefault();
       ev.stopPropagation();
       orig?.click?.();
@@ -23530,7 +23531,7 @@
         const destination = normalizeSidebarTabKey(window.CCCNavigation.getTab());
         // Use the category lane for both paging and search, even when Workers
         // owns the ticket list. All tickets restores the full worker feed.
-        if (destination === 'workers' && ticketViewOn()) {
+        if (destination === 'alltickets' || (destination === 'workers' && ticketViewOn())) {
           const category = window.CCCNavigation.getTicketFilter?.();
           if (category === 'ideas' || category === 'smallbugs') return category;
         }
@@ -28529,15 +28530,15 @@
     }
     const apps = window.cccRailApps || [];
     if (ff('app_rail') && apps.length) _tabDefs.unshift(['launchpad', 'Launchpad', 0]);
-    // Keep the lane keys for search, paging and existing navigation links.
+    // The selected category narrows the rendered lane while navigation stays put.
     const _showTicketFilter = _ideaTicketsOn && (_ticketViewRetiredTab(_sidebarTab)
       || (_ticketView && _sidebarTab === 'workers'));
     const _activeTab = _showTicketFilter ? (_ticketView ? 'workers' : 'alltickets') : _sidebarTab;
     const _selectedCategory = _sidebarTab === 'workers' ? 'alltickets' : _sidebarTab;
     const _ticketFilterHtml = _showTicketFilter
-      ? '<div class="sidebar-ticket-filter"><label for="ticketTypeFilter">Filter tickets</label>'
+      ? '<div class="sidebar-ticket-filter"><label for="ticketTypeFilter">Filter by type</label>'
         + '<select id="ticketTypeFilter">'
-        + [['alltickets', 'All tickets'], ['ideas', 'Features only'], ['smallbugs', 'Small bugs only']]
+        + [['alltickets', 'All types'], ['ideas', 'Features'], ['smallbugs', 'Small bugs']]
           .map(([key, label]) => '<option value="' + key + '"' + (key === _selectedCategory ? ' selected' : '')
             + '>' + label + '</option>').join('')
         + '</select></div>'
@@ -28635,17 +28636,28 @@
         + escapeHtml(_sidebarLoadNotice || 'Sessions inside collapsed groups stay grouped.') + '</div></div>'
       : '';
     const _searchRowsHtml = _idSearchRowsHtml + _repoSearchRowsHtml + _textSearchRowsHtml;
-    const _engineChip = !_ipSearchActive && _arcEngineFilter && _allTabView
+    const _sessionList = _ticketLifecycleView || ['workers', 'coding', 'archived'].includes(_sidebarTab);
+    const _machineChip = _sessionList
+      ? '<button type="button" class="sidebar-engine-chip sidebar-machine-chip" aria-label="Show other machines">This machine only ×</button>'
+      : '';
+    const _engineChip = !_ipSearchActive && _arcEngineFilter && _sessionList
       ? '<button type="button" class="sidebar-engine-chip" data-archive-engine="' + _arcEngineFilter
         + '" aria-label="Clear ' + _arcEngineFilterLabel + ' filter">' + _arcEngineFilterLabel + ' ×</button>'
       : '';
     const _windowLabel = {'8h': 'Last 8 hours', '1d': 'Last 24 hours'}[_archiveWindow()];
-    const _windowChip = !_ipSearchActive && _windowLabel && (_ticketLifecycleView || _allTabView === 'workers' || _allTabView === 'coding')
+    const _windowChip = !_ipSearchActive && _windowLabel && _sessionList
       ? '<button type="button" class="sidebar-engine-chip sidebar-window-chip" aria-label="Show all dates">'
         + _windowLabel + ' ×</button>' : '';
-    const _convListHtml = _tabBarHtml + _ticketFilterHtml + _engineChip + _windowChip
-      + (_ipSearchActive ? (_searchRowsHtml || _tabEmpty('matching sessions in this tab')) : _tabBody)
-      + _showMoreRowsHtml;
+    const _toolSearch = _ipSearchActive && ['jobs', 'queues', 'log', 'ask', 'decisions', 'decisions2', 'launchpad'].includes(_sidebarTab);
+    const _searchPrompt = _toolSearch
+      ? '<div class="archive-empty-state sidebar-search-destinations">Choose a list to search'
+        + _tabDefs.filter(([key]) => ['alltickets', 'workers', 'coding', 'inprogress', 'archived'].includes(key))
+          .map(([key, label]) => '<button type="button" class="conv-window-btn" data-search-destination="'
+            + key + '">' + escapeHtml(_destinationNames[key] || simpleLabel(label)) + '</button>').join('')
+        + '</div>' : '';
+    const _convListHtml = _tabBarHtml + _ticketFilterHtml + _engineChip + _windowChip + _machineChip
+      + (_ipSearchActive ? (_searchPrompt || _searchRowsHtml || _tabEmpty('matching sessions in this tab')) : _tabBody)
+      + (_toolSearch ? '' : _showMoreRowsHtml);
     const _objectsSplitActive = !_ipSearchActive && _sidebarTab === 'inprogress' && _shouldGroupByObjects;
     $convList.classList.toggle('objects-scroll-split', _objectsSplitActive);
     $convList.classList.toggle('session-workspace', _ticketLifecycleView && !_ipSearchActive);
@@ -29951,12 +29963,16 @@
         if (link && ev.button === 1 && !ev.defaultPrevented) recordOpen(link);
       });
     }
+    $convList.querySelector('.sidebar-machine-chip')?.addEventListener('click', () => {
+      try { localStorage.setItem(SHOW_OTHER_MACHINES_KEY, '1'); } catch (_) {}
+      _syncOtherMachinesClass();
+      renderArchiveList(_archiveQuery(), { force: true });
+    });
     $convList.querySelector('.sidebar-window-chip')?.addEventListener('click', () => _refreshArchiveWindow('all'));
     const ticketFilter = $convList.querySelector('#ticketTypeFilter');
     if (ticketFilter) {
       ticketFilter.addEventListener('change', () => {
-        if (typeof _mobileLastSessionTab !== 'undefined') _mobileLastSessionTab = ticketFilter.value;
-        window.CCCNavigation.setTab(ticketFilter.value);
+        window.CCCNavigation.setTicketFilter(ticketFilter.value);
         $convList.scrollTop = 0;
         renderArchiveList(document.getElementById('convSearch')?.value || '', { force: true });
       });
@@ -29964,6 +29980,12 @@
     }
     // Sidebar tab bar (CCC-85): switch the visible section.
     const $convTabBar = $convList.querySelector('[data-role="conv-tab-bar"]');
+    $convList.querySelectorAll('[data-search-destination]').forEach(button => {
+      button.addEventListener('click', () => {
+        $convTabBar?.querySelector('[data-conv-tab="' + button.dataset.searchDestination + '"]')?.click();
+        document.getElementById('convSearch')?.focus();
+      });
+    });
     if ($convTabBar) {
       const more = $convTabBar.querySelector('.sidebar-destinations');
       if (more && _openDestinations && _openDestinations.dataset.tab === _sidebarTab) {

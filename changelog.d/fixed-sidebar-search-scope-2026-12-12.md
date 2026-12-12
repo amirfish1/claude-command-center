@@ -1,0 +1,1 @@
+Filter by type now narrows the current list without switching destinations. Session searches from tools such as Scheduled jobs let you choose a list without retyping. A visible control clears the local-machine filter.

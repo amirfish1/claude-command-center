@@ -103,7 +103,7 @@ function renderArchiveList(){
  tab=window.CCCNavigation.getTab()||'coding';
  const repoPath='repo-alpha',archiveObjectId='',newSession='<button type="button" data-role="folder-new-session">+</button>',ship='';
  ${nativeRepoAction}
- get('convList').innerHTML=tab==='queues'?'<div id="sidebarQueueHost"></div>':'<div class="conv-archived-tools"><details class="conv-archived-overflow"><summary class="conv-archived-overflow-trigger" aria-label="View options">View options</summary><span class="conv-archived-overflow-menu"><button type="button" data-native-view>Native view option</button></span></details></div><div class="conv-folder-group"><div class="conv-folder-group-header" role="button" tabindex="0"><span>Alpha repository</span>'+repoActions+'</div></div>';
+ get('convList').innerHTML=tab==='queues'?'<div id="sidebarQueueHost"></div>':'<div class="conv-archived-tools"><details class="conv-archived-overflow"><summary class="conv-archived-overflow-trigger" aria-label="View options">View options</summary><span class="conv-archived-overflow-menu"><button type="button" data-native-view data-tracked-table-toggle="1">Native view option</button></span></details></div><div class="conv-folder-group"><div class="conv-folder-group-header" role="button" tabindex="0"><span>Alpha repository</span>'+repoActions+'</div></div>';
  if(tab==='queues'){_sharedQueuePanelHost='sidebar';_mountSharedQueuePanel();}
  get('convList').querySelector('[data-native-view]')?.addEventListener('click',()=>{document.body.dataset.nativeView='clicked';});
  get('convList').querySelector('.conv-folder-group-header')?.addEventListener('keydown',event=>{if(['Enter',' '].includes(event.key)){event.preventDefault();document.body.dataset.collapsed='true';}});
@@ -215,6 +215,7 @@ for(const width of [1440,390]){
   if (width <= 1200) {
     // A tap may land on an SVG child of the mirrored button.
     await page.evaluate(() => {
+      document.querySelector('#sidebarMoreFilters').prepend(document.createElement('span'));
       document.querySelector('#sidebarMoreFilters [data-native-view]').innerHTML = '<svg><use/></svg>';
       document.querySelector('#sidebarMoreFilters use').dispatchEvent(new MouseEvent('click', {bubbles: true}));
     });

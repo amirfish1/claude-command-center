@@ -70,7 +70,8 @@ test('the switch is off by default, persists, and retires All and its filters', 
   knob.listeners.click();
   assert.equal(ctx.ticketViewOn(), false);
   assert.equal(local.getItem('ccc-ticket-view'), '0');
-  assert.equal(nav.getTab(), 'ideas', 'turning it off returns to the tab that was open');
+  assert.equal(nav.getTab(), 'alltickets');
+  assert.equal(nav.getTicketFilter(), 'ideas', 'turning it off retains the category');
 });
 
 test('without idea tickets the switch is hidden and a stored preference does nothing', () => {

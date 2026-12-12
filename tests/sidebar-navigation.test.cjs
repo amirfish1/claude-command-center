@@ -36,5 +36,21 @@ test('blocked browser storage retains a usable per-window in-memory selection', 
   const a=open(blocked,blocked),b=open(blocked,blocked);
   assert.equal(a.nav.getTab(),'alltickets'); assert.equal(b.nav.getTab(),'alltickets');
   a.nav.setTab('decisions2'); b.nav.setTab('ideas');
-  assert.equal(a.nav.getTab(),'decisions2'); assert.equal(b.nav.getTab(),'ideas');
+  assert.equal(a.nav.getTab(),'decisions2'); assert.equal(b.nav.getTab(),'alltickets'); assert.equal(b.nav.getTicketFilter(),'ideas');
+});
+
+test('changing type keeps the destination and resets on navigation', () => {
+  const {nav, session} = open(storage());
+  for (const destination of ['alltickets', 'workers']) {
+    nav.setTab(destination);
+    nav.setTicketFilter('smallbugs');
+    assert.equal(nav.getTicketFilter(), 'smallbugs');
+    assert.equal(nav.getTab(), destination);
+    assert.equal(session.getItem('ccc-sidebar-tab'), destination);
+    nav.setTab('queues');
+    assert.equal(nav.getTicketFilter(), 'alltickets');
+  }
+  nav.setTab('ideas');
+  assert.equal(nav.getTab(), 'alltickets');
+  assert.equal(nav.getTicketFilter(), 'ideas');
 });
