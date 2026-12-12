@@ -37784,3 +37784,21 @@ body.has-start-view #popoutSidePanelBtn { display: none; }
 
 .sidebar-search-destinations { display: grid; gap: 8px; }
 body:not(.ccc-hide-other-machines) .sidebar-machine-chip { display: none; }
+
+/* The inline range selector already shows the active window and offers All.
+   Keep a compact reset on phones and in views without that toolbar. */
+#convList > .sidebar-window-chip {
+  min-height: 32px;
+  align-self: flex-start;
+  padding: 3px 6px;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+#convList > .sidebar-window-chip:hover { background: var(--surface-2); color: var(--text); }
+@media (min-width: 701px) and (not (pointer: coarse)), (min-width: 1201px) {
+  html:not(.ccc-mobile-list-view) body:not(.ccc-simple-mode)
+    #convList:not(.workers-view):has(.conv-archived-tools-right > [data-role="archived-window-toggle"])
+    > .sidebar-window-chip { display: none; }
+}

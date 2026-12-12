@@ -27227,7 +27227,7 @@
       // spans avoid nested-button HTML; click handlers stop propagation.
       const _ipWindowToggle = _hasFolderChips
         ? '<span class="conv-grouping-toggle conv-window-toggle" data-role="window-toggle" title="Limit In progress rows by recent activity">'
-            + '<span class="grouping-opt' + (_ipWindow === '8h' ? ' is-active' : '') + '" data-window="8h" title="Last 8 hours">Now</span>'
+            + '<span class="grouping-opt' + (_ipWindow === '8h' ? ' is-active' : '') + '" data-window="8h" title="Last 8 hours">8h</span>'
             + '<span class="grouping-opt' + (_ipWindow === '1d' ? ' is-active' : '') + '" data-window="1d">1d</span>'
             + '<span class="grouping-opt' + (_ipWindow === '7d' ? ' is-active' : '') + '" data-window="7d">7d</span>'
             + '<span class="grouping-opt' + (_ipWindow === 'all' ? ' is-active' : '') + '" data-window="all">All</span>'
@@ -28288,7 +28288,7 @@
       // window toggle's markup/classes (grouping-opt + data-window).
       const _arcWindowCur = _archiveWindow();
       const _arcWindowToggle = '<span class="conv-grouping-toggle conv-window-toggle" data-role="archived-window-toggle" title="Limit all rows by recent activity">'
-          + '<span class="grouping-opt' + (_arcWindowCur === '8h' ? ' is-active' : '') + '" data-window="8h" title="Last 8 hours">Now</span>'
+          + '<span class="grouping-opt' + (_arcWindowCur === '8h' ? ' is-active' : '') + '" data-window="8h" title="Last 8 hours">8h</span>'
           + '<span class="grouping-opt' + (_arcWindowCur === '1d' ? ' is-active' : '') + '" data-window="1d">1d</span>'
           + '<span class="grouping-opt' + (_arcWindowCur === '7d' ? ' is-active' : '') + '" data-window="7d">7d</span>'
           + '<span class="grouping-opt' + (_arcWindowCur === 'all' ? ' is-active' : '') + '" data-window="all">All</span>'
