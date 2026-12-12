@@ -23526,8 +23526,16 @@
     if (!_ipSearchActive) convs = sidebarRowsWithParentAnchors(convs, conversationsData);
     const _ipSearchValue = (document.getElementById('convSearch')?.value || '').trim();
     const _sidebarTab = (() => {
-      try { return normalizeSidebarTabKey(window.CCCNavigation.getTab()); }
-      catch (_) { return 'coding'; }
+      try {
+        const destination = normalizeSidebarTabKey(window.CCCNavigation.getTab());
+        // Use the category lane for both paging and search, even when Workers
+        // owns the ticket list. All tickets restores the full worker feed.
+        if (destination === 'workers' && ticketViewOn()) {
+          const category = window.CCCNavigation.getTicketFilter?.();
+          if (category === 'ideas' || category === 'smallbugs') return category;
+        }
+        return destination;
+      } catch (_) { return 'coding'; }
     })();
     // Only the selected tab's HTML is mounted below. Keep its data/counts,
     // but avoid building the entire Active object tree behind other tabs.
@@ -28499,6 +28507,8 @@
         ['jobs', 'Jobs', _jobsTabCount()],
         ...(_otherTabCount > 0 ? [_otherTabDef] : []),
       ];
+    // Keep the current location visible after its last row moves or is archived.
+    if (_sidebarTab === 'archived' && !_otherTabCount) _tabDefs.push(_otherTabDef);
     // Progressive disclosure (Settings > Experimental flags, all off by
     // default): the Jobs and Decisions tabs stay hidden until their flags
     // are enabled for this machine.
@@ -28520,13 +28530,15 @@
     const apps = window.cccRailApps || [];
     if (ff('app_rail') && apps.length) _tabDefs.unshift(['launchpad', 'Launchpad', 0]);
     // Keep the lane keys for search, paging and existing navigation links.
-    const _showTicketFilter = _ideaTicketsOn && !_ticketView && _ticketViewRetiredTab(_sidebarTab);
-    const _activeTab = _showTicketFilter ? 'alltickets' : _sidebarTab;
+    const _showTicketFilter = _ideaTicketsOn && (_ticketViewRetiredTab(_sidebarTab)
+      || (_ticketView && _sidebarTab === 'workers'));
+    const _activeTab = _showTicketFilter ? (_ticketView ? 'workers' : 'alltickets') : _sidebarTab;
+    const _selectedCategory = _sidebarTab === 'workers' ? 'alltickets' : _sidebarTab;
     const _ticketFilterHtml = _showTicketFilter
       ? '<div class="sidebar-ticket-filter"><label for="ticketTypeFilter">Filter tickets</label>'
         + '<select id="ticketTypeFilter">'
         + [['alltickets', 'All tickets'], ['ideas', 'Features only'], ['smallbugs', 'Small bugs only']]
-          .map(([key, label]) => '<option value="' + key + '"' + (key === _sidebarTab ? ' selected' : '')
+          .map(([key, label]) => '<option value="' + key + '"' + (key === _selectedCategory ? ' selected' : '')
             + '>' + label + '</option>').join('')
         + '</select></div>'
       : '';
@@ -28627,7 +28639,11 @@
       ? '<button type="button" class="sidebar-engine-chip" data-archive-engine="' + _arcEngineFilter
         + '" aria-label="Clear ' + _arcEngineFilterLabel + ' filter">' + _arcEngineFilterLabel + ' ×</button>'
       : '';
-    const _convListHtml = _tabBarHtml + _ticketFilterHtml + _engineChip
+    const _windowLabel = {'8h': 'Last 8 hours', '1d': 'Last 24 hours'}[_archiveWindow()];
+    const _windowChip = !_ipSearchActive && _windowLabel && (_ticketLifecycleView || _allTabView === 'workers' || _allTabView === 'coding')
+      ? '<button type="button" class="sidebar-engine-chip sidebar-window-chip" aria-label="Show all dates">'
+        + _windowLabel + ' ×</button>' : '';
+    const _convListHtml = _tabBarHtml + _ticketFilterHtml + _engineChip + _windowChip
       + (_ipSearchActive ? (_searchRowsHtml || _tabEmpty('matching sessions in this tab')) : _tabBody)
       + _showMoreRowsHtml;
     const _objectsSplitActive = !_ipSearchActive && _sidebarTab === 'inprogress' && _shouldGroupByObjects;
@@ -29935,6 +29951,7 @@
         if (link && ev.button === 1 && !ev.defaultPrevented) recordOpen(link);
       });
     }
+    $convList.querySelector('.sidebar-window-chip')?.addEventListener('click', () => _refreshArchiveWindow('all'));
     const ticketFilter = $convList.querySelector('#ticketTypeFilter');
     if (ticketFilter) {
       ticketFilter.addEventListener('change', () => {

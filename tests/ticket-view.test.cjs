@@ -267,25 +267,32 @@ test('a ticket name opens a session: the only one, else the lead topic, else its
   assert.equal(open({ ref: 'CCC-5', claimed_session_id: 'unknown' }, undefined), '', 'no dead link for a session the list never loaded');
 });
 
-test('All stays selected for both ticket filters and Workers has no filter', () => {
+test('the ticket filter follows its destination, including merged Workers', () => {
   const render = slice('  function _ticketViewRetiredTab(', '  function setTicketView(')
     + slice('    const _tabDefs = _ticketView', '    const _tabEmpty =')
     + '\n[_tabBarHtml, _ticketFilterHtml]';
-  for (const key of ['alltickets', 'ideas', 'smallbugs', 'workers']) {
+  for (const merged of [false, true]) for (const key of ['alltickets', 'ideas', 'smallbugs', 'workers', 'archived']) {
     const [bar, filter] = vm.runInNewContext(render, {
-      _sidebarTab: key, _ticketView: false, _ideaTicketsOn: true,
+      _sidebarTab: key, _ticketView: merged, _ideaTicketsOn: true, _otherTabDef: ['archived', 'Other', 0],
       _sidebarLanes: { counts: { alltickets: 2 } }, _otherTabCount: 0,
       _jobsTabCount: () => 0, _uxqHealthCache: null, portableRailTabKeys: () => [],
       ff: () => false, window: {}, escapeHtml: String, simpleLabel: String,
     });
-    assert.match(bar, /My work/);
+    if (key === 'archived') {
+      assert.match(bar, /summary class="conv-tab is-current">Other sessions/);
+      assert.equal(filter, '');
+      continue;
+    }
+    assert.equal(bar.includes('My work'), !merged);
     assert.match(bar, /sidebar-destinations[\s\S]*More[\s\S]*Task queues/);
     assert.doesNotMatch(bar.split('sidebar-destinations')[0], /data-conv-tab="queues"/);
     assert.doesNotMatch(bar, /data-conv-tab="(ideas|smallbugs)"/);
-    if (key === 'workers') assert.equal(filter, '');
+    if (key === 'workers' && !merged) assert.equal(filter, '');
     else {
-      assert.match(bar, /conv-tab is-active" data-conv-tab="alltickets"/);
-      assert.ok(filter.includes('value="' + key + '" selected'));
+      const tab = merged ? 'workers' : 'alltickets';
+      assert.ok(bar.includes('conv-tab is-active" data-conv-tab="' + tab + '"'));
+      const category = key === 'workers' ? 'alltickets' : key;
+      assert.ok(filter.includes('value="' + category + '" selected'));
     }
   }
 });

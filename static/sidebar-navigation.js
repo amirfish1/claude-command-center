@@ -15,6 +15,10 @@
       if (typeof this.mapTab !== 'function') return tab;
       try { return String(this.mapTab(tab) || tab); } catch (_) { return tab; }
     },
+    // The merged Workers destination still needs the selected ticket category.
+    getTicketFilter() {
+      return tab === 'ideas' || tab === 'smallbugs' ? tab : 'alltickets';
+    },
     setTab(value) {
       tab = String(value);
       try { sessionStorage.setItem(key, tab); } catch (_) {}
