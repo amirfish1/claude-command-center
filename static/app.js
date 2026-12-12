@@ -28429,7 +28429,16 @@
     const _machineChip = _sessionList
       ? '<button type="button" class="sidebar-engine-chip sidebar-machine-chip" aria-label="Show other machines">This machine only ×</button>'
       : '';
-    const _engineChip = !_ipSearchActive && _arcEngineFilter && _sessionList
+    const _clientRow = !_ipSearchActive && _sidebarTab === 'archived' && _sidebarLanes.hasClients
+      ? '<button type="button" class="sidebar-client-row" data-archive-engine="eve">'
+        + (clientDestination
+          ? '<span aria-hidden="true">←</span> Back to Other sessions'
+          : '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">'
+            + '<path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-1-2V6a2 2 0 0 1 2-2Z"/></svg>'
+            + 'Client sessions<span class="client-row-arrow" aria-hidden="true">›</span>')
+        + '</button>'
+      : '';
+    const _engineChip = !_ipSearchActive && !clientDestination && _arcEngineFilter && _sessionList
       ? '<button type="button" class="sidebar-engine-chip" data-archive-engine="' + _arcEngineFilter
         + '" aria-label="Clear ' + _arcEngineFilterLabel + ' filter">' + _arcEngineFilterLabel + ' ×</button>'
       : '';
@@ -28444,7 +28453,7 @@
           .map(([key, label]) => '<button type="button" class="conv-window-btn" data-search-destination="'
             + key + '">' + escapeHtml(_destinationNames[key] || simpleLabel(label)) + '</button>').join('')
         + '</div>' : '';
-    const _convListHtml = _tabBarHtml + _ticketFilterHtml + _engineChip + _windowChip + _machineChip
+    const _convListHtml = _tabBarHtml + _clientRow + _ticketFilterHtml + _engineChip + _windowChip + _machineChip
       + (_ipSearchActive ? (_searchPrompt || _searchRowsHtml || _tabEmpty('matching sessions in this tab')) : _tabBody)
       + (_toolSearch ? '' : _showMoreRowsHtml);
     const _objectsSplitActive = !_ipSearchActive && _sidebarTab === 'inprogress' && _shouldGroupByObjects;

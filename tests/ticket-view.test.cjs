@@ -313,3 +313,17 @@ test('client sessions appear directly in More and identify the filtered destinat
     assert.match(bar, /data-conv-tab="archived"/);
   }
 });
+
+test('Other has one-click client navigation above its filters', () => {
+  const render = slice('    const _clientRow =', '    const _engineChip =') + '\n_clientRow';
+  const row = (options = {}) => vm.runInNewContext(render, {
+    _sidebarTab: 'archived', _ipSearchActive: false, _sidebarLanes: {hasClients: true},
+    clientDestination: false, ...options,
+  });
+  assert.match(row(), /data-archive-engine="eve".*Client sessions/);
+  assert.match(row({clientDestination: true}), /Back to Other sessions/);
+  assert.equal(row({_sidebarTab: 'workers'}), '');
+  assert.equal(row({_sidebarLanes: {hasClients: false}}), '');
+  assert.equal(row({_ipSearchActive: true}), '');
+  assert.match(app, /_tabBarHtml \+ _clientRow \+ _ticketFilterHtml/);
+});

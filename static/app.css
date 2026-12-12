@@ -37634,6 +37634,27 @@ body.has-start-view #popoutSidePanelBtn { display: none; }
 .sidebar-destinations:has([data-conv-tab="jobs"] .conv-tab-count) > summary::after {
   content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--orange, #e99b28);
 }
+.sidebar-client-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: calc(100% - 12px);
+  margin: 5px 6px;
+  padding: 8px 10px;
+  min-height: 36px;
+  box-sizing: border-box;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+  font: 600 13px/1.3 system-ui, sans-serif;
+  text-align: start;
+}
+.sidebar-client-row:hover, .sidebar-client-row:focus-visible { background: var(--surface-2); border-color: var(--accent); }
+.sidebar-client-row svg { color: var(--accent); }
+.sidebar-client-row .client-row-arrow { margin-inline-start: auto; font-size: 18px; line-height: 1; }
+@media (pointer: coarse) { .sidebar-client-row { min-height: 44px; } }
 .sidebar-engine-chip {
   margin: 4px 10px;
   padding: 5px 10px;
