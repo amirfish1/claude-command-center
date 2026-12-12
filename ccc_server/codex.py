@@ -31,6 +31,7 @@ import time
 import urllib.request
 import uuid
 
+from ccc_server import codex_thread_wedge
 from ccc_server import core as _core
 from ccc_server import session_driver as _driver
 from ccc_server.sqlite_batch import fetch_rows as _sqlite_fetch_rows
@@ -68,6 +69,7 @@ _CODEX_THREAD_OWNER_RANK = {
 _CODEX_THREAD_REGISTRY_CACHE = {"token": None, "data": None}
 _CODEX_APP_SERVER_LOCK = threading.Condition()
 _CODEX_APP_SERVER_READER = None
+_CODEX_APP_SERVER_RECOVERING = None
 _CODEX_APP_SERVER_NEXT_ID = 1
 _CODEX_APP_SERVER_RESPONSES = {}
 _CODEX_APP_SERVER_THREAD_STATE = {}
@@ -1175,6 +1177,7 @@ class _CodexAppServerTransport:
         # Set by the reader thread when it exits (child EOF / socket closed),
         # so a waiter fails at once instead of sitting out its full timeout.
         self.reader_exited = False
+        self.retiring = False
 
     def alive(self):
         if self.kind == "stdio":
@@ -3310,6 +3313,7 @@ def _codex_app_server_reader(transport):
         with _core._CODEX_APP_SERVER_LOCK:
             transport.reader_exited = True
             if _core._CODEX_APP_SERVER_TRANSPORT is transport:
+                codex_thread_wedge.set_transport(None)
                 _core._CODEX_APP_SERVER_TRANSPORT = None
                 _core._CODEX_APP_SERVER_PROC = None
                 _core._CODEX_APP_SERVER_INITIALIZED = False
@@ -3362,6 +3366,12 @@ def _codex_app_server_request_to_transport(
             from ccc_server import codex_restart_gate
             if codex_restart_gate.blocks(method):
                 return codex_restart_gate.refusal()
+            if getattr(transport, "retiring", False) is True:
+                return {"ok": False, "error": "Codex app-server is reconnecting", "fallback": "queue"}
+            if count_as_inflight:
+                skipped = codex_thread_wedge.short_circuit(method, params, transport=transport)
+                if skipped is not None:
+                    return skipped
             req_id = _CODEX_APP_SERVER_NEXT_ID
             _CODEX_APP_SERVER_NEXT_ID += 1
             if codex_method_is_mutating(method):
@@ -3395,6 +3405,8 @@ def _codex_app_server_request_to_transport(
                             "resp-ok", id=req_id, method=method,
                             elapsed=round(time.time() - sent_at, 3),
                         )
+                        if count_as_inflight:
+                            codex_thread_wedge.note_result(method, params, timed_out=False, transport=transport)
                         return response
                     if getattr(transport, "reader_exited", False) is True:
                         # The child is gone (e.g. crashed at startup); no
@@ -3411,6 +3423,8 @@ def _codex_app_server_request_to_transport(
                             method, time.time(), timeout, count_as_inflight,
                         )
                     timed_out = (method, req_id, timeout, count_as_inflight)
+                    if count_as_inflight:
+                        codex_thread_wedge.note_result(method, params, timed_out=True, transport=transport)
         if send_error is not None:
             # The liveness probe failing HERE (not at the wait deadline) is
             # the current prime suspect in the liveness-miss investigation:
@@ -3580,13 +3594,6 @@ def _codex_app_server_request(method, params=None, timeout=20, *, _route=True, _
     loaded; that rejection is repaired here, at the one choke point every
     resume passes through, so no send/steer/pump path can bounce on it.
     """
-    try:
-        from ccc_server import codex_thread_wedge
-        skipped = codex_thread_wedge.short_circuit(method, params)
-    except Exception:
-        skipped = None
-    if skipped is not None:
-        return skipped
     turn_ctx = None
     if method == "turn/start":
         try:
@@ -3607,11 +3614,6 @@ def _codex_app_server_request(method, params=None, timeout=20, *, _route=True, _
             params, response, timeout,
             _route=_route, _expected_generation=_expected_generation,
         )
-    try:
-        from ccc_server import codex_thread_wedge
-        codex_thread_wedge.note_result(method, params, response)
-    except Exception:
-        pass
     if turn_ctx is not None:
         try:
             from ccc_server import codex_turn_reconcile
@@ -3777,6 +3779,11 @@ def _codex_app_server_request_once(method, params=None, timeout=20, *, _route=Tr
         if codex_restart_gate.blocks(method):
             return codex_restart_gate.refusal()
     thread_id = _codex_app_server_request_thread_id(method, params)
+    if method not in {"turn/interrupt", "thread/unsubscribe"}:
+        diagnosis = _codex_app_server_recover_wedge(thread_id, server_only=True)
+        if diagnosis:
+            return {"ok": False, "code": "codex_app_server_slow", "fallback": "queue",
+                    "error": codex_thread_wedge.message(diagnosis) + ": " + diagnosis["waiting"]}
     if method == "turn/start" and thread_id:
         with _core._CODEX_APP_SERVER_LOCK:
             state = _core._CODEX_APP_SERVER_THREAD_STATE.setdefault(thread_id, {})
@@ -4194,6 +4201,111 @@ def _codex_app_server_restart_barrier(timeout=5.0):
     return {"safe": True, "reason": "no_loaded_threads", "threads": []}
 
 
+def _codex_app_server_recover_wedge(session_id, *, server_only=False):
+    """Recover the specific unhealthy transport, or explain why it must wait."""
+    transport = _core._CODEX_APP_SERVER_TRANSPORT
+    if transport is None or not transport.alive():
+        return None
+    record = codex_thread_wedge.diagnosis(session_id, transport=transport)
+    if not record or (server_only and record["scope"] != "server"):
+        return None
+    waiting = codex_thread_wedge.maybe_recover(
+        session_id, transport=transport,
+        restart=lambda record: _codex_app_server_retire_wedge(transport, session_id, record),
+    )
+    # Give a busy connection a chance to drain by itself. Only a fresh,
+    # bounded server-wide round trip can clear this diagnosis.
+    if waiting and waiting["scope"] == "server" and codex_thread_wedge.take_overload_probe(transport):
+        response = _core._codex_app_server_request_to_transport(
+            transport, "thread/loaded/list", {"limit": 1}, timeout=2, count_as_inflight=False,
+        )
+        if isinstance(response.get("result"), dict):
+            codex_thread_wedge.clear_overload(transport)
+            return None
+    return waiting
+
+
+def _codex_app_server_retire_wedge(transport, session_id, record):
+    """Check admission under the wire lock and close only the observed transport."""
+    from ccc_server import codex_restart_gate
+    from ccc_server.codex_handover import in_progress
+    global _CODEX_APP_SERVER_RECOVERING
+
+    def wait(reason):
+        return {"ok": False, "reason": reason}
+
+    def busy_reason():
+        if codex_restart_gate.frozen() or in_progress():
+            return "another Codex transition is in progress"
+        if _codex_app_server_live_turns():
+            return "a Codex turn is running; recovery deferred"
+        if any(t is transport for _, t in _CODEX_APP_SERVER_MUTATING_PENDING.values()):
+            return "a Codex write is still unanswered; recovery deferred"
+        with _core._CODEX_APP_SERVER_INFLIGHT_LOCK:
+            if _core._CODEX_APP_SERVER_INFLIGHT:
+                return "requests are still in flight; recovery deferred"
+        return None
+
+    with _core._CODEX_APP_SERVER_LOCK:
+        if (_core._CODEX_APP_SERVER_TRANSPORT is not transport or not transport.alive()
+                or not codex_thread_wedge.diagnosis(session_id, transport=transport)):
+            return {"ok": True}
+        reason = busy_reason()
+        if reason:
+            return wait(reason)
+
+    codex_bin = None
+    if transport.kind == "managed-unix":
+        if (_core._codex_managed_app_server_socket_path()
+                != _core._codex_home() / "app-server-control" / "app-server-control.sock"):
+            return wait("the managed socket is outside the configured Codex home; recovery deferred")
+        exclude = session_id if record["scope"] == "thread" else None
+        if codex_thread_wedge._other_rollout_active(exclude, time.time()):
+            return wait("another Codex session is writing; recovery deferred")
+        resolved = _core._resolve_codex_bin() or {}
+        if not resolved.get("available"):
+            return wait("Codex CLI not found; daemon restart deferred")
+        codex_bin = resolved["bin"]
+    elif transport.kind != "stdio":
+        return wait("automatic recovery is unavailable for this app-server transport")
+
+    with _core._CODEX_APP_SERVER_LOCK:
+        current = codex_thread_wedge.diagnosis(session_id, transport=transport)
+        if (_core._CODEX_APP_SERVER_TRANSPORT is not transport or not transport.alive()
+                or not current or current["scope"] != record["scope"]):
+            return {"ok": True}
+        reason = busy_reason()
+        if reason:
+            return wait(reason)
+        transport.retiring = True
+        _CODEX_APP_SERVER_RECOVERING = transport
+
+    try:
+        result = codex_thread_wedge._restart_daemon(codex_bin) if codex_bin else {"ok": True}
+        if result["ok"]:
+            transport.close()
+            if transport.alive():
+                result = wait("the existing app-server did not exit")
+        _core._log_activity(
+            "app-server", "WEDGE_RECOVERY",
+            f"scope={record['scope']} transport={transport.kind} ok={result['ok']}",
+        )
+        return {"attempted": True, "ok": result["ok"],
+                "reason": result.get("reason") or "the app-server restart failed"}
+    finally:
+        with _core._CODEX_APP_SERVER_LOCK:
+            if _core._CODEX_APP_SERVER_TRANSPORT is transport and not transport.alive():
+                codex_thread_wedge.set_transport(None)
+                _core._CODEX_APP_SERVER_TRANSPORT = None
+                _core._CODEX_APP_SERVER_PROC = None
+                _core._CODEX_APP_SERVER_INITIALIZED = False
+                _core._CODEX_APP_SERVER_LAST_LIVE_CHECK = 0.0
+            if transport.alive():
+                transport.retiring = False
+            _CODEX_APP_SERVER_RECOVERING = None
+            _core._CODEX_APP_SERVER_LOCK.notify_all()
+
+
 def _ensure_codex_app_server(*, allow_stdio=True):
     """Start and initialize a persistent Codex app-server if needed."""
     global _CODEX_APP_SERVER_READER
@@ -4211,6 +4323,8 @@ def _ensure_codex_app_server(*, allow_stdio=True):
     initialization_wait_started = time.monotonic()
     with _core._CODEX_APP_SERVER_LOCK:
         from ccc_server.codex_handover import in_progress
+        if _CODEX_APP_SERVER_RECOVERING is not None:
+            return None
         if in_progress():
             return _core._CODEX_APP_SERVER_TRANSPORT
         while _core._CODEX_APP_SERVER_INITIALIZING:
@@ -4247,8 +4361,13 @@ def _ensure_codex_app_server(*, allow_stdio=True):
         )
         return None
     with _core._CODEX_APP_SERVER_LOCK:
+        if _CODEX_APP_SERVER_RECOVERING is not None:
+            return None
         transport = _core._CODEX_APP_SERVER_TRANSPORT
         if transport is not None and transport.alive() and _core._CODEX_APP_SERVER_INITIALIZED:
+            if codex_thread_wedge.diagnosis(None, transport=transport):
+                # The overload recovery path has stronger idle checks.
+                return transport
             now = time.time()
             if now - _core._CODEX_APP_SERVER_LAST_LIVE_CHECK < _CODEX_APP_SERVER_LIVENESS_INTERVAL:
                 return transport
@@ -4266,7 +4385,10 @@ def _ensure_codex_app_server(*, allow_stdio=True):
                     last_msg_age=round(now - _CODEX_APP_SERVER_LAST_MSG_AT, 2),
                 )
                 return transport
-            if _core._codex_app_server_transport_responsive(transport):
+            responsive = _core._codex_app_server_transport_responsive(transport)
+            # The liveness wait releases the condition. Real requests can
+            # establish an overload diagnosis while that probe is in flight.
+            if codex_thread_wedge.diagnosis(None, transport=transport) or responsive:
                 _core._CODEX_APP_SERVER_LAST_LIVE_CHECK = now
                 transport.consecutive_liveness_misses = 0
                 return transport
@@ -4364,6 +4486,7 @@ def _ensure_codex_app_server(*, allow_stdio=True):
         if keep_transport is None:
             if transport is not None:
                 transport.close()
+                codex_thread_wedge.set_transport(None)
             _core._CODEX_APP_SERVER_PROC = None
             _core._CODEX_APP_SERVER_TRANSPORT = None
             _core._CODEX_APP_SERVER_INITIALIZED = False
@@ -4493,6 +4616,7 @@ def _ensure_codex_app_server(*, allow_stdio=True):
                 pass
             with _core._CODEX_APP_SERVER_LOCK:
                 if _core._CODEX_APP_SERVER_TRANSPORT is transport and transport.alive():
+                    codex_thread_wedge.set_transport(transport)
                     _core._CODEX_APP_SERVER_INITIALIZED = True
                     _core._CODEX_APP_SERVER_INITIALIZING = False
                     _core._CODEX_APP_SERVER_LAST_LIVE_CHECK = time.time()
@@ -4524,6 +4648,7 @@ def _codex_app_server_shutdown():
         transport = getattr(_core, "_CODEX_APP_SERVER_TRANSPORT", None)
         _core._CODEX_APP_SERVER_PROC = None
         _core._CODEX_APP_SERVER_TRANSPORT = None
+        codex_thread_wedge.set_transport(None)
         _core._CODEX_APP_SERVER_INITIALIZED = False
         _core._CODEX_APP_SERVER_INITIALIZING = False
         _core._CODEX_APP_SERVER_LOCK.notify_all()

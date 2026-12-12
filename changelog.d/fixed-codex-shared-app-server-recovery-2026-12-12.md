@@ -1,0 +1,1 @@
+- Detect slow Codex app-server connections across threads, show the shared delay, and recycle the affected connection once it is idle.

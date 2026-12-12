@@ -1,27 +1,8 @@
-"""Detect and recover a Codex thread the shared app-server daemon stopped serving.
+"""Detect isolated thread timeouts and connection-wide Codex app-server stalls.
 
-Incident: the managed daemon (days old) stopped answering every request
-naming one thread -- thread/resume, turn/start, even a read-only thread/read
--- while answering every other thread instantly; a fresh app-server read the
-same rollout in about a second. CCC's queue pump retried that thread every
-~90s for hours. Each retry timed out at 20s and left one more unanswered
-request inside the daemon, the session never showed as stuck, and two queued
-messages were lost along the way.
-
-Nothing on the client side can unwedge a daemon-internal per-thread hang.
-This module:
-
-* counts consecutive app-server timeouts per thread (any successful reply for
-  that thread resets it), and marks the thread wedged after
-  ``WEDGE_TIMEOUTS`` timeouts spanning at least ``WEDGE_MIN_SPAN_S``;
-* while wedged, stops the pump from piling new requests onto the daemon;
-* restarts the daemon once it is safe (graceful first, then a forced
-  stop + start, because a wedged daemon never finishes draining):
-  no CCC-tracked turn is live and no other Codex rollout was written in the
-  last ``OTHER_ACTIVITY_WINDOW_S`` -- a restart kills in-flight turns -- and
-  no restart happened in the last ``RESTART_COOLDOWN_S``;
-* publishes the state to ``codex-thread-wedge.json`` so the dashboard
-  process (which does not own the transport) can show why delivery waits.
+Counts only replies and timeouts observed on the current wire connection.
+Publishes the diagnosis to the dashboard and leaves transport retirement to
+the caller that owns the connection and can check its admission state.
 """
 from __future__ import annotations
 
@@ -36,6 +17,9 @@ from ccc_server.paths import _is_pid_alive
 
 WEDGE_TIMEOUTS = 3
 WEDGE_MIN_SPAN_S = 60.0
+OVERLOAD_THREADS = 3
+OVERLOAD_WINDOW_S = 120.0
+OVERLOAD_PROBE_INTERVAL_S = 20.0
 RESTART_COOLDOWN_S = 30 * 60.0
 OTHER_ACTIVITY_WINDOW_S = 120.0
 RESTART_TIMEOUT_S = 60.0
@@ -48,7 +32,11 @@ SKIPPED_ERROR = "Codex app-server is not answering this thread; request skipped 
 
 _lock = threading.Lock()
 _threads: dict = {}  # sid -> {"timeouts": int, "first_at": float, "last_at": float, "method": str}
-_last_restart_at = 0.0
+_transport = None
+_overload = None
+_last_probe_at = 0.0
+_recovery_lock = threading.Lock()
+_last_restart_at = float("-inf")
 _last_restart_result: dict | None = None
 
 
@@ -61,76 +49,118 @@ def _codex_sessions_dir() -> Path:
     return Path(os.environ.get("CODEX_HOME") or (Path.home() / ".codex")) / "sessions"
 
 
-def is_timeout(response) -> bool:
-    if not isinstance(response, dict):
-        return False
-    err = response.get("error")
-    text = err if isinstance(err, str) else (err or {}).get("message", "") if isinstance(err, dict) else ""
-    return "timed out" in str(text).lower()
-
-
 def thread_id_of(params) -> str:
     if isinstance(params, dict):
         return str(params.get("threadId") or params.get("thread_id") or "")
     return ""
 
 
-def note_result(method, params, response, *, now=None) -> None:
-    """Record one app-server reply (or timeout) for the thread it named."""
+def set_transport(transport) -> None:
+    """Forget evidence from a connection when its owner replaces it."""
+    global _transport, _overload, _last_probe_at
+    with _lock:
+        if _transport is transport:
+            return
+        _transport = transport
+        had_evidence = bool(_threads or _overload)
+        _threads.clear()
+        _overload = None
+        _last_probe_at = 0.0
+    if had_evidence:
+        _publish()
+
+
+def note_result(method, params, *, timed_out, transport=None, now=None) -> None:
+    """Record one on-wire reply or deadline for the thread it named."""
+    global _overload
     sid = thread_id_of(params)
     if not sid:
         return
     now = time.time() if now is None else float(now)
-    changed = False
     with _lock:
-        if is_timeout(response):
+        if _transport is not transport or _overload:
+            return
+        entry = _threads.get(sid)
+        was_wedged = _is_wedged(entry)
+        if timed_out:
             entry = _threads.setdefault(sid, {"timeouts": 0, "first_at": now})
             entry["timeouts"] += 1
             entry["last_at"] = now
             entry["method"] = str(method or "")
-            changed = True
-        elif sid in _threads:
+            recent = sum(now - entry["last_at"] <= OVERLOAD_WINDOW_S
+                         for entry in _threads.values())
+            if recent >= OVERLOAD_THREADS:
+                _overload = {"scope": "server", "since": now, "threads_timed_out": recent}
+                _threads.clear()
+        else:
             _threads.pop(sid, None)
-            changed = True
-    if changed:
+        publish = _overload or was_wedged or (timed_out and _is_wedged(entry))
+    if publish:
         _publish()
 
 
-def wedged(sid, *, now=None) -> dict | None:
-    """The wedge record for ``sid`` once it crosses the threshold, else None."""
+def _is_wedged(entry):
+    return bool(isinstance(entry, dict) and entry.get("timeouts", 0) >= WEDGE_TIMEOUTS
+                and entry.get("last_at", 0) - entry.get("first_at", 0) >= WEDGE_MIN_SPAN_S)
+
+
+def diagnosis(sid, *, transport=None) -> dict | None:
     with _lock:
-        entry = _threads.get(str(sid or ""))
-        if not entry:
+        if _transport is not transport:
             return None
-        span = float(entry.get("last_at", 0)) - float(entry.get("first_at", 0))
-        if entry["timeouts"] >= WEDGE_TIMEOUTS and span >= WEDGE_MIN_SPAN_S:
-            return dict(entry)
-    return None
+        if _overload:
+            return dict(_overload)
+        entry = _threads.get(str(sid or ""))
+        if _is_wedged(entry):
+            return dict(entry, scope="thread")
 
 
-def short_circuit(method, params, *, now=None) -> dict | None:
-    """A fast-fail response for a request to a wedged thread, or None to send.
+def message(record) -> str:
+    if record["scope"] == "server":
+        return (f"Codex app-server is slow across multiple threads "
+                f"(at least {record['threads_timed_out']} threads timed out)")
+    return "Codex app-server is not answering this thread"
 
-    Every caller (busy probes, recovery watchdogs, delivery) goes through the
-    app-server choke point, so failing fast there is what actually stops hung
-    requests piling up inside the daemon. A probe is let through once per
-    PROBE_INTERVAL_S so a thread that recovers by itself is noticed.
-    """
-    sid = thread_id_of(params)
-    if not sid:
+
+def short_circuit(method, params, *, transport=None, now=None) -> dict | None:
+    """Fail fast on ordinary traffic, with periodic probes for a single thread."""
+    if method in {"turn/interrupt", "thread/unsubscribe", "thread/loaded/list"}:
         return None
+    sid = thread_id_of(params)
     now = time.time() if now is None else float(now)
     with _lock:
+        if _transport is not transport:
+            return None
+        if _overload:
+            return {"error": message(_overload), "code": "codex_app_server_slow",
+                    "ok": False, "fallback": "queue", "wedged": True}
         entry = _threads.get(sid)
-        if not entry:
+        if not _is_wedged(entry):
             return None
-        span = float(entry.get("last_at", 0)) - float(entry.get("first_at", 0))
-        if entry["timeouts"] < WEDGE_TIMEOUTS or span < WEDGE_MIN_SPAN_S:
-            return None
-        if now - float(entry.get("last_attempt_at") or entry.get("last_at") or 0) >= PROBE_INTERVAL_S:
+        if now - (entry.get("last_attempt_at") or entry["last_at"]) >= PROBE_INTERVAL_S:
             entry["last_attempt_at"] = now
             return None
     return {"error": SKIPPED_ERROR, "wedged": True}
+
+
+def take_overload_probe(transport) -> bool:
+    global _last_probe_at
+    now = time.time()
+    with _lock:
+        if (_transport is not transport or not _overload
+                or now - _last_probe_at < OVERLOAD_PROBE_INTERVAL_S):
+            return False
+        _last_probe_at = now
+        return True
+
+
+def clear_overload(transport) -> None:
+    global _overload
+    with _lock:
+        if _transport is not transport or not _overload:
+            return
+        _overload = None
+    _publish()
 
 
 def _other_rollout_active(exclude_sid, now, sessions_dir=None) -> str | None:
@@ -144,7 +174,7 @@ def _other_rollout_active(exclude_sid, now, sessions_dir=None) -> str | None:
         except OSError:
             continue
         for entry in entries:
-            if not entry.name.endswith(".jsonl") or exclude_sid in entry.name:
+            if not entry.name.endswith(".jsonl") or (exclude_sid and exclude_sid in entry.name):
                 continue
             try:
                 if now - entry.stat().st_mtime < OTHER_ACTIVITY_WINDOW_S:
@@ -212,90 +242,77 @@ def _restart_daemon(codex_bin, *, run=_run, daemon_pid=_daemon_pid, stop_pid=_st
             "graceful": graceful, "output": started.get("output") or started.get("error")}
 
 
-def maybe_recover(sid, *, turn_active, codex_bin, log=None, now=None,
-                  sessions_dir=None, restart=None) -> dict:
-    """Decide what the queue pump does for a wedged thread.
-
-    Returns {"wedged": False} when the thread is healthy (pump proceeds),
-    {"wedged": True, "action": "wait", "reason": ...} when it must not send,
-    or {"wedged": True, "action": "restarted", ...} after a daemon restart
-    (pump proceeds; the next request reconnects to the fresh daemon).
-    ``turn_active`` is a zero-arg callable: is any CCC-tracked turn live?
-    """
+def maybe_recover(sid, *, transport, restart, now=None) -> dict | None:
+    """Serialize recovery and keep the diagnosis until the transport recovers."""
     global _last_restart_at, _last_restart_result
     now = time.time() if now is None else float(now)
-    record = wedged(sid, now=now)
+    record = diagnosis(sid, transport=transport)
     if not record:
-        return {"wedged": False}
-    base = {"wedged": True, "timeouts": record["timeouts"], "since": record["first_at"]}
+        return None
 
     def wait(reason):
-        out = dict(base, action="wait", reason=reason)
-        _publish(waiting={str(sid): reason})
-        return out
+        _publish(waiting=(sid, reason))
+        return dict(record, waiting=reason)
 
-    if now - _last_restart_at < RESTART_COOLDOWN_S:
-        return wait("daemon restarted recently; still not answering this thread")
+    if not _recovery_lock.acquire(blocking=False):
+        return dict(record, waiting="app-server recovery is already in progress")
     try:
-        if turn_active():
-            return wait("another Codex turn is running; restart deferred")
-    except Exception:
-        return wait("could not confirm other Codex turns are idle")
-    other = _other_rollout_active(str(sid), now, sessions_dir)
-    if other:
-        return wait(f"another Codex session is writing ({other[:60]}); restart deferred")
-    if not codex_bin:
-        return wait("Codex CLI not found; cannot restart the daemon")
-    _last_restart_at = now
-    result = (restart or _restart_daemon)(codex_bin)
-    _last_restart_result = dict(result, at=now, sid=str(sid))
-    if log:
-        try:
-            log(f"session={sid} timeouts={record['timeouts']} since={int(record['first_at'])} "
-                f"ok={result.get('ok')} {str(result.get('error') or result.get('output') or '')[:160]}")
-        except Exception:
-            pass
-    with _lock:
-        _threads.clear()
-    _publish()
-    return dict(base, action="restarted", restart=result)
+        if now - _last_restart_at < RESTART_COOLDOWN_S:
+            return wait("app-server recovery ran recently")
+        result = restart(record)
+        if result.get("attempted"):
+            _last_restart_at = now
+            _last_restart_result = dict(result, at=now)
+            _publish()
+        if not result.get("ok"):
+            return wait(result["reason"])
+        return None
+    finally:
+        _recovery_lock.release()
 
 
 def _publish(waiting=None) -> None:
     with _lock:
         snapshot = {sid: dict(v) for sid, v in _threads.items()}
-    for sid, reason in (waiting or {}).items():
-        if sid in snapshot:
-            snapshot[sid]["waiting"] = reason
-    payload = {"updated_at": time.time(), "threads": snapshot,
-               "last_restart": _last_restart_result}
-    path = _state_file()
-    try:
-        tmp = path.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps(payload))
-        os.replace(tmp, path)
-    except OSError:
-        pass
+        overload = dict(_overload) if _overload else None
+        if waiting:
+            sid, reason = waiting
+            entry = overload if overload else snapshot.get(str(sid))
+            if entry is not None:
+                entry["waiting"] = reason
+        payload = {"updated_at": time.time(), "pid": os.getpid(), "threads": snapshot,
+                   "overload": overload, "last_restart": _last_restart_result}
+        path = _state_file()
+        try:
+            tmp = path.with_suffix(f".json.{os.getpid()}.tmp")
+            tmp.write_text(json.dumps(payload))
+            os.replace(tmp, path)
+        except OSError:
+            pass
 
 
 def read_published(sid) -> dict | None:
-    """Dashboard-side view of a wedged thread (written by the worker)."""
+    """Dashboard-side view of the diagnosis written by the transport owner."""
     try:
         data = json.loads(_state_file().read_text())
     except (OSError, ValueError):
         return None
+    if not isinstance(data, dict):
+        return None
+    pid = data.get("pid")
+    if not pid or not _is_pid_alive(pid):
+        return None
+    overload = data.get("overload")
+    if overload:
+        return overload
     entry = (data.get("threads") or {}).get(str(sid or ""))
-    if not entry:
-        return None
-    span = float(entry.get("last_at", 0)) - float(entry.get("first_at", 0))
-    if entry.get("timeouts", 0) < WEDGE_TIMEOUTS or span < WEDGE_MIN_SPAN_S:
-        return None
-    return entry
+    return dict(entry, scope="thread") if _is_wedged(entry) else None
 
 
 def reset_for_tests() -> None:
-    global _last_restart_at, _last_restart_result
+    global _transport, _overload, _last_probe_at, _last_restart_at, _last_restart_result
     with _lock:
         _threads.clear()
-    _last_restart_at = 0.0
-    _last_restart_result = None
+        _transport = _overload = _last_restart_result = None
+        _last_probe_at = 0.0
+        _last_restart_at = float("-inf")

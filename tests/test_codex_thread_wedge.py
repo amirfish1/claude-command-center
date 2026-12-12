@@ -1,11 +1,7 @@
-"""A Codex thread the app-server daemon stopped answering is detected and healed.
-
-Incident: the managed daemon answered every thread except one; CCC retried
-that thread every ~90s for hours, piling hung requests into the daemon while
-the session showed no warning. The detector counts per-thread timeouts, holds
-delivery, and restarts the daemon only when no other Codex work is live.
-"""
+"""Codex timeout classification, safe transport retirement, and dashboard status."""
+import importlib
 import json
+import sys
 import os
 import time
 
@@ -14,8 +10,6 @@ import pytest
 from ccc_server import codex_thread_wedge as w
 
 SID = "01a19a3e-1ebe-75d3-952d-aa500fef6dfc"
-TIMEOUT = {"error": "Codex app-server request timed out: thread/resume"}
-OK = {"result": {"thread": {"id": SID}}}
 
 
 @pytest.fixture(autouse=True)
@@ -26,112 +20,74 @@ def state(tmp_path, monkeypatch):
     w.reset_for_tests()
 
 
-def _timeouts(n, start=1000.0, step=40.0, sid=SID):
+def _timeouts(n, start=1000.0, step=40.0, sid=SID, transport=None):
     for i in range(n):
-        w.note_result("thread/resume", {"threadId": sid}, TIMEOUT, now=start + i * step)
+        w.note_result("thread/resume", {"threadId": sid}, timed_out=True,
+                      transport=transport, now=start + i * step)
 
 
-def _recover(now=2000.0, turn_active=lambda: False, sessions_dir=None, calls=None):
-    calls = [] if calls is None else calls
-    return w.maybe_recover(
-        SID, turn_active=turn_active, codex_bin="codex", now=now,
-        sessions_dir=sessions_dir or "/nonexistent",
-        restart=lambda b: calls.append(b) or {"ok": True},
-    ), calls
+def _overload(transport=None):
+    for sid in ("slow-1", "slow-2", "slow-3"):
+        _timeouts(1, sid=sid, transport=transport)
 
 
-def test_healthy_thread_is_not_wedged():
-    _timeouts(2)
-    assert w.wedged(SID) is None
-    assert _recover()[0] == {"wedged": False}
+@pytest.fixture
+def core(monkeypatch):
+    c = importlib.import_module("server")
+    monkeypatch.setattr(c, "_CODEX_APP_SERVER_THREAD_STATE", {})
+    monkeypatch.setattr(c, "_CODEX_APP_SERVER_INFLIGHT", 0)
+    monkeypatch.setattr(c, "_CODEX_APP_SERVER_TRANSPORT", None)
+    monkeypatch.setattr(c, "_CODEX_APP_SERVER_PROC", None)
+    monkeypatch.setattr(c, "_CODEX_APP_SERVER_INITIALIZED", False)
+    monkeypatch.setattr(c, "_CODEX_APP_SERVER_INITIALIZING", False)
+    monkeypatch.setattr(c, "_CODEX_APP_SERVER_LAST_LIVE_CHECK", 0.0)
+    return c
 
 
-def test_quick_burst_is_not_wedged():
-    _timeouts(5, step=1.0)  # 4s span: a blip, not a hang
-    assert w.wedged(SID) is None
+def test_isolated_thread_needs_sustained_timeouts_and_a_reply_clears_it():
+    _timeouts(5, step=1.0)
+    assert w.diagnosis(SID) is None
+    _timeouts(1, start=1100.0)
+    assert w.diagnosis(SID)["scope"] == "thread"
+    assert w.diagnosis("another-thread") is None
+    w.note_result("thread/read", {"threadId": SID}, timed_out=False)
+    assert w.diagnosis(SID) is None
 
 
-def test_success_resets_the_count():
+def test_threads_that_replied_or_timed_out_in_different_windows_do_not_count():
+    _timeouts(1, sid="old", start=10.0)
+    _timeouts(1, sid="replied")
+    w.note_result("thread/read", {"threadId": "replied"}, timed_out=False)
+    _timeouts(1, sid="one")
+    _timeouts(1, sid="two")
+    assert w.diagnosis(None) is None
+
+
+def test_shared_stall_replaces_per_thread_state_and_isolated_late_replies():
     _timeouts(3)
-    w.note_result("thread/read", {"threadId": SID}, OK, now=1100.0)
-    assert w.wedged(SID) is None
+    _timeouts(1, sid="other-thread", start=1090.0)
+    _timeouts(1, sid="yet-another-thread", start=1090.0)
+    w.note_result("thread/read", {"threadId": SID}, timed_out=False)
+    record = w.read_published("new-thread")
+    assert record["scope"] == "server"
+    assert record["threads_timed_out"] == 3
+    assert w.read_published(SID) == record
+    assert w.short_circuit("thread/read", {"threadId": "new-thread"})["code"] == "codex_app_server_slow"
+    assert w.short_circuit("turn/interrupt", {"threadId": SID}) is None
+    assert w.short_circuit("thread/unsubscribe", {"threadId": SID}) is None
+    assert w.short_circuit("thread/loaded/list", {}) is None
 
 
-def test_other_threads_and_unthreaded_calls_are_ignored():
-    _timeouts(3, sid="other-thread")
-    w.note_result("thread/loaded/list", {}, TIMEOUT)
-    assert w.wedged(SID) is None
-    assert w.wedged("other-thread") is not None
-
-
-def test_wedged_idle_daemon_is_restarted_once():
-    _timeouts(3)
-    decision, calls = _recover()
-    assert decision["action"] == "restarted"
-    assert calls == ["codex"]
-    assert w.wedged(SID) is None  # counters reset after restart
-    _timeouts(3, start=2100.0)
-    again, calls = _recover(now=2300.0, calls=calls)
-    assert again["action"] == "wait"
-    assert "recently" in again["reason"]
-    assert calls == ["codex"]  # cooldown: no second restart
-
-
-def test_restart_waits_for_a_live_turn():
-    _timeouts(3)
-    decision, calls = _recover(turn_active=lambda: True)
-    assert decision["action"] == "wait"
-    assert "turn is running" in decision["reason"]
-    assert calls == []
-
-
-def test_restart_waits_for_other_codex_writers(tmp_path):
-    _timeouts(3)
-    now = time.time()
-    day = tmp_path / time.strftime("%Y/%m/%d", time.localtime(now))
-    day.mkdir(parents=True)
-    (day / "rollout-x-other-thread.jsonl").write_text("{}\n")
-    (day / f"rollout-x-{SID}.jsonl").write_text("{}\n")  # its own file never blocks
-    decision, calls = _recover(now=now, sessions_dir=tmp_path)
-    assert decision["action"] == "wait"
-    assert "another Codex session is writing" in decision["reason"]
-    assert calls == []
-    old = now - 600
-    os.utime(day / "rollout-x-other-thread.jsonl", (old, old))
-    decision, calls = _recover(now=now, sessions_dir=tmp_path)
-    assert decision["action"] == "restarted"
-
-
-def test_state_is_published_for_the_dashboard(state):
-    _timeouts(3)
-    _recover(turn_active=lambda: True)
-    data = json.loads((state / "codex-thread-wedge.json").read_text())
-    assert data["threads"][SID]["timeouts"] == 3
-    published = w.read_published(SID)
-    assert published and "turn is running" in published["waiting"]
-    w.note_result("thread/resume", {"threadId": SID}, OK)
+def test_replacement_drops_timeout_history_and_late_results():
+    old = object()
+    new = object()
+    w.set_transport(old)
+    _overload(old)
+    w.set_transport(new)
+    _overload(old)
+    w.clear_overload(old)
     assert w.read_published(SID) is None
-
-
-def test_delivery_gate_holds_without_touching_the_queue(monkeypatch):
-    import importlib
-    importlib.import_module("server")
-    from ccc_server import core, queue_events
-
-    _timeouts(3)
-    monkeypatch.setattr(core, "_codex_app_server_active_turn_fresh", lambda now: True)
-    claimed = []
-    monkeypatch.setattr(core, "_apply_pending_input_operations",
-                        lambda *a, **k: claimed.append(a) or {"ok": True})
-    result = queue_events._codex_queued_delivery_transaction(SID)
-    assert result["code"] == "codex_thread_wedged"
-    assert result["ok"] is False
-    assert claimed == []  # message stays at the head of the durable queue
-
-
-def test_delivery_gate_passes_healthy_threads():
-    from ccc_server import queue_events
-    assert queue_events._codex_wedge_gate(SID) is None
+    assert w.diagnosis(SID, transport=new) is None
 
 
 def test_wedged_thread_requests_fail_fast_with_periodic_probe():
@@ -141,22 +97,173 @@ def test_wedged_thread_requests_fail_fast_with_periodic_probe():
     assert skipped and skipped["wedged"] and "timed out" not in skipped["error"]
     assert w.short_circuit("thread/read", {"threadId": "healthy"}, now=1100.0) is None
     assert w.short_circuit("thread/loaded/list", {}, now=1100.0) is None
-    # A probe goes through once per interval, then fast-fail resumes.
     assert w.short_circuit("thread/read", params, now=1080.0 + w.PROBE_INTERVAL_S) is None
     assert w.short_circuit("thread/read", params, now=1090.0 + w.PROBE_INTERVAL_S) is not None
 
 
-def test_choke_point_skips_wedged_thread_without_sending(monkeypatch):
-    import importlib
-    importlib.import_module("server")
+def test_recovery_attempt_cools_down_on_failure_and_keeps_diagnosis():
+    _overload()
+    calls = []
+
+    def fail(record):
+        calls.append(record)
+        return {"ok": False, "attempted": True, "reason": "restart failed"}
+
+    first = w.maybe_recover(SID, transport=None, restart=fail, now=2000.0)
+    second = w.maybe_recover(SID, transport=None, restart=fail, now=2001.0)
+    assert first["waiting"] == "restart failed"
+    assert "recently" in second["waiting"]
+    assert len(calls) == 1
+    assert w.diagnosis(SID)["scope"] == "server"
+
+
+@pytest.mark.parametrize("blocker", ["quiet_turn", "unanswered_write", "inflight_read"])
+def test_overload_holds_before_touching_queue_and_preserves_live_work(core, monkeypatch, blocker):
+    from ccc_server import codex, queue_events
+
+    class Transport:
+        kind = "stdio"
+
+        def alive(self):
+            return True
+
+        def close(self):
+            pytest.fail("recovery closed a busy transport")
+
+    transport = Transport()
+    monkeypatch.setattr(core, "_CODEX_APP_SERVER_TRANSPORT", transport)
+    w.set_transport(transport)
+    _overload(transport)
+    if blocker == "quiet_turn":
+        core._CODEX_APP_SERVER_THREAD_STATE[SID] = {
+            "active_turn_id": "working", "last_activity_at": time.time() - 3600,
+        }
+    elif blocker == "unanswered_write":
+        monkeypatch.setattr(codex, "_CODEX_APP_SERVER_MUTATING_PENDING", {1: ("turn/start", transport)})
+    else:
+        monkeypatch.setattr(core, "_CODEX_APP_SERVER_INFLIGHT", 1)
+    monkeypatch.setattr(core, "_codex_app_server_request_to_transport", lambda *a, **kw: {})
+    monkeypatch.setattr(core, "_apply_pending_input_operations",
+                        lambda *a, **kw: pytest.fail("queue head was removed"))
+    result = queue_events._codex_queued_delivery_transaction(SID)
+    assert result["code"] == "codex_app_server_slow"
+    assert "slow across multiple threads" in result["error"]
+    assert w.read_published(SID)["waiting"].endswith("recovery deferred")
+
+
+def test_busy_connection_can_recover_after_a_fresh_probe(core, monkeypatch):
     from ccc_server import codex
-    _timeouts(3, start=time.time() - 200, step=60)
-    sent = []
-    monkeypatch.setattr(codex, "_codex_app_server_request_once",
-                        lambda *a, **k: sent.append(a) or OK)
-    out = codex._codex_app_server_request("thread/read", {"threadId": SID})
-    assert out["wedged"] is True and sent == []
-    assert w.wedged(SID) is not None  # a skip neither resets nor inflates the count
+
+    transport = codex._CodexAppServerTransport("managed-unix", sock=object())
+    monkeypatch.setattr(core, "_CODEX_APP_SERVER_TRANSPORT", transport)
+    core._CODEX_APP_SERVER_THREAD_STATE[SID] = {"active_turn_id": "working"}
+    w.set_transport(transport)
+    _overload(transport)
+
+    def probe(actual, method, params, **opts):
+        assert actual is transport
+        assert (method, params, opts["count_as_inflight"]) == ("thread/loaded/list", {"limit": 1}, False)
+        return {"result": {"data": [SID]}}
+
+    monkeypatch.setattr(core, "_codex_app_server_request_to_transport", probe)
+    assert codex._codex_app_server_recover_wedge(SID) is None
+    assert w.read_published(SID) is None
+    assert core._CODEX_APP_SERVER_TRANSPORT is transport
+
+
+@pytest.mark.parametrize("other_socket", [False, True])
+def test_managed_recovery_restarts_only_the_configured_daemon(core, monkeypatch, tmp_path, other_socket):
+    from ccc_server import codex
+
+    class Socket:
+        def close(self):
+            pass
+
+    transport = codex._CodexAppServerTransport("managed-unix", sock=Socket())
+    socket_path = tmp_path / "app-server-control" / "app-server-control.sock"
+    if other_socket:
+        socket_path = tmp_path / "other.sock"
+    monkeypatch.setattr(core, "_CODEX_APP_SERVER_TRANSPORT", transport)
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    monkeypatch.setattr(core, "_codex_managed_app_server_socket_path", lambda: socket_path)
+    monkeypatch.setattr(core, "_resolve_codex_bin", lambda: {"available": True, "bin": "codex-test"})
+    monkeypatch.setattr(core, "_codex_app_server_request_to_transport", lambda *a, **kw: {})
+    w.set_transport(transport)
+    _overload(transport)
+    calls = []
+    monkeypatch.setattr(w, "_restart_daemon", lambda cmd: calls.append(cmd) or {"ok": True})
+    result = codex._codex_app_server_recover_wedge(SID)
+    if other_socket:
+        assert "outside the configured Codex home" in result["waiting"]
+        assert not calls and transport.alive()
+    else:
+        assert result is None and calls == ["codex-test"]
+        assert not transport.alive()
+        assert core._CODEX_APP_SERVER_TRANSPORT is None
+        assert w.read_published(SID) is None
+
+
+def test_wake_status_explains_a_shared_slowdown_over_an_earlier_error(core, monkeypatch):
+    from ccc_server import queue_events
+
+    _overload()
+    monkeypatch.setattr(queue_events, "_codex_wake_events", lambda sid: [
+        {"event": "codex_wake_attempt", "epoch": 1100},
+        {"event": "codex_wake_queued", "reason": w.SKIPPED_ERROR, "epoch": 1110},
+    ])
+    monkeypatch.setattr(queue_events, "_codex_wake_rollout_snapshot", lambda sid: {})
+    monkeypatch.setattr(core, "_codex_thread_state_resolved", lambda sid: {})
+    status = queue_events.build_codex_wake_status(SID)
+    assert status["outcome"] == "error"
+    assert "slow across multiple threads" in status["outcome_detail"]
+    assert "this thread" not in status["outcome_detail"]
+
+
+def test_three_wire_timeouts_recycle_the_stdio_child_and_resume_requests(core, monkeypatch, tmp_path):
+    from ccc_server import codex
+
+    # Use the production spawn, JSON-RPC reader, timeout and retirement paths.
+    # The first child stops answering after initialize. Its replacement works.
+    started = tmp_path / "started"
+    executable = tmp_path / "app-server"
+    executable.write_text(f"""#!{sys.executable}
+import json
+import pathlib
+import sys
+
+marker = pathlib.Path({str(started)!r})
+first = not marker.exists()
+marker.touch()
+for line in sys.stdin:
+    req = json.loads(line)
+    if "id" in req and (not first or req["method"] == "initialize"):
+        print(json.dumps({{"id": req["id"], "result": {{"data": []}}}}), flush=True)
+""")
+    executable.chmod(0o700)
+    monkeypatch.setattr(core, "_control_plane_engine_call", lambda *a, **kw: None)
+    monkeypatch.setattr(core, "_resolve_codex_bin", lambda: {"available": True, "bin": str(executable)})
+    monkeypatch.setattr(core, "_codex_managed_app_server_enabled", lambda: False)
+    monkeypatch.setattr(core, "_codex_app_server_reap_stray_children", lambda: None)
+    monkeypatch.setattr(w, "_restart_daemon", lambda *a: pytest.fail("managed daemon was restarted"))
+    old = codex._ensure_codex_app_server()
+    assert old is not None
+    old_reader = codex._CODEX_APP_SERVER_READER
+    try:
+        for i in range(3):
+            out = codex._codex_app_server_request("thread/read", {"threadId": str(i)}, timeout=0.01)
+            assert "timed out" in out["error"]
+        assert w.read_published(SID)["scope"] == "server"
+        out = codex._codex_app_server_request("thread/read", {"threadId": SID}, timeout=2)
+        assert out["result"] == {"data": []}
+        assert old.proc.poll() is not None
+        new = core._CODEX_APP_SERVER_TRANSPORT
+        assert new is not old and new.alive()
+        assert w.read_published(SID) is None
+    finally:
+        old.close()
+        old_reader.join(timeout=5)
+        codex._codex_app_server_shutdown()
+        codex._CODEX_APP_SERVER_READER.join(timeout=5)
 
 
 def test_restart_is_graceful_when_the_daemon_cooperates():
