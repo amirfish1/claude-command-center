@@ -1733,11 +1733,17 @@
               <button class="status-rail-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="statusRailMetadataPane" data-rail-tab="metadata">Metadata</button>
               <button class="status-rail-tab" type="button" role="tab" aria-selected="false" aria-controls="statusRailFilesPane" data-rail-tab="files">Files<span class="status-rail-tab-count" id="filesTabCount"></span></button>
               <button class="status-rail-tab" type="button" role="tab" aria-selected="false" aria-controls="statusRailQueuePane" data-rail-tab="queue" data-tour="queue">Queues</button>
-              <button class="status-rail-tab" type="button" role="tab" id="statusRailWorkspaceTab" aria-selected="false" aria-controls="statusRailWorkspacePane" data-rail-tab="workspace" title="Artifacts, side chat, pull requests, editor, project, extensions and quick tasks">Workspace</button>
+              <button class="status-rail-tab" type="button" role="tab" id="rail-artifacts" aria-selected="false" aria-controls="statusRailWorkspacePane" data-rail-tab="artifacts" data-rail-tool="Artifacts">Artifacts</button>
+              <button class="status-rail-tab" type="button" role="tab" id="rail-side-chat" aria-selected="false" aria-controls="statusRailWorkspacePane" data-rail-tab="side-chat" data-rail-tool="Side chat">Side chat</button>
+              <button class="status-rail-tab" type="button" role="tab" id="rail-prs" aria-selected="false" aria-controls="statusRailWorkspacePane" data-rail-tab="prs" data-rail-tool="PRs">PRs</button>
+              <button class="status-rail-tab" type="button" role="tab" id="rail-editor" aria-selected="false" aria-controls="statusRailWorkspacePane" data-rail-tab="editor" data-rail-tool="Files">Editor</button>
+              <button class="status-rail-tab" type="button" role="tab" id="rail-project" aria-selected="false" aria-controls="statusRailWorkspacePane" data-rail-tab="project" data-rail-tool="Project">Project</button>
+              <button class="status-rail-tab" type="button" role="tab" id="rail-extensions" aria-selected="false" aria-controls="statusRailWorkspacePane" data-rail-tab="extensions" data-rail-tool="Extensions">Extensions</button>
+              <button class="status-rail-tab" type="button" role="tab" id="rail-quick-task" aria-selected="false" aria-controls="statusRailWorkspacePane" data-rail-tab="quick-task" data-rail-tool="Quick task">Quick task</button>
               <button class="status-rail-tab" type="button" role="tab" aria-selected="false" aria-controls="statusRailAskPane" data-rail-tab="ask">Ask</button>
               <button class="status-rail-tab" type="button" role="tab" aria-selected="false" aria-controls="statusRailLogPane" data-rail-tab="log">Log</button>
             </div>
-            <div class="status-rail-pane" id="statusRailWorkspacePane" role="tabpanel" data-rail-pane="workspace" aria-labelledby="statusRailWorkspaceTab" hidden></div>
+            <div class="status-rail-pane" id="statusRailWorkspacePane" role="tabpanel" data-rail-pane="workspace" aria-labelledby="rail-artifacts" hidden></div>
             <div class="status-rail-pane is-active" id="statusRailMetadataPane" role="tabpanel" data-rail-pane="metadata">
               <div id="statusRailCopySlot"></div>
               <div class="status-rail-head">

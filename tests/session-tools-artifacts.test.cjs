@@ -36,24 +36,24 @@ async function setup(t, width = 1300, rail = false) {
     };
     localStorage.clear();
   });
-  if (rail) await page.evaluate(() => {
-    document.body.classList.add('status-pos-right');
-    document.body.insertAdjacentHTML('beforeend', `
-      <aside id="statusRail">
-        <button data-rail-tab="metadata">Metadata</button>
-        <button data-rail-tab="workspace">Workspace</button>
-        <div id="statusRailWorkspacePane" hidden></div>
-      </aside>`);
-    let previous = 'metadata';
-    for (const tab of document.querySelectorAll('[data-rail-tab]')) tab.onclick = () => {
-      const next = tab.dataset.railTab;
-      const pane = document.querySelector('#statusRailWorkspacePane');
-      pane.hidden = next !== 'workspace';
-      pane.classList.toggle('is-active', !pane.hidden);
-      window.cccWorkspaceRail(next, previous);
-      previous = next;
-    };
-  });
+  if (rail) {
+    const html = require('node:fs').readFileSync(require.resolve('../static/index.html'), 'utf8');
+    const tabs = html.match(/<div class="status-rail-tabs"[\s\S]*?<\/div>/)[0];
+    await page.addScriptTag({ path: 'static/conversation-services.js' });
+    await page.evaluate(tabs => {
+      document.body.classList.add('status-pos-right');
+      document.body.insertAdjacentHTML('beforeend', `
+        <aside id="statusRail">${tabs}
+          <div id="statusRailWorkspacePane" data-rail-pane="workspace" hidden></div>
+        </aside>`);
+      const { setStatusRailTab } = window.CCCConversationServices.createController({
+        state: { ff: () => false }, helpers: {},
+      });
+      for (const tab of document.querySelectorAll('[data-rail-tab]')) {
+        tab.onclick = () => setStatusRailTab(tab.dataset.railTab);
+      }
+    }, tabs);
+  }
   await page.addStyleTag({ path: 'static/session-workspace.css' });
   for (const name of ['artifacts', 'workspace']) await page.addScriptTag({ path: 'static/session-' + name + '.js' });
   return page;
@@ -176,19 +176,25 @@ test('quick entry waits for an explicit project and submit', async t => {
 
 test('right rail keeps the composer usable and restores unsaved work by session', async t => {
   const p = await setup(t, 1350, true);
-  await p.click('[data-rail-tab=workspace]');
+  assert.deepEqual(await p.$$eval('.status-rail-tabs > [data-rail-tool]', els => els.map(e => e.textContent)),
+    ['Artifacts', 'Side chat', 'PRs', 'Editor', 'Project', 'Extensions', 'Quick task']);
+  await p.click('[data-rail-tab=artifacts]');
+  assert.equal(await p.$eval('#sessionWork nav', n => n.offsetHeight), 0);
   assert.ok(await p.$('#statusRailWorkspacePane #sessionWork[open]:not(:modal)'));
   await p.type('#draft', 'still typing');
-  await click(p, 'Project');
+  await p.click('[data-rail-tab=project]');
   await p.type('dialog textarea', 'unsaved');
+  p.once('dialog', dialog => dialog.dismiss());
+  await p.click('[data-rail-tab=editor]');
+  assert.equal(await p.$eval('[data-rail-tab].is-active', n => n.dataset.railTab), 'project');
   await p.click('[data-rail-tab=metadata]');
-  await p.click('[data-rail-tab=workspace]');
+  await p.click('[data-rail-tab=project]');
   const switchTo = sid => p.evaluate(sid => {
     window.cccWorkspaceContext = () => ({sid, repo: '/project', input: document.querySelector('#draft')});
     window.dispatchEvent(new Event('ccc:conversation-drawn'));
   }, sid);
   await switchTo('another');
-  await click(p, 'Project');
+  await p.click('[data-rail-tab=project]');
   assert.equal(await p.$eval('dialog textarea', n => n.value), '');
   await switchTo('parent');
   assert.equal(await p.$eval('dialog textarea', n => n.value), 'unsaved');

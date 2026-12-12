@@ -22,6 +22,10 @@
   function selectRail(name) {
     rail?.querySelector('[data-rail-tab="' + name + '"]')?.click();
   }
+  function selectTool() {
+    const button = Array.from(rail.querySelectorAll('[data-rail-tool]')).find(btn => btn.dataset.railTool === view?.tab);
+    if (button && !button.classList.contains('is-active')) button.click();
+  }
   function mount() {
     const docked = canDock();
     const host = docked ? dock : document.body;
@@ -34,7 +38,7 @@
       mounting = true;
       try {
         if (rail.classList.contains('file-viewer-active')) document.getElementById('fileViewerCloseBtn')?.click();
-        if (!dock.classList.contains('is-active')) selectRail('workspace');
+        selectTool();
         if (!panel.open || document.body.classList.contains('status-rail-collapsed')) {
           window._cccExpandStatusRailForFileViewer?.();
         }
@@ -56,17 +60,20 @@
     if (docked) selectRail(previousTab);
   }
   window.cccWorkspaceRail = (next, previous) => {
-    if (next !== 'workspace') {
+    if (!next) {
       if (!rail.classList.contains('file-viewer-active')) window._cccRestoreStatusRailAfterFileViewer?.();
       return;
     }
-    if (previous && previous !== 'workspace') previousTab = previous;
-    if (mounting || previous === next) return;
+    if (previous) previousTab = previous;
+    if (mounting) return;
     if (!view && parked.size) syncSession();
-    if (!view) show();
-    else {
+    if (view?.tab !== next) {
+      show(next);
+      // A cancelled discard leaves the original tool selected.
+      if (view?.tab !== next) selectTool();
+    } else {
       mount();
-      if (panel.parentNode === dock) window._cccExpandStatusRailForFileViewer?.();
+      if (previous && panel.parentNode === dock) window._cccExpandStatusRailForFileViewer?.();
     }
   };
   // Navigation must never turn an unsaved edit into a write to the next
@@ -85,11 +92,11 @@
       parked.delete(context.sid);
       panel.append(...view.nodes);
       delete view.nodes;
-      if (dock.classList.contains('is-active') && !panel.open) mount();
+      if (dock.classList.contains('is-active')) mount();
     } else {
       panel.close();
       if (dock.classList.contains('is-active') && !rail.classList.contains('file-viewer-active') &&
-          !document.body.classList.contains('status-rail-collapsed') && canDock()) show();
+          !document.body.classList.contains('status-rail-collapsed') && canDock()) show(rail.querySelector('[data-rail-tool].is-active')?.dataset.railTool);
       else if (dock.classList.contains('is-active')) selectRail(previousTab);
     }
   }
@@ -128,7 +135,7 @@
   function show(tab = 'Artifacts', arg = {}) {
     if (!leave()) return;
     const current = { ...window.cccWorkspaceContext() };
-    const state = view = { owner: current.sid, dirty: false };
+    const state = view = { owner: current.sid, tab, dirty: false };
     const active = () => view === state;
     if (arg.taskRepo) Object.assign(current, { repo: arg.taskRepo, cwd: arg.taskRepo,
       input: null, sid: null, engine: null });

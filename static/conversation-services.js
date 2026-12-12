@@ -991,10 +991,12 @@
     // then falls back to Metadata like any other invalid value.
     const _mazkirOn = (0, sharedState.ff)('mazkir');
     const _railLogOn = (0, sharedState.ff)('rail_log');
-    const next = (tab === 'queue' || tab === 'files' || tab === 'workspace'
+    const tool = Array.from(rail.querySelectorAll('[data-rail-tool]')).find(btn => btn.dataset.railTab === tab);
+    const next = (tab === 'queue' || tab === 'files' || tool
       || (tab === 'ask' && _mazkirOn) || (tab === 'log' && _railLogOn)) ? tab : 'metadata';
     if (next === 'ask' && typeof sharedState.askWarmUp === 'function') (0, sharedState.askWarmUp)();
-    const _prevRailTab = (rail.querySelector('[data-rail-tab].is-active') || {}).dataset?.railTab || '';
+    const previous = rail.querySelector('[data-rail-tab].is-active');
+    const _prevRailTab = previous?.dataset.railTab || '';
     // Opening a rail tab brings its pane back from the sidebar if it was there.
     if (PORTABLE_RAIL_PANES[next]) {
       _portableRailOwner[next] = 'rail';
@@ -1008,7 +1010,8 @@
       btn.setAttribute('aria-selected', active ? 'true' : 'false');
     });
     rail.querySelectorAll('[data-rail-pane]').forEach(pane => {
-      const active = pane.getAttribute('data-rail-pane') === next;
+      const active = pane.getAttribute('data-rail-pane') === (tool ? 'workspace' : next);
+      if (active && tool) pane.setAttribute('aria-labelledby', tool.id);
       pane.classList.toggle('is-active', active);
       pane.hidden = !active;
     });
@@ -1024,11 +1027,11 @@
     }
     // Workspace content belongs to the active session. Remember the utility
     // pane underneath it across reloads, without starting a tool at boot.
-    if (next !== 'workspace') {
+    if (!tool) {
       try { localStorage.setItem('ccc-status-rail-tab', next); } catch (_) {}
     }
-    if (next === 'workspace' || _prevRailTab === 'workspace') {
-      window.cccWorkspaceRail?.(next, _prevRailTab);
+    if (tool || previous?.dataset.railTool) {
+      window.cccWorkspaceRail?.(tool?.dataset.railTool, previous?.dataset.railTool ? null : _prevRailTab);
     }
     if (next === 'metadata' && typeof sharedState.updateOrchestrationPane === 'function') {
       // The pane was hidden until now — lay the lane map out for real.
