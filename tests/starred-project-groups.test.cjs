@@ -10,7 +10,7 @@ const marker = '\n})();\n\n/* === Hero: Fleet Pulse === */';
 assert.ok(app.includes(marker));
 const exposed = app.replace('const _renderRow = (c, opts = {}) => {',
   'const _renderRow = (c, opts = {}) => { window.projectGroupRowsBuilt++;').replace(marker, `
-  window.projectGroupTest = {openSelection: () => currentConversation, seed(grouping='project', starred=true, tab='alltickets', withArchive=false, search='') {
+  window.projectGroupTest = {openSelection: () => currentConversation, seed(grouping='project', starred=true, tab='alltickets', withArchive=false, search='', withFinished=false) {
     // API fixtures are empty; keep their background refresh from replacing
     // the explicit rows under test while exercising the real list renderer.
     renderArchiveList=()=>renderConversationList(conversationsData);
@@ -30,6 +30,8 @@ const exposed = app.replace('const _renderRow = (c, opts = {}) => {',
       row('child-lane',4,{parent_session_id:'earlier-topic',idea_ticket:{ref:'IDEAS-2',queue:'IDEAS'}}),
       row('earlier-topic',2,{display_name:'Earlier topic',modified:now-45})];
     if(withArchive)Object.assign(rows[2],{archived:true,explicitly_archived:true});
+    if(withFinished)rows.push(row('finished-topic',5,{is_live:false,
+      idea_ticket:{ref:'IDEAS-5',queue:'IDEAS',closed:true}}));
     _todayStars=starred ? {'starred-topic':now} : {};
     conversationsData=rows; archiveData=rows; archiveLoaded=true; archiveDataWindow="all";
     window.projectGroupRowsBuilt=0;
@@ -67,10 +69,12 @@ test('Today stars keep a project together while chronological mode retains its T
     assert.ok(await page.evaluate(()=>window.projectGroupRowsBuilt <= 6),
       'visible rows and their family routing must not build a discarded duplicate tree');
     const active='[data-session-section="active"]';
-    const parent=active+' .conv-item[data-session-id="regular-topic"]';
+    const project='#convList .conv-archived-list';
+    const parent=project+' .conv-item[data-session-id="regular-topic"]';
     const lanes=parent+' .conv-subagent-cluster-toggle';
     const earlier=parent+' .conv-family-link[data-parent-sid="earlier-topic"]';
-    assert.equal(await page.$(active+' [data-session-id="child-lane"]'),null,
+    const earlierToggle=parent+' .conv-family-earlier summary';
+    assert.equal(await page.$(project+' [data-session-id="child-lane"]'),null,
       'collapsed lanes keep their data without constructing hidden rows');
     assert.equal(await page.$eval(earlier, el=>el.checkVisibility()),false);
     assert.equal(await page.$$eval(parent+' .conv-family-toggle', els=>els.filter(el=>el.checkVisibility()).length),1);
@@ -93,14 +97,15 @@ test('Today stars keep a project together while chronological mode retains its T
     const selectedBefore=await page.evaluate(()=>projectGroupTest.openSelection());
     await page.click(lanes);
     assert.equal(await page.evaluate(()=>projectGroupTest.openSelection()),selectedBefore);
-    assert.equal(await page.$eval(earlier, el=>el.checkVisibility()),true,'earlier sessions open beside child lanes');
+    assert.equal(await page.$eval(earlierToggle, el=>el.checkVisibility()),true,
+      'earlier session history is available beside child lanes');
     if(process.env.CCC_SESSION_FAMILY_SCREENSHOTS) {
       await (await page.$(parent+' + .conv-subagent-cluster-body')).screenshot({path:process.env.CCC_SESSION_FAMILY_SCREENSHOTS+'/desktop-lanes.png'});
       await (await page.$(parent)).screenshot({path:process.env.CCC_SESSION_FAMILY_SCREENSHOTS+'/desktop-expanded.png'});
     }
     await page.$eval('.sidebar', (el, width)=>{el.style.width=width;}, sidebarWidth);
     assert.equal(await page.$eval(lanes,el=>el.getAttribute('aria-expanded')),'true');
-    assert.equal(await page.$eval(active+' [data-session-id="child-lane"]',el=>el.checkVisibility()),true);
+    assert.equal(await page.$eval(project+' [data-session-id="child-lane"]',el=>el.checkVisibility()),true);
     assert.equal(await page.$eval(lanes,el=>el===document.activeElement),true,
       'opening a deferred group retains keyboard focus');
     await page.keyboard.press('Enter');
@@ -109,9 +114,9 @@ test('Today stars keep a project together while chronological mode retains its T
     await page.keyboard.press('Enter');
     assert.equal(await page.$eval(lanes,el=>el.getAttribute('aria-expanded')),'true');
     await page.evaluate(()=>projectGroupTest.seed());
-    assert.equal(await page.$eval(active+' [data-session-id="child-lane"]',el=>el.checkVisibility()),true,
+    assert.equal(await page.$eval(project+' [data-session-id="child-lane"]',el=>el.checkVisibility()),true,
       'saved expansion survives ordinary sidebar rendering');
-    const groups=await page.$$eval(active+' .conv-folder-group',els=>els.map(el=>({
+    const groups=await page.$$eval(project+' .conv-folder-group',els=>els.map(el=>({
       name:el.querySelector('.conv-folder-group-chip').textContent.trim(),
       count:el.querySelector('.conv-folder-group-count').textContent.trim(),
       roots:[...el.querySelectorAll('.conv-item[data-session-id]')].map(row=>row.dataset.sessionId),
@@ -122,8 +127,8 @@ test('Today stars keep a project together while chronological mode retains its T
     assert.equal(groups[0].count,'2','count both topics once, keeping the lane with its parent');
     assert.deepEqual(groups[0].roots,['starred-topic','regular-topic','child-lane']);
     assert.equal(groups[1].name.endsWith('Other Project'),true);
-    assert.equal(await page.$(active+' .today-star-group'),null,'Today must not split project folders');
-    const toggle=active+' .conv-folder-group-header';
+    assert.equal(await page.$(project+' .today-star-group'),null,'Today must not split project folders');
+    const toggle=project+' .conv-folder-group-header';
     await page.hover(toggle);
     await page.waitForFunction(selector => {
       const button=document.querySelector(selector+' .conv-folder-new-session-btn');
@@ -161,7 +166,7 @@ test('Today stars keep a project together while chronological mode retains its T
     }, statusText);
     await page.click(toggle);
     assert.equal(await page.$eval(toggle,el=>el.getAttribute('aria-expanded')),'false');
-    assert.equal(await page.$eval(active+' [data-session-id="regular-topic"]',el=>el.checkVisibility()),false);
+    assert.equal(await page.$eval(project+' [data-session-id="regular-topic"]',el=>el.checkVisibility()),false);
     await page.focus(toggle);
     await page.keyboard.press('Enter');
     assert.equal(await page.$eval(toggle,el=>el.getAttribute('aria-expanded')),'true');
@@ -169,7 +174,7 @@ test('Today stars keep a project together while chronological mode retains its T
     assert.equal(await page.$eval(active+' .today-star-group [data-session-id="starred-topic"]',el=>!!el),true);
     assert.equal(await page.$(active+' .today-star-group [data-session-id="regular-topic"]'),null);
     await page.evaluate(()=>projectGroupTest.seed('project',false));
-    assert.equal(await page.$$eval(active+' .conv-folder-group',els=>els.length),2,'unstarred project grouping also stays intact');
+    assert.equal(await page.$$eval(project+' .conv-folder-group',els=>els.length),2,'unstarred project grouping also stays intact');
     for (const tab of ['decisions', 'jobs', 'queues', 'issues']) {
       await page.evaluate(tab=>projectGroupTest.seed('project',true,tab),tab);
       assert.equal(await page.evaluate(()=>window.projectGroupRowsBuilt),0,
@@ -177,26 +182,48 @@ test('Today stars keep a project together while chronological mode retains its T
       assert.equal(await page.$$eval('#convList .conv-item[data-session-id]',els=>els.length),0);
     }
     await page.evaluate(()=>projectGroupTest.seed());
-    assert.deepEqual(await page.$$eval(active+' .conv-item[data-session-id]',els=>els.map(el=>el.dataset.sessionId)),
+    assert.deepEqual(await page.$$eval(project+' .conv-item[data-session-id]',els=>els.map(el=>el.dataset.sessionId)),
       ['starred-topic','regular-topic','child-lane','other-topic'],
       'returning to All restores the full visible hierarchy');
+    const archived='[data-session-section="archived"]';
+    const archiveToggle=archived+' [data-role="session-section-toggle"]';
+    const finished='[data-session-section="finished"]';
+    await page.evaluate(()=>projectGroupTest.seed('time',false,'alltickets',true,'',true));
+    assert.ok(await page.$(finished+' [data-session-id="finished-topic"]'));
+    const chooseGrouping = async grouping => {
+      const menu = '[data-role="archived-overflow"]';
+      const option = menu+' [data-grouping="'+grouping+'"]';
+      if (!await page.$(menu+'[open]')) await page.click(menu+' summary');
+      await page.waitForSelector(option, {visible: true, timeout: 5000});
+      await page.click(option);
+    };
+    await chooseGrouping('project');
+    assert.equal(await page.$(finished),null);
+    assert.equal(await page.$eval(project+' [data-session-id="finished-topic"]',el=>
+      !!el.closest('.conv-folder-group').querySelector('[data-session-id="regular-topic"]')),true,
+    'active and finished sessions share a single project group');
+    assert.equal(await page.$eval(archiveToggle,el=>el.getAttribute('aria-expanded')),'false');
+    await chooseGrouping('time');
+    assert.ok(await page.$(finished+' [data-session-id="finished-topic"]'));
+    const openMenuTrigger = '[data-role="archived-overflow"][open] summary';
+    if (await page.$(openMenuTrigger)) await page.click(openMenuTrigger);
+    await page.evaluate(()=>projectGroupTest.seed());
+
     await page.setViewport({width:390,height:844});
     await page.evaluate(()=>window.cccMobileNav.back());
-    const phoneLanes=active+' .wa-lanes[data-subagent-parent-sid="regular-topic"]';
+    const phoneLanes=project+' .wa-lanes[data-subagent-parent-sid="regular-topic"]';
     await page.click(phoneLanes);
     await page.evaluate(()=>projectGroupTest.seed());
-    assert.equal(await page.$(active+' [data-session-id="child-lane"]'),null);
+    assert.equal(await page.$(project+' [data-session-id="child-lane"]'),null);
     await page.click(phoneLanes);
     assert.equal(await page.$eval(phoneLanes,el=>el===document.activeElement),true,
       'phone expansion focuses the visible phone control');
-    assert.equal(await page.$eval(active+' [data-session-id="child-lane"]',el=>el.checkVisibility()),true);
-    assert.equal(await page.$eval(earlier, el=>el.checkVisibility()),true);
+    assert.equal(await page.$eval(project+' [data-session-id="child-lane"]',el=>el.checkVisibility()),true);
+    assert.equal(await page.$eval(earlierToggle, el=>el.checkVisibility()),true);
     if(process.env.CCC_SESSION_FAMILY_SCREENSHOTS) {
       await (await page.$(parent)).screenshot({path:process.env.CCC_SESSION_FAMILY_SCREENSHOTS+'/phone-expanded.png'});
     }
     await page.evaluate(()=>projectGroupTest.seed('time',false,'alltickets',true));
-    const archived='[data-session-section="archived"]';
-    const archiveToggle=archived+' [data-role="session-section-toggle"]';
     assert.equal(await page.$(archived+' [data-session-id="other-topic"]'),null,
       'a collapsed archive retains data without building hidden rows');
     assert.equal(await page.$eval(archived+' .session-lifecycle-count',el=>el.textContent),'1');

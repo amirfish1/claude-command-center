@@ -23,7 +23,7 @@ function render(rows, { lane = 'alltickets', mode = 'state', grouping = 'time' }
     _hideGroupChatsForSearch: false, _ipSearchActive: false, _isSpecificFolderFilter: false,
     _arcShouldGroupByFolder: false, _arcGrouping: grouping,
     localStorage: { getItem: key => key === 'ccc-session-state-grouping' ? mode : null },
-    _ideaTicketRows: () => [],
+    _arcLifecycleRows: [],
     todayStarActive: () => false,
     stableTicketSessionGroups: items => ({
       'needs-you': items.filter(r => r.question_waiting),

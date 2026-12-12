@@ -27815,7 +27815,9 @@
       _workersTicketRecentSignature = _workersActivitySignature(_workersActivityRows());
       _allTabClusters = partition.remaining;
     }
-    const _arcHasFolderChips = _allTabMainConvs.concat(_allTabTrashConvs).some(c => c.folder_label_chip);
+    const _ticketLifecycleView = _allTabView === 'ideas' || _allTabView === 'smallbugs' || _allTabView === 'alltickets';
+    const _arcLifecycleRows = _ticketLifecycleView ? _ideaTicketRows(_allTabView, 'archived') : [];
+    const _arcHasFolderChips = _allTabMainConvs.concat(_arcLifecycleRows, _allTabTrashConvs).some(c => c.folder_label_chip);
     const _archivedGroupChatsForRender = _hideGroupChatsForSearch
       ? []
       : (_arcEngineFilter
@@ -27859,16 +27861,14 @@
         + '</div>';
     };
 
-    const _ticketLifecycleView = _allTabView === 'ideas' || _allTabView === 'smallbugs' || _allTabView === 'alltickets';
-    // Ticket tabs render their rows in lifecycle sections below. Preserve
-    // their controls without building a first row tree that gets discarded.
+    // Ticket tabs render their rows below, after lifecycle classification.
     if (_ticketLifecycleView && !_ipSearchActive && _arcGrouping === 'cost'
         && typeof _refreshQuotaCostCalibration === 'function') {
       _refreshQuotaCostCalibration();
     }
     let _arcRows = '';
     let _arcCount = 0;
-    let _arcFolderCollapseKeys = [];
+    const _arcFolderCollapseKeys = new Set();
 
     if (_ipSearchActive) {
       // Search results are already relevance ordered; hierarchy must not
@@ -27877,7 +27877,7 @@
         lifecycleContext: 'all-main', suppressFolderChip: _isSpecificFolderFilter, goalIconOnly: true
       })).join('');
       _arcCount = _allTabMainConvs.length;
-    } else if (_arcShouldGroupByFolder) {
+    } else if (_arcShouldGroupByFolder && !_ticketLifecycleView) {
       // Bucket session rows by folder; chats stay flat below the folder
       // groups (they're not project-scoped). Clusters follow their root
       // parent's folder so cross-worktree children remain contiguous.
@@ -27909,8 +27909,7 @@
         const hue = (root.folder_chip_hue | 0);
         const orphan = root.folder_chip_orphan ? ' is-orphan' : '';
         const collapseKey = root.folder_path || folder;
-        _arcFolderCollapseKeys.push(_folderGroupStorageKey('archived', collapseKey));
-        if (_ticketLifecycleView) return '';
+        _arcFolderCollapseKeys.add(_folderGroupStorageKey('archived', collapseKey));
         const collapsed = _isFolderGroupCollapsed('archived', collapseKey);
         const archivedRepoPath = root.folder_path || '';
         // Badge rides inside the existing count cell (not a new grid column)
@@ -28108,11 +28107,10 @@
         })).join('') + '</div></div>';
     };
     if (_ticketLifecycleView) {
-      const lifecycleRows = _ideaTicketRows(_allTabView, 'archived');
       // Classify whole topics, not their individual lanes: otherwise a
       // finished child gets its own loose row in a different section and
       // family dedup removes the copy beneath its parent.
-      const topicRows = _allTabTreeRowsFor(_allTabMainConvs.concat(lifecycleRows))
+      const topicRows = _allTabTreeRowsFor(_allTabMainConvs.concat(_arcLifecycleRows))
         .filter(item => item.depth === 0).map(item => item.card);
       const groups = stableTicketSessionGroups(topicRows, _allTabView, currentConversation);
       const renderSectionRows = (rows, opts = {}) => {
@@ -28151,6 +28149,7 @@
         return Array.from(folders, ([folder, items]) => {
           const root = items[0].rows[0].card;
           const key = root.folder_path || folder;
+          _arcFolderCollapseKeys.add(_folderGroupStorageKey('archived', key));
           const collapsed = _isFolderGroupCollapsed('archived', key);
           return '<div class="conv-folder-group' + (collapsed ? ' collapsed' : '') + '">'
             + _folderGroupHeaderHtml('archived', folder, items.length, root.folder_chip_hue | 0,
@@ -28186,15 +28185,23 @@
           + '</div></section>';
       };
       if (!_sessionsByState) {
-        const rows = _allTabMainConvs.concat(lifecycleRows);
+        const rows = _allTabMainConvs.concat(_arcLifecycleRows);
         _arcRows = _ipSearchActive
           ? rows.map(c => _renderRow(c, { lifecycleContext: 'all-main', suppressFolderChip: _isSpecificFolderFilter, goalIconOnly: true })).join('')
           : renderSectionRows(rows);
       } else {
+        const byProject = _arcGrouping === 'project';
         if (!_ipSearchActive) {
-          _arcRows = sectionHtml('active', 'Active', 'Most recently active sessions first');
+          if (byProject) {
+            const rows = groups['needs-you'].concat(groups.active, groups.finished);
+            _arcRows = renderSectionRows(rows, { todayFirst: true }) || _arcRows;
+          } else {
+            _arcRows = sectionHtml('active', 'Active', 'Most recently active sessions first');
+          }
         }
-        _finishedSessionsHtml = sectionHtml('finished', 'Finished', 'Completed work; a new message returns it to Active');
+        if (!byProject) {
+          _finishedSessionsHtml = sectionHtml('finished', 'Finished', 'Completed work; a new message returns it to Active');
+        }
         _ideaArchivedHtml = sectionHtml('archived', 'Archived', 'Sessions explicitly put away; restore one to resume work');
       }
     } else if (_allTabView !== 'workers') {
@@ -28243,7 +28250,7 @@
       // multiple folder groups. Visible state ("Expand all" vs "Collapse
       // all") tracks the majority — if any group is collapsed, show
       // "Expand all"; otherwise "Collapse all".
-      const _arcExpandAllToggle = (_arcShouldGroupByFolder && _arcFolderCollapseKeys.length > 1)
+      const _arcExpandAllToggle = (_arcShouldGroupByFolder && _arcFolderCollapseKeys.size > 1)
         ? (() => {
             let anyCollapsed = false;
             try {
@@ -28403,13 +28410,15 @@
           + ' title="Show tracked sessions as a table in the main pane (ticket, name, status, next step)">'
           + '<span class="conv-check" aria-hidden="true">' + (_arcTrackedTableOn ? '&#10003;' : '') + '</span>Table view</button>';
       const _sessionStateTools = _ticketLifecycleView
-        ? '<span class="conv-session-state-tools" data-role="session-state-toggle" role="group" aria-label="Group sessions by state">'
+        ? '<span class="conv-session-state-tools" data-role="session-state-toggle" role="group" aria-label="'
+          + (_arcGrouping === 'project' ? 'Archived sessions' : 'Group sessions by state') + '">'
           + '<span class="conv-grouping-toggle">'
           + ['state', 'list'].map(mode => '<button type="button" class="grouping-opt'
             + ((_sessionsByState ? 'state' : 'list') === mode ? ' is-active' : '')
             + '" data-session-state-grouping="' + mode + '" aria-pressed="'
             + ((_sessionsByState ? 'state' : 'list') === mode) + '">'
-            + (mode === 'state' ? 'By state' : 'One list') + '</button>').join('')
+            + (mode === 'state' ? (_arcGrouping === 'project' ? 'Separate archive' : 'By state') : 'One list')
+            + '</button>').join('')
           + '</span></span>'
         : '';
       const _arcDisplayControls = _sessionStateTools
