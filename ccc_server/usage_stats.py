@@ -16,6 +16,7 @@ import sys
 import threading
 import time
 import uuid
+import zlib
 
 from ccc_server.bounded_cache import ByteBudgetCache
 from ccc_server import core as _core
@@ -1340,7 +1341,8 @@ def _throughput_session_hints(session_id):
 # Disk layer: a SQLite DB at ~/.cache/ccc-throughput-cache/turns.db.
 # Entries are loaded LAZILY — only when that specific transcript is requested,
 # not all at once at startup. This avoids the 81MB-parsed-on-boot problem the
-# prior flat-file approach had. SQLite is stdlib; no extra deps.
+# prior flat-file approach had. SQLite stores compressed entries as blobs and
+# continues reading the text entries created by older versions.
 # str(path) -> {"mtime", "size", "turns"}. Byte-bounded: the SQLite layer below
 # holds every transcript's turns, so an evicted entry costs one row read rather
 # than a re-parse, and this copy must not grow with the number of sessions.
@@ -1956,8 +1958,6 @@ def _throughput_disk_connection():
 def _throughput_disk_get(key, mtime, size):
     """Look up a cache entry in SQLite. Returns the turns list if the stored
     mtime/size match, otherwise None (stale or missing)."""
-    import sqlite3
-
     conn = _throughput_disk_connection()
     if conn is None:
         return None
@@ -1968,7 +1968,10 @@ def _throughput_disk_get(key, mtime, size):
                 (key,),
             ).fetchone()
         if row and row[0] == mtime and row[1] == size:
-            return json.loads(row[2])
+            payload = row[2]
+            if isinstance(payload, bytes):
+                payload = zlib.decompress(payload)
+            return json.loads(payload)
     except Exception:
         pass
     return None
@@ -1981,11 +1984,13 @@ def _throughput_disk_put(key, mtime, size, turns):
         return
     try:
         turns_json = json.dumps(turns, separators=(",", ":"))
+        compressed = zlib.compress(turns_json.encode("utf-8"), level=1)
+        payload = compressed if len(compressed) < len(turns_json) else turns_json
         with _throughput_disk_conn_lock:
             conn.execute(
                 "INSERT OR REPLACE INTO turns_cache(path, mtime, size, turns_json)"
                 " VALUES (?, ?, ?, ?)",
-                (key, mtime, size, turns_json),
+                (key, mtime, size, payload),
             )
             conn.commit()
     except Exception:
