@@ -13687,14 +13687,14 @@
   }
 
   // opts.forget: the user closed the preview (× / Esc), so this session
-  // stops reopening it. Session switches close without forgetting.
+  // stops reopening it. Session switches clear its content but keep the layout.
   function closeStatusRailFileViewer(opts) {
     if (opts && opts.forget && typeof window._cccForgetSessionPreview === 'function') window._cccForgetSessionPreview();
     const rail = document.getElementById('statusRail');
     if (rail) {
       rail.classList.remove('file-viewer-active');
     }
-    if (typeof window._cccRestoreStatusRailAfterFileViewer === 'function') window._cccRestoreStatusRailAfterFileViewer();
+    if (!opts?.preserveLayout && typeof window._cccRestoreStatusRailAfterFileViewer === 'function') window._cccRestoreStatusRailAfterFileViewer();
     const viewer = document.getElementById('statusRailFileViewer');
     if (viewer) {
       viewer.removeAttribute('data-current-path');

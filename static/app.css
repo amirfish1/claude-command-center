@@ -20956,6 +20956,9 @@ body.status-pos-right .conv-pane.has-status-rail > .status-rail {
   gap: 6px;
   padding: 6px 6px 0 10px;
 }
+#statusRail:not(.file-viewer-layout) .status-rail-layout-reset {
+  display: none;
+}
 .status-rail-annotate {
   display: inline-flex;
   align-items: center;

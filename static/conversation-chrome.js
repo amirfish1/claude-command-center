@@ -472,29 +472,39 @@
     delete map[key];
     _writeSessionPreviews(map);
   }
-  function restoreSessionPreview(convId) {
+  function restoreSessionPreview(convId, preserveLayout) {
     if (!convId || sharedState.currentConversation !== convId) return;
     const desc = _readSessionPreviews()[convId];
     if (!desc || !_canUseStatusRailViewer()) return;
+    const opts = { ...desc.opts, preserveLayout };
     const stillHere = () => sharedState.currentConversation === convId;
     const onFail = () => { if (stillHere()) forgetSessionPreview(convId); };
     try {
       if (desc.type === 'artifact' && desc.src) {
-        if (!openArtifactInStatusRail(desc.src, desc.opts || {})) onFail();
+        if (!openArtifactInStatusRail(desc.src, opts)) onFail();
       } else if (desc.type === 'browser' && desc.url && _isFrameableHostUrl(desc.url)) {
         // Remembered before its host became frameable: reopen as an iframe.
-        openWebPreviewInRail(desc.url, desc.opts || {});
+        openWebPreviewInRail(desc.url, opts);
       } else if (desc.type === 'browser' && desc.url) {
-        openBrowserInStatusRail(desc.url, desc.opts || {}).then((ok) => { if (ok === false) onFail(); }).catch(onFail);
+        openBrowserInStatusRail(desc.url, opts).then((ok) => { if (ok === false) onFail(); }).catch(onFail);
       } else if (desc.type === 'text' && desc.url) {
-        loadTextIntoFileViewer(desc.url, desc.label || '', desc.filePath || '').catch(onFail);
+        loadTextIntoFileViewer(desc.url, desc.label || '', desc.filePath || '', opts).catch(onFail);
       } else if (desc.type === 'markdown' && desc.target) {
-        loadMarkdownIntoFileViewer(desc.target, desc.label || null).catch(onFail);
+        loadMarkdownIntoFileViewer(desc.target, desc.label || null, opts).catch(onFail);
       }
     } catch (_) { onFail(); }
   }
   window._cccRestoreSessionPreview = restoreSessionPreview;
   window._cccForgetSessionPreview = forgetSessionPreview;
+
+  function _showRailFileViewer(rail, opts) {
+    if (!rail) return;
+    if (!opts?.preserveLayout) {
+      if (typeof window._cccExpandStatusRailForFileViewer === 'function') window._cccExpandStatusRailForFileViewer();
+      rail.classList.add('file-viewer-layout');
+    }
+    rail.classList.add('file-viewer-active');
+  }
 
   function _showFileViewerAddress(url) {
     const form = document.getElementById('fileViewerAddressForm');
@@ -639,8 +649,7 @@
       });
     }
 
-    if (typeof window._cccExpandStatusRailForFileViewer === 'function') window._cccExpandStatusRailForFileViewer();
-    rail.classList.add('file-viewer-active');
+    _showRailFileViewer(rail, opts);
     rememberSessionPreview({ type: 'artifact', src: fullSrc, opts: { kind, title, filePath, noPreview, externalUrl: (opts && opts.externalUrl) || '' } });
     if (isImage) {
       requestAnimationFrame(() => _setFileViewerImageZoom(bodyEl, 0));
@@ -686,7 +695,7 @@
       if (!stillWanted()) return null;
       if (available?.available) {
         return openArtifactInStatusRail(pdf, {
-          kind: 'frame', title: decodeURIComponent(source.split('/').pop()), externalUrl: url,
+          kind: 'frame', title: decodeURIComponent(source.split('/').pop()), externalUrl: url, preserveLayout: opts?.preserveLayout,
         });
       }
     }
@@ -934,8 +943,7 @@
     };
     root.focus();
 
-    if (typeof window._cccExpandStatusRailForFileViewer === 'function') window._cccExpandStatusRailForFileViewer();
-    rail.classList.add('file-viewer-active');
+    _showRailFileViewer(rail, opts);
     rememberSessionPreview({ type: 'browser', url, opts: { title } }, startedFor);
     return true;
   }
@@ -1017,11 +1025,12 @@
     });
   }
 
-  async function loadTextIntoFileViewer(url, label, filePath) {
+  async function loadTextIntoFileViewer(url, label, filePath, opts) {
     const previewStartedFor = _previewConvKey();
     const r = await fetch(url, { cache: 'no-store', cccPriority: 'user' });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const text = await r.text();
+    if (_previewConvKey() !== previewStartedFor) return;
     const rail = document.getElementById('statusRail');
     const bodyEl = document.getElementById('fileViewerBody');
     const titleEl = document.getElementById('fileViewerTitle');
@@ -1054,8 +1063,7 @@
     }
     if (fsBtn) fsBtn.hidden = true;
     if (extBtn) extBtn.hidden = !filePath;
-    if (typeof window._cccExpandStatusRailForFileViewer === 'function') window._cccExpandStatusRailForFileViewer();
-    if (rail) rail.classList.add('file-viewer-active');
+    _showRailFileViewer(rail, opts);
     rememberSessionPreview({ type: 'text', url, label: label || '', filePath: filePath || '' }, previewStartedFor);
   }
 
@@ -2170,6 +2178,7 @@
     }
     const res = await r.json();
     if (!res.ok) throw new Error(res.error || 'load failed');
+    if (_previewConvKey() !== previewStartedFor) return;
     target = res.path || target;
     const rail = document.getElementById('statusRail');
     const bodyEl = document.getElementById('fileViewerBody');
@@ -2224,8 +2233,7 @@
       extBtn.title = 'Open in default app';
       extBtn.setAttribute('aria-label', 'Open in default app');
     }
-    if (typeof window._cccExpandStatusRailForFileViewer === 'function') window._cccExpandStatusRailForFileViewer();
-    if (rail) rail.classList.add('file-viewer-active');
+    _showRailFileViewer(rail, ctx);
     rememberSessionPreview({ type: 'markdown', target, label: label || '' }, previewStartedFor);
   }
 
@@ -2304,6 +2312,7 @@
     info.appendChild(pathEl);
 
     rowEl.appendChild(info);
+    window.cccWorkspaceFileRow?.(rowEl, row);
 
     // Row click handles reveal-file or URL preview
     if (row.kind === 'url') {

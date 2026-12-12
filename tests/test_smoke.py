@@ -6222,7 +6222,7 @@ class TestServerImports(unittest.TestCase):
         self.assertIn("window._cccExpandStatusRailForFileViewer = _expandStatusRailForFileViewer;", app_js)
         self.assertIn("window._cccRestoreStatusRailAfterFileViewer = _restoreStatusRailAfterFileViewer;", app_js)
         self.assertIn("if (typeof window._cccExpandStatusRailForFileViewer === 'function') window._cccExpandStatusRailForFileViewer();", app_js)
-        self.assertIn("if (typeof window._cccRestoreStatusRailAfterFileViewer === 'function') window._cccRestoreStatusRailAfterFileViewer();", app_js)
+        self.assertIn("if (!opts?.preserveLayout && typeof window._cccRestoreStatusRailAfterFileViewer === 'function') window._cccRestoreStatusRailAfterFileViewer();", app_js)
         self.assertIn("_setStatusRailWidth(target, false);", app_js)
         self.assertIn("_setStatusRailWidth(previousWidth, false);", app_js)
         self.assertIn("if (previousStoredWidth == null) localStorage.removeItem('ccc-status-rail-width');", app_js)

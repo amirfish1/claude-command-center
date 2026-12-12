@@ -104,6 +104,7 @@ test('Artifacts open in the RHS status rail on desktop and fall back to lightbox
           isMobile: () => window._mockMobile,
         };
         window.ctrl = window.CCCConversationChrome.createController({ state });
+        window.previewState = state;
       `,
     });
 
@@ -225,6 +226,21 @@ test('Artifacts open in the RHS status rail on desktop and fall back to lightbox
     assert.equal(await page.$eval('#statusRailFileViewer', (viewer) => viewer.dataset.externalUrl), nextAppUrl);
     assert.equal(await nextPreview.$('.ccck-shell'), null);
 
+    const restored = await page.evaluate(url => {
+      const id = 'remembered-session';
+      window.previewState.currentConversation = id;
+      localStorage.setItem('ccc-session-preview-v1', JSON.stringify({
+        [id]: { type: 'artifact', src: url, opts: { kind: 'frame' } },
+      }));
+      const expansions = window._expandedCalls;
+      window._cccRestoreSessionPreview(id, true);
+      return {
+        src: document.querySelector('#fileViewerBody iframe')?.getAttribute('src'),
+        expansions: window._expandedCalls - expansions,
+      };
+    }, '/view/demo?tab=remembered');
+    assert.deepEqual(restored, { src: '/view/demo?tab=remembered', expansions: 0 });
+
     // A configured frameable host (CCC_FRAMEABLE_HOSTS) opens as a plain
     // iframe, not the remote-rendered browser.
     const shareUrl = 'https://share.example.test/abc-report?k=1';
@@ -307,5 +323,6 @@ test('Each session remembers its open preview; only an explicit close forgets it
   assert.match(coreJs, /function closeStatusRailFileViewer\(opts\) \{\n.*opts\.forget/);
   assert.match(viewsJs, /closeStatusRailFileViewer\)\(\{ forget: true \}\)/);
   assert.match(interactionsJs, /closeStatusRailFileViewer\)\(\{ forget: true \}\)/);
-  assert.match(selectionJs, /window\._cccRestoreSessionPreview\(id\)/);
+  assert.match(selectionJs, /closeStatusRailFileViewer\(\{ preserveLayout: true \}\)/);
+  assert.match(selectionJs, /window\._cccRestoreSessionPreview\(id, !_isBootRestore\)/);
 });

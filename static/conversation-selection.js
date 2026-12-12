@@ -80,7 +80,7 @@
       rememberComposerDraftForPane(paneId);
     }
     if (typeof ffcUpdateSidebar === 'function') ffcUpdateSidebar(null);
-    if (typeof closeStatusRailFileViewer === 'function') closeStatusRailFileViewer();
+    if (typeof closeStatusRailFileViewer === 'function') closeStatusRailFileViewer({ preserveLayout: true });
     // CCC-187: cross-repo ready-to-merge rows live in archiveData, not the
     // repo-scoped conversationsData, so fall back to archiveData (keyed by id
     // or session_id) — otherwise the title/source resolve to nothing and the
@@ -122,10 +122,10 @@
     if (!_isBootRestore) mobileShowForCurrentMode();
     try { if (typeof _simpleOnConversationOpen === 'function') _simpleOnConversationOpen(id); } catch (_) {}
     state.currentConversation = id;
-    // Reopen the preview this session had open (if any) once the switch's
-    // own closeStatusRailFileViewer() and layout settle.
+    // Carry the current pane layout across session changes. A preview restored
+    // on initial load can still open at its normal preview size.
     if (id && id !== '__new__' && typeof window._cccRestoreSessionPreview === 'function') {
-      setTimeout(() => { try { window._cccRestoreSessionPreview(id); } catch (_) {} }, 0);
+      setTimeout(() => { try { window._cccRestoreSessionPreview(id, !_isBootRestore); } catch (_) {} }, 0);
     }
     // The terminal panel (index.html) keys its cwd off the open
     // conversation's repo — tell it the repo may have changed.

@@ -2173,7 +2173,9 @@ onDashboardDocumentReady(() => {
           if ($collapseBtn) $collapseBtn.setAttribute('aria-expanded', 'false');
         }
       }
-      _setStatusRailCollapsed(false, false);
+      if (!alreadyExpanded || document.body.classList.contains('status-rail-collapsed')) {
+        _setStatusRailCollapsed(false, false);
+      }
       if (!alreadyExpanded) {
         const pane = document.querySelector('.conv-pane.is-active')
           || document.querySelector('.conv-pane[data-pane-id="' + (0, sharedState.activePaneId)() + '"]')
@@ -2189,6 +2191,9 @@ onDashboardDocumentReady(() => {
       }
     };
     const _restoreStatusRailAfterFileViewer = () => {
+      if ($statusRail?.classList.contains('file-viewer-layout')) {
+        _preserveReadersAcross(() => $statusRail.classList.remove('file-viewer-layout'));
+      }
       if (fileViewerPreviousRailWidth == null) return;
       const previousWidth = fileViewerPreviousRailWidth;
       const previousStoredWidth = fileViewerPreviousRailStoredWidth;
@@ -2229,6 +2234,11 @@ onDashboardDocumentReady(() => {
     };
     window._cccExpandStatusRailForFileViewer = _expandStatusRailForFileViewer;
     window._cccRestoreStatusRailAfterFileViewer = _restoreStatusRailAfterFileViewer;
+    document.getElementById('statusRailResetLayoutBtn')?.addEventListener('click', () => {
+      _restoreStatusRailAfterFileViewer();
+      const focusTarget = document.body.classList.contains('status-rail-collapsed') ? $statusRailRestore : $statusRailResizer;
+      focusTarget?.focus();
+    });
     const _setStatusRailCollapsed = (collapsed, persist) => {
       const classes = document.body.classList;
       const collapseChangesLayout = classes.contains('status-rail-collapsed') !== !!collapsed;
@@ -2261,6 +2271,7 @@ onDashboardDocumentReady(() => {
       $statusRailClose.addEventListener('click', (ev) => {
         ev.preventDefault();
         ev.stopPropagation();
+        _restoreStatusRailAfterFileViewer();
         _setStatusRailCollapsed(true, true);
       });
     }
@@ -2476,15 +2487,16 @@ onDashboardDocumentReady(() => {
         $statusRail.classList.toggle('artifact-first', value === 'right');
       };
       try { applyOrder(localStorage.getItem(orderKey)); } catch (_) {}
+      const artifactFirst = () => $statusRail.matches('.file-viewer-layout.artifact-first');
       swap.onclick = () => {
-        const value = $statusRail.classList.contains('artifact-first') ? 'left' : 'right';
+        const value = artifactFirst() ? 'left' : 'right';
+        $statusRail.classList.add('file-viewer-layout');
         applyOrder(value);
         try { localStorage.setItem(orderKey, value); } catch (_) {}
       };
       window.addEventListener('storage', event => {
         if (event.key === orderKey || event.key === null) applyOrder(event.newValue);
       });
-      const artifactFirst = () => $statusRail.matches('.file-viewer-active.artifact-first');
       let railStartX = 0;
       let railStartWidth = STATUS_RAIL_DEFAULT_WIDTH;
       let railCollapseOnRelease = false;
