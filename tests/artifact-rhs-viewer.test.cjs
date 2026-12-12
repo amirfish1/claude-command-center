@@ -7,6 +7,8 @@ const { findChromePath } = require('../puppeteer-browser-config.js');
 const chromeJs = fs.readFileSync(require.resolve('../static/conversation-chrome.js'), 'utf8');
 const appKit = fs.readFileSync(require.resolve('../static/app-kit.js'), 'utf8');
 const css = fs.readFileSync(require.resolve('../static/app.css'), 'utf8');
+const indexHtml = fs.readFileSync(require.resolve('../static/index.html'), 'utf8');
+const addressForm = indexHtml.match(/<form[^>]*id="fileViewerAddressForm"[\s\S]*?<\/form>/)[0];
 const sampleSvg = 'data:image/svg+xml,' + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800"><rect width="1200" height="800" fill="#1f6feb"/><text x="40" y="100" fill="#fff" font-size="48">Artifact preview</text></svg>'
 );
@@ -45,12 +47,13 @@ test('Artifacts open in the RHS status rail on desktop and fall back to lightbox
                     <button id="fileViewerOpenExternalBtn" class="file-viewer-open-external" type="button">Open</button>
                     <button id="fileViewerCloseBtn" class="file-viewer-close" type="button">&times;</button>
                   </div>
+                  ${addressForm}
                   <div class="file-viewer-body markdown-body assistant-text" id="fileViewerBody"></div>
                 </div>
               </aside>
             </body>`,
         });
-      } else if (req.url().split('#')[0] === 'http://ccc-artifact.test/view/demo?tab=report') {
+      } else if (req.url().startsWith('http://ccc-artifact.test/view/demo?tab=')) {
         req.respond({
           status: 200,
           contentType: 'text/html',
@@ -61,6 +64,16 @@ test('Artifacts open in the RHS status rail on desktop and fall back to lightbox
         req.respond({ status: 200, contentType: 'application/javascript', body: appKit });
       } else if (req.url().includes('/api/browser/github-pdf?') && req.url().includes('&probe=1')) {
         req.respond({ status: 200, contentType: 'application/json', body: '{"available":true}' });
+      } else if (req.url().endsWith('/api/browser/open')) {
+        req.respond({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ ok: true, preview_id: 'fixture', url: 'https://remote.example.test/landing' }),
+        });
+      } else if (req.url().endsWith('/api/browser/status')) {
+        req.respond({ status: 200, contentType: 'application/json', body: '{"url":"https://remote.example.test/back"}' });
+      } else if (req.url().includes('/api/browser/frame?')) {
+        req.respond({ status: 503 });
       } else if (req.url().startsWith('http://ccc-artifact.test/api/')) {
         req.respond({ status: 200, contentType: 'application/json', body: '{"ok":true,"routines":[]}' });
       } else if (req.url() === 'https://example.com/about') {
@@ -193,6 +206,25 @@ test('Artifacts open in the RHS status rail on desktop and fall back to lightbox
     assert.equal(await preview.$eval('main input', (input) => input.value), 'kept through resize');
     assert.ok(await page.$eval('#sessionLeft', (node) => node.checkVisibility()));
 
+    const address = await page.waitForSelector('#fileViewerAddressForm input', { visible: true });
+    assert.equal(await address.evaluate((input) => input.value), appUrl);
+    await address.click();
+    await address.evaluate((input) => input.select());
+    await address.type('javascript:void(0)');
+    await address.press('Enter');
+    assert.match(await address.evaluate((input) => input.validationMessage), /http:\/\//);
+    assert.equal(await page.$eval('#fileViewerBody iframe', (frame) => frame.getAttribute('src')), '/view/demo?tab=report#section');
+
+    const nextAppUrl = 'http://127.0.0.1:8091/view/demo?tab=details#next';
+    await address.evaluate((input) => input.select());
+    await address.type(nextAppUrl);
+    await address.press('Enter');
+    const nextPreview = await (await page.waitForSelector('#fileViewerBody iframe[src="/view/demo?tab=details#next"]')).contentFrame();
+    await nextPreview.waitForSelector('main input', { visible: true });
+    assert.equal(await address.evaluate((input) => input.value), nextAppUrl);
+    assert.equal(await page.$eval('#statusRailFileViewer', (viewer) => viewer.dataset.externalUrl), nextAppUrl);
+    assert.equal(await nextPreview.$('.ccck-shell'), null);
+
     // A configured frameable host (CCC_FRAMEABLE_HOSTS) opens as a plain
     // iframe, not the remote-rendered browser.
     const shareUrl = 'https://share.example.test/abc-report?k=1';
@@ -204,12 +236,19 @@ test('Artifacts open in the RHS status rail on desktop and fall back to lightbox
     assert.equal(shareSrc, shareUrl);
     await page.evaluate(() => { window.__CCC_FRAMEABLE_HOSTS__ = []; });
 
+    await page.evaluate(() => window.ctrl.openWebPreviewInRail('https://remote.example.test/start'));
+    await page.waitForSelector('#fileViewerBody .file-viewer-browser');
+    assert.equal(await address.evaluate(input => input.value), 'https://remote.example.test/landing');
+    await page.click('[data-fvb="back"]');
+    await page.waitForFunction(() => document.querySelector('#fileViewerAddressForm input').value === 'https://remote.example.test/back');
+
     const pdfUrl = 'https://github.com/example/slides/blob/main/first%20draft.pdf';
     await page.evaluate(url => window.ctrl.openWebPreviewInRail(url), pdfUrl + '?raw=true');
     await page.waitForSelector('#fileViewerBody iframe[src*="github-pdf"]');
     const pdfSrc = await page.$eval('#fileViewerBody iframe', frame => frame.src);
     assert.equal(new URL(pdfSrc).searchParams.get('url'), pdfUrl);
     assert.equal(await page.$eval('#fileViewerTitle', el => el.textContent), 'PDF Preview');
+    assert.equal(await page.$eval('#fileViewerAddressForm', el => el.hidden), true);
 
     // 4. Mobile falls back to lightbox modal.
     await page.evaluate((src) => {

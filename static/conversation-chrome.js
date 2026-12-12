@@ -384,6 +384,8 @@
 
   function _cleanupFileViewerMedia(bodyEl, replacingBrowser = false) {
     if (!bodyEl) return;
+    const addressForm = document.getElementById('fileViewerAddressForm');
+    if (addressForm) addressForm.hidden = true;
     bodyEl._fvbPendingOpen = null;
     if (bodyEl._fvResizeObserver) {
       try { bodyEl._fvResizeObserver.disconnect(); } catch (_) {}
@@ -494,6 +496,28 @@
   window._cccRestoreSessionPreview = restoreSessionPreview;
   window._cccForgetSessionPreview = forgetSessionPreview;
 
+  function _showFileViewerAddress(url) {
+    const form = document.getElementById('fileViewerAddressForm');
+    if (!form) return null;
+    const input = form.elements.address;
+    input.value = url;
+    input.setCustomValidity('');
+    input.oninput = () => input.setCustomValidity('');
+    form.onsubmit = (event) => {
+      event.preventDefault();
+      let target;
+      try { target = new URL(input.value); } catch (_) {}
+      if (!target || !['http:', 'https:'].includes(target.protocol)) {
+        input.setCustomValidity('Enter an address starting with http:// or https://.');
+        input.reportValidity();
+        return;
+      }
+      openWebPreviewInRail(target.href);
+    };
+    form.hidden = false;
+    return input;
+  }
+
   function openArtifactInStatusRail(src, opts) {
     if (!src) return false;
     const rail = document.getElementById('statusRail');
@@ -564,6 +588,7 @@
       bodyEl.innerHTML = '<iframe class="file-viewer-frame" data-ccc-content-preview title="' + (0, sharedState.escapeAttr)(title || 'Artifact preview') + '"></iframe>';
       const frame = bodyEl.querySelector('iframe');
       if (frame) frame.src = displaySrc;
+      if (isLiveWebsite && /^https?:\/\//i.test(externalUrl)) _showFileViewerAddress(externalUrl);
     } else {
       const hasFullUpgrade = displaySrc !== fullSrc;
       bodyEl.innerHTML =
@@ -698,7 +723,8 @@
     if (filenameEl) filenameEl.textContent = title;
     viewer.setAttribute('data-viewer-kind', 'browser');
     viewer.setAttribute('data-current-src', url);
-    viewer.setAttribute('data-external-url', url);
+    const browserUrl = /^https?:\/\//i.test(payload.url || '') ? payload.url : url;
+    viewer.setAttribute('data-external-url', browserUrl);
     viewer.removeAttribute('data-current-path');
     viewer.removeAttribute('data-viewer-no-preview');
     if (dlBtn) dlBtn.hidden = true;
@@ -716,14 +742,12 @@
       + '<button type="button" data-fvb="back" title="Back" aria-label="Back">&#8249;</button>'
       + '<button type="button" data-fvb="fwd" title="Forward" aria-label="Forward">&#8250;</button>'
       + '<button type="button" data-fvb="reload" title="Reload" aria-label="Reload">&#8635;</button>'
-      + '<span class="file-viewer-browser-url" title=""></span>'
       + '</div>'
       + '<img class="file-viewer-browser-img" draggable="false" alt="Remote browser view">'
       + '</div>';
     const root = bodyEl.querySelector('.file-viewer-browser');
     const img = bodyEl.querySelector('.file-viewer-browser-img');
-    const urlEl = bodyEl.querySelector('.file-viewer-browser-url');
-    if (urlEl) { urlEl.textContent = payload.url || url; urlEl.title = payload.url || url; }
+    const address = _showFileViewerAddress(browserUrl);
 
     let navBusy = false;
     let streamAlive = true;
@@ -737,9 +761,9 @@
       if (!streamAlive) return;
       fetch('/api/browser/status', { cache: 'no-store' }).then((r) => r.json()).then((s) => {
         if (!streamAlive) return;
-        if (s && s.url && urlEl) { urlEl.textContent = s.url; urlEl.title = s.url; }
         // Open-in-new-tab follows in-pane navigation, not just the first URL.
-        if (s && s.url && /^https?:/i.test(s.url) && viewer.getAttribute('data-viewer-kind') === 'browser') {
+        if (s && /^https?:\/\//i.test(s.url || '')) {
+          if (address && address.value === viewer.getAttribute('data-external-url')) address.value = s.url;
           viewer.setAttribute('data-external-url', s.url);
         }
       }).catch(() => {});

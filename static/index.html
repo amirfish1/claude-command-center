@@ -2007,6 +2007,10 @@
               </button>
               <button class="file-viewer-close" id="fileViewerCloseBtn" title="Close preview" aria-label="Close preview">&times;</button>
             </div>
+            <form class="file-viewer-address" id="fileViewerAddressForm" hidden>
+              <input name="address" type="url" aria-label="Web address" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+              <button class="file-viewer-refresh" type="submit">Go</button>
+            </form>
             <div class="file-viewer-body markdown-body assistant-text" id="fileViewerBody"></div>
           </div>
         </aside>

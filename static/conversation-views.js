@@ -2006,6 +2006,7 @@ onDashboardDocumentReady(() => {
         const path = viewer && viewer.getAttribute('data-current-path');
         const src = viewer && viewer.getAttribute('data-current-src');
         const label = (document.getElementById('fileViewerFilename') || {}).textContent || null;
+        const externalUrl = viewer && viewer.getAttribute('data-external-url');
         if (kind === 'text' && src && typeof sharedState.loadTextIntoFileViewer === 'function') {
           $fileViewerRefresh.disabled = true;
           $fileViewerRefresh.classList.add('is-spinning');
@@ -2036,6 +2037,7 @@ onDashboardDocumentReady(() => {
               title: label || '',
               filePath: path || '',
               noPreview: viewer.getAttribute('data-viewer-no-preview') === '1',
+              externalUrl,
             });
           }
           return;
