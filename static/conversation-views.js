@@ -2295,8 +2295,8 @@ onDashboardDocumentReady(() => {
     // Hiding the rail does not grow the sidebar back; it grows only as the
     // window widens. Neither change is saved as the user's
     // choice; both undo themselves once there is room again. Reopening the
-    // rail by hand while narrow wins, and dragging the sidebar adopts the
-    // dragged width as the new natural width.
+    // rail by hand while narrow wins. A sidebar drag keeps the chosen width
+    // at that window size and gives up space if the window becomes narrower.
     const RAIL_AUTO_HIDE_CONV_MIN = 480;
     const RAIL_AUTO_SHOW_SLACK = 40;
     const CONV_KEEP = 510;
@@ -2330,8 +2330,14 @@ onDashboardDocumentReady(() => {
       const pane = $statusRail.closest('.conv-pane');
       return pane ? pane.getBoundingClientRect().width : 0;
     };
+    const _sidebarFitMinimum = (naturalPx) => {
+      const dragViewport = parseInt(localStorage.getItem('ccc-sidebar-width-viewport') || '0', 10);
+      if (dragViewport <= 0 || !Number.isFinite(dragViewport)) return SIDEBAR_AUTO_MIN;
+      const lostRoom = Math.max(0, dragViewport - window.innerWidth);
+      return Math.max(SIDEBAR_AUTO_MIN, naturalPx - lostRoom);
+    };
     // Best-case conversation width with the rail open: the sidebar shrunk
-    // to its floor. The rail only hides when even that is too narrow.
+    // to the width this window allows. The rail hides when that is too narrow.
     const _convWidthWithRail = () => {
       if (!$statusRail || !document.body.classList.contains('status-pos-right')) return null;
       const paneWidth = _railPaneWidth();
@@ -2341,7 +2347,7 @@ onDashboardDocumentReady(() => {
       const delta = _sidebarShrinkDelta();
       const el = _layoutSidebar();
       const naturalPx = el ? (sidebarAuto ? sidebarAuto.naturalPx : el.getBoundingClientRect().width) : 0;
-      const sidebarSaving = el ? Math.max(0, naturalPx - SIDEBAR_AUTO_MIN) : 0;
+      const sidebarSaving = el ? Math.max(0, naturalPx - _sidebarFitMinimum(naturalPx)) : 0;
       return paneWidth + delta + sidebarSaving - railWidth;
     };
     const _fitSidebarToConversation = () => {
@@ -2355,9 +2361,10 @@ onDashboardDocumentReady(() => {
       const delta = _sidebarShrinkDelta();
       const currentPx = el.getBoundingClientRect().width;
       const naturalPx = sidebarAuto ? sidebarAuto.naturalPx : currentPx;
+      const minimumPx = _sidebarFitMinimum(naturalPx);
       const fitFor = (rail) => {
         const shortBy = CONV_KEEP - (paneWidth + delta - rail);
-        return shortBy > 0 ? Math.max(SIDEBAR_AUTO_MIN, Math.floor(naturalPx - shortBy)) : naturalPx;
+        return shortBy > 0 ? Math.max(minimumPx, Math.floor(naturalPx - shortBy)) : naturalPx;
       };
       let target = fitFor(railWidth);
       // Hiding the rail (auto or by hand) while the sidebar is shrunk must
@@ -2444,8 +2451,7 @@ onDashboardDocumentReady(() => {
         $statusRailResizer.addEventListener('pointerup', railDragEnd);
         $statusRailResizer.addEventListener('pointercancel', railDragEnd);
       }
-      // After a sidebar drag, refit around the dragged width (it becomes the
-      // new natural width; the conversation still keeps CONV_KEEP).
+      // Refit the right rail after a drag has saved the requested left width.
       const $sidebarResizer = document.getElementById('sidebarResizer');
       if ($sidebarResizer) {
         $sidebarResizer.addEventListener('mousedown', () => {

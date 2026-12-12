@@ -41986,7 +41986,10 @@
       document.removeEventListener('mousemove', onMove);
       document.removeEventListener('mouseup', onUp);
       const w = parseInt($sidebar.style.width, 10);
-      if (w) localStorage.setItem('ccc-sidebar-width', String(w));
+      if (w && Math.abs($sidebar.getBoundingClientRect().width - startWidth) >= 1) {
+        localStorage.setItem('ccc-sidebar-width', String(w));
+        localStorage.setItem('ccc-sidebar-width-viewport', String(window.innerWidth));
+      }
     }
   }
 
