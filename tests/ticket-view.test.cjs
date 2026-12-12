@@ -327,3 +327,22 @@ test('Other has one-click client navigation above its filters', () => {
   assert.equal(row({_ipSearchActive: true}), '');
   assert.match(app, /_tabBarHtml \+ _clientRow \+ _ticketFilterHtml/);
 });
+
+test('client rows keep client names and useful previews while preserving the destination', () => {
+  const source = slice('  function clientSidebarInfo(', '  // Compact chat-list time,');
+  const info = vm.runInNewContext(source + '\nclientSidebarInfo');
+  for (const route of ['Group', 'Old group', 'DM', '']) {
+    const full = [route, 'Assistant', 'Example Studio'].filter(Boolean).join(' · ');
+    const row = {display_name: full, folder_label: 'Assistant chats'};
+    const view = info({...row, last_assistant_preview: 'The class starts at noon.'});
+    assert.equal(view.name, 'Example Studio');
+    assert.equal(view.full, full);
+    assert.equal(view.route, route);
+    assert.equal(view.preview, 'The class starts at noon.');
+    for (const text of ['No reply', '_(stayed silent: NO_REPLY)_', 'Linked chat · No EVE messages yet',
+      'Completion assessment pending.', 'Internal guidance']) {
+      assert.equal(info({...row, last_assistant_preview: text}).preview, '');
+    }
+  }
+  assert.equal(info({display_name: 'East · West'}).name, 'East · West');
+});

@@ -994,6 +994,8 @@
     const entry = sharedState._ultraFresh.entries.get(sid);
     const base = _ultraFreshRow(sid);
     if (!entry || !base) return;
+    // EVE chat rows use message previews, never task completion status.
+    if (base.source === 'eve' || base.engine === 'eve') return;
     const c = _ultraFreshCurrent(base);
     for (const row of document.querySelectorAll('#convList .conv-item[data-session-id="' + CSS.escape(sid) + '"]')) {
       if (row.dataset.sessionId !== sid) continue;

@@ -14093,6 +14093,31 @@
   // Shared conversation-core.js: _ideaAvatarHtml.
   // Same cleanup as server _archive_list_preview, for rows that arrive with
   // the full reply (per-repo /api/conversations) instead of the preview.
+  // Keep the full destination in the conversation header and icon tooltip.
+  function clientSidebarInfo(row) {
+    const full = String(row.display_name || '').trim();
+    const parts = full.split(' · ');
+    const route = parts.length >= 3 && ['Old group', 'Group', 'DM'].includes(parts[0]) ? parts.shift() : '';
+    const agent = parts[0];
+    const name = parts.length > 1 && (route || [row.folder_label, row.folder_label_chip].includes(agent + ' chats'))
+      ? parts.slice(1).join(' · ') : full;
+    const text = _waPreviewText(row.last_assistant_preview || row.last_assistant_text);
+    const placeholder = /^(?:Linked chat · No EVE messages yet|No reply|\(stayed silent: NO REPLY\)|Internal guidance|Completion assessment pending\.?)$/i;
+    return { name, route, full, preview: placeholder.test(text) ? '' : text };
+  }
+
+  function clientRouteIcon(info) {
+    if (!info?.route) return '';
+    const path = info.route === 'DM'
+      ? '<circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 6 0 0 1 16 0v2"/>'
+      : info.route === 'Old group'
+        ? '<path d="M3 10a9 9 0 1 1 2 8M3 4v6h6M12 7v5l4 2"/>'
+        : '<circle cx="9" cy="7" r="3.5"/><path d="M2 21v-2a7 5 0 0 1 14 0v2M16 4a3.5 3.5 0 0 1 0 7M18 14q4 1 4 6"/>';
+    return '<span class="client-route-icon" title="' + escapeAttr(info.full) + '" role="img" aria-label="'
+      + escapeAttr(info.route) + '"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">'
+      + path + '</svg></span>';
+  }
+
   function _waPreviewText(text) {
     if (!text) return '';
     let t = String(text).slice(0, 2000).replace(/(?:<!--\s*)?<session-state>[\s\S]*?(<\/session-state>\s*-->|<\/session-state>|$)/g, ' ');
@@ -23984,7 +24009,10 @@
       const _rowTitleParts = rowRawTitle(c);
       const titleSource = _rowTitleParts.titleSource;
       const rawTitle = _rowTitleParts.rawTitle;
-      let title = sidebarRowDisplayTitle(rawTitle);
+      const client = c.source === 'eve' || c.engine === 'eve' ? clientSidebarInfo(c) : null;
+      const avatarRow = client ? { ...c, folder_label_chip: client.name } : c;
+      const routeIcon = clientRouteIcon(client);
+      let title = client?.name || sidebarRowDisplayTitle(rawTitle);
       // Every row in the Workers lane IS a WatchTower worker, so the server's
       // 🧵 title prefix marks all of them and distinguishes none. It also
       // flickers: the prefixed spawn name paints first and an ai_title without
@@ -24054,7 +24082,7 @@
       // explicitly opted not to see it. Backlog cards also stay one-line:
       // their first_message is usually the full GH issue body, which makes
       // the sidebar repeat the title/content preview on every issue row.
-      const ask = (isBacklogRow || c._hideAskHtml) ? '' : askHtml;
+      const ask = (client || isBacklogRow || c._hideAskHtml) ? '' : askHtml;
       // Branch pill: shows where this session's edits actually land.
       //   1. effective_branch (tool-call inference) wins when present.
       //   2. else session_cwd_is_worktree → c.branch in worktree style.
@@ -24219,7 +24247,7 @@
         ? '<span class="conv-session-icon ' + iconType + ' is-not-working" title="' + escapeAttr(iconTitle) + '" aria-hidden="true">'
             + svgMarkup
             + '</span>'
-        : sessionEngineIconHtml(c, { context: 'sidebar' }));
+        : sessionEngineIconHtml(avatarRow, { context: 'sidebar' }));
       // Workers lane: the ticket ref rides under the avatar as one cell, so
       // the title line is free for the prose and the refs line up in a column.
       const _wkTicketChip = _wkFacts ? workerTicketChipHtml(_wkFacts) : '';
@@ -24765,7 +24793,7 @@
       // cloud rows are excluded too: their transcripts live in the cloud
       // (fetched on open), so a missing local first_message says nothing
       // about usage. Devin CLI rows carry first_message from the SQLite DB.
-      const emptySessionChipHtml = (!isBacklogRow && !isGithubPrRow && !c.pending_spawn && !c.first_message && !c.spawn_recent && c.source !== 'devin' && !c.codex_cloud)
+      const emptySessionChipHtml = (!client && !isBacklogRow && !isGithubPrRow && !c.pending_spawn && !c.first_message && !c.spawn_recent && c.source !== 'devin' && !c.codex_cloud)
         ? '<span class="conv-empty-session-chip" title="This session has no transcript messages">[EMPTY]</span>'
         : '';
       const historySnippetHtml = c._historySnippet
@@ -25006,7 +25034,11 @@
           .replace(/[*_`#>]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 280)
         : '';
       const _outWorking = _outView.kind === 'working';
-      if (!isBacklogRow && !isGithubPrRow && ((_ss && (_ss.did || _ss.next_step_user)) || _latest || _outWorking || _readyToCloseRow || c._statusLoading)) {
+      if (client) {
+        _outcomeText = client.preview;
+        if (_outcomeText) outcomeHtml = '<div class="conv-outcome is-next-step is-inline is-latest client-preview">'
+          + '<span class="conv-outcome-step">' + escapeHtml(_outcomeText) + '</span></div>';
+      } else if (!isBacklogRow && !isGithubPrRow && ((_ss && (_ss.did || _ss.next_step_user)) || _latest || _outWorking || _readyToCloseRow || c._statusLoading)) {
         const _did = ((_ss && _ss.did) || '').trim();
         const _next = ((_ss && _ss.next_step_user) || '').trim();
         const _hasNext = !!_next && !/^(?:none|nothing|no action(?: is)? needed|n\/a|not applicable)[.!]?(?:\s+[—–-]\s+.*)?$/i.test(_next);
@@ -25089,7 +25121,7 @@
       const _waTitle = String(title || '').replace(/^(?:[\p{Extended_Pictographic}\uFE0F\u200d›⤴]\s*)+/u, '') || title;
       const _waExplanationLabel = (_needsYouRow && c.question_text && _outcomeKind !== 'working') ? 'Next'
         : _outView.label;
-      const _waPreview = (_needsYouRow && c.question_text && _outcomeKind !== 'working') ? String(c.question_text)
+      const _waPreview = client ? client.preview : (_needsYouRow && c.question_text && _outcomeKind !== 'working') ? String(c.question_text)
         : (_outcomeText || c.last_assistant_preview || _waPreviewText(c.last_assistant_text)
           || _waPreviewText(c.session_state && c.session_state.did)
           || _waPreviewText(cleanFirst));
@@ -25123,16 +25155,16 @@
       const waHtml = '<div class="wa-row">'
         // Ticket rows keep the AUTO switch under the avatar here too.
         + ((autoSwitchHtml || _wkTicketChip)
-          ? '<div class="wa-av-col">' + _waAvatarHtml(c, _waTitle, autoSwitchHtml ? false : _childLaneRow) + autoSwitchHtml + _wkTicketChip + '</div>'
-          : _waAvatarHtml(c, _waTitle, _childLaneRow))
+          ? '<div class="wa-av-col">' + _waAvatarHtml(avatarRow, _waTitle, autoSwitchHtml ? false : _childLaneRow) + autoSwitchHtml + _wkTicketChip + '</div>'
+          : _waAvatarHtml(avatarRow, _waTitle, _childLaneRow))
         + '<div class="wa-body">'
-        +   '<div class="wa-line1"><span class="wa-title" dir="auto">' + escapeHtml(_waTitle) + '</span>'
+        +   '<div class="wa-line1"><span class="wa-title" dir="auto">' + routeIcon + escapeHtml(_waTitle) + '</span>'
         +     (hasSessionFamily ? sidebarFamilyToggleHtml(familySid, familyExpanded, true) : '')
         +     decisionReportHtml + '<span class="wa-time">' + escapeHtml(_waTimeLabel(_relTs || c.modified))
         // Claude is the norm; the engine mark only flags the exceptions.
         +     (_waEngine === 'claude' || ideaAvatarHtml ? '' : '<span class="wa-engine" title="' + escapeAttr(_waEngine) + '">' + getEngineSvg(_waEngine) + '</span>') + '</span></div>'
         // Ticket identity stays inside the avatar.
-        +   '<div class="wa-line2"><span class="wa-preview" dir="auto">' + (ideaAvatarHtml ? '' : ideaTicketChipHtml(c)) + (_waPreview ? '<span class="wa-explanation-label" data-status="' + escapeAttr(_waExplanationLabel.toLowerCase()) + '">' + escapeHtml(_waExplanationLabel) + (_waExplanationLabel === '✓' ? '' : ':') + '</span> ' : '') + escapeHtml(_waPreview) + '</span>' + _waStatus + waDecisionContextHtml + '</div>'
+        +   '<div class="wa-line2"><span class="wa-preview" dir="auto">' + (ideaAvatarHtml ? '' : ideaTicketChipHtml(c)) + (_waPreview && !client ? '<span class="wa-explanation-label" data-status="' + escapeAttr(_waExplanationLabel.toLowerCase()) + '">' + escapeHtml(_waExplanationLabel) + (_waExplanationLabel === '✓' ? '' : ':') + '</span> ' : '') + escapeHtml(_waPreview) + '</span>' + _waStatus + waDecisionContextHtml + '</div>'
         + helperOriginHtml
         + '<div class="wa-row-footer">' + sessionIdChipHtml + waParentHtml + sessionDriverHtml(c) + '</div>'
         + (window.CCCSessionRecaps ? window.CCCSessionRecaps.render(c, _outView) : '')
@@ -25145,9 +25177,9 @@
         + (_wkFacts ? ' data-worker-role="' + escapeAttr(_wkFacts.role) + '" data-worker-state="' + escapeAttr(_wkFacts.bucket) + '"' : '') + '>'
         + waHtml
         + '<span class="drag-handle" data-role="drag">&#10495;</span>'
-        + mobileStatusHtml
+        + (client ? '' : mobileStatusHtml)
         + '<div class="conv-title-row">'
-            + '<div class="conv-main-row' + (_outcomeInline ? ' has-inline-step' : '') + '">'
+            + '<div class="conv-main-row' + (_outcomeInline || client ? ' has-inline-step' : '') + '">'
             + todayStarHtml
             + sessionIconHtml
             + autoSwitchHtml
@@ -25163,7 +25195,7 @@
             // With an inline next step, an idea row's ticket chip stacks under
             // the title in the left column instead of on a line below the row.
             + (_ideaStack ? '<div class="conv-title-stack">' : '')
-            + '<div class="conv-title ' + titleClass + '" data-role="title" aria-label="' + escapeAttr(title) + '">' + escapeHtml(title) + '</div>'
+            + '<div class="conv-title ' + titleClass + '" data-role="title" aria-label="' + escapeAttr(client?.full || title) + '">' + routeIcon + escapeHtml(title) + '</div>'
             + (_ideaStack ? _ideaRowLine(c) + '</div>' : '')
             // A next step takes the space right of the title; CSS wraps the
             // badges after the break onto a second line whenever it shows.

@@ -37775,3 +37775,11 @@ body:not(.ccc-hide-other-machines) .sidebar-machine-chip { display: none; }
   border-radius: 4px;
   padding: 8px 12px;
 }
+
+.client-route-icon {
+  display: inline-flex;
+  vertical-align: -2px;
+  margin-inline-end: 5px;
+  color: var(--text-muted);
+}
+#convList .client-preview .conv-outcome-step::before { content: none !important; }
