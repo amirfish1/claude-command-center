@@ -104,7 +104,7 @@
     }
     if (userIdeaSpawn && !card.no_auto_select) {
       sharedState.$convSearch.value = '';
-      try { window.CCCNavigation.setTab(card.idea_ticket.queue === 'SMALL-BUGS' ? 'smallbugs' : 'ideas'); } catch (_) {}
+      try { window.CCCNavigation.setTab('alltickets'); } catch (_) {}
       if (typeof _setSharedQueuePanelHost === 'function') _setSharedQueuePanelHost('rail');
     }
     if (!card.no_auto_select && !userIdeaSpawn && !(0, sharedState.ideaTicketsOn)()) {

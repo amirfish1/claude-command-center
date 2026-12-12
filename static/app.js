@@ -10626,14 +10626,13 @@
       // reachable — no remapping of stored tabs the bottom nav doesn't
       // cover (All / Other / Active).
       activeNavKey = _coreApp === 'queues' ? 'q2'
-        : ({ launchpad: 'launchpad', workers: 'workers', queues: 'queues', jobs: 'jobs', decisions: 'decisions', decisions2: 'decisions', smallbugs: 'smallbugs',
-            alltickets: 'alltickets', archived: 'archived', ideas: 'coding', coding: 'coding' })[tab] || '';
+        : ({ launchpad: 'launchpad', workers: 'workers', queues: 'queues', jobs: 'jobs', decisions: 'decisions', decisions2: 'decisions', smallbugs: 'alltickets',
+            alltickets: 'alltickets', archived: 'archived', ideas: 'alltickets', coding: 'coding' })[tab] || '';
     }
     if (!isSimpleMode() && document.body.classList.contains('mobile-ask-open')) activeNavKey = 'ask';
-    // Idea tickets: with the flag on the Coding button becomes Features
-    // and a Bugs button opens Small bugs; the tab bar carries the rest.
+    // All owns both ticket filters on phones too.
     const _ideasNav = ideaTicketsOn();
-    // Ticket view folds All / Features / Small bugs into Workers.
+    // Ticket view folds All and its filters into Workers.
     const _ticketNav = ticketViewOn();
     nav.querySelectorAll('[data-ff-only="idea_tickets"]').forEach(btn => {
       btn.style.display = _ideasNav && !_ticketNav ? '' : 'none';
@@ -10651,15 +10650,7 @@
       launchpadBtn.style.display = normalizeSidebarTabKey('launchpad') === 'launchpad' ? '' : 'none';
     }
     const _codingNavBtn = nav.querySelector('[data-mobile-nav="coding"]');
-    if (_codingNavBtn) _codingNavBtn.style.display = _ticketNav ? 'none' : '';
-    if (_codingNavBtn) {
-      const label = _ideasNav ? 'Features' : 'Coding';
-      const lab = _codingNavBtn.querySelector('.mobile-nav-label');
-      const icon = _codingNavBtn.querySelector('.mobile-nav-icon');
-      if (lab && lab.textContent !== label) lab.textContent = label;
-      if (icon) icon.textContent = _ideasNav ? '\u{1F4A1}' : '</>';
-      _codingNavBtn.setAttribute('aria-label', label);
-    }
+    if (_codingNavBtn) _codingNavBtn.style.display = _ideasNav ? 'none' : '';
     const _menuBtn = nav.querySelector('[data-mobile-nav-menu]');
     if (_menuBtn) _menuBtn.classList.toggle('is-active',
       activeNavKey === 'jobs' || activeNavKey === 'queues' || activeNavKey === 'ask' || activeNavKey === 'decisions'
@@ -10723,9 +10714,9 @@
       }
       _setMobileAskOpen(false);
       if (dest === 'coding' || dest === 'workers' || dest === 'queues' || dest === 'jobs'
-          || dest === 'smallbugs' || dest === 'alltickets' || dest === 'archived') {
+          || dest === 'alltickets' || dest === 'archived') {
         if (typeof cccSwitchCoreApp === 'function') cccSwitchCoreApp('sessions');
-        _activateSidebarTabFromMobileNav(dest === 'coding' && ideaTicketsOn() ? 'ideas' : dest);
+        _activateSidebarTabFromMobileNav(dest);
         if (typeof isMobile === 'function' && isMobile() && typeof mobileShowMain === 'function') {
           mobileShowMain(false);
         }
@@ -28471,8 +28462,6 @@
       : _ideaTicketsOn
       ? [
         ['alltickets', 'All', _sidebarLanes.counts.alltickets],
-        ['ideas', 'Features', _sidebarLanes.counts.ideas],
-        ['smallbugs', 'Small bugs', _sidebarLanes.counts.smallbugs],
         ['workers', 'Workers', _sidebarLanes.counts.workers],
         ['jobs', 'Jobs', _jobsTabCount()],
         ...(_otherTabCount > 0 ? [_otherTabDef] : []),
@@ -28512,9 +28501,20 @@
     }
     const apps = window.cccRailApps || [];
     if (ff('app_rail') && apps.length) _tabDefs.unshift(['launchpad', 'Launchpad', 0]);
+    // Keep the lane keys for search, paging and existing navigation links.
+    const _showTicketFilter = _ideaTicketsOn && !_ticketView && _ticketViewRetiredTab(_sidebarTab);
+    const _activeTab = _showTicketFilter ? 'alltickets' : _sidebarTab;
+    const _ticketFilterHtml = _showTicketFilter
+      ? '<div class="sidebar-ticket-filter"><label for="ticketTypeFilter">Type</label>'
+        + '<select id="ticketTypeFilter">'
+        + [['alltickets', 'All tickets'], ['ideas', 'Features only'], ['smallbugs', 'Small bugs only']]
+          .map(([key, label]) => '<option value="' + key + '"' + (key === _sidebarTab ? ' selected' : '')
+            + '>' + label + '</option>').join('')
+        + '</select></div>'
+      : '';
     const _tabBarHtml = '<div class="conv-tab-bar" data-role="conv-tab-bar">'
       + _tabDefs.map(([k, label, n]) =>
-        '<button type="button" class="conv-tab' + (k === _sidebarTab ? ' is-active' : '') + '" data-conv-tab="' + k + '"'
+        '<button type="button" class="conv-tab' + (k === _activeTab ? ' is-active' : '') + '" data-conv-tab="' + k + '"'
         + (k === 'workers' ? ' data-tour="workers"' : '') + '>'
         + escapeHtml(simpleLabel(label))
         + (n ? '<span class="conv-tab-count">' + n + '</span>' : '')
@@ -28578,7 +28578,7 @@
         + escapeHtml(_sidebarLoadNotice || 'Sessions inside collapsed groups stay grouped.') + '</div></div>'
       : '';
     const _searchRowsHtml = _idSearchRowsHtml + _repoSearchRowsHtml + _textSearchRowsHtml;
-    const _convListHtml = _tabBarHtml
+    const _convListHtml = _tabBarHtml + _ticketFilterHtml
       + (_ipSearchActive ? (_searchRowsHtml || _tabEmpty('matching sessions in this tab')) : _tabBody)
       + _showMoreRowsHtml;
     const _objectsSplitActive = !_ipSearchActive && _sidebarTab === 'inprogress' && _shouldGroupByObjects;
@@ -29131,16 +29131,13 @@
           : 'Moved ' + rows.length + ' sessions to ' + laneLabel(lane));
         renderArchiveList(document.getElementById('convSearch')?.value || '', { force: true });
       };
-      // CCC-140: with idea tickets on, Ideas / Small bugs / Other are drop
-      // targets too. Their lane is the session's ticket queue, so a drop moves
-      // (or files, or for Other detaches) the ticket rather than the override.
-      const _ideaDropQueue = { ideas: 'IDEAS', smallbugs: 'SMALL-BUGS', archived: 'OTHER' };
+      // Dropping on Other detaches the ticket. Classification lives on each row.
       const _laneDropTarget = (ev) => {
         const opt = ev.target.closest('[data-conv-tab]');
         if (!opt) return null;
         const lane = opt.getAttribute('data-conv-tab');
         if (lane === 'coding' || lane === 'workers') return { opt, lane };
-        if (_ideaTicketsOn && _ideaDropQueue[lane]) return { opt, lane, queue: _ideaDropQueue[lane] };
+        if (_ideaTicketsOn && lane === 'archived') return { opt, lane, queue: 'OTHER' };
         return null;
       };
       const moveIdeaTicketsFromDrop = async (ev, queue) => {
@@ -29884,6 +29881,15 @@
         const link = ev.target.closest('[data-launch-app]');
         if (link && ev.button === 1 && !ev.defaultPrevented) recordOpen(link);
       });
+    }
+    const ticketFilter = $convList.querySelector('#ticketTypeFilter');
+    if (ticketFilter) {
+      ticketFilter.addEventListener('change', () => {
+        if (typeof _mobileLastSessionTab !== 'undefined') _mobileLastSessionTab = ticketFilter.value;
+        window.CCCNavigation.setTab(ticketFilter.value);
+        renderArchiveList(document.getElementById('convSearch')?.value || '', { force: true });
+      });
+      if (_activeEl?.id === 'ticketTypeFilter') ticketFilter.focus({ preventScroll: true });
     }
     // Sidebar tab bar (CCC-85): switch the visible section.
     const $convTabBar = $convList.querySelector('[data-role="conv-tab-bar"]');
@@ -34938,7 +34944,7 @@
     });
   }
   // An idea ticket's state is its session's: the same four sections the
-  // Features and Small bugs tabs sort by.
+  // Features and Small bugs filters sort by.
   // Shared conversation-core.js: _workersIdeaTicketState.
 
   // Shared conversation-core.js: _workersTicketState.
@@ -53999,13 +54005,11 @@
   // ff(name) is the frontend gate. Reads resolved state stashed at boot by
   // the /api/features fetch in index.html (default {} = all off until it
   // lands). `?ff=name` force-on is already folded into __CCC_FLAGS__ there.
-  // Experimental idea tickets: with the flag on, Ideas / Small bugs replace
-  // the Active and Coding tabs, so a stored inprogress/coding tab lands on
-  // Ideas; with it off, a stored ideas/smallbugs tab falls back to Coding.
+  // Idea tickets replace Active and Coding with All and its type filters.
 
   // Shared conversation-core.js: ideaTicketsOn.
   // Ticket view (sidebar ⋮ menu): the Workers tab lists every ticket, so the
-  // All / Features / Small bugs tabs go away and their IDEAS-N / SMALL-BUGS-N
+  // All tab goes away and its IDEAS-N / SMALL-BUGS-N
   // tickets join the WatchTower ones there. Needs idea tickets; default off.
   // Shared conversation-services.js: ticketViewOn.
 

@@ -204,10 +204,11 @@ const fixture = `
         await page.click('#mobileBackBtn');
         assert.equal(await page.evaluate(() => document.body.classList.contains('mobile-show-main')), false, 'Back returns to list');
         assert.equal(await page.evaluate(() => !document.querySelector('.ccc-side-nav') || getComputedStyle(document.querySelector('.ccc-side-nav')).display === 'none'), true, 'home has no desktop rail');
-        for (const key of ['coding', 'smallbugs', 'workers']) {
+        for (const key of ['alltickets', 'workers']) {
           assert.equal(await page.$eval('#mobileBottomNav > [data-mobile-nav="'+key+'"]', el => getComputedStyle(el).display !== 'none'), true, key + ' bottom button');
         }
-        assert.equal(await page.$eval('[data-mobile-nav="coding"] .mobile-nav-label', el => el.textContent), 'Features');
+        assert.equal(await page.$eval('[data-mobile-nav="coding"]', el => getComputedStyle(el).display), 'none');
+        assert.equal(await page.$('[data-mobile-nav="smallbugs"]'), null);
         await page.waitForSelector('.mobile-home-status .hb-chip');
         await page.waitForSelector('.mobile-home-status .local-ci-mobile-toggle');
         await page.evaluate(() => {

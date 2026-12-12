@@ -37444,7 +37444,7 @@ body .conv-pane[data-conv-bg] .conversations-view .event.assistant .assistant-te
 .translate-lang-menu button:hover { background: rgba(127,127,127,0.15); }
 .translate-lang-menu button.is-current { color: var(--accent); font-weight: 600; }
 
-.sidebar-launchpad-sort {
+:is(.sidebar-launchpad-sort, .sidebar-ticket-filter) {
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -37453,7 +37453,7 @@ body .conv-pane[data-conv-bg] .conversations-view .event.assistant .assistant-te
   color: var(--text-muted);
   font-size: 12px;
 }
-.sidebar-launchpad-sort select {
+:is(.sidebar-launchpad-sort, .sidebar-ticket-filter) select {
   max-width: 100%;
   min-height: 32px;
   padding: 4px 8px;
@@ -37463,12 +37463,12 @@ body .conv-pane[data-conv-bg] .conversations-view .event.assistant .assistant-te
   color: var(--text);
   font: inherit;
 }
-.sidebar-launchpad-sort select:focus-visible {
+:is(.sidebar-launchpad-sort, .sidebar-ticket-filter) select:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 @media (pointer: coarse) {
-  .sidebar-launchpad-sort select { min-height: 44px; font-size: 16px; }
+  :is(.sidebar-launchpad-sort, .sidebar-ticket-filter) select { min-height: 44px; font-size: 16px; }
 }
 .sidebar-launchpad {
   display: grid;

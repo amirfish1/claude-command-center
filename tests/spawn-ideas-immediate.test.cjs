@@ -37,7 +37,7 @@ test('local launches are visible in Ideas before a session id or ticket exists',
     assert.equal(card.idea_ticket.pending, true);
     assert.equal(card.idea_ticket.ref, '');
     assert.equal(card.expected_session_id, undefined);
-    assert.equal(events.find(e => e.kind === 'render').tab, 'ideas');
+    assert.equal(events.find(e => e.kind === 'render').tab, 'alltickets');
     assert.ok(events.find(e => e.kind === 'render').rows.includes(card));
     assert.equal(ctx._sidebarBudgetIdeaLane(card, 'ideas'), true);
     assert.equal(ctx._sidebarBudgetIdeaLane(card, 'smallbugs'), false);
@@ -50,7 +50,7 @@ test('continuation placeholders retain their existing topic queue', () => {
   const {card, prefs} = launch({parents: [{session_id: 'origin', idea_ticket: ticket}],
     meta: {parent_session_id: 'origin'}});
   assert.equal(card.idea_ticket.ref, 'BUG-1');
-  assert.equal(prefs.get('ccc-sidebar-tab'), 'smallbugs');
+  assert.equal(prefs.get('ccc-sidebar-tab'), 'alltickets');
   assert.equal(ticket.closed, false);
 });
 

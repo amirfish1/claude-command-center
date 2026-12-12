@@ -1951,7 +1951,7 @@ class TestServerImports(unittest.TestCase):
         self.assertIn("const _allTabConvs = _allTabUnfilteredConvs.filter(", all_block)
         self.assertIn("const _trashConvs = _archivedConvs.filter(c => !!c.trashed);", app_js)
         self.assertIn("const _mainArchivedConvs = _archivedConvs.filter(c => !c.trashed);", app_js)
-        self.assertIn("const _arcHasFolderChips = _allTabMainConvs.concat(_allTabTrashConvs).some(c => c.folder_label_chip);", app_js)
+        self.assertIn("const _arcHasFolderChips = _allTabMainConvs.concat(_arcLifecycleRows, _allTabTrashConvs).some(c => c.folder_label_chip);", app_js)
         self.assertIn("let _allTabClusters = _foldRepeatTaskClusters(_allTabRowsToClusters(_allTabTreeRows));", app_js)
         self.assertIn("for (const cluster of _allTabClusters)", app_js)
         self.assertIn('data-role="trash-section"', app_js)

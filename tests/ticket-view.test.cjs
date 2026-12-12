@@ -1,5 +1,4 @@
-// Ticket view (sidebar ⋮ switch): Workers lists every ticket, so the All /
-// Features / Small bugs tabs go away and their tickets join the worker ones.
+// Ticket view folds All and its filters into Workers.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
@@ -29,7 +28,7 @@ function preference({ flag = true, stored = null } = {}) {
     addEventListener: (name, fn) => { listeners[name] = fn; } };
   const local = storage(stored === null ? {} : { 'ccc-ticket-view': stored });
   const renders = [];
-  const ctx = { window, localStorage: local, sessionStorage: storage(),
+  const ctx = { window, ff: key => key === 'idea_tickets' ? flag : true, portableRailTabKeys: () => [], localStorage: local, sessionStorage: storage(),
     document: { getElementById: id => (id === 'ticketViewToggle' ? knob : null) },
     renderArchiveList: () => renders.push(1), _syncMobileBottomNav: () => {},
     flags: { idea_tickets: flag } };
@@ -40,7 +39,7 @@ function preference({ flag = true, stored = null } = {}) {
   return { ctx, knob, nav: window.CCCNavigation, local, listeners, renders };
 }
 
-test('the switch is off by default, persists, and retires the three ticket tabs', () => {
+test('the switch is off by default, persists, and retires All and its filters', () => {
   const { ctx, knob, nav, local, renders } = preference();
   assert.equal(ctx.ticketViewOn(), false);
   assert.equal(knob.hidden, false);
@@ -266,4 +265,24 @@ test('a ticket name opens a session: the only one, else the lead topic, else its
   assert.equal(open({ ref: 'CCC-3', claimed_session_id: 'claimer' }, undefined), 'devincli-claimer');
   assert.equal(open({ ref: 'CCC-4', timeline: [{ event: 'claim', by: { session_id: 'gone' } }, { event: 'close', by: { session_id: 'closer' } }] }, undefined), 'closer');
   assert.equal(open({ ref: 'CCC-5', claimed_session_id: 'unknown' }, undefined), '', 'no dead link for a session the list never loaded');
+});
+
+test('All stays selected for both ticket filters and Workers has no filter', () => {
+  const render = slice('  function _ticketViewRetiredTab(', '  function setTicketView(')
+    + slice('    const _tabDefs = _ticketView', '    const _tabEmpty =')
+    + '\n[_tabBarHtml, _ticketFilterHtml]';
+  for (const key of ['alltickets', 'ideas', 'smallbugs', 'workers']) {
+    const [bar, filter] = vm.runInNewContext(render, {
+      _sidebarTab: key, _ticketView: false, _ideaTicketsOn: true,
+      _sidebarLanes: { counts: { alltickets: 2 } }, _otherTabCount: 0,
+      _jobsTabCount: () => 0, _uxqHealthCache: null, portableRailTabKeys: () => [],
+      ff: () => false, window: {}, escapeHtml: String, simpleLabel: String,
+    });
+    assert.doesNotMatch(bar, /data-conv-tab="(ideas|smallbugs)"/);
+    if (key === 'workers') assert.equal(filter, '');
+    else {
+      assert.match(bar, /conv-tab is-active" data-conv-tab="alltickets"/);
+      assert.ok(filter.includes('value="' + key + '" selected'));
+    }
+  }
 });

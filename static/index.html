@@ -332,10 +332,6 @@
       <span class="mobile-nav-icon" aria-hidden="true">&lt;/&gt;</span>
       <span class="mobile-nav-label">Coding</span>
     </button>
-    <button type="button" class="mobile-nav-btn" data-mobile-nav="smallbugs" data-nav-chrome="advanced" data-ff-only="idea_tickets" aria-label="Small bugs" style="display:none">
-      <span class="mobile-nav-icon" aria-hidden="true">&#128027;</span>
-      <span class="mobile-nav-label">Bugs</span>
-    </button>
     <button type="button" class="mobile-nav-btn" data-mobile-nav="workers" data-nav-chrome="advanced" aria-label="Workers">
       <span class="mobile-nav-icon" aria-hidden="true">&#9881;</span>
       <span class="mobile-nav-label">Workers</span>
@@ -1153,10 +1149,8 @@
                  time window, engines, other machines), filled on open by
                  app.js; clicks forward to the originals. -->
             <div class="sh-more-filters" id="sidebarMoreFilters" hidden></div>
-            <!-- Ticket view: the Workers tab lists every ticket, so the All /
-                 Features / Small bugs tabs go away. Shown only while idea
-                 tickets are on (app.js). -->
-            <button type="button" class="sh-more-item sh-more-switch" id="ticketViewToggle" role="menuitemcheckbox" aria-checked="false" title="Show Features and Small bugs tickets in the Workers tab instead of their own tabs" hidden>
+            <!-- Ticket view folds All and its filters into Workers. -->
+            <button type="button" class="sh-more-item sh-more-switch" id="ticketViewToggle" role="menuitemcheckbox" aria-checked="false" title="Show all tickets together in Workers and hide the All tab" hidden>
               <span>Ticket view</span>
               <span class="settings-toggle" aria-hidden="true"><span class="settings-toggle-track"><span class="settings-toggle-thumb"></span></span></span>
             </button>
