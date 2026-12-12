@@ -59,6 +59,8 @@ test('Artifacts open in the RHS status rail on desktop and fall back to lightbox
         });
       } else if (req.url() === 'http://ccc-artifact.test/static/app-kit.js') {
         req.respond({ status: 200, contentType: 'application/javascript', body: appKit });
+      } else if (req.url().includes('/api/browser/github-pdf?') && req.url().includes('&probe=1')) {
+        req.respond({ status: 200, contentType: 'application/json', body: '{"available":true}' });
       } else if (req.url().startsWith('http://ccc-artifact.test/api/')) {
         req.respond({ status: 200, contentType: 'application/json', body: '{"ok":true,"routines":[]}' });
       } else if (req.url() === 'https://example.com/about') {
@@ -201,6 +203,13 @@ test('Artifacts open in the RHS status rail on desktop and fall back to lightbox
     }, shareUrl);
     assert.equal(shareSrc, shareUrl);
     await page.evaluate(() => { window.__CCC_FRAMEABLE_HOSTS__ = []; });
+
+    const pdfUrl = 'https://github.com/example/slides/blob/main/first%20draft.pdf';
+    await page.evaluate(url => window.ctrl.openWebPreviewInRail(url), pdfUrl + '?raw=true');
+    await page.waitForSelector('#fileViewerBody iframe[src*="github-pdf"]');
+    const pdfSrc = await page.$eval('#fileViewerBody iframe', frame => frame.src);
+    assert.equal(new URL(pdfSrc).searchParams.get('url'), pdfUrl);
+    assert.equal(await page.$eval('#fileViewerTitle', el => el.textContent), 'PDF Preview');
 
     // 4. Mobile falls back to lightbox modal.
     await page.evaluate((src) => {

@@ -37056,6 +37056,11 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
             browser_voice.handle(self, "GET")
             return
 
+        if path == "/api/browser/github-pdf":
+            from ccc_server import github_pdf
+            github_pdf.serve(self, _known_repo_paths())
+            return
+
         if path.startswith("/api/browser/"):
             from ccc_server import rail_browser
             if rail_browser.handle(self, "GET", path):

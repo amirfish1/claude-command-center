@@ -651,6 +651,20 @@
     const attempt = Symbol();
     bodyEl._fvbPendingOpen = attempt;
     const stillWanted = () => bodyEl.isConnected && bodyEl._fvbPendingOpen === attempt && _previewConvKey() === startedFor;
+    // GitHub's page needs a signed-in browser. Prefer the committed PDF
+    // from a matching local clone, retaining normal navigation on a miss.
+    if (/^https:\/\/github\.com\/[^/?#]+\/[^/?#]+\/blob\/[^?#]+\.pdf(?:[?#]|$)/i.test(url)) {
+      const source = url.split(/[?#]/)[0];
+      const pdf = '/api/browser/github-pdf?url=' + encodeURIComponent(source);
+      const available = await fetch(pdf + '&probe=1', { cache: 'no-store' })
+        .then(r => r.ok && r.json()).catch(() => null);
+      if (!stillWanted()) return null;
+      if (available?.available) {
+        return openArtifactInStatusRail(pdf, {
+          kind: 'frame', title: decodeURIComponent(source.split('/').pop()), externalUrl: url,
+        });
+      }
+    }
     const open = browserOpenQueue.then(() => {
       if (!stillWanted()) return null;
       return fetch('/api/browser/open', {
