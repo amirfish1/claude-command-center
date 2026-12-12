@@ -237,6 +237,22 @@ def test_gather_chain_unknown_query_not_found(mock_where_env):
     assert gathered["found"] is False
 
 
+@pytest.mark.parametrize("query,alternates", [
+    ("zero168-hermes", []),
+    ("abcdef12", ["abcdef12-other"]),
+])
+def test_answer_where_loose_match_lists_without_model_call(query, alternates):
+    resolved = {"session_id": "abcdef12-first", "alternates": alternates}
+
+    def runner(*a, **k):
+        raise AssertionError("a loose match must not reach the model")
+
+    with mock.patch.object(where_answer._brief, "resolve_session", return_value=resolved):
+        out = where_answer.answer_where(query, runner=runner)
+    assert out == {"found": False, "query": query,
+                   "matches": ["abcdef12-first", *alternates]}
+
+
 def test_answer_where_end_to_end_with_fake_runner_and_caches(mock_where_env):
     calls = []
 

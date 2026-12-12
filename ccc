@@ -34,7 +34,8 @@ command, without opening the dashboard:
     ccc question inbox --session-id <UUID>       # explicit questions + accepted answers
     ccc question event --json-file event.json    # exact lifecycle event, no inferred enrollment
     ccc brief <session>                         # where a session left off + how to resume it
-    ccc where <session|query>                   # plain-language status + human checklist + continue
+    ccc where-were-we <session-id>              # past work: status + human checklist + continue (alias: where)
+                                                # ticket holder: wt find <ticket>; is it live: ccc sessions
 
     ccc share <session>                         # redacted replay page + card, saved locally
     ccc share --stats                           # this week's totals as a card, saved locally
@@ -93,7 +94,7 @@ from datetime import datetime, timezone
 PORT_FILE = os.path.expanduser("~/.claude/command-center/port.txt")
 
 SUBCOMMANDS = ("sessions", "session", "list-sessions", "spawn", "run", "models", "doctor", "send", "ask", "quota", "restart",
-               "rebind-report-to", "recall", "shipped", "history", "decisions", "question", "brief", "where",
+               "rebind-report-to", "recall", "shipped", "history", "decisions", "question", "brief", "where-were-we", "where",
                "recap", "brain", "consent", "jobs", "vault", "secret", "remind", "oncall", "service", "uxlab",
                "installed", "uninstall")
 
@@ -1171,7 +1172,7 @@ def cmd_where(args):
     if not text and not sys.stdin.isatty():
         text = sys.stdin.read().strip()
     if not text:
-        print("ccc where: missing session id/prefix/query (pass it as an argument or pipe it on stdin)",
+        print("ccc where-were-we: missing session id (pass it as an argument or pipe it on stdin)",
               file=sys.stderr)
         return 2
     try:
@@ -1185,10 +1186,17 @@ def cmd_where(args):
         print(json.dumps(payload, indent=2))
         return 0 if payload.get("found") else 1
     if not payload.get("found"):
-        print(f"(no session found for {text!r})")
+        matches = payload.get("matches") or []
+        if matches:
+            print(f"{text!r} is not a session id, so nothing was summarized. Possible matches:")
+            for sid in matches:
+                print(f"  {sid}")
+            print("check one with: ccc brief <id>. ticket holder: wt find <ticket>; live: ccc sessions")
+        else:
+            print(f"(no session found for {text!r})")
         return 1
     if payload.get("error"):
-        print(f"ccc where: {payload['error']}", file=sys.stderr)
+        print(f"ccc where-were-we: {payload['error']}", file=sys.stderr)
         return 1
     print(f"session: {payload.get('session_id')}")
     if payload.get("parent"):
@@ -3973,18 +3981,22 @@ def main(argv=None):
     pp.set_defaults(func=cmd_pane)
 
     p = sub.add_parser(
-        "where",
-        help='"where are we?" across a session\'s whole lineage chain',
+        "where-were-we",
+        aliases=["where"],
+        help="summarize a past session (not who holds a ticket or is live)",
         description="GET /api/memory/where/<query>: one cached, read-only "
                     "headless Sonnet call over ccc brief's output for a "
                     "session's whole continuation chain plus any runbook it "
                     "referenced, producing a plain-language status, a "
                     "checklist of what a human still needs to do, and a "
                     "prompt to continue with in a new session. Slow "
-                    "(up to ~2 min) unless already cached.",
+                    "(up to ~2 min) unless already cached. Needs a session id; "
+                    "other text only lists possible matches. To see who holds a "
+                    "ticket use `wt find <ticket>`; to see whether a session is "
+                    "live use `ccc sessions`.",
     )
     p.add_argument("query", nargs="*",
-                   help="session id, id prefix, or a recall-style query (or pipe it on stdin)")
+                   help="session id or unique id prefix (or pipe it on stdin)")
     p.add_argument("--json", action="store_true", help="raw where result JSON")
     p.set_defaults(func=cmd_where)
 

@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Amir Fish. All rights reserved.
 # SPDX-License-Identifier: FSL-1.1-MIT
-""""Where are we?" answer (MEMO-FIX-where): `ccc where <query|sid>` /
+""""Where are we?" answer (MEMO-FIX-where): `ccc where-were-we <sid>` /
 GET /api/memory/where/<query>.
 
 Composes `ccc brief` (ccc_server/session_brief.py) across a session's whole
@@ -118,6 +118,12 @@ def gather_chain(query_or_sid: str) -> dict:
     sid = resolved["session_id"]
     if not sid:
         return {"found": False, "query": query_or_sid}
+    # Only an exact id or a prefix naming one session is an answer. A search
+    # hit or ambiguous prefix is a guess: list it, never summarize it.
+    q = (query_or_sid or "").strip()
+    alternates = resolved.get("alternates") or []
+    if sid != q and not (len(q) >= 8 and sid.startswith(q) and not alternates):
+        return {"found": False, "query": query_or_sid, "matches": [sid, *alternates]}
 
     conn = _sg._get_connection()
     _sg._sync_all(conn, force=False)
@@ -325,10 +331,14 @@ def render_html(parsed: dict, gathered: dict) -> str:
 
 def answer_where(query_or_sid: str, runner=None) -> dict:
     """GET /api/memory/where/<query> -- see module docstring for sourcing.
-    `found: False` means `query_or_sid` matched no session at all."""
+    `found: False` means `query_or_sid` did not name exactly one session;
+    loose matches come back in `matches` without a model call."""
     gathered = gather_chain(query_or_sid)
     if not gathered.get("found"):
-        return {"found": False, "query": query_or_sid}
+        out = {"found": False, "query": query_or_sid}
+        if gathered.get("matches"):
+            out["matches"] = gathered["matches"]
+        return out
 
     cache_key = _chain_cache_key(gathered)
     cache_path = os.path.join(_cache_dir(), f"{cache_key}.json")
