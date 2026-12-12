@@ -322,6 +322,20 @@ def _eve_tool_input(session_id, tool_use_id):
     return _core._tool_input_payload(inputs[tool_use_id])
 
 
+def _eve_display_record(record):
+    """Use the exporter's display copy without changing the source transcript."""
+    view = record.get("eve")
+    if not isinstance(view, dict):
+        return record
+    text = {"silent": "No reply", "internal": "Internal guidance"}.get(view.get("kind"))
+    if view.get("body"):
+        text = view["body"]
+    if not isinstance(text, str):
+        return record
+    message = record.get("message") or {}
+    return {**record, "message": {**message, "content": [{"type": "text", "text": text}]}}
+
+
 def _eve_events(records, after_line=0):
     events = []
     line = 0
@@ -331,8 +345,11 @@ def _eve_events(records, after_line=0):
         if record.get("type") == "eve_session_meta":
             continue
         line += 1
-        parsed = _core._parse_conversation_event(record, line)
+        parsed = _core._parse_conversation_event(_eve_display_record(record), line)
         if parsed:
+            view = record.get("eve")
+            if isinstance(view, dict):
+                parsed["eve"] = {k: view[k] for k in ("kind", "guidance") if isinstance(view.get(k), str)}
             for block in parsed.get("blocks") or ():
                 if block.get("kind") != "tool_use":
                     continue
@@ -358,6 +375,7 @@ def _parse_eve_conversation(session_id, after_line=0):
 
 
 def _eve_text(record):
+    record = _eve_display_record(record)
     content = (record.get("message") or {}).get("content")
     if isinstance(content, str):
         return content

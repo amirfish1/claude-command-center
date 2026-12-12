@@ -356,3 +356,22 @@ def test_eve_tool_lines_carry_a_detail_and_an_input(tmp_path, monkeypatch):
     assert server._conversation_tool_input(SID, 3, "missing") is None
     assert server._eve_tool_detail({"title": "  Set up\n the domains "}) == "Set up the domains"
     assert server._eve_tool_detail({"count": 3}) == ""
+
+
+def test_eve_visibility_preserves_source_and_incremental_replies(tmp_path, monkeypatch):
+    server = _fresh_server()
+    monkeypatch.setattr(server, "EVE_SESSIONS_DIR", tmp_path)
+    records = [
+        {"type": "eve_session_meta", "session_id": SID},
+        {"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": "[instructions] question"}]},
+         "eve": {"kind": "received", "guidance": "instructions", "body": "question"}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "private\nTO_CHAT: answer"}]},
+         "eve": {"kind": "sent", "guidance": "private", "body": "answer"}},
+    ]
+    (tmp_path / (SID + ".jsonl")).write_text("".join(json.dumps(r) + "\n" for r in records))
+    events = server._parse_eve_conversation(SID)["events"]
+    assert events[0]["text"] == "question"
+    assert events[0]["eve"] == {"kind": "received", "guidance": "instructions"}
+    assert events[1]["blocks"][0]["text"] == "answer"
+    assert events[1]["eve"]["kind"] == "sent"
+    assert server._parse_eve_conversation(SID, after_line=1)["events"] == events[1:]

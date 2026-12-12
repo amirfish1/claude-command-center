@@ -37710,3 +37710,47 @@ body:not(.ccc-hide-other-machines) .sidebar-machine-chip { display: none; }
     #convList:not(.workers-view):has(.conv-archived-tools-right > [data-role="archived-window-toggle"])
     > .sidebar-window-chip { display: none; }
 }
+
+/* EVE transcript visibility is independent of the agent's role. */
+.conv-pane .conversations-view .event.user_text:has(.eve-message, .eve-guidance) {
+  background: transparent !important;
+  box-shadow: none;
+  border: 0;
+  padding-inline: 0;
+}
+.conv-pane .conversations-view .event.user_text .eve-received .user-msg {
+  padding: 9px 14px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  color: var(--text);
+  border-radius: 14px 14px 4px 14px;
+}
+.eve-message, .eve-guidance {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.event.user_text .eve-message {
+  align-self: flex-end;
+  max-width: min(100%, 54rem);
+  text-align: start;
+}
+.event.user_text .eve-message .user-msg { max-width: 100%; box-sizing: border-box; }
+.eve-direction, .eve-guidance summary {
+  font: 600 12px/1.5 system-ui, sans-serif;
+  letter-spacing: .015em;
+}
+.eve-direction { margin-bottom: 4px; color: var(--text-muted); }
+.eve-sent .eve-direction { color: color-mix(in srgb, var(--green) 70%, var(--text)); }
+.eve-received .eve-direction { color: color-mix(in srgb, var(--accent) 70%, var(--text)); text-align: end; }
+.eve-guidance { margin: 5px 0; font: 13px/1.5 system-ui, sans-serif; white-space: normal; }
+.eve-guidance summary { cursor: pointer; width: fit-content; }
+.eve-received .eve-guidance summary { margin-left: auto; }
+.eve-guidance > div { white-space: pre-wrap; margin-top: 6px; }
+.eve-guidance, .eve-note .eve-direction, .eve-private .eve-direction, .eve-internal .eve-direction {
+  color: var(--purple, #8351be);
+}
+.eve-private, .eve-internal, .event.user_text .eve-note .user-msg, .eve-guidance[open] {
+  border-inline-start: 3px solid var(--purple, #8351be);
+  background: color-mix(in srgb, var(--purple, #8351be) 8%, transparent);
+  border-radius: 4px;
+  padding: 8px 12px;
+}
