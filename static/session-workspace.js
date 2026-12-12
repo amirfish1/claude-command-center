@@ -12,6 +12,126 @@
   let previousTab = 'metadata';
   let view;
   let mounting = false;
+  // File drafts are scoped to a session AND repository. Keep the original
+  // revision while navigating so returning to a draft cannot bypass conflicts.
+  const drafts = new Map();
+  const fileRows = new WeakMap();
+  const fileKey = ({sid, repo}, file) => JSON.stringify([sid, repo, file]);
+  function localFile(target, {repo, cwd}) {
+    if (!repo || !target || /^(?:~|[a-z]+:)/i.test(target)) return;
+    const root = repo.replace(/\/$/, '') + '/';
+    const path = target.startsWith('/') ? target : (cwd || repo).replace(/\/$/, '') + '/' + target.replace(/^\.\//, '');
+    if (path.split('/').some(part => part === '..')) return;
+    if (!path.startsWith(root)) return copyable(path) ? path : undefined;
+    const file = path.slice(root.length);
+    if (file.split('/').some(part => !part || part.startsWith('.'))) return;
+    if (/\.(md|mdx|txt|rst|py|js|jsx|ts|tsx|mjs|cjs|css|scss|html?|svg|json|ya?ml|toml|go|rs|java|rb|php|swift|kt|cpp|c|h|hpp|sh|sql|vue|svelte|csv)$/i.test(file)) return file;
+  }
+  const copyable = path => /\.(md|mdx|markdown|txt|html?|svg|csv|json)$/i.test(path);
+  async function readCopy(path, {sid, repo, cwd}) {
+    const params = new URLSearchParams({path, repo_path:repo, session_id:sid || '', cwd:cwd || repo});
+    const response = await fetch('/api/media?' + params, {cache:'no-store'});
+    if (!response.ok) throw Error('This file is unavailable in the session preview.');
+    const limit = 2 * 1024 * 1024;
+    if (Number(response.headers.get('Content-Length')) > limit) {
+      await response.body?.cancel();
+      throw Error('Choose a file up to 2 MiB.');
+    }
+    const bytes = await response.arrayBuffer();
+    if (bytes.byteLength > limit) throw Error('Choose a file up to 2 MiB.');
+    const content = new TextDecoder('utf-8', {fatal:true}).decode(bytes);
+    if (content.includes('\0')) throw Error('Choose a UTF-8 text file.');
+    return {content, copy:true};
+  }
+  const previewable = file => /\.(html?|svg|jsx|tsx)$/i.test(file);
+  function sessionFiles(context) {
+    const files = new Map();
+    for (const row of document.querySelectorAll('#sidebarFilesList .sidebar-file-row')) {
+      const item = fileRows.get(row);
+      if (item && item.sid === context.sid && item.repo === context.repo) files.set(item.file || item.url, item);
+    }
+    return [...files.values()];
+  }
+  function openFile(file, preview = false) {
+    const front = window.cccWorkspaceContext();
+    if (view?.ready && view.file === file && view.owner === front.sid && view.repo === front.repo && panel.open) {
+      mount();
+      if (preview) view.preview?.click();
+      return;
+    }
+    show('Files', { file, preview });
+  }
+  function fileAction(parent, label, title, action) {
+    const button = element(parent, 'button', label, 'file-viewer-action sw-file-action');
+    button.type = 'button';
+    button.title = title;
+    button.setAttribute('aria-label', title);
+    button.onclick = e => { e.stopPropagation(); action(); };
+    return button;
+  }
+  function markFileRow(row) {
+    const item = fileRows.get(row);
+    if (!item?.file) return;
+    const edit = row.querySelector('.sw-file-action');
+    const dirty = drafts.has(fileKey(item, item.file));
+    edit.textContent = dirty ? 'Resume' : item.file.startsWith('/') ? 'Edit copy' : 'Edit';
+    edit.title = dirty ? 'Resume unsaved edits to ' + item.file : edit.textContent + ' ' + item.file;
+    edit.setAttribute('aria-label', edit.title);
+  }
+  function markDraft(file) {
+    for (const row of document.querySelectorAll('#sidebarFilesList .sidebar-file-row')) {
+      if (fileRows.get(row)?.file === file) markFileRow(row);
+    }
+  }
+  window.cccWorkspaceFileRow = (row, {target, label}) => {
+    const context = window.cccWorkspaceContext?.();
+    if (!context || !target) return;
+    const file = localFile(target, context);
+    const url = CCCArtifacts.link(target)?.external;
+    if (!file && !url) return;
+    const {sid, repo} = context;
+    fileRows.set(row, {sid, repo, file, url, label});
+    const valid = () => {
+      const front = window.cccWorkspaceContext();
+      return sid === front.sid && repo === front.repo;
+    };
+    if (file) {
+      fileAction(row, 'Edit', 'Edit ' + file, () => { if (valid()) openFile(file); });
+      markFileRow(row);
+    }
+    if (url) row.addEventListener('click', e => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.target.closest('.sidebar-file-path') || !valid()) return;
+      e.stopImmediatePropagation();
+      show('Artifacts', {url, title: label});
+    });
+  };
+  const filesPane = document.getElementById('statusRailFilesPane');
+  if (filesPane) {
+    const search = document.getElementById('filesSearchInput');
+    const browse = fileAction(filesPane, 'Browse repository', 'Browse repository in Editor', () => {
+      show('Files', {query:search?.value || ''});
+    });
+    browse.classList.add('sw-browse');
+    search?.addEventListener('input', () => {
+      browse.textContent = search.value.trim() ? 'Search repository for “' + search.value.trim() + '”' : 'Browse repository';
+    });
+  }
+  const viewer = document.getElementById('statusRailFileViewer');
+  const refresh = document.getElementById('fileViewerRefreshBtn');
+  if (viewer && refresh) {
+    const edit = fileAction(refresh.parentNode, 'Edit', 'Edit this file', () => {
+      const file = localFile(viewer.dataset.currentPath, window.cccWorkspaceContext());
+      if (file) openFile(file);
+    });
+    refresh.before(edit);
+    const update = () => {
+      const file = localFile(viewer.dataset.currentPath, window.cccWorkspaceContext?.() || {});
+      edit.hidden = !file;
+      edit.textContent = file?.startsWith('/') ? 'Edit copy' : 'Edit';
+    };
+    new MutationObserver(update).observe(viewer, {attributes:true, attributeFilter:['data-current-path']});
+    update();
+  }
   function canDock() {
     if (!rail || !dock || !document.body.classList.contains('status-pos-right') ||
         document.body.classList.contains('ccc-app-embed')) return false;
@@ -135,7 +255,7 @@
   function show(tab = 'Artifacts', arg = {}) {
     if (!leave()) return;
     const current = { ...window.cccWorkspaceContext() };
-    const state = view = { owner: current.sid, tab, dirty: false };
+    const state = view = { owner: current.sid, repo: current.repo, tab, dirty: false };
     const active = () => view === state;
     if (arg.taskRepo) Object.assign(current, { repo: arg.taskRepo, cwd: arg.taskRepo,
       input: null, sid: null, engine: null });
@@ -257,6 +377,10 @@
       const context = field('Context to include', '', 'textarea');
       context.setAttribute('aria-label', 'Editable context sent to the selected agent');
       button(row, 'Include project notes', () => { context.value += '\n' + (localStorage.getItem(projectKey) || ''); });
+      const linked = localStorage.getItem('ccc.pull:' + repo + ':' + sid);
+      if (linked && sid) button(row, 'Include PR #' + linked, () => { context.value += '\nPR #' + linked; });
+      const paths = sessionFiles(current).map(item => item.file || item.url);
+      if (paths.length) button(row, 'Include session paths', () => { context.value += '\n' + paths.join('\n'); });
       const start = button(row, side ? 'Ask separately' : 'Start task', async () => {
         if (!question.value.trim()) throw Error('Enter a question or task.');
         const submitted = question.value;
@@ -338,52 +462,143 @@
         for (const item of read(sideKey).reverse()) historyRow(item.child, item.title);
         start.disabled = context.disabled = true;
         say('Loading recent conversation…');
-        try { context.value = await transcript(sid); say(''); }
+        try { context.value = await transcript(sid) + context.value; say(''); }
         catch { say('Excerpt unavailable. Add context manually.'); }
         finally { start.disabled = context.disabled = false; }
       }
     }
 
     async function files() {
-      const search = field('Find a tracked text file', arg.query);
-      const list = element(body, 'div', '', 'sw-row');
-      let seq = 0, timer;
-      async function find() {
-        const stamp = ++seq;
-        const result = await action('files', { query: search.value });
-        if (stamp !== seq) return;
-        list.replaceChildren();
-        if (!result.files.length) note('No matching files.', list);
-        for (const file of result.files) button(list, file, async () => {
-          const fileData = await action('read', { file });
-          if (!active() || !list.isConnected) return;
-          body.replaceChildren();
-          element(body, 'strong', file);
-          const row = tools();
-          const editor = field('File contents', fileData.content, 'textarea');
-          editor.spellcheck = false;
-          editor.className = 'sw-code';
-          editor.oninput = () => { if (active()) state.dirty = true; };
-          button(row, 'Save file', async () => {
-            editor.readOnly = true;
-            try {
-              const result = await action('save', { file, revision: fileData.revision, content: editor.value });
-              fileData.revision = result.revision;
-              if (active()) { state.dirty = false; say('Saved to disk.'); }
-            } finally { editor.readOnly = false; }
-          }, 'primary');
-          button(row, 'Files', () => show('Files', { query: search.value }));
-          const lang = file.split('.').pop().toLowerCase();
-          if (/^(html|svg|jsx|tsx)$/.test(lang)) button(row, 'Preview', () => {
-            const frame = element(body, 'iframe');
-            frame.title = 'File preview';
-            body.querySelectorAll('iframe').forEach(other => { if (other !== frame) other.remove(); });
-            return CCCArtifacts.preview(frame, lang, editor.value);
-          });
-        });
+      const file = arg.file;
+      if (!file) {
+        const search = field('Find a tracked text file', arg.query);
+        const recent = element(body, 'div', '', 'sw-row');
+        const list = element(body, 'div', '', 'sw-row');
+        let seq = 0, timer;
+        state.dispose = () => clearTimeout(timer);
+        async function find() {
+          const stamp = ++seq;
+          const query = search.value.toLowerCase();
+          recent.replaceChildren();
+          const paths = new Set();
+          for (const draft of drafts.values()) {
+            if (draft.sid === sid && draft.repo === repo) paths.add(draft.file);
+          }
+          for (const item of sessionFiles(current)) if (item.file) paths.add(item.file);
+          const choose = path => show('Files', {file:path, query:search.value});
+          for (const path of paths) {
+            if (!path.toLowerCase().includes(query)) continue;
+            if (!recent.children.length) element(recent, 'strong', 'This session');
+            const dirty = drafts.has(fileKey(current, path));
+            button(recent, path + (dirty ? ' · Unsaved' : ''), () => choose(path));
+          }
+          recent.hidden = !recent.children.length;
+          const result = await action('files', {query});
+          if (!active() || stamp !== seq) return;
+          list.replaceChildren();
+          const matches = result.files.filter(path => !paths.has(path));
+          if (matches.length) element(list, 'strong', 'Repository');
+          for (const path of matches) button(list, path, () => choose(path));
+          if (!result.files.length && recent.hidden) note('No matching files.', list);
+        }
+        search.oninput = () => { clearTimeout(timer); timer = setTimeout(() => find().catch(e => say(e.message)), 200); };
+        return find();
       }
-      search.oninput = () => { clearTimeout(timer); timer = setTimeout(() => find().catch(e => say(e.message)), 200); };
-      await find();
+      state.file = file;
+      const key = fileKey(current, file);
+      const row = tools();
+      button(row, 'Browse', () => show('Files', {query:arg.query}));
+      if (canDock()) button(row, 'Session files', () => {
+        selectRail('files');
+        const list = document.getElementById('sidebarFilesList');
+        if (!list) return;
+        for (const item of list.querySelectorAll('.sidebar-file-row')) {
+          const entry = fileRows.get(item);
+          if (entry?.file === file && entry.sid === sid && entry.repo === repo) {
+            item.querySelector('.sw-file-action')?.focus();
+            break;
+          }
+        }
+      });
+      const title = element(body, 'strong', file);
+      let data = drafts.get(key);
+      if (!data) {
+        if (file.startsWith('/')) data = await readCopy(file, current);
+        else {
+          try { data = await action('read', {file}); }
+          catch (error) {
+            if (!copyable(file)) throw error;
+            data = await readCopy(repo + '/' + file, current);
+          }
+        }
+      }
+      if (!active()) return;
+      if (data.copy) note('Editing a copy. Download your changes to keep them. The original stays unchanged.');
+      state.ready = true;
+      const editor = field('File contents', data.content, 'textarea');
+      editor.spellcheck = false;
+      editor.className = 'sw-code';
+      const actions = tools();
+      const mark = () => {
+        title.textContent = file + (drafts.has(key) ? ' · Unsaved' : '');
+        discard.hidden = !drafts.has(key);
+      };
+      editor.oninput = () => {
+        const firstEdit = !drafts.has(key);
+        drafts.set(key, {sid, repo, file, copy:data.copy, revision:data.revision, content:editor.value});
+        if (firstEdit) markDraft(file);
+        mark(); say('');
+      };
+      const saveFile = button(actions, data.copy ? 'Download copy' : 'Save file', async () => {
+        if (data.copy) {
+          const link = document.createElement('a');
+          link.download = file.split('/').pop();
+          link.href = URL.createObjectURL(new Blob([editor.value], {type:'text/plain;charset=utf-8'}));
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+          return;
+        }
+        editor.readOnly = discard.disabled = true;
+        const draft = drafts.get(key);
+        try {
+          const result = await action('save', {file, revision:data.revision, content:editor.value});
+          data.revision = result.revision;
+          if (drafts.get(key) === draft) drafts.delete(key);
+          markDraft(file);
+          mark(); say('Saved to disk.');
+        } finally { editor.readOnly = discard.disabled = false; }
+      }, 'primary');
+      editor.onkeydown = e => {
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); saveFile.click(); }
+      };
+      const discard = button(actions, 'Discard', () => {
+        if (!confirm('Discard changes to ' + file + '?')) return;
+        drafts.delete(key);
+        markDraft(file);
+        show('Files', {file});
+      });
+      mark();
+      button(actions, 'Add to chat', () => {
+        const selected = editor.value.slice(editor.selectionStart, editor.selectionEnd);
+        draft(file + (selected ? '\n' + selected : ''));
+      });
+      if (previewable(file)) {
+        const lang = file.split('.').pop().toLowerCase().replace(/^htm$/, 'html');
+        const frame = element(body, 'iframe');
+        frame.hidden = true;
+        frame.title = 'File preview';
+        state.preview = button(actions, 'Preview', async () => {
+          await CCCArtifacts.preview(frame, lang, editor.value);
+          frame.hidden = false;
+        });
+        button(actions, 'Save version', () => {
+          const item = {title:file, lang, source:editor.value, at:Date.now()};
+          save(libraryKey, [item, ...read(libraryKey)].slice(0, 30));
+          say('Version saved in Artifacts. The file on disk is unchanged.');
+        });
+        annotation(actions, frame, () => file);
+        if (arg.preview) state.preview.click();
+      }
     }
 
     async function pulls() {
@@ -625,6 +840,12 @@
       if (repo) button(row, 'iOS simulator', simulator);
       button(row, 'Annotate page', () => { close(); document.getElementById('annotationStartBtn')?.click(); });
       note('Open published Claude artifacts here, or preview HTML, SVG, JSX and TSX blocks directly from chat. React previews load pinned libraries from jsDelivr. Run only trusted content.');
+      const session = sessionFiles(current).filter(item => item.url || previewable(item.file));
+      if (session.length) element(body, 'strong', 'This session');
+      for (const {file, url, label} of session) {
+        if (url) button(body, label || url, () => show('Artifacts', {url, title:label}));
+        else button(body, 'Preview ' + file, () => openFile(file, true));
+      }
       element(body, 'strong', 'Saved links and versions');
       const rows = read(libraryKey);
       if (!rows.length) note('No saved versions for this project in this browser.');
@@ -698,6 +919,6 @@
     window.addEventListener('load', () => show('Quick task', { choose: true }), { once: true });
   }
   window.addEventListener('beforeunload', e => {
-    if (view?.dirty || parked.size) { e.preventDefault(); e.returnValue = ''; }
+    if (view?.dirty || parked.size || drafts.size) { e.preventDefault(); e.returnValue = ''; }
   });
 })();

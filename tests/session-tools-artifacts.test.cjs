@@ -209,3 +209,76 @@ test('right rail keeps the composer usable and restores unsaved work by session'
   await click(p, 'Close');
   assert.equal(await p.$eval('#statusRailWorkspacePane', n => n.hidden), true);
 });
+
+test('Files, Editor, Artifacts and chat share a session file without losing its revision', async t => {
+  const p = await setup(t, 1350, true);
+  await p.evaluate(() => {
+    const list = document.createElement('div');
+    list.id = 'sidebarFilesList';
+    document.body.append(list);
+    for (const target of ['/project/demo.html', '/tmp/notes.md', '/project/../demo.html',
+      'https://claude.ai/public/artifacts/demo-sample']) {
+      const row = document.createElement('div');
+      row.className = 'sidebar-file-row';
+      list.append(row);
+      window.cccWorkspaceFileRow(row, {target, label:target.split('/').pop()});
+    }
+    window.calls = [];
+    window.fetch = async (url, options) => {
+      if (url.startsWith('/api/media?')) return new Response('outside');
+      const data = JSON.parse(options.body);
+      window.calls.push(data);
+      if (data.action === 'read') return Response.json({content:'<p>Hello</p>', revision:'v1'});
+      if (data.action === 'files') return Response.json({files:['demo.html']});
+      if (data.action === 'save') return Response.json({revision:'v2'});
+      throw Error('Unexpected action');
+    };
+  });
+  assert.deepEqual(await p.$$eval('.sw-file-action', els => els.map(e => e.textContent)), ['Edit', 'Edit copy']);
+  await p.click('.sw-file-action');
+  const editor = '[aria-label="File contents"]';
+  await p.waitForSelector(editor);
+  await p.focus(editor);
+  await p.keyboard.press('End');
+  await p.keyboard.type('!');
+  assert.equal(await p.$eval('.sw-file-action', el => el.textContent), 'Resume');
+  await p.click('[data-rail-tab=artifacts]');
+  await click(p, 'Preview demo.html');
+  await p.waitForSelector('iframe[title="File preview"]', {visible:true});
+  assert.equal(await p.$eval(editor, e => e.value), '<p>Hello</p>!');
+  await click(p, 'Save version');
+  await click(p, 'Browse');
+  await click(p, 'demo.html · Unsaved');
+  await click(p, 'Save file');
+  assert.deepEqual(await p.evaluate(() => window.calls.filter(c => c.action === 'save')), [
+    {repo_path:'/project', action:'save', file:'demo.html', revision:'v1', content:'<p>Hello</p>!'},
+  ]);
+  assert.equal(await p.$eval('.sw-file-action', el => el.textContent), 'Edit');
+  await p.$eval(editor, e => e.setSelectionRange(3, 8));
+  await click(p, 'Add to chat');
+  assert.equal(await p.$eval('#draft', e => e.value), 'demo.html\nHello');
+  await p.click('.sidebar-file-row:nth-child(2) button');
+  await p.waitForSelector(editor);
+  assert.equal(await p.$eval(editor, e => e.value), 'outside');
+  assert.equal(await p.$$eval('.sw-tools button', els => els.some(e => e.textContent === 'Save file')), false);
+  await p.click('[data-rail-tab=artifacts]');
+  assert.match(await p.$eval('.sw-body', el => el.textContent), /demo-sample/);
+  await click(p, 'demo.html');
+  assert.equal(await p.$eval('[aria-label="Artifact source"]', e => e.value), '<p>Hello</p>!');
+});
+
+test('quick tasks include session paths and linked PR only on request', async t => {
+  const p = await setup(t, 1350, true);
+  await p.evaluate(() => {
+    localStorage.setItem('ccc.pull:/project:parent', '28');
+    document.body.insertAdjacentHTML('beforeend', '<div id="sidebarFilesList"><div class="sidebar-file-row"></div></div>');
+    window.cccWorkspaceFileRow(document.querySelector('.sidebar-file-row'), {target:'/project/test.js'});
+  });
+  await p.click('[data-rail-tab=quick-task]');
+  const context = () => p.$eval('[aria-label^="Editable context"]', e => e.value.trim());
+  assert.equal(await context(), '');
+  await click(p, 'Include session paths');
+  await click(p, 'Include PR #28');
+  assert.equal(await context(), 'test.js\nPR #28');
+  assert.equal(await p.evaluate(() => window.spawn), undefined);
+});

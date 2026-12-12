@@ -60,3 +60,6 @@
 #statusRailWorkspacePane #sessionWork .sw-body {padding:12px}
 #sessionWork .sw-body button {overflow-wrap:anywhere;min-width:0;max-width:100%}
 #sessionWork .sw-row {grid-template-columns:minmax(0,1fr)}
+.sw-file-action {flex:none;white-space:nowrap;font:inherit;font-size:12px;padding:4px 7px}
+#statusRailFilesPane > .sw-browse {margin:8px;min-height:30px;white-space:normal;overflow-wrap:anywhere}
+.sidebar-file-row:focus-within {background:var(--surface-2)}
