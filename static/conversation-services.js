@@ -991,7 +991,7 @@
     // then falls back to Metadata like any other invalid value.
     const _mazkirOn = (0, sharedState.ff)('mazkir');
     const _railLogOn = (0, sharedState.ff)('rail_log');
-    const next = (tab === 'queue' || tab === 'files'
+    const next = (tab === 'queue' || tab === 'files' || tab === 'workspace'
       || (tab === 'ask' && _mazkirOn) || (tab === 'log' && _railLogOn)) ? tab : 'metadata';
     if (next === 'ask' && typeof sharedState.askWarmUp === 'function') (0, sharedState.askWarmUp)();
     const _prevRailTab = (rail.querySelector('[data-rail-tab].is-active') || {}).dataset?.railTab || '';
@@ -1022,7 +1022,14 @@
       try { sidebarTab = window.CCCNavigation.getTab() || 'inprogress'; } catch (_) {}
       if (sidebarTab === 'queues') _setSharedQueuePanelHost('sidebar');
     }
-    try { localStorage.setItem('ccc-status-rail-tab', next); } catch (_) {}
+    // Workspace content belongs to the active session. Remember the utility
+    // pane underneath it across reloads, without starting a tool at boot.
+    if (next !== 'workspace') {
+      try { localStorage.setItem('ccc-status-rail-tab', next); } catch (_) {}
+    }
+    if (next === 'workspace' || _prevRailTab === 'workspace') {
+      window.cccWorkspaceRail?.(next, _prevRailTab);
+    }
     if (next === 'metadata' && typeof sharedState.updateOrchestrationPane === 'function') {
       // The pane was hidden until now — lay the lane map out for real.
       requestAnimationFrame(() => (0, sharedState.updateOrchestrationPane)(sharedState.currentConversation));

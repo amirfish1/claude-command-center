@@ -51,6 +51,7 @@
     if (arguments.length > 1) syncActivePaneChrome(activeConvId);
     else syncActivePaneChrome();
     if (changed) {
+      if (typeof window !== 'undefined') window.cccWorkspacePaneChanged?.();
       const pane = paneByPaneId(paneId);
       const convId = pane && pane.conversationId;
       const row = convId

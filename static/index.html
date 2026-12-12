@@ -1733,9 +1733,11 @@
               <button class="status-rail-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="statusRailMetadataPane" data-rail-tab="metadata">Metadata</button>
               <button class="status-rail-tab" type="button" role="tab" aria-selected="false" aria-controls="statusRailFilesPane" data-rail-tab="files">Files<span class="status-rail-tab-count" id="filesTabCount"></span></button>
               <button class="status-rail-tab" type="button" role="tab" aria-selected="false" aria-controls="statusRailQueuePane" data-rail-tab="queue" data-tour="queue">Queues</button>
+              <button class="status-rail-tab" type="button" role="tab" id="statusRailWorkspaceTab" aria-selected="false" aria-controls="statusRailWorkspacePane" data-rail-tab="workspace" title="Artifacts, side chat, pull requests, editor, project, extensions and quick tasks">Workspace</button>
               <button class="status-rail-tab" type="button" role="tab" aria-selected="false" aria-controls="statusRailAskPane" data-rail-tab="ask">Ask</button>
               <button class="status-rail-tab" type="button" role="tab" aria-selected="false" aria-controls="statusRailLogPane" data-rail-tab="log">Log</button>
             </div>
+            <div class="status-rail-pane" id="statusRailWorkspacePane" role="tabpanel" data-rail-pane="workspace" aria-labelledby="statusRailWorkspaceTab" hidden></div>
             <div class="status-rail-pane is-active" id="statusRailMetadataPane" role="tabpanel" data-rail-pane="metadata">
               <div id="statusRailCopySlot"></div>
               <div class="status-rail-head">

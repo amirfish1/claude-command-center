@@ -6,23 +6,102 @@
   panel.id = 'sessionWork';
   panel.setAttribute('aria-label', 'Session workspace');
   document.body.append(panel);
-  let dirty = false;
-  let generation = 0;
-  let current;
-  let dispose = () => {};
+  const rail = document.getElementById('statusRail');
+  const dock = document.getElementById('statusRailWorkspacePane');
+  const parked = new Map();
+  let previousTab = 'metadata';
+  let view;
+  let mounting = false;
+  function canDock() {
+    if (!rail || !dock || !document.body.classList.contains('status-pos-right') ||
+        document.body.classList.contains('ccc-app-embed')) return false;
+    const pane = rail.closest('.conv-pane');
+    return (!pane || pane.getBoundingClientRect().width >= 700) &&
+      (window.innerWidth > 850 || document.body.classList.contains('popout-rail-forced'));
+  }
+  function selectRail(name) {
+    rail?.querySelector('[data-rail-tab="' + name + '"]')?.click();
+  }
+  function mount() {
+    const docked = canDock();
+    const host = docked ? dock : document.body;
+    if (panel.parentNode !== host) {
+      panel.close();
+      if (panel.parentNode === dock && dock.classList.contains('is-active')) selectRail(previousTab);
+      host.append(panel);
+    }
+    if (docked) {
+      mounting = true;
+      try {
+        if (rail.classList.contains('file-viewer-active')) document.getElementById('fileViewerCloseBtn')?.click();
+        if (!dock.classList.contains('is-active')) selectRail('workspace');
+        if (!panel.open || document.body.classList.contains('status-rail-collapsed')) {
+          window._cccExpandStatusRailForFileViewer?.();
+        }
+        if (!panel.open) panel.show();
+      } finally { mounting = false; }
+    } else if (!panel.open) panel.showModal();
+  }
   function leave() {
-    if (dirty && !confirm('Discard unsaved changes?')) return false;
-    dirty = false;
-    dispose();
-    dispose = () => {};
-    generation++;
+    if (view?.dirty && !confirm('Discard unsaved changes?')) return false;
+    view?.dispose?.();
+    view = null;
     return true;
   }
   function close() {
     if (!leave()) return;
+    const docked = dock?.classList.contains('is-active');
     panel.close();
     panel.replaceChildren();
+    if (docked) selectRail(previousTab);
   }
+  window.cccWorkspaceRail = (next, previous) => {
+    if (next !== 'workspace') {
+      if (!rail.classList.contains('file-viewer-active')) window._cccRestoreStatusRailAfterFileViewer?.();
+      return;
+    }
+    if (previous && previous !== 'workspace') previousTab = previous;
+    if (mounting || previous === next) return;
+    if (!view && parked.size) syncSession();
+    if (!view) show();
+    else {
+      mount();
+      if (panel.parentNode === dock) window._cccExpandStatusRailForFileViewer?.();
+    }
+  };
+  // Navigation must never turn an unsaved edit into a write to the next
+  // project. Keep its original handlers and revision until the user returns.
+  function syncSession() {
+    if ((!view && !parked.size) || panel.parentNode !== dock) return;
+    const context = window.cccWorkspaceContext();
+    if (context.sid === view?.owner || (!view && !parked.has(context.sid))) return;
+    if (view?.dirty) {
+      view.nodes = [...panel.childNodes];
+      parked.set(view.owner, view);
+    } else view?.dispose?.();
+    panel.replaceChildren();
+    view = parked.get(context.sid);
+    if (view) {
+      parked.delete(context.sid);
+      panel.append(...view.nodes);
+      delete view.nodes;
+      if (dock.classList.contains('is-active') && !panel.open) mount();
+    } else {
+      panel.close();
+      if (dock.classList.contains('is-active') && !rail.classList.contains('file-viewer-active') &&
+          !document.body.classList.contains('status-rail-collapsed') && canDock()) show();
+      else if (dock.classList.contains('is-active')) selectRail(previousTab);
+    }
+  }
+  window.cccWorkspacePaneChanged = () => {
+    if (view || parked.size) requestAnimationFrame(syncSession);
+  };
+  window.addEventListener('ccc:conversation-selected', window.cccWorkspacePaneChanged);
+  window.addEventListener('ccc:conversation-drawn', syncSession);
+  window.addEventListener('resize', () => {
+    if (panel.open && (panel.parentNode !== dock || dock.classList.contains('is-active')) &&
+        canDock() !== (panel.parentNode === dock)) mount();
+  });
   panel.addEventListener('cancel', e => { e.preventDefault(); close(); });
   panel.addEventListener('keydown', e => {
     e.stopPropagation();
@@ -48,11 +127,11 @@
 
   function show(tab = 'Artifacts', arg = {}) {
     if (!leave()) return;
-    const id = generation;
-    const active = () => generation === id;
-    if (!panel.open) current = window.cccWorkspaceContext();
-    if (arg.taskRepo) current = { ...current, repo: arg.taskRepo, cwd: arg.taskRepo,
-      input: null, sid: null, engine: null };
+    const current = { ...window.cccWorkspaceContext() };
+    const state = view = { owner: current.sid, dirty: false };
+    const active = () => view === state;
+    if (arg.taskRepo) Object.assign(current, { repo: arg.taskRepo, cwd: arg.taskRepo,
+      input: null, sid: null, engine: null });
     const { sid, repo, cwd, engine } = current;
     panel.replaceChildren();
     const header = element(panel, 'header');
@@ -89,9 +168,10 @@
     const read = key => JSON.parse(localStorage.getItem(key) || '[]');
     const save = (key, rows) => localStorage.setItem(key, JSON.stringify(rows));
     function draft(text) {
-      if (window.cccWorkspaceContext().sid !== sid || !current.input?.isConnected) throw Error('Return to the original conversation first.');
+      const front = window.cccWorkspaceContext();
+      if (!active() || front.sid !== sid || !front.input?.isConnected) throw Error('Return to the original conversation first.');
       if (!leave()) return;
-      const input = current.input;
+      const input = front.input;
       input.value += (input.value ? '\n\n' : '') + text;
       input.dispatchEvent(new Event('input', { bubbles: true }));
       close();
@@ -105,7 +185,7 @@
       const btn = button(nav, label, () => show(label));
       btn.setAttribute('aria-pressed', String(tab === label));
     }
-    if (!panel.open) panel.showModal();
+    mount();
     nav.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 
     function annotation(row, frame, title) {
@@ -143,7 +223,7 @@
         input.focus();
       }
       window.addEventListener('message', receive);
-      dispose = () => window.removeEventListener('message', receive);
+      state.dispose = () => window.removeEventListener('message', receive);
     }
 
     async function transcript(session, answersOnly = false) {
@@ -276,13 +356,13 @@
           const editor = field('File contents', fileData.content, 'textarea');
           editor.spellcheck = false;
           editor.className = 'sw-code';
-          editor.oninput = () => { if (active()) dirty = true; };
+          editor.oninput = () => { if (active()) state.dirty = true; };
           button(row, 'Save file', async () => {
             editor.readOnly = true;
             try {
               const result = await action('save', { file, revision: fileData.revision, content: editor.value });
               fileData.revision = result.revision;
-              if (active()) { dirty = false; say('Saved to disk.'); }
+              if (active()) { state.dirty = false; say('Saved to disk.'); }
             } finally { editor.readOnly = false; }
           }, 'primary');
           button(row, 'Files', () => show('Files', { query: search.value }));
@@ -316,14 +396,14 @@
         else clearTimeout(timer);
       });
       let watching = false, timer;
-      dispose = () => { watching = false; clearTimeout(timer); };
+      state.dispose = () => { watching = false; clearTimeout(timer); };
       const selected = number.value;
       const last = note('Current branch first. Watching checks GitHub every two minutes while visible.');
       function schedule() {
         clearTimeout(timer);
         timer = setTimeout(async () => {
           if (!active() || !watching) return;
-          if (!document.hidden) {
+          if (!document.hidden && panel.getClientRects().length) {
             try { await refresh(); say(''); } catch (error) { say(error.message); }
           }
           if (active() && watching) schedule();
@@ -388,13 +468,13 @@
       note('Project memory for ' + repo + '. Stored in this browser. Include it in a draft or side chat when needed.');
       const notes = field('Decisions, constraints and useful paths', localStorage.getItem(projectKey) || '', 'textarea');
       notes.className = 'sw-code';
-      notes.oninput = () => { dirty = true; };
+      notes.oninput = () => { state.dirty = true; };
       const row = tools();
-      button(row, 'Save notes', () => { localStorage.setItem(projectKey, notes.value); dirty = false; say('Saved for this project.'); }, 'primary');
+      button(row, 'Save notes', () => { localStorage.setItem(projectKey, notes.value); state.dirty = false; say('Saved for this project.'); }, 'primary');
       button(row, 'Add to draft', () => draft(notes.value));
       button(row, 'Append recent chat', async () => {
         const text = await transcript(sid);
-        if (active()) { notes.value += '\n' + text; dirty = true; }
+        if (active()) { notes.value += '\n' + text; state.dirty = true; }
       });
       const term = field('Find earlier decisions or conversations');
       const controls = tools();
@@ -417,7 +497,7 @@
           const actions = tools(card);
           button(actions, 'Append to notes', () => {
             notes.value += (notes.value ? '\n' : '') + excerpt + ' (' + hit.session_id + ')';
-            dirty = true;
+            state.dirty = true;
           });
           button(actions, 'Open source session', () => {
             if (!leave()) return;
@@ -458,7 +538,7 @@
       function store(item) {
         const rows = read(libraryKey);
         save(libraryKey, [{ ...item, at: Date.now() }, ...rows].slice(0, 30));
-        dirty = false;
+        state.dirty = false;
         say('Version saved in this browser.');
       }
       if (url) {
@@ -486,7 +566,7 @@
         const editor = field('Artifact source', source, 'textarea');
         editor.className = 'sw-code';
         editor.spellcheck = false;
-        editor.oninput = () => { dirty = true; };
+        editor.oninput = () => { state.dirty = true; };
         const stage = element(body, 'iframe');
         stage.title = 'Artifact preview';
         async function run() {
@@ -603,7 +683,7 @@
     }
   }, true);
   window.addEventListener('keydown', e => {
-    if (e.isComposing || panel.open || !(e.metaKey || e.ctrlKey) || e.altKey) return;
+    if (e.isComposing || (panel.open && panel.parentNode !== dock) || !(e.metaKey || e.ctrlKey) || e.altKey) return;
     const tab = e.key === ';' ? 'Side chat' : e.shiftKey && e.code === 'Period' ? 'Quick task' : '';
     if (tab) { e.preventDefault(); e.stopPropagation(); show(tab); }
   }, true);
@@ -611,6 +691,6 @@
     window.addEventListener('load', () => show('Quick task', { choose: true }), { once: true });
   }
   window.addEventListener('beforeunload', e => {
-    if (dirty) { e.preventDefault(); e.returnValue = ''; }
+    if (view?.dirty || parked.size) { e.preventDefault(); e.returnValue = ''; }
   });
 })();

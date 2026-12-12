@@ -41,3 +41,27 @@
 #sessionWork [hidden] {display:none !important}
 #sessionWork .sw-row textarea {min-height:72px}
 .conv-actions-menu:has([data-session-work]) {max-height:60dvh;overflow:auto}
+
+/* The workspace uses the same rail, resize handle and utility tabs as Files. */
+#statusRailShell .status-rail-tabs {
+  display:flex;flex-wrap:wrap;gap:3px;padding:7px 6px;
+}
+#statusRailShell .status-rail-tab {flex:1 0 auto;padding:0 5px}
+#statusRailWorkspacePane {min-width:0;overflow:hidden}
+#statusRailWorkspacePane > #sessionWork {
+  position:static;inset:auto;margin:0;border:0;border-radius:0;box-shadow:none;
+  width:100%;height:auto;max-height:none;min-width:0;min-height:0;flex:1;
+  font-size:13px;background:transparent;container-type:inline-size;
+}
+#statusRailWorkspacePane #sessionWork header {padding:9px 12px 4px}
+#statusRailWorkspacePane #sessionWork .sw-expand {display:none}
+#statusRailWorkspacePane #sessionWork header button {padding:3px 8px;font-size:12px}
+#statusRailWorkspacePane #sessionWork nav {padding:6px 10px 10px;gap:4px;flex-wrap:wrap}
+#statusRailWorkspacePane #sessionWork nav button {font-size:12px;padding:5px 7px}
+#statusRailWorkspacePane #sessionWork .sw-body {padding:12px}
+#sessionWork .sw-body button {overflow-wrap:anywhere;min-width:0;max-width:100%}
+#sessionWork .sw-row {grid-template-columns:minmax(0,1fr)}
+@container (max-width:370px) {
+  #statusRailWorkspacePane #sessionWork nav {display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  #statusRailWorkspacePane #sessionWork nav button {padding:5px 1px}
+}

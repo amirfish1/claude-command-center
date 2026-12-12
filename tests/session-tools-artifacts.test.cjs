@@ -8,7 +8,7 @@ before(async () => {
 });
 after(async () => { await browser?.close(); });
 
-async function setup(t, width = 1300) {
+async function setup(t, width = 1300, rail = false) {
   const page = await browser.newPage();
   t.after(() => page.close());
   await page.setViewport({ width, height: 820 });
@@ -35,6 +35,24 @@ async function setup(t, width = 1300) {
       throw Error('Unexpected URL');
     };
     localStorage.clear();
+  });
+  if (rail) await page.evaluate(() => {
+    document.body.classList.add('status-pos-right');
+    document.body.insertAdjacentHTML('beforeend', `
+      <aside id="statusRail">
+        <button data-rail-tab="metadata">Metadata</button>
+        <button data-rail-tab="workspace">Workspace</button>
+        <div id="statusRailWorkspacePane" hidden></div>
+      </aside>`);
+    let previous = 'metadata';
+    for (const tab of document.querySelectorAll('[data-rail-tab]')) tab.onclick = () => {
+      const next = tab.dataset.railTab;
+      const pane = document.querySelector('#statusRailWorkspacePane');
+      pane.hidden = next !== 'workspace';
+      pane.classList.toggle('is-active', !pane.hidden);
+      window.cccWorkspaceRail(next, previous);
+      previous = next;
+    };
   });
   await page.addStyleTag({ path: 'static/session-workspace.css' });
   for (const name of ['artifacts', 'workspace']) await page.addScriptTag({ path: 'static/session-' + name + '.js' });
@@ -154,4 +172,34 @@ test('quick entry waits for an explicit project and submit', async t => {
   await p.type('dialog textarea', 'Read my project');
   await click(p, 'Start task');
   assert.equal(await p.evaluate(() => window.spawn.cwd), '/second');
+});
+
+test('right rail keeps the composer usable and restores unsaved work by session', async t => {
+  const p = await setup(t, 1350, true);
+  await p.click('[data-rail-tab=workspace]');
+  assert.ok(await p.$('#statusRailWorkspacePane #sessionWork[open]:not(:modal)'));
+  await p.type('#draft', 'still typing');
+  await click(p, 'Project');
+  await p.type('dialog textarea', 'unsaved');
+  await p.click('[data-rail-tab=metadata]');
+  await p.click('[data-rail-tab=workspace]');
+  const switchTo = sid => p.evaluate(sid => {
+    window.cccWorkspaceContext = () => ({sid, repo: '/project', input: document.querySelector('#draft')});
+    window.dispatchEvent(new Event('ccc:conversation-drawn'));
+  }, sid);
+  await switchTo('another');
+  await click(p, 'Project');
+  assert.equal(await p.$eval('dialog textarea', n => n.value), '');
+  await switchTo('parent');
+  assert.equal(await p.$eval('dialog textarea', n => n.value), 'unsaved');
+  await click(p, 'Save notes');
+  await click(p, 'Close');
+  assert.equal(await p.$eval('#statusRailWorkspacePane', n => n.hidden), true);
+  assert.equal(await p.$eval('#draft', n => n.value), 'still typing');
+  await p.click('a');
+  assert.ok(await p.$('#statusRailWorkspacePane iframe'));
+  await p.setViewport({ width: 390, height: 820 });
+  await p.waitForSelector('body > #sessionWork:modal', { timeout: 3000 });
+  await click(p, 'Close');
+  assert.equal(await p.$eval('#statusRailWorkspacePane', n => n.hidden), true);
 });

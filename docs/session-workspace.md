@@ -1,6 +1,6 @@
 # Session workspace
 
-In a conversation, open **More actions (+) → Artifacts & workspace**. On a phone, the task menu also opens the workspace. A normal click on a Claude artifact link opens the viewer. A modified click follows the original link.
+In a conversation, choose **Workspace** in the right-hand panel. Drag the divider to resize it. You can keep typing in chat while the workspace is open. Switch back to Metadata, Files or Queues to return to other panel tools. **More actions (+) → Artifacts & workspace** opens the same panel. On phones and in narrow panes the workspace opens over the conversation. A normal click on a Claude artifact link opens the viewer. A modified click follows the original link.
 
 ## Artifacts and feedback
 
