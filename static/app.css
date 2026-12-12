@@ -9314,8 +9314,7 @@
   /* CCC-1158: on narrow sidebars the right-hand pill stack wrapped into ~4
      rows. Grouping/density are view settings — below the breakpoint they fold
      into a ⋮ overflow menu so the toolbar stays one row. */
-  /* CCC-283: the ⋮ is always shown -- it also holds the engine filter and the
-     Table view toggle at every width. The grouping/density copies inside it
+  /* CCC-283: View holds the engine filter at every width. The grouping/density copies inside it
      only show once their inline originals fold away (container query below). */
   #convList .conv-archived-overflow { display: inline-flex; align-items: center; position: relative; }
   #convList .conv-archived-overflow-menu > [data-role="archived-grouping-toggle"],
@@ -15516,12 +15515,6 @@
     box-sizing: border-box;
     text-align: center;
   }
-  /* Muted palette — flipped on by `body.chips-muted` (toggled from the
-     sidebar header). All chromatic chips and pills collapse to a uniform
-     neutral so the column reads as visual rhythm instead of a rainbow.
-     This was previously auto-applied in standalone (PWA) mode with
-     `!important`; moved here so it's a manual toggle that works in both
-     browser and PWA contexts. */
   body.chips-muted .conv-folder-chip,
   body.chips-muted .conv-folder-group-header[data-object-drop] .conv-folder-group-chip,
   body.chips-muted .conv-item .conv-signal,
@@ -15560,9 +15553,6 @@
   body.chips-muted .conv-item .conv-hover-meta-row .conv-object-chip:hover {
     background: rgba(139,148,158,0.10) !important;
     color: var(--text) !important;
-  }
-  body.chips-level .conv-folder-group[data-object-drop-zone] > .conv-folder-group-header {
-    --chip-hue: var(--level-chip-hue, 190) !important;
   }
   .conv-folder-group[data-object-drop-zone^="object:"][data-object-depth="0"] > .conv-folder-group-header .conv-folder-object-title-text {
     text-transform: uppercase;
@@ -15734,8 +15724,7 @@
   /* design_handoff_sidebar_session_list (2c): the repo name is quiet text,
      not a colored pill — project identity moves to a small swatch square
      (::before) ahead of the name, matching the mock's "swatch, not chip"
-     treatment. body.chips-level below still wants the old pill look when
-     the user explicitly opts into it, so that override is untouched. */
+     treatment. */
   .conv-folder-group-chip {
     grid-column: 2 / 4;
     justify-self: start;
@@ -19059,8 +19048,7 @@
       top: 8px;
       right: 10px;
     }
-    .sidebar-header-actions .sh-refresh-caret,
-    .sidebar-header-actions #chipsColorToggle { display: none !important; }
+    .sidebar-header-actions .sh-refresh-caret { display: none !important; }
     .sidebar-header-brand .sh-title-row {
       /* Keep the title clear of the overlaid action buttons. */
       padding-right: 104px;
@@ -35028,84 +35016,6 @@ html.ccc-mobile-list-view .sh-more-filters > * { max-width: 100%; }
   .settings-about-strip > .sh-more-info { flex: 1 1 100%; font-size: 13px; color: var(--text-muted); padding: 2px 4px 0; }
 }
 
-/* Tracked sessions table (prototype): gridded overlay over the main pane,
-   positioned in JS to the .main rect below its toolbar. */
-.tracked-table-pane {
-  position: fixed;
-  z-index: 40;
-  display: flex;
-  flex-direction: column;
-  background: var(--bg);
-  color: var(--text);
-  border-top: 1px solid var(--border);
-  box-sizing: border-box;
-}
-.tracked-table-pane[hidden] { display: none; }
-.tracked-table-pane .tt-head {
-  display: flex; align-items: center; gap: 12px;
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--border);
-}
-.tracked-table-pane .tt-title { font-size: 14px; font-weight: 600; }
-.tracked-table-pane .tt-scope { margin-left: 0; }
-.tracked-table-pane .tt-close {
-  margin-left: auto; background: none; border: 0; color: var(--text-muted);
-  font-size: 20px; line-height: 1; cursor: pointer; padding: 0 4px;
-}
-.tracked-table-pane .tt-close:hover { color: var(--text); }
-.tracked-table-pane .tt-scroll { flex: 1; overflow: auto; padding: 12px 16px 24px; }
-.tracked-table-pane .tt-empty-state { padding: 24px 16px; color: var(--text-muted); font-size: 13px; }
-.tracked-table {
-  width: 100%;
-  border-collapse: collapse;
-  table-layout: fixed;
-  font-size: 13px;
-  line-height: 1.4;
-}
-.tracked-table th,
-.tracked-table td {
-  border: 1px solid var(--border);
-  padding: 7px 10px;
-  text-align: left;
-  vertical-align: top;
-}
-.tracked-table thead th {
-  position: sticky; top: 0;
-  background: var(--surface);
-  font-size: 11px; font-weight: 600;
-  text-transform: uppercase; letter-spacing: 0.04em;
-  color: var(--text-muted);
-}
-.tracked-table th.tt-ref { width: 92px; }
-.tracked-table th.tt-name { width: 32%; }
-.tracked-table th.tt-status { width: 104px; }
-.tracked-table tbody tr { cursor: pointer; }
-.tracked-table tbody tr:hover td { background: var(--surface-2); }
-.tracked-table tbody tr.is-current td { background: rgba(88,166,255,0.08); }
-.tracked-table td.tt-ref { white-space: nowrap; }
-.tracked-table td.tt-ref .tt-num { color: var(--text-muted); font-variant-numeric: tabular-nums; }
-.tracked-table td.tt-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
-.tracked-table td.tt-next { white-space: pre-wrap; word-break: break-word; }
-.tracked-table td.tt-next.is-done { color: var(--text-muted); }
-.tracked-table .tt-empty { color: var(--text-muted); }
-.tracked-table .tt-pill {
-  display: inline-block;
-  padding: 1px 8px;
-  border-radius: 999px;
-  font-size: 11px; font-weight: 600;
-  white-space: nowrap;
-  border: 1px solid currentColor;
-  color: var(--text-muted);
-}
-.tracked-table .tt-pill.is-working { color: var(--accent); }
-.tracked-table .tt-pill.is-needs-you { color: var(--orange); }
-.tracked-table .tt-pill.is-stuck { color: var(--red); }
-.tracked-table .tt-pill.is-done,
-.tracked-table .tt-pill.is-verified { color: var(--green); }
-.tracked-table .tt-pill.is-committed,
-.tracked-table .tt-pill.is-pr,
-.tracked-table .tt-pill.is-testing { color: var(--purple); }
-
 /* Ready explanations retain the normal title/message layout in compact mode. */
 #convList .conv-item.is-ready-to-close .conv-outcome.is-ready { display: flex !important; }
 .compact-rows .conv-item.is-ready-to-close .conv-main-row { flex-wrap: wrap; }
@@ -37767,8 +37677,7 @@ body.has-start-view #popoutSidePanelBtn { display: none; }
 #convList .sidebar-ticket-filter select { border-color: var(--border); }
 #convList .conv-archived-section > .conv-archived-tools:has(.conv-archived-overflow[open]) { z-index: 14; }
 
-:is(.conv-archived-overflow-menu, #sidebarMoreFilters) #contextListPreferences > h3 { display: none; }
-.sidebar-engine-options > summary, #contextListPreferences .settings-context-advanced > summary {
+.sidebar-engine-options > summary {
   cursor: pointer;
   font-size: 12px;
   color: var(--text);
@@ -37776,8 +37685,7 @@ body.has-start-view #popoutSidePanelBtn { display: none; }
 }
 
 #sidebarMoreFilters .conv-menu-check-opt,
-#sidebarMoreFilters .sidebar-engine-options > summary,
-#sidebarMoreFilters #contextListPreferences .settings-context-advanced > summary {
+#sidebarMoreFilters .sidebar-engine-options > summary {
   font-size: 14px;
   padding: 11px 8px;
 }

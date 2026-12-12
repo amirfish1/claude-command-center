@@ -2551,65 +2551,6 @@ onDashboardDocumentReady(() => {
         (0, sharedState.scheduleInputContextFit)();
       });
     }
-    // Chip color toggle — cycles color → hierarchy-level → muted, persists,
-    // no re-render needed (CSS handles the palette swap).
-    const $chipsToggle = document.getElementById('chipsColorToggle');
-    const $chipsIcon = document.getElementById('chipsColorIcon');
-    const _chipsMode = () => document.body.classList.contains('chips-muted')
-      ? 'muted'
-      : (document.body.classList.contains('chips-level') ? 'level' : 'color');
-    const _applyChipsMode = (mode) => {
-      document.body.classList.toggle('chips-muted', mode === 'muted');
-      document.body.classList.toggle('chips-level', mode === 'level');
-    };
-    const _syncChipsIcon = () => {
-      if (!$chipsIcon) return;
-      const mode = _chipsMode();
-      // 4-dot swatch icon. In colored mode the dots have distinct hues so
-      // the toggle visually mirrors what it controls; in level mode pairs
-      // share hues; in muted mode the same dots collapse to a uniform grey.
-      const dotColors = mode === 'muted'
-        ? ['var(--text-muted)', 'var(--text-muted)', 'var(--text-muted)', 'var(--text-muted)']
-        : mode === 'level'
-          ? ['#58a6ff', '#58a6ff', '#3fb950', '#3fb950']
-        // Saturated-but-not-loud hues. Match the rough palette used by
-        // the per-folder chips (orange / green / blue / purple) so the
-        // icon previews what the chips will look like.
-          : ['#d29922', '#3fb950', '#58a6ff', '#bc8cff'];
-      $chipsIcon.innerHTML =
-        '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">' +
-          '<circle cx="4"  cy="4"  r="2.4" fill="' + dotColors[0] + '"/>' +
-          '<circle cx="12" cy="4"  r="2.4" fill="' + dotColors[1] + '"/>' +
-          '<circle cx="4"  cy="12" r="2.4" fill="' + dotColors[2] + '"/>' +
-          '<circle cx="12" cy="12" r="2.4" fill="' + dotColors[3] + '"/>' +
-        '</svg>';
-      if ($chipsToggle) {
-        $chipsToggle.setAttribute('aria-pressed', mode === 'level' ? 'mixed' : String(mode === 'muted'));
-        $chipsToggle.title = mode === 'muted'
-          ? 'Folder chips are muted. Click to colorize them per-folder.'
-          : mode === 'level'
-            ? 'Object and repo chips share colors by hierarchy level. Click to mute them.'
-            : 'Folder chips are colored per-folder. Click for hierarchy-level colors.';
-      }
-    };
-    if ($chipsToggle) {
-      $chipsToggle.addEventListener('click', () => {
-        const cur = _chipsMode();
-        const next = cur === 'color' ? 'level' : (cur === 'level' ? 'muted' : 'color');
-        _applyChipsMode(next);
-        try { localStorage.setItem('ccc-chips-mode', next); } catch (_) {}
-        _syncChipsIcon();
-      });
-    }
-    // Settings > Appearance picks a mode directly instead of cycling. Exposed
-    // rather than duplicated so both entry points share one persist+apply path.
-    window.cccGetChipsMode = _chipsMode;
-    window.cccSetChipsMode = (mode) => {
-      _applyChipsMode(mode);
-      try { localStorage.setItem('ccc-chips-mode', mode); } catch (_) {}
-      _syncChipsIcon();
-    };
-    _syncChipsIcon();
     (0, sharedState._applyStatusRailLayout)();
 
     // #1 — Collapse the conv toolbar when it has no visible content.

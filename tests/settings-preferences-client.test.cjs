@@ -99,8 +99,8 @@ test('mounts once under Workspace, labels scope and supported preferences, detec
   const page = await open(t, {'ccc-theme': 'light', 'ccc-separate-tabs': 'on', 'ccc-sounds-enabled': '0'});
   assert.equal(await page.$eval('#settingsRailTab-preferences', element => element.nextElementSibling.id), 'agentsGroup');
   assert.match(await page.$eval('.ccc-prefs', element => element.textContent), /This browser\./);
-  assert.equal(await page.$$eval('[data-pref-changed] tbody tr', rows => rows.length), 3);
-  assert.match(await page.$eval('[data-pref-changed]', element => element.textContent), /Separate issue and queue tabs/);
+  assert.equal(await page.$$eval('[data-pref-changed] tbody tr', rows => rows.length), 2);
+  assert.doesNotMatch(await page.$eval('.ccc-prefs', element => element.textContent), /Separate issue and queue tabs|Chip colors/);
   await page.evaluate(() => {window.cccSettingsPreferences.mount(); window.cccSettingsPreferences.mount();});
   assert.equal(await page.$$eval('#settingsSection-preferences', elements => elements.length), 1);
   assert.equal(await page.$eval('[data-pref-action="undo"]', element => element.disabled), true);
@@ -114,7 +114,9 @@ test('exports only registered browser values, never arbitrary storage, server ke
   await page.waitForFunction(() => Boolean(window.__blob));
   const exported = JSON.parse(await page.evaluate(() => window.__blob));
   assert.deepEqual(Object.keys(exported).sort(), ['format', 'values', 'version']);
-  assert.equal(Object.keys(exported.values).length, 12);
+  assert.equal(Object.keys(exported.values).length, 10);
+  assert.equal(exported.values.chips_mode, undefined);
+  assert.equal(exported.values.separate_tabs, undefined);
   assert.equal(exported.values.theme, 'light'); assert.equal(exported.values.wrap_titles, true);
   assert.equal(exported.values.auto_compact_k, undefined);
   assert(!JSON.stringify(exported).includes('sk-ant-test'));
@@ -133,15 +135,16 @@ test('import preview is read-only, cancellation is safe, apply writes real encod
   assert.equal(await page.$eval('[data-pref-preview]', element => element.hidden), true);
   await importPreview(page, proposed); await apply(page, 'import');
   const saved = await storage(page);
-  for (const [key, value] of Object.entries({'ccc-theme': 'light', 'ccc-separate-tabs': 'on', 'ccc-queue-rhs-list': 'off', 'ccc-sounds-enabled': '0', 'ccc-compact-rows': '0', 'ccc-wrap-titles': '1', 'ccc-voice-mobile-btn': '0', unrelated: 'preserve'})) assert.equal(saved[key], value);
+  for (const [key, value] of Object.entries({'ccc-theme': 'light', 'ccc-queue-rhs-list': 'off', 'ccc-sounds-enabled': '0', 'ccc-compact-rows': '0', 'ccc-wrap-titles': '1', 'ccc-voice-mobile-btn': '0', unrelated: 'preserve'})) assert.equal(saved[key], value);
   const history = JSON.parse(saved[HISTORY]);
   assert.equal(history.sequence, 1); assert.equal(history.entries[0].operation, 'import');
-  assert.equal(history.entries[0].after.separate_tabs, true);
+  assert.equal(history.entries[0].after.separate_tabs, undefined);
+  assert.equal(saved['ccc-separate-tabs'], undefined);
   assert(!saved[HISTORY].includes('unrelated'));
   const events = await page.evaluate(() => window.__events);
   assert.equal(events.length, 1);
   assert.equal(events[0].operation, 'import');
-  assert.deepEqual(events[0].keys.sort(), Object.keys(proposed).sort());
+  assert.deepEqual(events[0].keys.sort(), Object.keys(proposed).filter(key => key !== 'separate_tabs').sort());
 });
 
 test('invalid profiles fail before writes, including mixed valid/invalid, duplicates and server keys', async t => {

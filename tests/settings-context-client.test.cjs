@@ -22,10 +22,8 @@ function between(start, end) {
 const preference = between('    settingsPreferenceClick = function handleSettingsPreferenceClick(e)', "    $settingsModal.addEventListener('click', settingsPreferenceClick);");
 const phoneActions = between('  function _wireSimpleActionsMenu()', '  // CCC-154: desktop pane-header');
 const fonts = between('  // Font scale controls for conversations view', '  // The Sessions/Issues tab bar was removed.');
-const chips = between("    const $chipsToggle = document.getElementById('chipsColorToggle');", "    _applyStatusRailLayout();");
 const refresh = between('  function refreshAppearanceChecks()', '  // Live-update when');
 const getters = between('  function getThemePref()', '  function applyVoiceMobileBtn(');
-const applyView = between('  function applyViewGh(', '  // Segmented-control');
 const avatars = between('  let repoAvatarRefreshSeq = 0;', '  let settingsSearchFocusTimer;');
 const resets = between('  function settingsResetAppearance()', '  // ── Preview feature flags');
 const mirror = between('  function _syncSidebarMoreFilters()', "  const $sidebarMoreMenu = document.getElementById('sidebarMoreMenu');");
@@ -56,7 +54,7 @@ const p=document.createElement('section');p.className=pane.className;p.dataset.p
 p.querySelector('.conversations-view').classList.add('fixture-reader');p.querySelector('.conversations-view').textContent='Example conversation: reader text size changes here.';
 for(const id of ['convInputContext','queuePanel'])document.querySelector('.fixture-main').append(parsed.getElementById(id));
 header.append(parsed.getElementById('convSimpleActionsBtn'),parsed.getElementById('convSimpleActionsMenu'));
-const toolbar=parsed.getElementById('convToolbar');document.querySelector('.fixture-dormant').append(toolbar,parsed.getElementById('chipsColorToggle'));
+const toolbar=parsed.getElementById('convToolbar');document.querySelector('.fixture-dormant').append(toolbar);
 </script><script src="/settings-context.js"></script><script>
 const get=id=>document.getElementById(id), isImeKey=e=>e.isComposing;
 const $settingsModal=get('settingsModal'),$settingsPane=get('settingsPane'),$settingsRail=get('settingsRail'),$settingsModalInner=$settingsModal.querySelector('.settings-modal');
@@ -73,12 +71,10 @@ const $sidebarMoreBtn=get('sidebarMoreBtn');
 ${more}
 const $appearancePopover=null,debugModeEnabled=()=>false,_cccSoundsEnabled=()=>true,_syncUiModeBodyClass=()=>{};
 ${getters}
-${chips}
 ${refresh}
 let conversationsData=[],_uxqHealthCache={ts:1};
 function renderSidebar(){renderArchiveList();}function _renderQueuePanel(){document.body.dataset.queueRenders=String(1+Number(document.body.dataset.queueRenders||0));}
 function showSettingsSavedPulse(row){row.dataset.saved='true';}
-${applyView}
 ${preference}
 $settingsModal.addEventListener('click',settingsPreferenceClick);
 const $conversationsView=document.querySelector('.conversations-view'),$convPanelView=null;
@@ -103,7 +99,7 @@ function renderArchiveList(){
  tab=window.CCCNavigation.getTab()||'coding';
  const repoPath='repo-alpha',archiveObjectId='',newSession='<button type="button" data-role="folder-new-session">+</button>',ship='';
  ${nativeRepoAction}
- get('convList').innerHTML=tab==='queues'?'<div id="sidebarQueueHost"></div>':'<div class="conv-archived-tools"><details class="conv-archived-overflow"><summary class="conv-archived-overflow-trigger" aria-label="View options">View options</summary><span class="conv-archived-overflow-menu"><button type="button" data-native-view data-tracked-table-toggle="1">Native view option</button></span></details></div><div class="conv-folder-group"><div class="conv-folder-group-header" role="button" tabindex="0"><span>Alpha repository</span>'+repoActions+'</div></div>';
+ get('convList').innerHTML=tab==='queues'?'<div id="sidebarQueueHost"></div>':'<div class="conv-archived-tools"><details class="conv-archived-overflow"><summary class="conv-archived-overflow-trigger" aria-label="View options">View options</summary><span class="conv-archived-overflow-menu"><button type="button" data-native-view data-archive-engine="claude">Native view option</button></span></details></div><div class="conv-folder-group"><div class="conv-folder-group-header" role="button" tabindex="0"><span>Alpha repository</span>'+repoActions+'</div></div>';
  if(tab==='queues'){_sharedQueuePanelHost='sidebar';_mountSharedQueuePanel();}
  get('convList').querySelector('[data-native-view]')?.addEventListener('click',()=>{document.body.dataset.nativeView='clicked';});
  get('convList').querySelector('.conv-folder-group-header')?.addEventListener('keydown',event=>{if(['Enter',' '].includes(event.key)){event.preventDefault();document.body.dataset.collapsed='true';}});
@@ -116,7 +112,7 @@ function getConvView(){return _view;}function flowInspectorRenderMarkdown(){}fun
 ${nativeInspector}
 window.__inspector=()=>{_view=document.createElement('div');document.querySelector('.fixture-main').append(_view);renderFlowNodeInspector({ok:true,kind:'repo',repo_path:'repo-beta',title:'Beta repository',content:'Example'});};
 window.__rerender=renderArchiveList;
-window.__originals=Object.fromEntries(['repoAvatarSelect','repoAvatarReset','repoAvatarUpload','repoAvatarFile','fontPlus','settingsGhIssuesToggle','settingsSeparateTabsToggle','settingsQueueRhsListToggle'].map(id=>[id,get(id)]));
+window.__originals=Object.fromEntries(['repoAvatarSelect','repoAvatarReset','repoAvatarUpload','repoAvatarFile','fontPlus','settingsQueueRhsListToggle'].map(id=>[id,get(id)]));
 renderArchiveList();
 ${mounts}
 const _bootUrlParams=new URLSearchParams(location.search);
@@ -145,15 +141,15 @@ async function open(t,width=1440,query=''){
  const context=await browser.createBrowserContext(),page=await context.newPage();page.setDefaultTimeout(6000);await page.setViewport({width,height:900});
  const errors=[];page.on('pageerror',error=>errors.push(error.message));t.after(async()=>{await context.close();assert.deepEqual(errors,[]);});
  await page.setRequestInterception(true);page.on('request',request=>request.url().startsWith(url)?request.continue():request.abort());
- await page.goto(url+'/'+query,{waitUntil:'load'});assert.deepEqual(errors,[]);await page.waitForSelector('#contextListPreferences');return page;
+ await page.goto(url+'/'+query,{waitUntil:'load'});assert.deepEqual(errors,[]);await page.waitForSelector('#contextQueuePreferences');return page;
 }
-async function listMenu(page){await page.evaluate(()=>window.cccSettingsContext.redirect('list-presentation'));await page.waitForFunction(()=>document.getElementById('settingsGhIssuesToggle').getClientRects().length>0);}
+async function listMenu(page){await page.evaluate(()=>window.cccSettingsContext.redirect('list-presentation'));await page.waitForFunction(()=>Array.from(document.querySelectorAll('[data-native-view]')).some(el=>el.getClientRects().length));}
 for(const width of [1440,390]){
  test(`one canonical editor per preference, edited in place while Settings is open at ${width}px`,async t=>{
   const page=await open(t,width);
   assert.equal(await page.$$eval('#settingsPane #repoAvatarSelect,#settingsPane #fontPlus,#settingsPane [data-chips-mode],#settingsPane #settingsGhIssuesToggle,#settingsPane #settingsSeparateTabsToggle,#settingsPane #settingsQueueRhsListToggle',els=>els.length),0);
   assert.equal(await page.evaluate(()=>Object.entries(window.__originals).every(([id,node])=>node===document.getElementById(id))),true);
-  for(const id of ['repoAvatarSelect','fontPlus','settingsGhIssuesToggle','settingsQueueRhsListToggle'])assert.equal(await page.$$eval('#'+id,els=>els.length),1);
+  for(const id of ['repoAvatarSelect','fontPlus','settingsQueueRhsListToggle'])assert.equal(await page.$$eval('#'+id,els=>els.length),1);
   for(const id of ['settingsUiModeToggle','settingsDebugModeToggle'])assert.equal(await page.$eval('#'+id,el=>!!el.closest('#settingsPane')),true);
   // Settings never sends people elsewhere: opening it brings the repository
   // and text-size controls in. List and queue controls stay in their menus.
@@ -165,28 +161,13 @@ for(const width of [1440,390]){
   assert.equal(await page.evaluate(()=>Object.entries(window.__originals).every(([id,node])=>node===document.getElementById(id))),true);
   await page.evaluate(()=>{document.getElementById('settingsModal').hidden=true;});
   await page.waitForFunction(sel=>document.querySelectorAll(sel).length===0,{},inPane);
-  for(const id of ['repoAvatarSelect','fontPlus','settingsGhIssuesToggle','settingsQueueRhsListToggle'])assert.equal(await page.$$eval('#'+id,els=>els.length),1);
+  for(const id of ['repoAvatarSelect','fontPlus','settingsQueueRhsListToggle'])assert.equal(await page.$$eval('#'+id,els=>els.length),1);
  });
- test(`native list adapters survive rerenders and menu mirroring at ${width}px`,async t=>{
-  const page=await open(t,width);await listMenu(page);
-  await page.focus('#settingsGhIssuesToggle');await page.keyboard.press('Enter');
-  await page.waitForFunction(()=>localStorage.getItem('ccc-view-gh')==='hide');
-  await listMenu(page);assert.equal(await page.$eval('#settingsGhIssuesToggle',el=>el.getAttribute('aria-checked')),'false');
-  await page.evaluate(()=>{localStorage.setItem('ccc-sidebar-tab','coding');window.CCCNavigation.setTab('coding');});
-  await page.focus('#settingsSeparateTabsToggle');await page.keyboard.press('Space');
-  assert.equal(await page.evaluate(()=>localStorage.getItem('ccc-separate-tabs')),'on');
-  assert.equal(await page.evaluate(()=>window.CCCNavigation.getTab()),'inprogress');
-  assert.equal(await page.evaluate(()=>sessionStorage.getItem('ccc-sidebar-tab')),'inprogress');
-  assert.equal(await page.evaluate(()=>localStorage.getItem('ccc-sidebar-tab')),'coding');
-  await listMenu(page);await page.screenshot({path:path.join(scratch,`list-before-${width}.png`)});await page.click('[data-chips-mode="muted"]');
-  assert.equal(await page.evaluate(()=>localStorage.getItem('ccc-chips-mode')),'muted');assert.equal(await page.evaluate(()=>document.body.classList.contains('chips-muted')),true);
-  await page.evaluate(()=>{window.__rerender();_syncSidebarMoreFilters();});await listMenu(page);
-  assert.equal(await page.$eval('#settingsGhIssuesToggle',el=>el===window.__originals.settingsGhIssuesToggle),true);
-  assert.equal(await page.$$eval('#settingsGhIssuesToggle',els=>els.length),1);
-  assert.equal(await page.$eval('#settingsGhIssuesToggle',el=>!!el.closest(innerWidth<=1200?'#sidebarMoreFilters':'.conv-archived-overflow-menu')),true);
-  await page.screenshot({path:path.join(scratch,`list-${width}.png`)});
-  await page.click('#contextListPreferences [data-reset-list]');
-  assert.deepEqual(await page.evaluate(()=>['ccc-view-gh','ccc-separate-tabs','ccc-chips-mode'].map(key=>localStorage.getItem(key))),[null,null,null]);
+ test(`retired list controls stay absent after rerender at ${width}px`,async t=>{
+  const page=await open(t,width);
+  await page.evaluate(()=>{window.__rerender();_syncSidebarMoreFilters();});
+  await listMenu(page);
+  assert.equal(await page.$('#contextListPreferences, #settingsGhIssuesToggle, #settingsSeparateTabsToggle, [data-chips-mode], [data-reset-list]'),null);
  });
  test(`reader text size and reset operate in reader actions at ${width}px`,async t=>{
   const page=await open(t,width,'?ccc_settings=text-size');await page.waitForFunction(()=>document.getElementById('fontPlus')===document.activeElement);
@@ -202,16 +183,8 @@ for(const width of [1440,390]){
   await page.screenshot({path:path.join(scratch,`reader-${width}.png`)});
   await page.keyboard.press('Escape');assert.equal(await page.$eval('#fontPlus',el=>!!el.getClientRects().length),false);
  });
- test(`context menus retain keyboard navigation and native mirror actions at ${width}px`,async t=>{
+ test(`native mirror actions reach the original control at ${width}px`,async t=>{
   const page=await open(t,width);await listMenu(page);
-  await page.focus('[data-chips-mode="color"]');await page.keyboard.press('ArrowRight');
-  assert.equal(await page.evaluate(()=>document.activeElement.dataset.chipsMode),'level');
-  assert.equal(await page.evaluate(()=>localStorage.getItem('ccc-chips-mode')),'level');
-  await page.focus('#settingsGhIssuesToggle');await page.keyboard.press('ArrowDown');
-  assert.equal(await page.evaluate(()=>document.activeElement.id),'settingsSeparateTabsToggle');
-  await page.keyboard.press('Escape');
-  assert.equal(await page.evaluate(()=>innerWidth<=1200?document.activeElement.id==='sidebarMoreBtn':document.activeElement.matches('.conv-archived-overflow summary')),true);
-  await listMenu(page);
   if (width <= 1200) {
     // A tap may land on an SVG child of the mirrored button.
     await page.evaluate(() => {
@@ -270,7 +243,7 @@ for(const width of [1440,390]){
 }
 test('resize, cloned reader chrome, hashes and old Settings routes retain access',async t=>{
  const page=await open(t);await listMenu(page);
- for(const width of [390,1440,390]){await page.setViewport({width,height:900});await listMenu(page);assert.equal(await page.$$eval('#settingsGhIssuesToggle',els=>els.length),1);}
+ for(const width of [390,1440,390]){await page.setViewport({width,height:900});await listMenu(page);assert.equal(await page.$('#settingsGhIssuesToggle'),null);}
  await page.evaluate(()=>{location.hash='repoAvatarSelect';});await page.waitForFunction(()=>document.getElementById('contextRepoPreferences').open);
  await page.evaluate(()=>{location.hash='fontPlus';});await page.waitForFunction(()=>document.activeElement.id==='fontPlus');await page.keyboard.press('Escape');
  await page.evaluate(()=>{const pane=document.querySelector('.conv-pane'),clone=pane.cloneNode(true);clone.querySelectorAll('[data-context-singleton]').forEach(el=>el.remove());clone.querySelectorAll('[id]').forEach(el=>el.removeAttribute('id'));clone.classList.remove('is-active');clone.dataset.paneId='p2';document.getElementById('convSplit').append(clone);});
@@ -283,7 +256,7 @@ test('resize, cloned reader chrome, hashes and old Settings routes retain access
 test('global resets no longer modify contextual choices; reload preserves adapters',async t=>{
  const page=await open(t);await page.evaluate(()=>{localStorage.setItem('ccc-view-gh','hide');localStorage.setItem('ccc-conv-font-scale','1.3');settingsResetAppearance();settingsResetLayout();});
  assert.deepEqual(await page.evaluate(()=>['ccc-view-gh','ccc-conv-font-scale'].map(key=>localStorage.getItem(key))),['hide','1.3']);
- await page.reload({waitUntil:'load'});await listMenu(page);assert.equal(await page.$eval('#settingsGhIssuesToggle',el=>el.getAttribute('aria-checked')),'false');
+ await page.reload({waitUntil:'load'});await listMenu(page);assert.equal(await page.$('#settingsGhIssuesToggle'),null);
  await page.evaluate(()=>window.cccSettingsContext.redirect('text-size'));assert.equal(await page.$eval('.conversations-view',el=>el.style.zoom),'1.3');
  assert.equal(await page.$$eval('[data-segmented-group="theme"]',els=>els.length),1);
 });
@@ -295,7 +268,7 @@ test('contextual redirects survive outside-click handlers and escape collapsed f
    openSettingsModal();
  });
  await page.evaluate(()=>window.cccSettingsContext.redirect('list-presentation'));
- assert.equal(await page.$eval('#settingsGhIssuesToggle',e=>!!e.getClientRects().length),true);
+ assert.equal(await page.$('#settingsGhIssuesToggle'),null);
  await page.evaluate(()=>{
    const summary=document.getElementById('spawnCwdSummary');summary.innerHTML='<button class="spawn-cwd-change">Change</button>';
    document.body.classList.add('ccc-spawn-cwd-collapsed');

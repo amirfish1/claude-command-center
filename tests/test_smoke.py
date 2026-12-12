@@ -1908,24 +1908,16 @@ class TestServerImports(unittest.TestCase):
         self.assertNotIn("await promptModal", handler)
 
     def test_sidebar_tabs_start_with_active_and_all(self):
-        """The high-traffic Active tab is always first. In the default
-        (non-separate-tabs) layout, Coding/Workers follow it directly, with
-        the leftover Other (née All) tab last. In the legacy separate-tabs
-        layout, Issues/Queues follow Active, with Other last."""
+        """The standard layout keeps Active, Coding and Workers together."""
         app_js = conversation_source()
         tab_block = app_js[app_js.index("const _tabDefs = "):app_js.index("const _tabBarHtml", app_js.index("const _tabDefs = "))]
 
         self.assertIn("const _otherTabDef = ['archived', 'Other', _otherTabCount];", app_js)
         active_pos = tab_block.index("['inprogress', 'Active'")
 
-        issues_pos = tab_block.index("['issues', 'Issues'")
-        queues_pos = tab_block.index("['queues', 'Queues'")
-        self.assertLess(active_pos, issues_pos)
-        self.assertLess(issues_pos, queues_pos)
-
-        # The default layout is the last tab list (Features / Small bugs and
-        # the separate-tabs layout come first in the ternary).
-        default_active = tab_block.rindex("['inprogress', 'Active'")
+        self.assertNotIn("['issues', 'Issues'", tab_block)
+        self.assertIn("['queues', 'Queues'", tab_block)
+        default_active = active_pos
         coding_pos = tab_block.index("['coding', 'Coding'", default_active)
         workers_pos = tab_block.index("['workers', 'Workers'", default_active)
         self.assertLess(coding_pos, workers_pos)
@@ -2433,21 +2425,14 @@ class TestServerImports(unittest.TestCase):
         self.assertIn(".conv-folder-object-number", app_css)
         self.assertNotIn(".conv-project-tree .conv-folder-object-number { display: none; }", app_css)
 
-    def test_chip_color_toggle_has_hierarchy_level_mode(self):
-        """Chip colors should cycle through per-item, per-level, and muted modes."""
+    def test_session_list_has_one_muted_palette_and_no_presentation_switches(self):
         index_html = pathlib.Path(PROJECT_ROOT, "static", "index.html").read_text(encoding="utf-8")
+        self.assertRegex(index_html, r'<body class="[^"]*chips-muted')
+        for key in ("chipsColorToggle", "data-chips-mode", "settingsGhIssuesToggle", "settingsSeparateTabsToggle"):
+            self.assertNotIn(key, index_html)
         app_js = conversation_source()
-        app_css = pathlib.Path(PROJECT_ROOT, "static", "app.css").read_text(encoding="utf-8")
-
-        self.assertIn("else if (m === 'level') document.body.classList.add('chips-level');", index_html)
-        self.assertIn("document.body.classList.contains('chips-level') ? 'level' : 'color'", app_js)
-        self.assertIn("const next = cur === 'color' ? 'level' : (cur === 'level' ? 'muted' : 'color');", app_js)
-        self.assertIn("localStorage.setItem('ccc-chips-mode', next)", app_js)
-        self.assertIn("body.chips-level .conv-folder-group[data-object-drop-zone] > .conv-folder-group-header", app_css)
-        self.assertIn("const levelHue = [190, 48, 145, 28, 210][depth % 5];", app_js)
-        self.assertIn("--level-chip-hue:", app_js)
-        self.assertIn("--chip-hue: var(--level-chip-hue, 190) !important;", app_css)
-        self.assertNotIn("--chip-hue: calc(205 + (var(--obj-depth, 0) * 46))", app_css)
+        for key in ("ccc-chips-mode", "ccc-view-gh", "ccc-separate-tabs", "ccc-tracked-table-open"):
+            self.assertNotIn(key, app_js)
 
     def test_by_objects_header_has_expand_collapse_all(self):
         """By-objects expand/collapse all should hide sessions but keep sub-objects visible."""

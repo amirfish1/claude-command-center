@@ -6,11 +6,10 @@
   'use strict';
   const get = id => document.getElementById(id);
   const make = (tag, text) => { const el = document.createElement(tag); if (text) el.textContent = text; return el; };
-  let hooks, list, advanced, branding, reader, queue, parking, mounted = false, brandingOpened = false, brandingTarget, borrowed = false;
+  let hooks, branding, reader, queue, parking, mounted = false, brandingOpened = false, brandingTarget, borrowed = false;
   const phone = () => matchMedia('(max-width: 1200px) and (pointer: coarse), (max-width: 700px)').matches || document.documentElement.classList.contains('ccc-mobile-list-view');
   const routes = {
-    'list-presentation': 'list', 'folder-chips': 'list', 'chips': 'list',
-    'settingsGhIssuesToggle': 'list', 'settingsSeparateTabsToggle': 'list', 'ccc-view-gh': 'list', 'ccc-separate-tabs': 'list',
+    'list-presentation': 'list',
     reader: 'reader', 'text-size': 'reader', 'fontMinus': 'reader', 'fontPlus': 'reader', 'settingsModalFontSlot': 'reader',
     'repository-branding': 'repo', 'repo-avatar': 'repo', 'repo-avatars': 'repo', 'repoAvatarSelect': 'repo',
     'repoAvatarUpload': 'repo', 'repoAvatarReset': 'repo',
@@ -24,22 +23,14 @@
     const pane = get('settingsPane');
     if (open) {
       borrowed = true;
-      for (const [kind, node] of [['list', list], ['reader', reader], ['queue', queue], ['repo', branding]]) home(kind)?.append(node);
+      for (const [kind, node] of [['reader', reader], ['queue', queue], ['repo', branding]]) home(kind)?.append(node);
       if (home('repo')) branding.open = true;
       return;
     }
     borrowed = false;
     if (pane.contains(branding)) { branding.open = false; brandingOpened = false; parking.append(branding); }
     if (pane.contains(queue)) (get('queueMoreMenu') || parking).append(queue);
-    if (pane.contains(list)) { parking.append(list); syncList(); }
     if (pane.contains(reader)) { parking.append(reader); syncReader(); }
-  }
-  function syncList() {
-    if (!mounted || borrowed) return;
-    const menu = document.querySelector('#convList .conv-archived-overflow-menu');
-    const target = (phone() ? get('sidebarMoreFilters') : menu) || parking;
-    if (target && list.parentElement !== target) target.append(list);
-    if (phone() && target) target.hidden = false;
   }
   function syncReader(pane) {
     if (borrowed) return;
@@ -59,7 +50,7 @@
     if (kind !== 'list') {
       const menu = get('sidebarMoreMenu'); if (menu) menu.hidden = true;
       get('sidebarMoreBtn')?.setAttribute('aria-expanded', 'false');
-      const details = list.closest('details'); if (details) details.open = false;
+      const details = document.querySelector('#convList .conv-archived-overflow[open]'); if (details) details.open = false;
     }
     if (kind !== 'queue') {
       get('queueMoreMenu')?.classList.remove('open'); get('queueMoreMenu')?.setAttribute('aria-hidden', 'true');
@@ -67,7 +58,7 @@
     }
   }
   function clampList() {
-    const menu = list?.closest('.conv-archived-overflow-menu');
+    const menu = document.querySelector('#convList .conv-archived-overflow-menu');
     if (!menu || !menu.closest('details')?.open) return;
     menu.style.transform = '';
     const rect = menu.getBoundingClientRect();
@@ -110,15 +101,14 @@
       if (menu && !menu.classList.contains('open')) get('queueMoreBtn')?.click();
       clampQueue(); get('settingsQueueRhsListToggle')?.focus(); return true;
     }
-    hooks.openList(); syncList();
-    if (advanced) advanced.open = true;
-    if (phone()) {
-      if (get('sidebarMoreMenu')?.hidden) get('sidebarMoreBtn')?.click();
-      const details = list.closest('details'); if (details) details.open = true;
-    } else {
-      const details = list.closest('details'); if (details) details.open = true; clampList();
-    }
-    get('settingsGhIssuesToggle')?.focus(); return true;
+    hooks.openList();
+    if (phone() && get('sidebarMoreMenu')?.hidden) get('sidebarMoreBtn')?.click();
+    const menu = phone() ? get('sidebarMoreFilters') : document.querySelector('#convList .conv-archived-overflow-menu');
+    const details = menu?.closest('details');
+    if (details) details.open = true;
+    clampList();
+    menu?.querySelector('summary,button')?.focus();
+    return !!menu;
   }
   function clampQueue() {
     const menu = get('queueMoreMenu'); if (!menu?.classList.contains('open')) return;
@@ -139,10 +129,7 @@
       [data-context-preferences] .settings-row-control {display:flex;align-items:center;flex-wrap:wrap;gap:6px}
       [data-context-preferences] .settings-toggle {flex-shrink:0}
       [data-context-preferences] button:focus-visible,[data-context-preferences] select:focus-visible {outline:2px solid var(--accent);outline-offset:2px}
-      #contextListPreferences h3,#contextQueuePreferences h3 {font-size:12px;margin:6px 0}
-      #contextListPreferences .settings-context-advanced > summary {font-size:12px;margin:6px 0;color:var(--text-muted);cursor:pointer}
-      #contextListPreferences .settings-context-advanced[open] > summary {margin-bottom:0}
-      #contextListPreferences {width:100%;padding:4px}
+      #contextQueuePreferences h3 {font-size:12px;margin:6px 0}
       #contextQueuePreferences {padding:8px 12px;width:min(300px,calc(100vw - 32px))}
       #queueMoreMenu {z-index:1500;max-width:calc(100vw - 16px);overflow-y:auto;overscroll-behavior:contain}
       #queuePanel .files-header:has(#queueMoreMenu.open) {z-index:1500}
@@ -200,23 +187,6 @@
       if (!brandingOpened) { brandingOpened = true; brandingTarget = get('spawnCwdPicker')?.value; hooks.refreshBranding(brandingTarget); }
     });
 
-    list = singleton(make('section'), 'contextListPreferences');
-    list.setAttribute('aria-label', 'List presentation · This browser'); list.append(make('h3', 'List presentation · This browser'));
-    const chipRow = document.querySelector('[data-segmented-group="chips"]')?.closest('.settings-row');
-    advanced = make('details'); advanced.className = 'settings-context-advanced';
-    advanced.append(make('summary', 'List settings'));
-    if (chipRow) advanced.append(chipRow);
-    for (const id of ['settingsGhIssuesToggle', 'settingsSeparateTabsToggle']) { const element = row(id); if (element) {
-      const description = element.querySelector('.settings-row-desc');
-      if (description) description.textContent = id === 'settingsGhIssuesToggle' ? 'Include GitHub issues in the session list.' : 'Show Issues and Queues tabs instead of Coding and Workers.';
-      advanced.append(element);
-    } }
-    const cycle = get('chipsColorToggle'); if (cycle) { cycle.hidden = true; advanced.append(cycle); }
-    const listReset = make('button', 'Reset list presentation'); listReset.type = 'button'; listReset.className = 'settings-action-btn'; listReset.dataset.resetList = '';
-    listReset.addEventListener('click', () => hooks.resetList()); advanced.append(listReset);
-    list.append(advanced);
-    list.addEventListener('click', hooks.preferenceClick);
-
     const queueRow = row('settingsQueueRhsListToggle');
     queue = singleton(make('section'), 'contextQueuePreferences'); queue.append(make('h3', 'Queue sidebar · This browser'));
     if (queueRow) {
@@ -253,12 +223,6 @@
       if (event.target.closest('[data-context-repo]') && ['Enter', ' '].includes(event.key)) { event.stopPropagation(); return; }
       const block = event.target.closest('[data-context-preferences]');
       if (block && !event.target.matches('select,input,textarea')) {
-        const chips = event.target.closest('[data-chips-mode]');
-        if (chips && ['ArrowLeft', 'ArrowRight'].includes(event.key)) {
-          const options = [...block.querySelectorAll('[data-chips-mode]')];
-          const next = options[(options.indexOf(chips) + (event.key === 'ArrowRight' ? 1 : options.length - 1)) % options.length];
-          event.preventDefault(); event.stopPropagation(); next.focus(); next.click(); return;
-        }
         if (['ArrowUp', 'ArrowDown'].includes(event.key)) {
           const options = [...block.querySelectorAll('button,select,input')].filter(el => !el.disabled && el.getClientRects().length && !el.hidden);
           const index = options.indexOf(event.target);
@@ -275,12 +239,12 @@
         get('convSimpleActionsBtn').setAttribute('aria-expanded', 'false');
         get('convSimpleActionsBtn').focus(); return;
       }
-      if (list.contains(event.target) && phone()) {
+      if (event.target.closest('#sidebarMoreFilters') && phone()) {
         event.preventDefault(); event.stopPropagation(); get('sidebarMoreMenu').hidden = true;
         get('sidebarMoreBtn').setAttribute('aria-expanded', 'false'); get('sidebarMoreBtn').focus(); return;
       }
-      const details = list.contains(event.target) ? list.closest('details[open]') : event.target.closest('details[open]');
-      if (details && (details === branding || details.contains(reader) || details.contains(list))) {
+      const details = event.target.closest('details[open]');
+      if (details && (details === branding || details.contains(reader) || details.classList.contains('conv-archived-overflow'))) {
         event.preventDefault(); event.stopPropagation(); details.open = false; details.querySelector('summary')?.focus();
       }
       if (get('queueMoreMenu')?.contains(event.target)) { get('queueMoreBtn')?.focus(); }
@@ -293,16 +257,15 @@
     }
     const listHost = get('convList');
     if (listHost) new MutationObserver(() => {
-      syncList();
       if (!branding.isConnected) { branding.open = false; parking.append(branding); }
     }).observe(listHost, {childList: true, subtree: true});
     const split = get('convSplit');
     if (split) new MutationObserver(() => { if (!reader.isConnected) syncReader(); if (!branding.isConnected) { branding.open = false; parking.append(branding); } }).observe(split, {childList: true, subtree: true});
-    window.addEventListener('resize', () => { syncList(); syncReader(); clampQueue(); clampList(); });
-    document.addEventListener('toggle', event => { if (event.target.contains(list)) clampList(); }, true);
+    window.addEventListener('resize', () => { syncReader(); clampQueue(); clampList(); });
+    document.addEventListener('toggle', event => { if (event.target.matches('.conv-archived-overflow')) clampList(); }, true);
     const hashRoute = () => { try { redirect(decodeURIComponent(location.hash.slice(1))); } catch (_) {} };
     window.addEventListener('hashchange', hashRoute);
-    hooks.refresh(); syncList(); hashRoute();
+    hooks.refresh(); hashRoute();
   }
-  window.cccSettingsContext = Object.freeze({mount, syncList, redirect, openBranding, resetList: () => hooks?.resetList()});
+  window.cccSettingsContext = Object.freeze({mount, redirect, openBranding});
 })();

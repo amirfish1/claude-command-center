@@ -22,10 +22,8 @@
     sounds_enabled: ['ccc-sounds-enabled', 'Completion sounds', true],
     compact_rows: ['ccc-compact-rows', 'Compact rows', true],
     wrap_titles: ['ccc-wrap-titles', 'Wrap titles', false],
-    separate_tabs: ['ccc-separate-tabs', 'Separate issue and queue tabs', false],
     queue_rhs_list: ['ccc-queue-rhs-list', 'Queue health list', false],
     voice_mobile_button: ['ccc-voice-mobile-btn', 'Mobile voice button', true],
-    chips_mode: ['ccc-chips-mode', 'Chip colors', ['color', 'level', 'muted']],
     coding_density: ['ccc-coding-density', 'Coding row density', ['compact', 'cozy', 'detailed']],
     workers_density: ['ccc-workers-density', 'Worker row density', ['compact', 'cozy', 'detailed']],
     rows_spacing: ['ccc-rows-spacing', 'Row spacing', ['cozy', 'roomy', 'airy']],
@@ -47,6 +45,12 @@
       : typeof value === 'boolean';
   }
   function values(object) {
+    // Older exports and undo records may include the retired list options.
+    if (plain(object)) {
+      object = {...object};
+      delete object.chips_mode;
+      delete object.separate_tabs;
+    }
     if (!plain(object) || Object.keys(object).some(key => !own(SUPPORTED, key) || !valid(key, object[key]))) {
       message('Use only supported browser preferences with valid typed values.');
     }
@@ -54,12 +58,12 @@
   }
   function encode(key, value) {
     if (typeof value !== 'boolean') return value;
-    return ['separate_tabs', 'queue_rhs_list'].includes(key) ? (value ? 'on' : 'off') : (value ? '1' : '0');
+    return key === 'queue_rhs_list' ? (value ? 'on' : 'off') : (value ? '1' : '0');
   }
   function decode(key, raw) {
     if (raw === null) return defaults[key];
     if (Array.isArray(SUPPORTED[key][2])) return valid(key, raw) ? raw : defaults[key];
-    if (['separate_tabs', 'queue_rhs_list'].includes(key)) return raw === 'on';
+    if (key === 'queue_rhs_list') return raw === 'on';
     return SUPPORTED[key][2] ? raw !== '0' : raw === '1';
   }
   function parse(raw) {
@@ -93,7 +97,7 @@
       if (!exact(entry, ['sequence', 'operation', 'before', 'after']) || !['import', 'reset', 'undo'].includes(entry.operation) || !Number.isSafeInteger(entry.sequence) || entry.sequence < 1 || entry.sequence > data.sequence) {
         message('Local preference history is invalid. No changes were applied.');
       }
-      values(entry.before); values(entry.after);
+      entry.before = values(entry.before); entry.after = values(entry.after);
       // Existing Settings controls can legitimately change values between
       // workbench transactions. Sequence order remains strict, not adjacency.
       if (previous && entry.sequence !== previous.sequence + 1) {

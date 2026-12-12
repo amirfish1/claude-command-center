@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const { loadRowOutcomeView } = require('./row_outcome_view_harness.cjs');
 const app = require('./legacy-dashboard-source.cjs');
-const code = app.slice(app.indexOf('  function sessionReadyToClose('), app.indexOf('  function _trackedRowStatus('));
+const code = app.slice(app.indexOf('  function sessionReadyToClose('), app.indexOf('  function compactRowsOn('));
 const ready = vm.runInNewContext(code + '\nsessionReadyToClose;');
 const completed = {
   state: 'waiting', last_event_type: 'result',

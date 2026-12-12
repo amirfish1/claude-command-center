@@ -252,7 +252,7 @@
 <link rel="stylesheet" href="/static/engine-connection.css">
 <link rel="stylesheet" href="/static/settings-scope.css">
 </head>
-<body class="voice-call-btn-off">
+<body class="voice-call-btn-off chips-muted">
 <!-- Keep this shell control visible while cold app links defer the dashboard. -->
 <header id="cccAppReturn" style="visibility:visible">
   <a href="/"><span class="app-return-arrow" aria-hidden="true"></span>Back to CCC</a>
@@ -655,14 +655,6 @@
           if (_railStored === '1') {
             document.body.classList.add('status-rail-collapsed');
           }
-        } catch (_) {}
-        // Chip color mode — same FOIT-guard reasoning. Persisted as
-        // `ccc-chips-mode` ('muted' default, 'color', or 'level').
-        try {
-          const m = localStorage.getItem('ccc-chips-mode');
-          if (m === 'color') { /* explicit colorful preference */ }
-          else if (m === 'level') document.body.classList.add('chips-level');
-          else document.body.classList.add('chips-muted');
         } catch (_) {}
         // Conversation-list collapse (CCC-132). Desktop only — on mobile the
         // list IS the screen, so never hide it there. Restored before paint to
@@ -1107,11 +1099,6 @@
         <!-- q2 queue board. A plain link: the mac app treats any URL on the
              dashboard port as in-app (scripts/macapp/main.swift:132), so this
              navigates the existing window rather than spawning a new one. -->
-        <!-- Folder chip color toggle. Three states: muted (uniform neutral —
-             default), color (per-folder hue), and level (shared hierarchy colors),
-             (uniform neutral). Persisted under `ccc-chips-mode`; body classes
-             flip the palette via CSS so no chip needs to re-render. -->
-        <button id="chipsColorToggle" class="sh-btn" title="Toggle folder chip color mode" aria-label="Toggle folder chip color mode"><span aria-hidden="true" id="chipsColorIcon">&#9899;</span></button>
       </div>
       <div id="headroomBars" class="headroom-bars" role="group" aria-label="Plan usage left" hidden></div>
     </div>
@@ -3079,20 +3066,6 @@
               </div>
             </div>
 
-            <div class="settings-row" data-keywords="folder chip chips color colors colour hue palette muted level hierarchy repo">
-              <div class="settings-row-main">
-                <div class="settings-row-label">Folder chip colors</div>
-                <div class="settings-row-desc">How repo and object chips are tinted in the session list.</div>
-              </div>
-              <div class="settings-row-control">
-                <div class="settings-segmented" data-segmented-group="chips" role="group" aria-label="Folder chip colors">
-                  <button type="button" class="settings-segment" data-chips-mode="muted" role="radio" aria-checked="false">Muted</button>
-                  <button type="button" class="settings-segment" data-chips-mode="color" role="radio" aria-checked="false">Per folder</button>
-                  <button type="button" class="settings-segment" data-chips-mode="level" role="radio" aria-checked="false">By level</button>
-                </div>
-              </div>
-            </div>
-
             <div class="settings-row" data-keywords="font typeface ui mono system monospace">
               <div class="settings-row-main">
                 <div class="settings-row-label">Font</div>
@@ -3225,30 +3198,6 @@
               </div>
             </div>
 
-
-            <div class="settings-row" data-keywords="github issues show hide gh view conversation list">
-              <div class="settings-row-main">
-                <div class="settings-row-label">Show GitHub issues</div>
-                <div class="settings-row-desc">Show GitHub issues alongside sessions in the conversation list.</div>
-              </div>
-              <div class="settings-row-control">
-                <button type="button" class="settings-toggle" id="settingsGhIssuesToggle" data-view-gh-toggle role="switch" aria-checked="false" aria-label="Show GitHub issues">
-                  <span class="settings-toggle-track"><span class="settings-toggle-thumb"></span></span>
-                </button>
-              </div>
-            </div>
-
-            <div class="settings-row" data-keywords="issues queues separate tabs coding workers sidebar top level">
-              <div class="settings-row-main">
-                <div class="settings-row-label">Show issues and queues as separate tabs</div>
-                <div class="settings-row-desc">When off, the Issues and Queues tabs are hidden and Coding / Workers appear as top-level tabs instead (same as All, pre-filtered).</div>
-              </div>
-              <div class="settings-row-control">
-                <button type="button" class="settings-toggle" id="settingsSeparateTabsToggle" data-separate-tabs-toggle role="switch" aria-checked="false" aria-label="Show issues and queues as separate tabs">
-                  <span class="settings-toggle-track"><span class="settings-toggle-thumb"></span></span>
-                </button>
-              </div>
-            </div>
 
             <div class="settings-row" data-keywords="queue list rhs right hand side health strip diagram worker status">
               <div class="settings-row-main">

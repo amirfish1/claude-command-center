@@ -6361,30 +6361,6 @@
   const IP_NYA_DETAILS_KEY = conversationInitializers.IP_NYA_DETAILS_KEY();
 
   // Shared conversation-core.js: _ipNyaDetailsOn.
-  // ── Tracked sessions table (prototype) ─────────────────────────────
-  // The sidebar row is too cramped to read each tracked session's
-  // end-of-turn self-report, so this lays the same rows out as a gridded
-  // table over the main pane: # (ticket ref) | Name | Status | Next step.
-  // It is fed by renderConversationList on every normal sidebar render (no
-  // fetches, no extra scans): pinned rows when the user has pinned any,
-  // otherwise the session rows the sidebar currently shows (its active
-  // list). Status reuses existing row signals.
-  const TRACKED_TABLE_OPEN_KEY = 'ccc-tracked-table-open';
-  const TRACKED_TABLE_SCOPE_KEY = 'ccc-tracked-table-scope';
-  const TRACKED_TABLE_MAX_ROWS = 60;
-  let _trackedTableHtmlSig = '';
-  let _trackedTableLastRows = null;   // { all } from the last sidebar render
-  function trackedTableOpen() {
-    try { return localStorage.getItem(TRACKED_TABLE_OPEN_KEY) === '1'; }
-    catch (_) { return false; }
-  }
-  function _trackedTableToggleHtml() {
-    const on = trackedTableOpen();
-    return '<span class="conv-grouping-toggle conv-tracked-table-toggle" data-role="tracked-table-toggle"'
-      + ' title="Show tracked sessions as a table in the main pane (ticket, name, status, next step)">'
-      + '<span class="grouping-opt' + (on ? ' is-active' : '') + '" data-tracked-table-toggle="1">Table</span>'
-      + '</span>';
-  }
   // Ultra-fresh: one bounded stream for the selected session and visible
   // rows, up to four sessions. Message updates touch the existing explanation
   // slots; row identity, ordering, selection and scroll stay under list control.
@@ -6581,172 +6557,6 @@
       + '<span class="conv-auto-label">AUTO</span></button>';
   }
 
-  function _trackedRowStatus(c) {
-    if (c.archived || c.trashed || (!sessionIsOptimisticallySending(c.session_id || c.id)
-        && sessionReadyToClose(c))) return { key: 'ready', label: 'Close' };
-    const working = !!c.pending_spawn || (c.is_live && (
-      c.state === 'working' || c.codex_state === 'working'
-      || c.sidecar_status === 'active' || c.sidecar_in_flight))
-      || sessionIsOptimisticallySending(c.session_id || c.id);
-    return working && c.last_event_type !== 'result'
-      ? { key: 'working', label: 'Working' } : { key: 'next', label: 'Next' };
-  }
-  function _trackedRowNextStep(c) {
-    const _ss = c.session_state || {};
-    const next = String(_ss.next_step_user || '').trim();
-    if (next && !/^(none|nothing)\b[.!]?$/i.test(next)) return { text: next, isDone: false };
-    const did = String(_ss.did || '').trim();
-    if (did) return { text: 'Done: ' + did, isDone: true };
-    return { text: '', isDone: false };
-  }
-  // Called from renderConversationList with its full (unbounded) row list.
-  // Cheap when closed: stores one array ref and returns. When open, the table
-  // rebuilds after the sidebar's DOM write (microtask), so "In progress"
-  // reads exactly the session rows the sidebar is showing right now.
-  let _trackedTableRenderQueued = false;
-  function updateTrackedTable(allRows) {
-    _trackedTableLastRows = { all: allRows || [] };
-    if (_trackedTableRenderQueued) return;
-    if (!trackedTableOpen() && !document.body.classList.contains('tracked-table-open')) return;
-    _trackedTableRenderQueued = true;
-    Promise.resolve().then(() => { _trackedTableRenderQueued = false; renderTrackedTable(); });
-  }
-  function _trackedEligible(c) {
-    return !!(c && !c.archived && !c.trashed
-      && c.source !== 'backlog' && c.source !== 'github_pr' && c.backlog_type !== 'github');
-  }
-  function _trackedTableSources(allRows) {
-    const pinned = [];
-    const byId = new Map();
-    for (const c of allRows) {
-      if (!_trackedEligible(c)) continue;
-      byId.set(String(c.id || c.session_id || ''), c);
-      if (c.pinned) pinned.push(c);
-    }
-    const active = [];
-    const seen = new Set();
-    const list = document.getElementById('convList');
-    if (list) {
-      list.querySelectorAll('.conv-item[data-id]').forEach(el => {
-        const id = el.dataset.id;
-        if (!id || seen.has(id) || el.dataset.role === 'archived-gc-row') return;
-        const c = byId.get(id);
-        if (!c) return;
-        seen.add(id);
-        active.push(c);
-      });
-    }
-    return { pinned, active };
-  }
-  function _trackedTableHost() {
-    let el = document.getElementById('trackedTablePane');
-    if (!el) {
-      el = document.createElement('div');
-      el.id = 'trackedTablePane';
-      el.className = 'tracked-table-pane';
-      el.hidden = true;
-      document.body.appendChild(el);
-      el.addEventListener('click', (ev) => {
-        const scopeBtn = ev.target.closest('[data-tracked-scope]');
-        if (scopeBtn) {
-          try { localStorage.setItem(TRACKED_TABLE_SCOPE_KEY, scopeBtn.getAttribute('data-tracked-scope')); } catch (_) {}
-          renderTrackedTable();
-          return;
-        }
-        if (ev.target.closest('[data-role="tracked-table-close"]')) {
-          setTrackedTableOpen(false);
-          return;
-        }
-        const tr = ev.target.closest('tr[data-id]');
-        if (!tr) return;
-        const id = tr.getAttribute('data-id');
-        setTrackedTableOpen(false);
-        // Same entry point a sidebar row click uses; skip re-selecting the
-        // row already shown (selectConversation restarts its streams).
-        if (paneByPaneId(activePaneId())?.conversationId !== id) selectConversation(id);
-      });
-      window.addEventListener('resize', () => { if (trackedTableOpen()) _positionTrackedTable(); });
-    }
-    return el;
-  }
-  // Fixed overlay sized to the main pane below its toolbar, so the pane's
-  // own layout (and every absolutely-positioned child) is left untouched.
-  function _positionTrackedTable() {
-    const el = document.getElementById('trackedTablePane');
-    const main = document.querySelector('.main');
-    if (!el || !main) return;
-    const r = main.getBoundingClientRect();
-    const tb = document.getElementById('convToolbar');
-    const tbBottom = tb && tb.offsetParent ? tb.getBoundingClientRect().bottom : r.top;
-    const top = Math.max(r.top, Math.min(r.bottom, tbBottom));
-    el.style.left = r.left + 'px';
-    el.style.top = top + 'px';
-    el.style.width = r.width + 'px';
-    el.style.height = Math.max(0, r.bottom - top) + 'px';
-  }
-  function setTrackedTableOpen(on) {
-    try { localStorage.setItem(TRACKED_TABLE_OPEN_KEY, on ? '1' : '0'); } catch (_) {}
-    document.querySelectorAll('[data-tracked-table-toggle]').forEach(o => {
-      o.classList.toggle('is-active', !!on);
-      if (o.getAttribute('role') === 'menuitemcheckbox') {
-        o.setAttribute('aria-checked', on ? 'true' : 'false');
-        const c = o.querySelector('.conv-check');
-        if (c) c.innerHTML = on ? '&#10003;' : '';
-      }
-    });
-    renderTrackedTable();
-  }
-  function renderTrackedTable() {
-    const open = trackedTableOpen();
-    const existing = document.getElementById('trackedTablePane');
-    if (!open) {
-      if (existing) existing.hidden = true;
-      document.body.classList.remove('tracked-table-open');
-      return;
-    }
-    const el = _trackedTableHost();
-    const src = _trackedTableSources((_trackedTableLastRows && _trackedTableLastRows.all) || []);
-    let scope = '';
-    try { scope = localStorage.getItem(TRACKED_TABLE_SCOPE_KEY) || ''; } catch (_) {}
-    if (scope !== 'pinned' && scope !== 'active') scope = src.pinned.length ? 'pinned' : 'active';
-    const rows = (scope === 'pinned' ? src.pinned : src.active).slice(0, TRACKED_TABLE_MAX_ROWS);
-    const curId = paneByPaneId(activePaneId())?.conversationId || '';
-    const body = rows.map((c, i) => {
-      const id = c.id || c.session_id || '';
-      const ref = c.idea_ticket && c.idea_ticket.ref ? String(c.idea_ticket.ref) : '';
-      const title = sidebarRowDisplayTitle(rowRawTitle(c).rawTitle) || '(untitled)';
-      const st = _trackedRowStatus(c);
-      const next = _trackedRowNextStep(c);
-      return '<tr data-id="' + escapeAttr(id) + '"' + (id === curId ? ' class="is-current"' : '') + '>'
-        + '<td class="tt-ref">' + (ref ? '<span class="ccc-idea-ticket">' + escapeHtml(ref) + '</span>' : '<span class="tt-num">' + (i + 1) + '</span>') + '</td>'
-        + '<td class="tt-name" title="' + escapeAttr(title) + '">' + escapeHtml(title) + '</td>'
-        + '<td class="tt-status"><span class="tt-pill is-' + st.key + '">' + escapeHtml(st.label) + '</span></td>'
-        + '<td class="tt-next' + (next.isDone ? ' is-done' : '') + '">' + (next.text ? escapeHtml(next.text) : '<span class="tt-empty">-</span>') + '</td>'
-        + '</tr>';
-    }).join('');
-    const scopeBtn = (key, label, n) => '<span class="grouping-opt' + (scope === key ? ' is-active' : '') + '" data-tracked-scope="' + key + '">' + label + ' (' + n + ')</span>';
-    const html = '<div class="tt-head">'
-        + '<span class="tt-title">Tracked sessions</span>'
-        + '<span class="conv-grouping-toggle tt-scope">' + scopeBtn('pinned', 'Pinned', src.pinned.length) + scopeBtn('active', 'In sidebar', src.active.length) + '</span>'
-        + '<button type="button" class="tt-close" data-role="tracked-table-close" title="Close table" aria-label="Close table">&times;</button>'
-      + '</div>'
-      + (rows.length
-        ? '<div class="tt-scroll"><table class="tracked-table"><thead><tr>'
-          + '<th class="tt-ref">#</th><th class="tt-name">Name</th><th class="tt-status">Status</th><th class="tt-next">Next step</th>'
-          + '</tr></thead><tbody>' + body + '</tbody></table></div>'
-        : '<div class="tt-empty-state">' + (scope === 'pinned' ? 'No pinned sessions. Pin a row (&#128204;) to track it here.' : 'No sessions in the sidebar list.') + '</div>');
-    if (html !== _trackedTableHtmlSig) {
-      const scroller = el.querySelector('.tt-scroll');
-      const keep = scroller ? scroller.scrollTop : 0;
-      el.innerHTML = html;
-      _trackedTableHtmlSig = html;
-      const s2 = el.querySelector('.tt-scroll');
-      if (s2 && keep) s2.scrollTop = keep;
-    }
-    el.hidden = false;
-    document.body.classList.add('tracked-table-open');
-    _positionTrackedTable();
-  }
   function compactRowsOn() {
     const lane = sessionDensityLane();
     if (lane) return sessionDensity(lane) !== 'detailed';
@@ -10582,7 +10392,7 @@
   function _activateSidebarTabFromMobileNav(targetTab) {
     // Reuse the existing tab bar's own click handler by clicking its
     // matching button when present. Destinations still work when that
-    // button is missing from the bar (separate-tabs pref, or a tab that
+    // button is missing from the bar (a tab that
     // only renders when non-empty) — same localStorage + host + render
     // sequence the tab bar uses.
     const existingTabBtn = document.querySelector('[data-conv-tab="' + targetTab + '"]');
@@ -13170,7 +12980,6 @@
     const engine = box.querySelector('.sidebar-engine-options');
     if (engine && engineOpen) engine.open = true;
     box.hidden = !src;
-    window.cccSettingsContext?.syncList();
   }
   (function _wireSidebarMoreFilters() {
     const box = document.getElementById('sidebarMoreFilters');
@@ -13182,7 +12991,7 @@
       // Match actions by value. Disclosures and SVG children can change the
       // structure of the phone copy without changing which action was tapped.
       const actions = ['data-archive-engine', 'data-window', 'data-grouping', 'data-session-density',
-        'data-session-state-grouping', 'data-other-machines-toggle', 'data-tracked-table-toggle'];
+        'data-session-state-grouping', 'data-other-machines-toggle'];
       const control = ev.target.closest(actions.map(name => '[' + name + ']').join(','));
       if (!control) return;
       const action = actions.find(name => control.hasAttribute(name));
@@ -14551,19 +14360,16 @@
     ));
   }
   function filterGhIssues(convs) {
-    if (getViewGhPref() !== 'hide') return convs;
+    // Keep real sessions even when linked to a GitHub issue.
     return (convs || []).filter(c => !(
       c.source === 'github' ||
       c.backlog_type === 'github' ||
       c.source === 'github_pr' ||
-      c.issue_number ||
-      c.linked_issue ||
       (c.id && c.id.startsWith('backlog-issue-'))
     ));
   }
 
   function renderKanbanSidebar(convs) {
-    convs = filterGhIssues(convs);
     const $kanbanBoard = document.getElementById('kanbanBoard');
     const $convList = document.getElementById('convList');
     const $flow = document.getElementById('flowBoard');
@@ -19812,9 +19618,6 @@
     // the active reader and restarts its streams.
     // On a phone the pane can hold that row behind the list (boot restore
     // loads it without sliding over), so the tap still brings the chat up.
-    // The tracked-sessions table covers the conversation pane; opening a row
-    // from the sidebar must reveal it, so close the table first.
-    if (trackedTableOpen()) setTrackedTableOpen(false);
     if (paneByPaneId(activePaneId())?.conversationId === el.dataset.id) {
       mobileShowForCurrentMode();
       return true;
@@ -21127,7 +20930,6 @@
   });
 
   function renderKanbanBoard(convs, targetEl, isSplit) {
-    convs = filterGhIssues(convs);
     if (!targetEl) targetEl = $kanbanBoard;
     let defaultColumns = [
       { key: 'backlog',         label: 'GH Issues',       defaultExpanded: true,
@@ -21149,9 +20951,6 @@
       { key: 'archived',        label: 'Archived',        defaultExpanded: false,
         hint: 'Dismissed / not planned - kept for context, not actionable.' },
     ];
-    if (getViewGhPref() === 'hide') {
-      defaultColumns = defaultColumns.filter(c => c.key !== 'backlog');
-    }
     // Apply user-defined column order from localStorage.
     let savedOrder = [];
     try { savedOrder = JSON.parse(localStorage.getItem('ccc-column-order') || '[]'); } catch (_) {}
@@ -23841,8 +23640,6 @@
       if (_dupKey) _seenSessionKeys.set(_dupKey, _sessionConvs.length);
       _sessionConvs.push(c);
     }
-    // Tracked sessions table: refreshes on this same render cycle.
-    updateTrackedTable(_sidebarFullRows);
     // Pull the two ACTION states out of the In-progress bucket into their own
     // top sections (see _needsYouConvs / _openAskConvs declarations). Walk
     // backwards so splice() indices stay valid; this preserves the In-progress
@@ -26502,7 +26299,6 @@
         let hash = 0;
         for (let i = 0; i < nodeId.length; i++) hash = ((hash << 5) - hash + nodeId.charCodeAt(i)) | 0;
         const hue = Math.abs(hash) % 360;
-        const levelHue = [190, 48, 145, 28, 210][depth % 5];
         const collapsed = _isFolderGroupCollapsed('inprogress', nodeId);
         const sessionsCollapsed = _areObjectSessionsCollapsed(nodeId);
         const attrs = ' data-object-drop="' + escapeAttr(nodeId) + '"';
@@ -26579,7 +26375,7 @@
         // built into a tree in the emit loop below; here we just render the
         // depth as a left indent + a guide rail so the day reads as a tree.
         const _nestCls = depth > 0 ? ' is-nested' : '';
-        const _nestStyle = ' style="--obj-depth:' + depth + ';--level-chip-hue:' + levelHue + '"';
+        const _nestStyle = ' style="--obj-depth:' + depth + '"';
         // When a parent is collapsed its sub-objects are hidden, so show the
         // whole subtree's session count (direct + descendants) instead of just
         // the direct rows — otherwise a parent of nested objects reads as "0".
@@ -27252,7 +27048,7 @@
             + '<span class="grouping-opt" data-objects-collapse="1">Collapse all</span>'
           + '</span>'
         : '';
-      const _ipTools = '<span class="conv-inprogress-tools">' + _currentSessionsModeToggle + _ipObjectsExpandAll + _ipWindowToggle + _ipGroupingToggle + _trackedTableToggleHtml() + '</span>';
+      const _ipTools = '<span class="conv-inprogress-tools">' + _currentSessionsModeToggle + _ipObjectsExpandAll + _ipWindowToggle + _ipGroupingToggle + '</span>';
       const _ipToolbarHtml = _ipTools
         ? '<div class="conv-inprogress-toolbar" data-role="inprogress-toolbar">' + _ipTools + '</div>'
         : '';
@@ -27361,8 +27157,7 @@
     // list down — no load-time reshuffle, no cache, no placeholder. The count
     // is shown only when we actually have issues (don't display a number we
     // don't know yet).
-    const _ghHidden = getViewGhPref() === 'hide';
-    if (!_ipSearchActive && _sidebarTab === 'issues' && (!_ghHidden || _ghIssueConvs.length > 0)) {
+    if (!_ipSearchActive && _sidebarTab === 'issues' && _ghIssueConvs.length > 0) {
       const _ghCollapsed = localStorage.getItem('ccc-ghissues-collapsed') === '1';
       const _ghArrow = _ghCollapsed ? '▸' : '▾';
       const _ghHasFolderChips = _ghIssueConvs.some(c => c.folder_label_chip);
@@ -27438,7 +27233,7 @@
         : '';
       const _ghRefresh = '<span class="conv-ghissues-refresh' + (ghIssuesRefreshing ? ' is-spinning' : '') + '" data-role="ghissues-refresh" role="button" tabindex="0" title="Refresh GitHub issues" aria-label="Refresh GitHub issues">&#8635;</span>';
       const _ghTools = '<span class="conv-ghissues-tools">' + _ghRefresh + _ghGroupingToggle + '</span>';
-      const sectionTitle = getViewGhPref() === 'hide' ? 'Backlog' : 'GH Issues';
+      const sectionTitle = 'Backlog';
       _ghIssuesHtml =
         '<div class="conv-ghissues-section' + (_ghCollapsed ? ' collapsed' : '') + '" data-role="ghissues-section">'
         + '<button type="button" class="conv-ghissues-header" data-role="ghissues-toggle" aria-expanded="' + (!_ghCollapsed) + '">'
@@ -27637,9 +27432,7 @@
     const _allTabIdeaConvs = _ideaTicketsOn ? _ideaTicketRows('ideas') : [];
     const _allTabSmallBugConvs = _ideaTicketsOn ? _ideaTicketRows('smallbugs') : [];
     const _allTabAllTicketConvs = _ideaTicketsOn ? _ideaTicketRows('alltickets') : [];
-    // CCC-778: the top-level Coding/Workers tabs (shown instead of Issues/
-    // Queues when "Show issues and queues as separate tabs" is off) are just
-    // the All tab pre-filtered to that lane.
+    // Choose the requested lane before grouping its rows.
     const _topLevelLaneOverride = _sidebarTab === 'coding' ? 'coding' : _sidebarTab === 'workers' ? 'workers'
       : (_ideaTicketsOn && (_sidebarTab === 'ideas' || _sidebarTab === 'smallbugs' || _sidebarTab === 'alltickets')) ? _sidebarTab : null;
     // CCC-851: Coding and Workers sessions now live exclusively under their
@@ -28423,12 +28216,6 @@
           + (_showOtherMachines() ? ' is-active' : '') + '" data-other-machines-toggle="1"'
           + ' role="menuitemcheckbox" aria-checked="' + (_showOtherMachines() ? 'true' : 'false') + '">'
           + '<span class="conv-check" aria-hidden="true">' + (_showOtherMachines() ? '&#10003;' : '') + '</span>Show other machines</button>';
-      const _arcTrackedTableOn = trackedTableOpen();
-      const _arcTrackedTableOpt = '<button type="button" class="conv-menu-check-opt conv-tracked-table-opt'
-          + (_arcTrackedTableOn ? ' is-active' : '') + '" data-tracked-table-toggle="1"'
-          + ' role="menuitemcheckbox" aria-checked="' + (_arcTrackedTableOn ? 'true' : 'false') + '"'
-          + ' title="Show tracked sessions as a table in the main pane (ticket, name, status, next step)">'
-          + '<span class="conv-check" aria-hidden="true">' + (_arcTrackedTableOn ? '&#10003;' : '') + '</span>Table view</button>';
       const _sessionStateTools = _ticketLifecycleView
         ? '<span class="conv-session-state-tools" data-role="session-state-toggle" role="group" aria-label="'
           + (_arcGrouping === 'project' ? 'Archived sessions' : 'Group sessions by state') + '">'
@@ -28451,7 +28238,6 @@
         + _arcGroupingToggle
         + _arcDenseToggle
         + _arcWindowToggle.replace('class="conv-grouping-toggle conv-window-toggle"', 'class="conv-grouping-toggle conv-window-toggle is-phone-menu-only"')
-        + _arcTrackedTableOpt
         + '<details class="sidebar-engine-options"><summary>Filter by engine'
         + (_arcEngineFilter && !clientsOnly ? ' · ' + _arcEngineFilterLabel : '') + '</summary>' + _arcEngineMenuRow + '</details>'
         + _arcOtherMachinesOpt;
@@ -28481,9 +28267,6 @@
     // Tabs (CCC-85): Active / Other / GH Issues / WatchTower queues
     // are tabs now, one section visible at a time. Search result rows
     // (id/repo search) always render above the active tab's content.
-    // CCC-778: "Show issues and queues as separate tabs" (default off) gates
-    // whether Issues/Queues get their own top-level tabs, or Coding/Workers
-    // (the Other tab, pre-filtered to that lane) stand in for them instead.
     // CCC-851: "Other" (née All) holds only the leftover lanes -- Hermes
     // messages + group chats -- since Coding/Workers sessions now live
     // exclusively under their own top-level tabs. Hidden entirely when empty.
@@ -28499,14 +28282,6 @@
       ? [
         ['alltickets', 'All', _sidebarLanes.counts.alltickets],
         ['workers', 'Workers', _sidebarLanes.counts.workers],
-        ['jobs', 'Jobs', _jobsTabCount()],
-        ...(_otherTabCount > 0 ? [_otherTabDef] : []),
-      ]
-      : getSeparateTabsPref()
-      ? [
-        ['inprogress', 'Active', ((_openAskConvs && _openAskConvs.length) || 0) + ((_visibleSessionConvs && _visibleSessionConvs.length) || 0) + ((_gcItems && _gcItems.length) || 0)],
-        ['issues', 'Issues', (_ghIssueConvs && _ghIssueConvs.length) || 0],
-        ['queues', 'Queues', ((_uxqHealthCache && _uxqHealthCache.queues) || []).length],
         ['jobs', 'Jobs', _jobsTabCount()],
         ...(_otherTabCount > 0 ? [_otherTabDef] : []),
       ]
@@ -28806,7 +28581,6 @@
         if (_openViewOptions.querySelector('.sidebar-engine-options[open]')) {
           viewOptions.querySelector('.sidebar-engine-options').open = true;
         }
-        window.cccSettingsContext?.syncList();
         if (_viewOptionsHadFocus) {
           const focused = viewOptions.contains(_activeEl) ? _activeEl
             : Array.from(viewOptions.querySelectorAll('button, summary'))
@@ -30228,16 +30002,6 @@
         }
       });
     });
-    if (!$convList._trackedTableWired) {
-      $convList._trackedTableWired = true;
-      $convList.addEventListener('click', (ev) => {
-        const opt = ev.target.closest('[data-tracked-table-toggle]');
-        if (!opt) return;
-        ev.stopPropagation();
-        ev.preventDefault();
-        setTrackedTableOpen(!trackedTableOpen());
-      }, true);
-    }
     const $nyaDetailsToggle = $convList.querySelector('[data-role="nya-details-toggle"]');
     if ($nyaDetailsToggle) {
       $nyaDetailsToggle.addEventListener('click', (ev) => {
@@ -51646,10 +51410,6 @@
 
   function getThemePref() { return localStorage.getItem('ccc-theme') || 'dark'; }
   function getFontPref() { return localStorage.getItem('ccc-font') || 'system'; }
-  function getViewGhPref() { return localStorage.getItem('ccc-view-gh') || 'show'; }
-  // CCC-778: default OFF (hidden) — Issues/Queues collapse into top-level
-  // Coding/Workers tabs instead. ON restores the original Issues/Queues tabs.
-  function getSeparateTabsPref() { return localStorage.getItem('ccc-separate-tabs') === 'on'; }
   // CCC-781: default OFF — the multi-queue health list (queueHealthStrip) is
   // hidden and a compact single-queue status strip takes its place instead.
   function getQueueRhsListPref() { return localStorage.getItem('ccc-queue-rhs-list') === 'on'; }
@@ -51722,16 +51482,6 @@
       document.documentElement.removeAttribute('data-font');
     }
   }
-  function applyViewGh(pref) {
-    if (pref === 'hide') {
-      document.body.classList.add('hide-gh-issues');
-    } else {
-      document.body.classList.remove('hide-gh-issues');
-    }
-    if (typeof conversationsData !== 'undefined') {
-      if (typeof renderSidebar === 'function') renderSidebar(conversationsData);
-    }
-  }
   // Segmented-control + toggle state for the Appearance / Layout & View
   // sections of the settings modal. Also drives the Sessions & Spawning
   // "current engine" value span. Called on modal open and after every
@@ -51750,22 +51500,6 @@
         btn.classList.toggle('is-active', active);
         btn.setAttribute('aria-checked', String(active));
       });
-    }
-    // Chip-colour segments live only in the settings modal, and the mode is
-    // read off <body> (not a pref getter), so query document-wide.
-    const chipsMode = typeof window.cccGetChipsMode === 'function'
-      ? window.cccGetChipsMode()
-      : 'color';
-    document.querySelectorAll('[data-segmented-group="chips"] [data-chips-mode]').forEach(btn => {
-      const active = btn.getAttribute('data-chips-mode') === chipsMode;
-      btn.classList.toggle('is-active', active);
-      btn.setAttribute('aria-checked', String(active));
-    });
-    const ghOn = getViewGhPref() !== 'hide';
-    const $ghToggle = document.getElementById('settingsGhIssuesToggle');
-    if ($ghToggle) {
-      $ghToggle.classList.toggle('is-on', ghOn);
-      $ghToggle.setAttribute('aria-checked', String(ghOn));
     }
     let lv = 'A';
     try { lv = localStorage.getItem('ccc-hero-live-variant') || 'A'; } catch (_) {}
@@ -51791,12 +51525,6 @@
       const on = _cccSoundsEnabled();
       $soundsToggle.classList.toggle('is-on', on);
       $soundsToggle.setAttribute('aria-checked', String(on));
-    }
-    const $separateTabsToggle = document.getElementById('settingsSeparateTabsToggle');
-    if ($separateTabsToggle) {
-      const on = getSeparateTabsPref();
-      $separateTabsToggle.classList.toggle('is-on', on);
-      $separateTabsToggle.setAttribute('aria-checked', String(on));
     }
     const $queueRhsListToggle = document.getElementById('settingsQueueRhsListToggle');
     if ($queueRhsListToggle) {
@@ -53099,9 +52827,8 @@
         + '<div class="settings-row-control"><button type="button" class="settings-action-btn" id="settingsResetAll">Reset</button></div></div>';
       pane.append(reset);
       reset.querySelector('#settingsResetAll').addEventListener('click', () => {
-        if (!window.confirm('Reset theme, font, font size, list and layout settings in this browser to their defaults?')) return;
+        if (!window.confirm('Reset theme, font, font size and layout settings in this browser to their defaults?')) return;
         pane.querySelectorAll('#settingsResetAppearance, #settingsResetLayout, [aria-label="Reset conversation text size"]').forEach(button => button.click());
-        window.cccSettingsContext?.resetList?.();
       });
     }
     // Repositories has its own page; the avatar editor is placed in it while
@@ -54691,7 +54418,7 @@
         if (edit.context === 'reader' && (!currentConversation || currentConversation === '__new__')) return null;
         if (['reader','list-presentation','queue-view'].includes(edit.context)) {
           window.cccSettingsContext?.redirect(edit.context);
-          return document.getElementById(edit.context === 'reader' ? 'settingsModalFontSlot' : edit.context === 'queue-view' ? 'contextQueuePreferences' : 'contextListPreferences');
+          return document.getElementById(edit.context === 'reader' ? 'settingsModalFontSlot' : edit.context === 'queue-view' ? 'contextQueuePreferences' : 'convList');
         }
         clearSettingsSearch(); setActiveSettingsRailSection(edit.context);
         const section = $settingsPane.querySelector('[data-section-id="' + edit.context + '"]');
@@ -55013,15 +54740,6 @@
         showSettingsSavedPulse(themeBtn.closest('.settings-row'));
         return;
       }
-      const chipsBtn = e.target.closest('[data-chips-mode]');
-      if (chipsBtn) {
-        if (typeof window.cccSetChipsMode === 'function') {
-          window.cccSetChipsMode(chipsBtn.getAttribute('data-chips-mode'));
-        }
-        refreshAppearanceChecks();
-        showSettingsSavedPulse(chipsBtn.closest('.settings-row'));
-        return;
-      }
       const fontBtn = e.target.closest('[data-font]');
       if (fontBtn) {
         const v = fontBtn.getAttribute('data-font');
@@ -55029,32 +54747,6 @@
         applyFont(v);
         refreshAppearanceChecks();
         showSettingsSavedPulse(fontBtn.closest('.settings-row'));
-        return;
-      }
-      const viewGhToggle = e.target.closest('[data-view-gh-toggle]');
-      if (viewGhToggle) {
-        const next = getViewGhPref() === 'hide' ? 'show' : 'hide';
-        localStorage.setItem('ccc-view-gh', next);
-        applyViewGh(next);
-        refreshAppearanceChecks();
-        showSettingsSavedPulse(viewGhToggle.closest('.settings-row'));
-        return;
-      }
-      const separateTabsToggle = e.target.closest('[data-separate-tabs-toggle]');
-      if (separateTabsToggle) {
-        const next = getSeparateTabsPref() ? 'off' : 'on';
-        localStorage.setItem('ccc-separate-tabs', next);
-        // Switching modes can strand the sidebar on a tab that no longer
-        // exists (e.g. 'issues' when the flag just turned off) — fall back
-        // to Active rather than rendering an empty/orphaned tab.
-        const _curTab = (() => { try { return window.CCCNavigation.getTab() || 'inprogress'; } catch (_) { return 'inprogress'; } })();
-        const _hiddenNow = next === 'on' ? ['coding', 'workers'] : ['issues', 'queues'];
-        if (_hiddenNow.indexOf(_curTab) !== -1) {
-          try { window.CCCNavigation.setTab('inprogress'); } catch (_) {}
-        }
-        refreshAppearanceChecks();
-        showSettingsSavedPulse(separateTabsToggle.closest('.settings-row'));
-        if (typeof conversationsData !== 'undefined' && typeof renderSidebar === 'function') renderSidebar(conversationsData);
         return;
       }
       const queueRhsListToggle = e.target.closest('[data-queue-rhs-list-toggle]');
@@ -55238,7 +54930,6 @@
   // and re-apply (no-op) for clarity.
   applyTheme(getThemePref());
   applyFont(getFontPref());
-  applyViewGh(getViewGhPref());
   applyVoiceMobileBtn(getVoiceMobileBtnPref());
 
   // ── ⌘K / ⌘P session search modal ──────────────────────────────
@@ -56180,13 +55871,6 @@
     resetReader: () => {
       localStorage.removeItem('ccc-conv-font-scale');
       convFontScale = 1; applyConvFontScale();
-    },
-    resetList: () => {
-      for (const key of ['ccc-view-gh', 'ccc-separate-tabs', 'ccc-chips-mode']) localStorage.removeItem(key);
-      if (['issues', 'queues'].includes(window.CCCNavigation.getTab())) window.CCCNavigation.setTab('inprogress');
-      window.cccSetChipsMode?.('color');
-      localStorage.removeItem('ccc-chips-mode');
-      applyViewGh(getViewGhPref()); refreshAppearanceChecks();
     },
     openQueue: () => {
       cccSwitchCoreApp('sessions', {push: false});

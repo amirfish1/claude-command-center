@@ -200,7 +200,7 @@ test('ultra-fresh patches only top-four message slots, rotates on scroll/filter,
         + '<div class="conv-outcome is-next-step is-inline is-working"><span class="conv-outcome-step" data-label="Working">Original message</span></div>'
         + '<span class="conv-row-break"></span><span class="conv-meta-col"><code>'+c.id+'</code></span><span class="conv-row-end"></span></div></div><button data-role="archive">Archive</button></div>').join('');
       document.querySelector('#convList').innerHTML = rows();
-      ${app.slice(app.indexOf('  function readyToCloseArchiveHtml('), app.indexOf('  function _trackedRowStatus('))}
+      ${app.slice(app.indexOf('  function readyToCloseArchiveHtml('), app.indexOf('  function compactRowsOn('))}
       ${rowActions}
       ${block}
       window.uf = { sync:_ultraFreshSync, accept:_ultraFreshAccept, feed:_ultraFreshFeed,

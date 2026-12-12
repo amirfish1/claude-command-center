@@ -16,7 +16,6 @@
     ['calls','Configure live conversation','voice','voiceSetup-conversation','call calls microphone listening conversation','editor'],
     ['theme','Change theme or font','appearance','appearancePopover','theme dark light font appearance','browser'],
     ['reader','Change reader text size','reader','settingsModalFontSlot','text size zoom bigger smaller reader readability','browser'],
-    ['list','Change session list presentation','list-presentation','contextListPreferences','list chips density compact titles tabs issues','browser'],
     ['branding','Change repository appearance','repository-branding','contextRepoPreferences','repository repo avatar branding icon','editor'],
     ['history','Review or undo configuration changes','preferences','settingsConfigurationHistory','undo history revert changes restore','editor'],
     ['transfer','Export or import preferences','preferences','settingsHostProfiles','export import transfer portable preferences profile','editor'],

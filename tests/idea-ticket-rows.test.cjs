@@ -219,7 +219,7 @@ test('All tickets tab merges Features and Small bugs by recency (CCC-285)', () =
 
 test('Auto supports every engine while retaining cancellation controls', () => {
   const a = app.indexOf('  const _ATTN_NONE_RE');
-  const b = app.indexOf('  function _trackedRowStatus', a);
+  const b = app.indexOf('  function compactRowsOn', a);
   const ctx = {escapeAttr: s => s};
   vm.runInNewContext(app.slice(a, b) + '\nthis.control = autonomySwitchHtml;', ctx);
   for (const engine of ['devin', 'kimi', 'cursor', 'hermes', 'grok', 'antigravity', 'kilo', 'aider', 'opencode', 'copilot', 'claude', 'codex', 'custom-engine']) {
@@ -249,4 +249,12 @@ test('a small board lists terminal sessions on All, an established one stays cur
   const rows = [row('ticketed', 'EXAMPLE-1', 20), {session_id: 'terminal', modified: 30}];
   assert.deepEqual(allTabRows(rows, true), ['terminal', 'ticketed']);
   assert.deepEqual(allTabRows(rows, false), ['ticketed']);
+});
+
+test('session list excludes standalone GitHub cards but keeps linked sessions', () => {
+  const source = app.slice(app.indexOf('  function filterGhIssues('), app.indexOf('  function renderKanbanSidebar('));
+  const filter = vm.runInNewContext(source + '\nfilterGhIssues');
+  const linked = {id: 'session', issue_number: 12, linked_issue: 12};
+  assert.deepEqual(filter([linked, {source: 'github'}, {source: 'github_pr'},
+    {source: 'backlog', backlog_type: 'github'}, {id: 'backlog-issue-12'}]), [linked]);
 });
