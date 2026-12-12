@@ -115,7 +115,7 @@ def sticky(row, *, stamp=None):
     # history. Unknown timestamps cannot safely be classified as old.
     return bool(row.get('pinned') or row.get('is_live')
                 or not (activity(row) if stamp is None else stamp)
-                or (row.get('engine') or row.get('source') or '').lower() == 'hermes')
+                or (row.get('engine') or row.get('source') or '').lower() in ('hermes', 'eve'))
 
 
 def hot_rows(rows, now=None):
@@ -1390,9 +1390,14 @@ def renew_sidebar_history_after_full_response(projection):
     _SIDEBAR_HISTORY_READER.renew_after_full_response(projection)
 
 
+# Older snapshots persisted EVE with sticky=0. Recover those rows through
+# the (variant, identity) index without reading the cold transcript bodies.
 _HOT_ROWS_CTE = """WITH RECURSIVE selected(rowid,sid,parent,position) AS (
     SELECT rowid,sid,parent,position FROM rows
     WHERE variant=? AND (activity>=? OR sticky=1)
+    UNION
+    SELECT rowid,sid,parent,position FROM rows
+    WHERE variant=? AND identity >= '["eve",' AND identity < '["eve"-' AND sticky=0
     UNION
     SELECT r.rowid,r.sid,r.parent,r.position
     FROM selected s CROSS JOIN rows r INDEXED BY rows_sid
@@ -1421,7 +1426,7 @@ def _publish_sidebar_pages(con, key, stamp, version, project, *,
 
 def _hot_params(key, now=None):
     cutoff = (time.time() if now is None else now) - HOT_SECONDS
-    return key, cutoff, key
+    return key, cutoff, key, key
 
 
 class HotRows(list):

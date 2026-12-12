@@ -1022,3 +1022,16 @@ def test_stalled_sidebar_inventory_batches_the_same_ordered_cut(monkeypatch, par
 
         assert store._sidebar_history_inventory(con, 'base', len(rows)) == tuple(rows)
         assert batches == [tuple(rows[offset:]) if parent == 'parent' else None]
+
+
+def test_old_eve_chats_survive_hot_reads_including_before_sticky_migration(tmp_path):
+    target = tmp_path / 'archive.json'
+    original = data()
+    rows = original['entries']['base']['conversations']
+    rows.append({'engine': 'eve', 'source': 'eve', 'session_id': 'chat', 'mtime': NOW - 30 * 86400})
+    assert store.hot_rows(rows, now=NOW)[-1]['session_id'] == 'chat'
+    store.save(target, original, complete=True)
+    with sqlite3.connect(store.database_path(target)) as db:
+        db.execute("UPDATE rows SET sticky=0 WHERE sid='chat'")
+    hot = store.load(target, hot=True, now=NOW)
+    assert [r['session_id'] for r in hot['entries']['base']['conversations']] == ['recent', 'parent', 'pinned', 'chat']
