@@ -1,5 +1,6 @@
 """Tests for ccc_server/ship_graph.py: commit/ticket graph and shipped answers."""
 
+import fcntl
 import json
 import os
 import sqlite3
@@ -989,19 +990,19 @@ def test_check_and_fetch_origin_skips_fetch_when_already_current(mock_graph_env,
     subprocess.run(["git", "-C", str(env["repo_dir"]), "fetch", "origin"], check=True, capture_output=True)
 
     calls = []
-    real_run = subprocess.run
+    real_run = ship_graph._run_origin_git
 
-    def spy_run(args, **kwargs):
-        calls.append(args)
-        return real_run(args, **kwargs)
+    def spy_run(repo_path, args, timeout):
+        calls.append(args[0])
+        return real_run(repo_path, args, timeout)
 
-    monkeypatch.setattr(ship_graph.subprocess, "run", spy_run)
+    monkeypatch.setattr(ship_graph, "_run_origin_git", spy_run)
     result = ship_graph._check_and_fetch_origin(str(env["repo_dir"]))
     assert result is not None
     origin_ref, origin_head_sha, fetched_at = result
     assert origin_ref == "origin/main"
     assert origin_head_sha == env["commit_sha"]
-    assert not any("fetch" in c for c in calls)
+    assert calls == ["ls-remote"]
 
 
 def test_check_and_fetch_origin_fetches_when_origin_moved(mock_graph_env, tmp_path):
@@ -1027,6 +1028,118 @@ def test_check_and_fetch_origin_fetches_when_origin_moved(mock_graph_env, tmp_pa
     assert ship_graph._get_origin_head_fast(str(env["repo_dir"]), "main") == origin_head_sha
 
 
+@pytest.mark.parametrize("default", ["main", "release/stable"])
+def test_freshness_tick_updates_only_default_ref_in_narrow_clone(mock_graph_env, tmp_path, monkeypatch, default):
+    repo = mock_graph_env["repo_dir"]
+    bare = _add_origin_remote(repo, tmp_path)
+
+    def git(cwd, *args):
+        return subprocess.check_output(["git", "-C", str(cwd), *args], text=True).strip()
+
+    git(repo, "push", "--quiet", "origin", "HEAD:refs/heads/next")
+    clone = tmp_path / "narrow"
+    git(tmp_path, "clone", "--quiet", "--single-branch", "--branch", "next", str(bare), str(clone))
+    git(repo, "commit", "--quiet", "--allow-empty", "-m", "feat: release only")
+    git(repo, "push", "--quiet", "origin", f"HEAD:refs/heads/{default}")
+    git(bare, "symbolic-ref", "HEAD", f"refs/heads/{default}")
+    released = git(repo, "rev-parse", "HEAD")
+    original_head = git(clone, "rev-parse", "HEAD")
+    initial_refs = set(git(clone, "for-each-ref", "--format=%(refname) %(objectname)").splitlines())
+    if default != "main":
+        git(clone, "config", "--add", "remote.origin.fetch", f"+refs/heads/{default}:refs/heads/mapped")
+        git(clone, "config", "fetch.prune", "true")
+
+    repo_path = str(clone)
+    roots = {"narrow": repo_path}
+    monkeypatch.setattr(ship_graph, "discover_repo_roots", lambda: roots)
+    conn = ship_graph._get_connection()
+    ship_graph._init_db(conn)
+    ship_graph._sync_git_repos(conn, roots, days=45)
+    conn.execute("UPDATE repos SET fetched_at = ?", (time.time(),))
+    conn.commit()
+    assert ship_graph._origin_freshness_info(repo_path) is None  # Legacy empty check.
+    assert ship_graph._origin_freshness_tick(conn) == 1
+    info = ship_graph._origin_freshness_info(repo_path)
+    assert info["origin_ref"] == f"origin/{default}"
+    tracking = f"refs/remotes/origin/{default}"
+    assert git(clone, "rev-parse", tracking) == released
+    assert git(clone, "rev-parse", "HEAD") == original_head
+    refs = set(git(clone, "for-each-ref", "--format=%(refname) %(objectname)").splitlines())
+    assert refs == initial_refs | {f"{tracking} {released}"}
+    assert not (clone / ".git" / "FETCH_HEAD").exists()
+    assert ship_graph._origin_freshness_tick(conn) == 0
+
+    # Recording the remote check must leave commits from the new tip to index.
+    ship_graph._sync_git_repos(conn, roots, days=45)
+    assert conn.execute("SELECT on_main FROM commits WHERE hash = ?", (released,)).fetchone() == (1,)
+
+
+@pytest.mark.parametrize("failure", ["bad advertisement", "failed fetch", "unchanged destination"])
+def test_failed_refresh_backs_off_without_advancing_freshness(mock_graph_env, monkeypatch, failure):
+    repo_path = str(mock_graph_env["repo_dir"])
+    roots = {"test-repo": repo_path}
+    conn = ship_graph._get_connection()
+    ship_graph._init_db(conn)
+    ship_graph._sync_git_repos(conn, roots, days=45)
+    legacy_timestamp = time.time()
+    conn.execute("UPDATE repos SET fetched_at = ?", (legacy_timestamp,))
+    conn.commit()
+
+    checked = "a" * 40
+    advertised = f"ref: refs/heads/main\tHEAD\n{checked}\tHEAD"
+    calls = []
+
+    def run_git(repo_path, args, timeout):
+        calls.append(args[0])
+        if args[0] == "ls-remote":
+            return "" if failure == "bad advertisement" else advertised
+        return None if failure == "failed fetch" else ""
+
+    monkeypatch.setattr(ship_graph, "_run_origin_git", run_git)
+    assert ship_graph._origin_freshness_tick(conn) == 1
+    fetched_at, checked_sha, retry_at = conn.execute(
+        "SELECT fetched_at, checked_origin_sha, origin_retry_at FROM repos WHERE path = ?", (repo_path,),
+    ).fetchone()
+    assert fetched_at == legacy_timestamp
+    assert checked_sha == ""
+    assert retry_at > legacy_timestamp + 60
+    assert ship_graph._origin_freshness_info(repo_path) is None
+    assert ship_graph._origin_freshness_tick(conn) == 0
+    assert calls == (["ls-remote"] if failure == "bad advertisement" else ["ls-remote", "fetch"])
+
+    monkeypatch.setattr(ship_graph, "_get_origin_head_fast", lambda path, branch: checked)
+    monkeypatch.setattr(ship_graph.time, "time", lambda: retry_at + 1)
+    monkeypatch.setattr(ship_graph, "_run_origin_git", lambda *args: advertised)
+    assert ship_graph._origin_freshness_tick(conn) == 1
+    assert conn.execute("SELECT fetched_at, checked_origin_sha, origin_retry_at FROM repos").fetchone() == (
+        retry_at + 1, checked, 0,
+    )
+
+
+def test_origin_git_timeout_stops_transport_child(tmp_path, monkeypatch):
+    fake_git = tmp_path / "git"
+    lock = tmp_path / "transport.lock"
+    fake_git.write_text(
+        "#!/usr/bin/env python3\n"
+        "import fcntl, os, signal, time\n"
+        "if os.fork() == 0:\n"
+        "    signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+        "    with open(os.environ['TRANSPORT_LOCK'], 'w') as lock:\n"
+        "        fcntl.flock(lock, fcntl.LOCK_EX)\n"
+        "        time.sleep(10)\n"
+        "    os._exit(0)\n"
+        "os.wait()\n",
+        encoding="utf-8",
+    )
+    fake_git.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path), prepend=os.pathsep)
+    monkeypatch.setenv("TRANSPORT_LOCK", str(lock))
+
+    assert ship_graph._run_origin_git(str(tmp_path), ["fetch"], timeout=2) is None
+    with lock.open() as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
 def test_repo_is_active_reflects_recent_commit_ts(mock_graph_env):
     env = mock_graph_env
     ship_graph.is_shipped("biometric webauthn login")  # populate commits table
@@ -1046,7 +1159,8 @@ def test_repo_due_for_freshness_check_uses_active_vs_idle_window(mock_graph_env)
     # Never checked -- always due regardless of activity.
     assert ship_graph._repo_due_for_freshness_check(conn, "test-repo", repo_path, now) is True
 
-    conn.execute("UPDATE repos SET fetched_at = ? WHERE path = ?", (now - 60, repo_path))
+    conn.execute("UPDATE repos SET fetched_at = ?, checked_origin_sha = ? WHERE path = ?",
+                 (now - 60, env["commit_sha"], repo_path))
     conn.commit()
     # Active repo (recent commit), checked 1 min ago: not due (window=15min).
     assert ship_graph._repo_due_for_freshness_check(conn, "test-repo", repo_path, now) is False
@@ -1066,14 +1180,14 @@ def test_origin_freshness_tick_persists_result_and_skips_when_not_due(mock_graph
     fetched_now = time.time()
     monkeypatch.setattr(
         ship_graph, "_check_and_fetch_origin",
-        lambda p: ("origin/main", "deadbeef", fetched_now),
+        lambda p: ("origin/main", env["commit_sha"], fetched_now),
     )
     checked = ship_graph._origin_freshness_tick(conn)
     assert checked == 1
     row = conn.execute(
-        "SELECT origin_ref, origin_head_sha, fetched_at FROM repos WHERE path = ?", (repo_path,)
+        "SELECT origin_ref, checked_origin_sha, fetched_at FROM repos WHERE path = ?", (repo_path,)
     ).fetchone()
-    assert row == ("origin/main", "deadbeef", fetched_now)
+    assert row == ("origin/main", env["commit_sha"], fetched_now)
 
     # Freshly checked -- a second tick should find nothing due.
     calls = []
@@ -1092,8 +1206,8 @@ def test_is_shipped_reports_origin_freshness_when_known(mock_graph_env, tmp_path
     repo_path = ship_graph.discover_repo_roots()["test-repo"]
     conn = ship_graph._get_connection()
     conn.execute(
-        "UPDATE repos SET origin_ref = 'origin/main', fetched_at = ? WHERE path = ?",
-        (time.time() - 90, repo_path),
+        "UPDATE repos SET origin_ref = 'origin/main', fetched_at = ?, checked_origin_sha = ? WHERE path = ?",
+        (time.time() - 90, env["commit_sha"], repo_path),
     )
     conn.commit()
 
@@ -1193,7 +1307,8 @@ def test_evidence_state_local_only_when_fresh_and_unpushed(mock_graph_env, tmp_p
     repo_path = ship_graph.discover_repo_roots()["test-repo"]
     conn = ship_graph._get_connection()
     conn.execute(
-        "UPDATE repos SET fetched_at = ? WHERE path = ?", (time.time(), repo_path),
+        "UPDATE repos SET fetched_at = ?, checked_origin_sha = ? WHERE path = ?",
+        (time.time(), env["commit_sha"], repo_path),
     )
     conn.commit()
 

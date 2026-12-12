@@ -26,6 +26,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import signal
 import sqlite3
 from ccc_server.dbutil import ConnCloser as _ConnCloser
 import subprocess
@@ -618,7 +619,9 @@ def _init_db(conn: sqlite3.Connection) -> None:
             indexed_at REAL,
             origin_ref TEXT DEFAULT '',
             origin_head_sha TEXT DEFAULT '',
-            fetched_at REAL DEFAULT 0
+            fetched_at REAL DEFAULT 0,
+            checked_origin_sha TEXT DEFAULT '',
+            origin_retry_at REAL DEFAULT 0
         );
 
         CREATE TABLE IF NOT EXISTS commits (
@@ -724,13 +727,21 @@ def _init_db(conn: sqlite3.Connection) -> None:
     if "on_main" not in cols:
         conn.execute("ALTER TABLE commits ADD COLUMN on_main INTEGER DEFAULT 0")
 
+    repo_columns = {
+        "origin_ref": "TEXT DEFAULT ''",
+        "origin_head_sha": "TEXT DEFAULT ''",
+        "fetched_at": "REAL DEFAULT 0",
+        "checked_origin_sha": "TEXT DEFAULT ''",
+        "origin_retry_at": "REAL DEFAULT 0",
+    }
     repo_cols = {r[1] for r in conn.execute("PRAGMA table_info(repos)")}
-    if "origin_ref" not in repo_cols:
-        conn.execute("ALTER TABLE repos ADD COLUMN origin_ref TEXT DEFAULT ''")
-    if "origin_head_sha" not in repo_cols:
-        conn.execute("ALTER TABLE repos ADD COLUMN origin_head_sha TEXT DEFAULT ''")
-    if "fetched_at" not in repo_cols:
-        conn.execute("ALTER TABLE repos ADD COLUMN fetched_at REAL DEFAULT 0")
+    if repo_columns.keys() - repo_cols:
+        with conn:
+            # The indexer and freshness thread can both see the old schema at startup.
+            conn.execute("BEGIN IMMEDIATE")
+            repo_cols = {r[1] for r in conn.execute("PRAGMA table_info(repos)")}
+            for name in repo_columns.keys() - repo_cols:
+                conn.execute(f"ALTER TABLE repos ADD COLUMN {name} {repo_columns[name]}")
 
     sm_cols = {r[1] for r in conn.execute("PRAGMA table_info(session_meta)")}
     if "continuation_origin" not in sm_cols:
@@ -814,32 +825,35 @@ def _cleanup_duplicate_commit_mentions(conn: sqlite3.Connection) -> None:
 
 
 def _sync_git_repos(conn: sqlite3.Connection, roots: dict[str, str], days: float) -> None:
-    cur = conn.execute("SELECT path, head_sha, origin_head_sha FROM repos")
-    have = {r[0]: (r[1], r[2]) for r in cur.fetchall()}
+    cur = conn.execute("SELECT path, head_sha, origin_head_sha, origin_ref, checked_origin_sha FROM repos")
+    have = {path: (head, origin_head, ref if checked else "")
+            for path, head, origin_head, ref, checked in cur}
 
     for repo_name, repo_path in roots.items():
         current_head = _get_repo_head_fast(repo_path)
         if not current_head:
             continue
-        default_branch = _default_branch_name_fast(repo_path)
+        indexed_head, indexed_origin_head, checked_ref = have.get(repo_path, ("", "", ""))
+        default_branch = checked_ref.removeprefix("origin/") or _default_branch_name_fast(repo_path)
         current_origin_head = _get_origin_head_fast(repo_path, default_branch)
-        if have.get(repo_path) == (current_head, current_origin_head):
+        if (indexed_head, indexed_origin_head) == (current_head, current_origin_head):
             continue
 
         # HEAD changed or new repo: batch git log once
         main_hashes: set[str] = set()
-        main_ref = None
-        for ref in ("origin/main", "main", "origin/master", "master"):
-            try:
-                vr = subprocess.run(
-                    ["git", "-C", repo_path, "rev-parse", "--verify", "--quiet", ref],
-                    capture_output=True, text=True, timeout=10,
-                )
-                if vr.returncode == 0 and vr.stdout.strip():
-                    main_ref = ref
-                    break
-            except Exception:
-                continue
+        main_ref = current_origin_head
+        if not main_ref:
+            for ref in ("main", "master"):
+                try:
+                    vr = subprocess.run(
+                        ["git", "-C", repo_path, "rev-parse", "--verify", "--quiet", ref],
+                        capture_output=True, text=True, timeout=10,
+                    )
+                    if vr.returncode == 0 and vr.stdout.strip():
+                        main_ref = ref
+                        break
+                except Exception:
+                    continue
         if main_ref:
             rl_args = ["git", "-C", repo_path, "rev-list", main_ref]
             if days > 0:
@@ -856,6 +870,8 @@ def _sync_git_repos(conn: sqlite3.Connection, roots: dict[str, str], days: float
         # that already shipped, and `ccc shipped` says NOT FOUND for them.
         # One for-each-ref call also sees packed refs, unlike a loose-file stat.
         branches = ["HEAD"]
+        if current_origin_head:
+            branches.append(current_origin_head)
         try:
             fr = subprocess.run(
                 ["git", "-C", repo_path, "for-each-ref", "--format=%(refname:short)",
@@ -937,7 +953,6 @@ def _sync_git_repos(conn: sqlite3.Connection, roots: dict[str, str], days: float
                     name=excluded.name,
                     head_sha=excluded.head_sha,
                     indexed_at=excluded.indexed_at,
-                    origin_ref=excluded.origin_ref,
                     origin_head_sha=excluded.origin_head_sha
                 """,
                 (repo_path, repo_name, current_head, time.time(),
@@ -1567,6 +1582,8 @@ _ORIGIN_FRESHNESS_ACTIVE_WINDOW_S = 15 * 60
 _ORIGIN_FRESHNESS_IDLE_WINDOW_S = 24 * 60 * 60
 _ORIGIN_FRESHNESS_ACTIVITY_DAYS = 30
 _ORIGIN_FRESHNESS_MAX_WORKERS = 4
+_ORIGIN_RETRY_DELAY_S = 15 * 60
+_ORIGIN_SHA_RE = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})")
 
 
 def _repo_is_active(conn: sqlite3.Connection, repo_name: str, now: float) -> bool:
@@ -1580,45 +1597,84 @@ def _repo_is_active(conn: sqlite3.Connection, repo_name: str, now: float) -> boo
 
 
 def _repo_due_for_freshness_check(conn: sqlite3.Connection, repo_name: str, repo_path: str, now: float) -> bool:
-    row = conn.execute("SELECT fetched_at FROM repos WHERE path = ?", (repo_path,)).fetchone()
-    fetched_at = row[0] if row and row[0] else 0.0
+    row = conn.execute(
+        "SELECT fetched_at, checked_origin_sha, origin_retry_at FROM repos WHERE path = ?",
+        (repo_path,),
+    ).fetchone()
+    if row is None:
+        return False  # The indexer will add the row before a result can be saved.
+    fetched_at, checked_sha, retry_at = row
+    if now < retry_at:
+        return False
+    if not checked_sha:
+        return True  # Legacy timestamps may have been written after an unsuccessful fetch.
     window = _ORIGIN_FRESHNESS_ACTIVE_WINDOW_S if _repo_is_active(conn, repo_name, now) else _ORIGIN_FRESHNESS_IDLE_WINDOW_S
     return (now - fetched_at) >= window
 
 
-def _check_and_fetch_origin(repo_path: str) -> tuple[str, str, float] | None:
-    """`ls-remote` first so an unchanged remote costs one small round trip
-    and no fetch; only `git fetch` when origin actually moved. Runs on a
-    worker thread -- no sqlite access here, the caller persists the result.
-    Returns (origin_ref, origin_head_sha, fetched_at), or None on failure."""
-    default_branch = _default_branch_name_fast(repo_path)
-    if not default_branch:
-        return None
+def _run_origin_git(repo_path: str, args: list[str], timeout: float) -> str | None:
+    """Bound the transport and its helper processes as a group."""
     try:
-        lr = subprocess.run(
-            ["git", "-C", repo_path, "ls-remote", "origin", f"refs/heads/{default_branch}"],
-            capture_output=True, text=True, timeout=10,
-        )
-        remote_sha = lr.stdout.split()[0] if lr.returncode == 0 and lr.stdout.strip() else ""
-    except Exception:
-        remote_sha = ""
-
-    now = time.time()
-    local_origin_sha = _get_origin_head_fast(repo_path, default_branch)
-    if remote_sha and remote_sha == local_origin_sha:
-        return (f"origin/{default_branch}", local_origin_sha, now)
-
-    try:
-        subprocess.run(
-            ["git", "-C", repo_path, "fetch", "--quiet", "--no-tags",
-             "--no-write-fetch-head", "origin", default_branch],
-            capture_output=True, timeout=30,
-        )
-    except Exception:
+        with subprocess.Popen(
+            ["git", "-C", repo_path, *args], stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            errors="replace", start_new_session=True,
+            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+        ) as proc:
+            try:
+                stdout, _ = proc.communicate(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                try:
+                    # Give Git a chance to remove temporary packs and lockfiles.
+                    os.killpg(proc.pid, signal.SIGTERM)
+                    proc.communicate(timeout=1)
+                except (ProcessLookupError, subprocess.TimeoutExpired):
+                    pass
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                    proc.communicate(timeout=1)
+                except (ProcessLookupError, subprocess.TimeoutExpired):
+                    pass
+                return None
+            return stdout if proc.returncode == 0 else None
+    except OSError:
         return None
 
-    new_origin_sha = _get_origin_head_fast(repo_path, default_branch)
-    return (f"origin/{default_branch}", new_origin_sha, now)
+
+def _check_and_fetch_origin(
+    repo_path: str, *, probe_timeout: float = 10, fetch_timeout: float = 30,
+) -> tuple[str, str, float] | None:
+    """Return the verified tracking ref, SHA and observation time on success."""
+    advertised = _run_origin_git(repo_path, ["ls-remote", "--symref", "origin", "HEAD"], probe_timeout)
+    if not advertised:
+        return None
+    remote_ref = ""
+    remote_sha = ""
+    for line in advertised.splitlines():
+        value, separator, ref = line.partition("\t")
+        if separator and ref == "HEAD":
+            if value.startswith("ref: refs/heads/"):
+                remote_ref = value.removeprefix("ref: ")
+            elif _ORIGIN_SHA_RE.fullmatch(value):
+                remote_sha = value
+    if not remote_ref or not remote_sha:
+        return None
+
+    default_branch = remote_ref.removeprefix("refs/heads/")
+    if ".." in default_branch or any(not part or part == "." for part in default_branch.split("/")):
+        return None
+    tracking_ref = f"origin/{default_branch}"
+    if _get_origin_head_fast(repo_path, default_branch) != remote_sha:
+        # An explicit refmap prevents a narrow or custom origin refspec from
+        # skipping the destination or opportunistically updating another ref.
+        fetched = _run_origin_git(repo_path, [
+            "fetch", "--quiet", "--no-tags", "--no-write-fetch-head",
+            "--no-prune", "--no-recurse-submodules", "--no-auto-maintenance", "--refmap=",
+            "origin", f"+{remote_ref}:refs/remotes/{tracking_ref}",
+        ], fetch_timeout)
+        if fetched is None or _get_origin_head_fast(repo_path, default_branch) != remote_sha:
+            return None
+    return tracking_ref, remote_sha, time.time()
 
 
 def _origin_freshness_tick(conn: sqlite3.Connection) -> int:
@@ -1633,14 +1689,19 @@ def _origin_freshness_tick(conn: sqlite3.Connection) -> int:
         return 0
     with ThreadPoolExecutor(max_workers=_ORIGIN_FRESHNESS_MAX_WORKERS) as pool:
         results = list(pool.map(lambda nr: _check_and_fetch_origin(nr[1]), due))
+    retry_at = time.time() + _ORIGIN_RETRY_DELAY_S
     with conn:
+        # The indexer's origin_head_sha is advanced only after it scans commits.
         for (_name, path), result in zip(due, results):
             if result is None:
+                conn.execute("UPDATE repos SET origin_retry_at = ? WHERE path = ?",
+                             (retry_at, path))
                 continue
-            origin_ref, origin_head_sha, fetched_at = result
+            origin_ref, checked_origin_sha, fetched_at = result
             conn.execute(
-                "UPDATE repos SET origin_ref = ?, origin_head_sha = ?, fetched_at = ? WHERE path = ?",
-                (origin_ref, origin_head_sha, fetched_at, path),
+                """UPDATE repos SET origin_ref = ?, checked_origin_sha = ?, fetched_at = ?, origin_retry_at = 0
+                   WHERE path = ?""",
+                (origin_ref, checked_origin_sha, fetched_at, path),
             )
     return len(due)
 
@@ -1915,11 +1976,9 @@ _STALENESS_TTL = 300.0  # 5 min: bounds how often a NOT SHIPPED verdict pays for
 
 def _clone_behind_count(repo_path: str) -> int | None:
     """How many commits `origin/<default-branch>` has that our local clone
-    lacks, or None if this can't be determined. `git fetch -q` first so a
-    stale local clone (no push received in a while) doesn't read as
-    'not shipped' when it actually shipped upstream. Cached per repo_path
-    with a short TTL so a NOT SHIPPED answer doesn't pay for a fetch every
-    call."""
+    lacks, or None if this can't be determined. Compare against the
+    verified tracking ref. Cached per repo_path with a short TTL so a
+    NOT SHIPPED answer doesn't check origin on every call."""
     now = time.time()
     with _staleness_lock:
         cached = _staleness_cache.get(repo_path)
@@ -1928,22 +1987,10 @@ def _clone_behind_count(repo_path: str) -> int | None:
 
     behind: int | None = None
     try:
-        subprocess.run(
-            ["git", "-C", repo_path, "fetch", "-q", "origin"],
-            capture_output=True, timeout=8,
-        )
-        main_ref = None
-        for ref in ("origin/main", "origin/master"):
-            vr = subprocess.run(
-                ["git", "-C", repo_path, "rev-parse", "--verify", "--quiet", ref],
-                capture_output=True, text=True, timeout=5,
-            )
-            if vr.returncode == 0 and vr.stdout.strip():
-                main_ref = ref
-                break
-        if main_ref:
+        observed = _check_and_fetch_origin(repo_path, probe_timeout=4, fetch_timeout=4)
+        if observed:
             cr = subprocess.run(
-                ["git", "-C", repo_path, "rev-list", "--count", f"HEAD..{main_ref}"],
+                ["git", "-C", repo_path, "rev-list", "--count", f"HEAD..{observed[1]}"],
                 capture_output=True, text=True, timeout=5,
             )
             if cr.returncode == 0 and cr.stdout.strip().isdigit():
@@ -1962,11 +2009,15 @@ def _origin_freshness_info(repo_path: str) -> dict | None:
     by the background loop (_run_origin_freshness_loop), never by this call."""
     conn = _get_connection()
     row = conn.execute(
-        "SELECT origin_ref, fetched_at FROM repos WHERE path = ?", (repo_path,)
+        "SELECT origin_ref, fetched_at, checked_origin_sha FROM repos WHERE path = ?", (repo_path,)
     ).fetchone()
-    if not row or not row[0] or not row[1]:
+    if not row:
         return None
-    origin_ref, fetched_at = row
+    origin_ref, fetched_at, checked_sha = row
+    if not origin_ref or not fetched_at or not checked_sha:
+        return None
+    if _get_origin_head_fast(repo_path, origin_ref.removeprefix("origin/")) != checked_sha:
+        return None
     return {"origin_ref": origin_ref, "fetched_at": fetched_at, "age_s": max(0.0, time.time() - fetched_at)}
 
 
