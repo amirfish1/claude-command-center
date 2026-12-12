@@ -36056,14 +36056,28 @@ body.has-settings-modal-open #cccNotifyStack { z-index: 9998; }
 
   /* A row with a pop-out also needs room for the kebab beside the report. */
   @media (min-width: 1201px), (min-width: 701px) and (pointer: fine), (min-width: 701px) and (pointer: none) {
-    #convList#convList .conv-item .conv-main-row > .conv-row-end:has(> .conv-decision-report-btn):has(> .conv-row-popout) {
-      --row-end-width: 110px;
+    @container sidebar (width > 360px) {
+      #convList#convList .conv-item .conv-main-row > .conv-row-end:has(> .conv-decision-report-btn):has(> .conv-row-popout) {
+        --row-end-width: 110px;
+      }
+      #convList#convList .conv-item .conv-main-row.has-inline-step > .conv-row-end:has(> .conv-decision-report-btn):has(> .conv-row-popout) {
+        --row-end-width: 88px;
+      }
+      .conv-row-end:has(> .conv-decision-report-btn):has(> .conv-row-popout) .conv-row-hover-slot {
+        right: 36px;
+      }
     }
-    #convList#convList .conv-item .conv-main-row.has-inline-step > .conv-row-end:has(> .conv-decision-report-btn):has(> .conv-row-popout) {
-      --row-end-width: 88px;
-    }
-    .conv-row-end:has(> .conv-decision-report-btn):has(> .conv-row-popout) .conv-row-hover-slot {
-      right: 36px;
+    @container sidebar (max-width: 360px) {
+      .conv-row-end > :is(.conv-decision-report-btn, .conv-family-toggle) {
+        display: none;
+      }
+      #convList#convList .conv-item .conv-main-row > .conv-row-end:has(> :is(.conv-decision-report-btn, .conv-family-toggle)) {
+        padding-left: 0;
+        flex-basis: auto;
+        width: auto;
+        min-width: 0;
+        max-width: none;
+      }
     }
   }
 

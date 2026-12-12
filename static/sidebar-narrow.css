@@ -68,8 +68,7 @@
   max-width: 64px;
 }
 
-/* Rows: the title gets the width. The report button appears on hover or
-   focus, beside the row menu, instead of holding a permanent 30px slot. */
+/* Tighten title and preview text in the narrowest rows. */
 .sidebar.is-narrow #convList#convList.session-workspace .conv-item:not(.is-current-child-row) {
   padding-top: 10px !important;
   padding-bottom: 10px !important;
@@ -83,27 +82,6 @@
   font-size: 12.5px;
   line-height: 17px;
 }
-.sidebar.is-narrow #convList#convList .conv-item .conv-main-row > .conv-row-end:has(> .conv-decision-report-btn) {
-  padding-left: 0;
-  flex-basis: auto;
-  width: auto;
-  min-width: 0;
-  max-width: none;
-}
-.sidebar.is-narrow #convList .conv-row-end > .conv-decision-report-btn {
-  left: auto;
-  right: 22px;
-  opacity: 0;
-  pointer-events: none;
-  background: var(--surface-2);
-}
-.sidebar.is-narrow #convList .conv-item:hover .conv-row-end > .conv-decision-report-btn,
-.sidebar.is-narrow #convList .conv-row-end > .conv-decision-report-btn:focus-visible,
-.sidebar.is-narrow #convList .conv-row-end > .conv-decision-report-btn[aria-expanded="true"] {
-  opacity: 1;
-  pointer-events: auto;
-}
-
 /* Footer: the status pill shrinks with an ellipsis; tools show icons only
    (each keeps its title and accessible name). */
 .sidebar.is-narrow .sidebar-footer { min-width: 0; }
@@ -144,11 +122,5 @@
   margin: 0;
   z-index: 6;
 }
-.sidebar.is-narrow #convList#convList .conv-item .conv-main-row:has(.conv-row-end > .conv-family-toggle) > .conv-title,
-.sidebar.is-narrow #convList#convList .conv-item .conv-main-row:has(.conv-row-end > .conv-family-toggle) > .conv-title-stack {
-  padding-inline-end: 44px;
-}
-.sidebar.is-narrow #convList .conv-row-end > .conv-family-toggle { margin-inline-end: 22px; }
-.sidebar.is-narrow #convList .conv-row-end:has(> .conv-family-toggle) > .conv-decision-report-btn { right: 44px; }
 .sidebar.is-narrow #convList#convList .conv-item > .conv-worker-no-tickets,
 .sidebar.is-narrow #convList#convList .conv-item > .conv-worker-history { display: none; }

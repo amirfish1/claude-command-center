@@ -3,6 +3,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const puppeteer = require('../require-puppeteer.js');
+const { findChromePath } = require('../puppeteer-browser-config.js');
 
 const root = path.join(__dirname, '..');
 const api = require('../static/sidebar-narrow.js');
@@ -41,11 +43,60 @@ test('the usage strip keeps the shared one-line status when narrow', () => {
   assert.doesNotMatch(css, /headroom-bars|hb-/);
 });
 
-test('narrow rows omit metadata and keep the inline family control', () => {
+test('narrow rows omit metadata and overlay their row menu', () => {
   for (const cls of ['conv-idea-avatar', 'conv-auto-switch', 'conv-meta-col', 'conv-pct-badge',
     'conv-quick-action-slot', 'conv-attn-chip', 'conv-signal']) {
     assert.match(css, new RegExp('\\.' + cls + '\\b'), cls);
   }
-  assert.match(css, /\.conv-row-end > \.conv-family-toggle/);
   assert.match(css, /\.conv-main-row > \.conv-row-end \{\s*position: absolute;/);
+});
+
+test('compact desktop rows give the inline report and history space back to the title', async () => {
+  const browser = await puppeteer.launch({ executablePath: findChromePath(), args: ['--no-sandbox'] });
+  try {
+    const page = await browser.newPage();
+    await page.setViewport({ width: 1280, height: 800 });
+    const appCss = fs.readFileSync(path.join(root, 'static/app.css'), 'utf8');
+    await page.setContent(`<style>${appCss}\n${css}</style>
+      <aside class="sidebar"><div id="convList" class="session-workspace">
+        <div class="conv-item"><div class="conv-title-row">
+          <div class="conv-main-row has-inline-step">
+            <div class="conv-title">Review recent changes to the session list</div>
+            <div class="conv-outcome is-inline"><span class="conv-outcome-step">Ready for review</span></div>
+            <span class="conv-pct-badge">56%</span>
+            <div class="conv-row-end">
+              <button class="conv-family-toggle" aria-label="Session history"></button>
+              <button class="conv-decision-report-btn" aria-label="Report row decision"></button>
+              <span class="conv-rel">8m</span>
+            </div>
+          </div>
+        </div></div>
+      </div></aside>`);
+    await page.addScriptTag({ path: path.join(root, 'static/sidebar-narrow.js') });
+
+    async function measure(width) {
+      await page.$eval('.sidebar', (el, value) => { el.style.width = `${value}px`; }, width);
+      await page.waitForFunction(narrow => document.querySelector('.sidebar').classList.contains('is-narrow') === narrow, {}, width < 320);
+      await page.hover('.conv-item');
+      return page.$eval('.conv-main-row', row => ({
+        titleWidth: row.querySelector('.conv-title').getBoundingClientRect().width,
+        report: row.querySelector('.conv-decision-report-btn').checkVisibility(),
+        history: row.querySelector('.conv-family-toggle').checkVisibility(),
+      }));
+    }
+
+    const wide = await measure(380);
+    assert.equal(wide.report, true);
+    assert.equal(wide.history, true);
+    const compact = await measure(355);
+    assert.equal(compact.report, false);
+    assert.equal(compact.history, false);
+    assert.ok(compact.titleWidth > wide.titleWidth);
+    const narrow = await measure(319);
+    assert.equal(narrow.report, false);
+    assert.equal(narrow.history, false);
+    assert.deepEqual(await measure(380), wide, 'widening restores the inline controls');
+  } finally {
+    await browser.close();
+  }
 });
