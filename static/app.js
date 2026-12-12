@@ -9836,9 +9836,11 @@
   // Keep the wired search field, revealing it on demand on phones.
   const $sidebarSearchBtn = document.getElementById('sidebarSearchBtn');
   const $sidebarSearchRow = $sidebarSearchBtn?.closest('.new-session-primary-row');
-  function setSidebarSearchOpen(open) {
+  function setSidebarSearchOpen(open, { moveFocus = true } = {}) {
     $sidebarSearchRow?.classList.toggle('is-search-open', open);
+    document.body.classList.toggle('has-sidebar-search-open', open && !!$sidebarSearchRow);
     $sidebarSearchBtn?.setAttribute('aria-expanded', String(open));
+    if (!moveFocus) return;
     if (open) $convSearch?.focus();
     else $sidebarSearchBtn?.focus();
   }
@@ -55188,8 +55190,7 @@
     }
     setConvListCollapsed(false, { persist: false });
     if (isMobile()) mobileShowMain(false);
-    $sidebarSearchRow?.classList.add('is-search-open');
-    $sidebarSearchBtn?.setAttribute('aria-expanded', 'true');
+    setSidebarSearchOpen(true, { moveFocus: false });
     const query = early.value;
     $convSearch.value = query;
     $sidebarSearchBtn?.classList.toggle('is-filtering', !!query.trim());

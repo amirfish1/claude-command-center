@@ -34,7 +34,10 @@ body {display:block;padding:0} .sidebar {width:100%;height:var(--app-vh, 100dvh)
 <nav id="mobileBottomNav" class="mobile-bottom-nav" aria-label="Main"><button class="mobile-nav-btn">All</button></nav>
 <script>
 document.querySelector('#sidebarNewBtn').onclick=()=>window.newClicks=(window.newClicks||0)+1;
-document.querySelector('#sidebarSearchBtn').onclick=(event) => event.currentTarget.parentElement.classList.add('is-search-open');
+document.querySelector('#sidebarSearchBtn').onclick = (event) => {
+  const open = event.currentTarget.parentElement.classList.toggle('is-search-open');
+  document.body.classList.toggle('has-sidebar-search-open', open);
+};
 </script>
 <script>${controller}</script>`;
 
@@ -183,6 +186,8 @@ document.querySelector('#sidebarSearchBtn').onclick=(event) => event.currentTarg
     await page.$eval('#convSearch', el => el.blur());
     await frame();
     assert.equal((await geometry()).row.top, rowTop);
+    await page.click('#sidebarSearchBtn');
+    assert.ok(await page.$eval('#mobileBottomNav', el => el.offsetHeight > 0));
     await page.evaluate(() => {
       document.documentElement.style.removeProperty('--app-vh');
       document.documentElement.classList.remove('ccc-software-keyboard-open');

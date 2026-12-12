@@ -35905,7 +35905,7 @@ body.has-mobile-bottom-nav .pwa-install-banner {
   /* Make room for results when the keyboard shortens the session list.
      Use the open field until the viewport grows again so tapping a result
      or the Clear button can blur the input without moving the tap target. */
-  html.ccc-software-keyboard-open body:not(.ccc-simple-mode, .mobile-show-main):has(.is-search-open > #sidebarSearchField)
+  html.ccc-software-keyboard-open body.has-sidebar-search-open:not(.ccc-simple-mode, .mobile-show-main)
     :is(.sidebar > .sidebar-header, .sidebar > .sidebar-footer, #mobileBottomNav,
         .new-session-primary-row > :not(#sidebarSearchField, #sidebarSearchBtn)) {
     display: none !important;
@@ -35913,7 +35913,7 @@ body.has-mobile-bottom-nav .pwa-install-banner {
   html.ccc-software-keyboard-open .new-session-primary-row.is-search-open > #sidebarSearchField {
     flex: 1 1 0;
   }
-  html.ccc-software-keyboard-open body:has(.is-search-open > #sidebarSearchField) #convList {
+  html.ccc-software-keyboard-open body.has-sidebar-search-open #convList {
     padding-bottom: 0;
   }
 }

@@ -111,6 +111,9 @@ if ! "$PY" -m pytest tests/test_perf_budget.py -q --tb=short; then
 fi
 echo "pre-push: perf gate passed ✓"
 
+echo "pre-push: checking dashboard selector performance…"
+"$PY" -m pytest -q --tb=short tests/test_no_body_has_selectors.py::NoBodyHasSelectorsTest::test_no_body_or_html_anchored_has
+
 echo "pre-push: running app frame gate…"
 "$PY" -m pytest -q --tb=short tests/test_smoke.py::test_framed_app_warns_when_the_page_needs_a_login
 
