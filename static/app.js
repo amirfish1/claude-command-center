@@ -43929,7 +43929,8 @@
         display_name: c.display_name || '',
         ai_title: c.ai_title || null,
         task_title: c.task_title || '',
-        explicitly_archived: c.explicitly_archived ?? c.idea_ticket?.explicitly_archived ?? false,
+        // Only ticket rows use archive membership for automatic completion.
+        explicitly_archived: c.explicitly_archived ?? c.idea_ticket?.explicitly_archived ?? (!c.idea_ticket && !!c.archived),
         name_overridden: !!c.name_overridden,
         // 🪄 marker — CCC's own auto-titler filled this row's name. Must be in
         // the allowlist or the glyph silently never renders (this shaping drops

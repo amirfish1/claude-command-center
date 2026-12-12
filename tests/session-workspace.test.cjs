@@ -122,6 +122,22 @@ test('explicit Archive has its own category and a deliberate send resumes it', (
   assert.equal(load({ sessionIsOptimisticallySending: () => true }).ticketSessionSection(item), 'active');
 });
 
+test('fresh list rows keep unticketed archives separate from finished tickets', () => {
+  const start = source.indexOf('    const shaped = rows.map(c => {');
+  const end = source.indexOf('}).map(_applyLiveOverlayToRow);', start);
+  assert.ok(start >= 0 && end > start);
+  const shape = vm.runInNewContext('(rows) => {\n' + source.slice(start, end)
+    + '}); return shaped; }', { _hashHue: () => 0 });
+  const { ticketSessionSection: section } = load();
+  const rows = shape([
+    { session_id: 'standalone', archived: true },
+    row('complete', { archived: true, idea_ticket: { closed: true, explicitly_archived: false } }),
+    row('put-away', { archived: true, idea_ticket: { closed: true, explicitly_archived: true } }),
+    { session_id: 'restored', archived: false },
+  ]);
+  assert.deepEqual(Array.from(rows, section), ['archived', 'finished', 'archived', 'active']);
+});
+
 
 test('an agent-owned pending step stays active without becoming a user decision', () => {
   const { ticketSessionSection: section } = load();
