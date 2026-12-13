@@ -18,6 +18,7 @@ test('scheduler dependencies override an old delivered answer, but cleared depen
 test('unprepared work and queue restrictions explain why workers cannot start', () => {
   assert.equal(explain({status:'open', readiness:'needs-spec'}).label, 'needs specification');
   assert.equal(explain({status:'open'}, {queue:{auto_drain:false}}).key, 'paused');
+  assert.equal(explain({status:'open'}, {queue:{auto_drain:false}}).label, 'manual');
   assert.equal(explain({status:'open'}, {queue:{desired_workers:0}}).key, 'capacity');
   assert.equal(explain({status:'open', no_auto_drain:true}).key, 'manual');
   assert.equal(explain({status:'open', run_requested:true}, {queue:{auto_drain:false}}).label, 'awaiting worker');

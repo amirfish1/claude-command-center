@@ -221,7 +221,7 @@
         return make('stage', 'neutral', 'awaiting ' + stageLabel,
           'The ticket is in the ' + stageLabel + ' stage; implementation workers must wait for that stage to complete.');
       }
-      if (q.auto_drain === false && !it.run_requested) return make('paused', 'neutral', 'automatic work paused',
+      if (q.auto_drain === false && !it.run_requested) return make('paused', 'neutral', 'manual',
         'Automatic draining is disabled for this queue. Request a run or enable automatic draining.');
       if (q.desired_workers === 0) return make('capacity', 'neutral', 'no worker slots configured',
         'This queue’s worker budget is zero. A worker slot must be configured before it can run.');
