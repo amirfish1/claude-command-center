@@ -5,7 +5,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_sidebar_rows_mark_sessions_without_transcript_content():
-    """Only real conversation rows without a first transcript message get [EMPTY].
+    """Only non-client conversation rows without a first message get [EMPTY].
 
     spawn_recent was added to the condition once rows started reaching the list
     BEFORE their engine writes a transcript (measured: row at ~4.9s, Codex
@@ -16,7 +16,7 @@ def test_sidebar_rows_mark_sessions_without_transcript_content():
     app_css = (ROOT / "static" / "app.css").read_text(encoding="utf-8")
 
     assert (
-        "const emptySessionChipHtml = (!isBacklogRow && !isGithubPrRow "
+        "const emptySessionChipHtml = (!client && !isBacklogRow && !isGithubPrRow "
         "&& !c.pending_spawn && !c.first_message && !c.spawn_recent && c.source !== 'devin' && !c.codex_cloud)"
     ) in app_js
     assert 'class="conv-empty-session-chip"' in app_js

@@ -1,6 +1,7 @@
 from tests.dashboard_source import dashboard_source
 import json
 import pathlib
+import re
 import subprocess
 
 
@@ -126,7 +127,7 @@ def test_sidebar_and_pane_header_use_shared_session_icon_renderer():
     source = dashboard_source(APP_JS)
 
     assert "function sessionEngineIconHtml(row, options)" in source
-    assert "sessionEngineIconHtml(c, { context: 'sidebar' })" in source
+    assert re.search(r"sessionEngineIconHtml\(\w+, \{ context: 'sidebar' \}\)", source)
     assert "sessionEngineIconHtml(row, { context: 'pane' })" in source
     assert "sessionIconPresentation(row, optimistic)" in source
     assert "session-activity-dot" in source

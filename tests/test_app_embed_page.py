@@ -19,6 +19,7 @@ class Assets(HTMLParser):
         self.template_depth = 0
         self.template_scripts = []
         self.ids = set()
+        self.body_classes = set()
         self.feed(html)
 
     def handle_starttag(self, tag, attributes):
@@ -30,6 +31,8 @@ class Assets(HTMLParser):
             scripts.append(attrs["src"])
         if attrs.get("id"):
             self.ids.add(attrs["id"])
+        if tag == "body":
+            self.body_classes.update(attrs.get("class", "").split())
 
     def handle_endtag(self, tag):
         if tag == "template":
@@ -66,7 +69,9 @@ def test_embed_boot_precedes_renderer_and_keeps_icon_markup_intact():
     assert '<link rel="preload" as="script" href="/static/conversation-app.js">' in html
     icon = next(line for line in SOURCE.splitlines() if 'rel="icon"' in line)
     assert icon in html
-    assert 'class="voice-call-btn-off conversation-popout ccc-app-embed"' in html
+    assert Assets(html).body_classes == Assets(SOURCE).body_classes | {
+        'conversation-popout', 'ccc-app-embed', 'voice-call-btn-off',
+    }
 
 
 def test_app_shell_keeps_navigation_and_holds_surrounding_assets():

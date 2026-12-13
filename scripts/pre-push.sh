@@ -137,6 +137,14 @@ if command -v node >/dev/null 2>&1; then
   "$PY" -m pytest -q --tb=short tests/test_conv_view_toggle.py \
     tests/test_row_actions_menu.py tests/test_session_strip_initial.py \
     tests/test_claude_spawn_latency_static.py tests/test_conv_open_budget.py
+
+  echo "pre-push: checking dashboard release contracts…"
+  "$PY" -m pytest -q --tb=no tests/test_app_embed_page.py \
+    tests/test_conversation_assets.py tests/test_empty_session_chip_static.py \
+    tests/test_phone_breakpoint_rule.py tests/test_queue_panel_layout.py \
+    tests/test_session_cost_orbit_static.py tests/test_settings_preferences.py \
+    tests/test_smoke.py::TestServerImports::test_sidebar_titles_strip_leading_pasted_image_paths \
+    tests/test_voice_mobile_button_static.py
 else
   echo "pre-push: All-order and conversation gates skipped (node not installed)"
 fi

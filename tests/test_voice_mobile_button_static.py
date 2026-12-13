@@ -1,6 +1,7 @@
 """Tests for the mobile voice call button toggle option."""
 
 from tests.dashboard_source import dashboard_source
+from tests.test_app_embed_page import Assets
 import pathlib
 import unittest
 
@@ -54,7 +55,7 @@ class TestVoiceMobileButtonStatic(unittest.TestCase):
         # The pref needs the old key explicitly on: an unset browser is hidden.
         self.assertIn("localStorage.getItem('ccc-voice-call-button') === '1';", self.app)
         self.assertIn("catch (_) { return false; }", self.app)
-        self.assertIn('<body class="voice-call-btn-off">', self.index)
+        self.assertIn('voice-call-btn-off', Assets(self.index).body_classes)
         toggle = self.index.split('id="settingsVoiceMobileToggle"', 1)[0].rsplit("<button", 1)[1]
         self.assertNotIn("is-on", toggle)
         tag = self.index.split('id="settingsVoiceMobileToggle"', 1)[1].split(">", 1)[0]
