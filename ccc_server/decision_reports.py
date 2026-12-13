@@ -164,12 +164,8 @@ def create_report(payload, *, submission_id=None):
     bundle["ticket_ref"] = item.get("ref")
     evidence_path.write_text(json.dumps(bundle, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
     if core._WT_WORKERS_AVAILABLE and core._wt_workers is not None:
-        def dispatch():
-            try:
-                core._wt_workers.dispatch_after_enqueue(QUEUE, item.get("ref") or "")
-            except Exception:
-                pass  # Ticket is durable; reconciliation can dispatch later.
-        threading.Thread(target=dispatch, name="decision-report-dispatch", daemon=True).start()
+        threading.Thread(target=core._dispatch_enqueued_ticket, args=(QUEUE, item.get("ref") or ""),
+                         name="decision-report-dispatch", daemon=True).start()
     return {"ok": True, "ref": item.get("ref"), "queue": QUEUE,
             "evidence_path": str(evidence_path), "screenshot_path": bundle["screenshot_path"],
             "screenshot_warning": bundle["screenshot_warning"] if not bundle["screenshot_path"] else ""}, 200

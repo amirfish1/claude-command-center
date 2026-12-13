@@ -1858,6 +1858,19 @@ def _wt_read_launch_failures():
         return {}
 
 
+def _dispatch_enqueued_ticket(queue, ref):
+    """Start normal dispatch using the installed WatchTower launcher."""
+    if not (_WT_WORKERS_AVAILABLE and _wt_workers is not None):
+        return
+    dispatch = getattr(_wt_workers, "dispatch_from_installed_code", None)
+    if dispatch is None:  # Compatibility with installations predating the handoff.
+        dispatch = _wt_workers.dispatch_after_enqueue
+    try:
+        dispatch(queue, ref)
+    except (OSError, subprocess.SubprocessError) as exc:
+        print(f"  [watchtower] could not dispatch {ref}: {exc}", file=sys.stderr)
+
+
 def _reconcile_once_async():
     """Nudge the reconciler off-thread after a config/drain/workers write.
 
@@ -28034,15 +28047,9 @@ def enqueue_annotation_ux_fixes_queue(
     # is degraded; the annotation POST must acknowledge its durable ticket
     # without waiting for that best-effort follow-up.
     if item and _WT_WORKERS_AVAILABLE and _wt_workers is not None:
-        def _dispatch():
-            try:
-                _wt_workers.dispatch_after_enqueue(
-                    str(item.get("project") or ""), str(item.get("ref") or ""))
-            except Exception:
-                pass
-
         threading.Thread(
-            target=_dispatch,
+            target=_dispatch_enqueued_ticket,
+            args=(str(item.get("project") or ""), str(item.get("ref") or "")),
             name="ccc-annotation-dispatch",
             daemon=True,
         ).start()
@@ -45404,13 +45411,8 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                     _q, payload, COMMAND_CENTER_STATE_DIR / "ticket-submissions.sqlite3")
                 # Confirm the durable save without waiting for reconciliation.
                 if _WT_WORKERS_AVAILABLE and _wt_workers is not None and item:
-                    def _dispatch_ticket():
-                        try:
-                            _wt_workers.dispatch_after_enqueue(
-                                str(item.get("project") or ""), str(item.get("ref") or ""))
-                        except Exception:
-                            pass
-                    threading.Thread(target=_dispatch_ticket,
+                    threading.Thread(target=_dispatch_enqueued_ticket,
+                                     args=(str(item.get("project") or ""), str(item.get("ref") or "")),
                                      name="ccc-ticket-dispatch", daemon=True).start()
                 self.send_json({"ok": True, "item": item})
             except queue_submit.PendingSubmission as e:

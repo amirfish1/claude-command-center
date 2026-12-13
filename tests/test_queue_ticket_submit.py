@@ -121,7 +121,8 @@ def test_http_confirmation_does_not_wait_for_dispatch(isolated, monkeypatch):
     began, release = threading.Event(), threading.Event()
 
     class Workers:
-        def dispatch_after_enqueue(self, *_):
+        def dispatch_from_installed_code(self, project, ref):
+            assert (project, ref) == ("DEMO", "DEMO-1")
             began.set()
             release.wait(5)
 
