@@ -42109,6 +42109,11 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
         if (_conv_reader.is_child() or not list_reader.enabled()
                 or not list_reader.foreign_token(since, _ARCHIVE_DELTA_NONCE)):
             return False
+        # All-history view tokens have no process nonce. A view minted by the
+        # dashboard (for example when the direct reader could not answer)
+        # can be validated here without a cross-process restore or full body.
+        if since in _ARCHIVE_HISTORY_STATE["views"]:
+            return False
         status = _conv_reader.status()
         port = status.get("http_port")
         if not (status.get("ready") and type(port) is int and port != self.server.server_address[1]):

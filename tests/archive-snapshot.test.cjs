@@ -635,6 +635,52 @@ for (const [windowName, wireBody] of [['all', allPackedBody], ['7d', sevenDayPac
   });
 }
 
+test('All reload validates a complete archive larger than 32 MiB', async () => {
+  const context = await browser.createBrowserContext(), page = await context.newPage();
+  try {
+    await page.evaluateOnNewDocument(() => localStorage.setItem('ccc-archive-window', 'all'));
+    await page.goto(origin, {waitUntil:'load'});
+    page.setDefaultTimeout(5000);
+    const count = 27429;
+    const size = await page.evaluate(count => {
+      const snapshot = window.__cccArchiveSnapshot;
+      const text = 'preview '.repeat(185);
+      const rows = Array.from({length:count}, (_, i) => ({
+        session_id:String(i), first_message:text + i,
+      }));
+      const body = new TextEncoder().encode(JSON.stringify([
+        [['session_id', 'first_message']], rows.map(row => [0, Object.values(row)]),
+      ])).buffer;
+      window.__cccArchiveSettled = true;
+      snapshot.save({url:snapshot.url, rows, delta:'valid', order:'a'.repeat(64)}, null, body);
+      return body.byteLength;
+    }, count);
+    assert(size > 32 * 1024 * 1024);
+    await waitForSnapshot(page, 'valid', 'last', 'all');
+    const requests = [];
+    page.on('request', request => {
+      const url = new URL(request.url());
+      if (url.pathname === '/api/conversations/list' && !url.searchParams.has('initial')) {
+        requests.push(url.searchParams.get('since'));
+      }
+    });
+    await page.reload({waitUntil:'load'});
+    const restored = await page.evaluate(async () => {
+      const snapshot = window.__cccArchiveSnapshot;
+      const saved = await snapshot.read;
+      const text = 'preview '.repeat(185);
+      return {
+        rows:saved?.rows.length,
+        exact:saved?.rows.every((row, i) => row.session_id === String(i) && row.first_message === text + i),
+        bytes:saved?.bytes,
+        status:(await snapshot.fetch)?.status,
+      };
+    });
+    assert.deepEqual(restored, {rows:count, exact:true, bytes:size, status:304});
+    assert.deepEqual(requests, ['valid']);
+  } finally {await context.close();}
+});
+
 test('a 7d boot that switches to All saves the All list so the reload validates it (CCC-744)', async () => {
   const context = await browser.createBrowserContext(), page = await context.newPage();
   try {
