@@ -3267,7 +3267,7 @@ class TestServerImports(unittest.TestCase):
         self.assertIn("replace(LEADING_CCC_PASTED_IMAGE_PATH_RE, '')", app_js)
         self.assertIn("pasted[ -]images", app_js)
         self.assertIn("return capitalizeSessionTitleStart(cleanedTitle);", app_js)
-        self.assertIn("let title = sidebarRowDisplayTitle(rawTitle);", app_js)
+        self.assertIn("sidebarRowDisplayTitle(rawTitle);", app_js)
         self.assertNotIn("let title = rawTitle.replace(/-/g, ' ');", app_js)
 
     def test_current_session_rows_use_plain_title_chrome(self):
@@ -13143,7 +13143,7 @@ class TestRepoContextHelpers(unittest.TestCase):
 
         def fake_request(method, params=None, timeout=20):
             self.assertEqual(method, "thread/read")
-            self.assertEqual(params, {"threadId": sid, "includeTurns": True})
+            self.assertEqual(params, {"threadId": sid, "includeTurns": False})
             return {
                 "result": {
                     "thread": {

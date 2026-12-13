@@ -12211,6 +12211,9 @@
   // fetched output tail; refreshed at most every 4s while a row is open.
   const _bgWaitOpen = new Set();
   const _bgWaitOut = new Map();
+  // Status polls follow focus. Keep each pane's last matching snapshot for
+  // transcript renders that arrive while the other pane is focused.
+  const _laneStatusByPane = new WeakMap();
 
   function _bgWaitPanelHtml(view, sid, w) {
     const esc = (v) => (0, sharedState.escapeHtml)(String(v || ''));
@@ -12278,8 +12281,7 @@
   function _footerPendingWaits(sid, busy) {
     if (!sid || busy) return [];
     const c = (sharedState.conversationsData || []).find(r => r && String(r.id) === sid);
-    const ls = sharedState.liveStatus;
-    if (!c || (ls && ls.forSessionId === sid && ls.sidecarInFlight)) return [];
+    if (!c) return [];
     try { if (sidebarSessionWorking(c, _applyLiveOverlayToRow(c))) return []; } catch (_) {}
     const comp = c.session_state && c.session_state.completion;
     const acts = comp && Array.isArray(comp.remaining_actions) ? comp.remaining_actions.slice() : [];
@@ -12313,29 +12315,34 @@
     const strips = view.querySelectorAll(':scope > .conv-live-lane-strip');
     for (let i = 0; i < strips.length - 1; i++) strips[i].remove();
     const existing = strips.length ? strips[strips.length - 1] : null;
-    const sid = (sharedState.currentSession && sharedState.currentSession.id) ? String(sharedState.currentSession.id) : '';
+    const paneId = view.closest('.conv-pane[data-pane-id]')?.dataset.paneId;
+    const pane = paneId && (0, sharedState.paneByPaneId)(paneId);
+    const sid = String(pane?.currentSession?.id || '');
     const rows = sid ? (sharedState.conversationsData || []).filter(c => c && !c.trashed
       && (String(c.parent_session_id || '') === sid
         || String(c.id || '').startsWith(sid + ':agent-'))
       && sidebarSessionWorking(c, _applyLiveOverlayToRow(c))) : [];
     // Background commands and Monitor watches the session still waits on
     // (server: ccc_server/background_waits.py via /api/session-status).
-    const ls = sharedState.liveStatus;
-    const lsFor = !!(sid && ls && ls.forSessionId === sid);
-    const waits = (lsFor && ls.live && Array.isArray(ls.backgroundWaits))
+    const currentStatus = sharedState.liveStatus;
+    if (sid && currentStatus?.forSessionId === sid) _laneStatusByPane.set(pane, currentStatus);
+    const paneStatus = _laneStatusByPane.get(pane);
+    const ls = sid && paneStatus?.forSessionId === sid ? paneStatus : null;
+    if (!ls && paneStatus) _laneStatusByPane.delete(pane);
+    const waits = (ls?.live && Array.isArray(ls.backgroundWaits))
       ? ls.backgroundWaits.filter(w => w && w.id) : [];
     // No live process: show the watches that died with it, so a reply that
     // says "when X happens I'll ..." isn't mistaken for something watching.
-    const stopped = (lsFor && !ls.live && Array.isArray(ls.stoppedWaits))
+    const stopped = (ls && !ls.live && Array.isArray(ls.stoppedWaits))
       ? ls.stoppedWaits.filter(w => w && w.id).map(w => Object.assign({}, w, { stopped: true })) : [];
     if (stopped.length) waits.push(...stopped);
     // Things the last reply's footer says it is waiting on (an outside reply,
     // "when #123 deploys ..."). With no background command or watch running,
     // nothing will wake the session for them, so say so.
-    const pending = _footerPendingWaits(sid, rows.length > 0);
+    const pending = _footerPendingWaits(sid, rows.length > 0 || ls?.sidecarInFlight);
     // Open WatchTower tickets it subscribed to: WatchTower messages the
     // session when they move, so these count as watched.
-    const tickets = (lsFor && Array.isArray(ls.ticketWaits)) ? ls.ticketWaits.filter(t => t && t.ref) : [];
+    const tickets = Array.isArray(ls?.ticketWaits) ? ls.ticketWaits.filter(t => t && t.ref) : [];
     const watched = waits.some(w => !w.stopped) || tickets.length > 0;
     const metadata = (status, started, percent) => {
       const measured = Number.isFinite(percent) && percent >= 0 && percent <= 100;

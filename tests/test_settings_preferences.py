@@ -26,11 +26,18 @@ def change(store, **values):
 def test_registry_matches_real_backing_keys_and_factory_defaults():
     root = Path(__file__).resolve().parents[1]
     browser = dashboard_source(root / 'static/app.js') + (root / 'static/index.html').read_text()
+    browser_profiles = (root / 'static/settings-preferences.js').read_text()
     server = (root / 'server.py').read_text()
+    # The registry still recognizes older profile records. Current browser
+    # profiles discard those list options when importing or undoing old data.
+    retired_list_options = {'chips_mode', 'separate_tabs'}
     registry = prefs.registry()
     for key, spec in registry.items():
         assert spec['portable'] is True
-        if spec['scope'] == 'browser':
+        if key in retired_list_options:
+            assert f'delete object.{key};' in browser_profiles
+            assert repr(spec['source_key']) not in browser_profiles
+        elif spec['scope'] == 'browser':
             assert repr(spec['source_key']) in browser
         else:
             assert f'"{spec["source_key"]}": 250' in server

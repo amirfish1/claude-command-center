@@ -605,7 +605,11 @@
   if (!window.indexedDB) { startRecent(); return; }
   try { if (localStorage.getItem('ccc-conv-cache') === '0') { startRecent(); return; } } catch (_) { startRecent(); return; }
   const fullUrl = url.replace('&initial=1', '');
-  const maxBytes = 32 * 1024 * 1024;
+  // The full All history layer can exceed 32 MiB after HTTP decompression.
+  // Keep a separate bound for that one saved response so its validator can
+  // prevent another full transfer on reload.
+  const snapshotByteLimit = target => (target === '/api/conversations/list?window=all&stale_ok=1' ? 64 : 32) * 1024 * 1024;
+  const maxBytes = snapshotByteLimit(fullUrl);
   const blobMinBytes = 1024 * 1024;
   const canReadBlob = typeof Blob === 'function' && typeof Blob.prototype.arrayBuffer === 'function';
   const maxPatchBytes = 1024 * 1024;
@@ -667,7 +671,7 @@
   const validHeader = (value, expectUrl = fullUrl) => {
     const age = value && Date.now() - value.at;
     return value?.url === expectUrl && Number.isFinite(age) && age >= 0 && age < 86400000
-      && value.bytes > 0 && value.bytes <= maxBytes
+      && value.bytes > 0 && value.bytes <= snapshotByteLimit(expectUrl)
       && ((typeof value.etag === 'string' && value.etag)
         || (typeof value.delta === 'string' && value.delta));
   };
@@ -792,6 +796,7 @@
       scheduled = false;
       const {value, delta, packed, anchor} = pending; pending = null;
       const saveWindow = windowOfUrl(value.url);
+      const maxSaveBytes = snapshotByteLimit(value.url);
       try {
         const db = await open();
         if (!db) return;
@@ -826,7 +831,7 @@
           }
           const rowsJson = encoded ? null : JSON.stringify(rows);
           const bytes = encoded ? encoded.byteLength : 2 * rowsJson.length;
-          if (bytes > maxBytes) return;
+          if (bytes > maxSaveBytes) return;
           // Large ArrayBuffers are cloned by IndexedDB. A Blob lets the
           // browser read those bytes asynchronously outside the transaction.
           const storage = encoded
@@ -870,7 +875,7 @@
                 : JSON.stringify({ids, changes:changedRows});
               const baseBytes = old.baseBytes || old.bytes;
               const bytes = baseBytes + 2 * patchJson.length;
-              if (bytes <= maxBytes && 2 * patchJson.length <= maxPatchBytes) {
+              if (bytes <= maxSaveBytes && 2 * patchJson.length <= maxPatchBytes) {
                 const baseAt = old.baseAt ?? old.at;
                 const baseDelta = old.baseDelta ?? old.delta;
                 store.put({...metadata, patchJson, bytes, baseBytes, baseAt, baseDelta, at}, 'header');

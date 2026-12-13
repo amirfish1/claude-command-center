@@ -281,17 +281,17 @@ class TestQueuePanelLayout(unittest.TestCase):
         self.assertIn("function _setSharedQueuePanelHost(hostName)", app_js)
         self.assertIn("function _parkSharedQueuePanelForSidebarRender()", app_js)
         self.assertIn("function _mountSharedQueuePanel()", app_js)
-        # Timing marks may sit between parking and replacing the sidebar.
-        self.assertLess(app_js.index("_parkSharedQueuePanelForSidebarRender();"),
-                        app_js.index("$convList.innerHTML = _convListHtml;"))
-        # Order matters (park, rebuild, re-mount); decorator calls may sit between.
-        self.assertRegex(
-            app_js,
-            r"\$convList\.innerHTML = _convListHtml;"
-            r"(?:(?!\$convList\.innerHTML)[\s\S]){0,500}?_convListRenderVersion\+\+;"
-            r"(?:(?!\$convList\.innerHTML)[\s\S]){0,1500}?"
-            r"_updateConvTabBarHeightVar\(\$convList\);\s+_mountSharedQueuePanel\(\);",
-        )
+        # The panel must be outside the replaced subtree until its new host exists.
+        park = app_js.index("_parkSharedQueuePanelForSidebarRender();")
+        replace_list = "$convList.innerHTML = _convListHtml;"
+        rebuild = app_js.index(replace_list)
+        mount = app_js.index("_mountSharedQueuePanel();", park)
+        self.assertLess(park, rebuild)
+        self.assertLess(rebuild, mount)
+        remount = app_js[rebuild + len(replace_list):mount]
+        self.assertNotIn("$convList.innerHTML", remount)
+        self.assertLess(remount.index("_convListRenderVersion++;"),
+                        remount.index("_updateConvTabBarHeightVar($convList);"))
         self.assertIn("if (next === 'queue' && queuePane) {", app_js)
         self.assertIn("_setSharedQueuePanelHost('rail');", app_js)
 

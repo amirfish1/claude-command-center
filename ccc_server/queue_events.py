@@ -2262,19 +2262,17 @@ def build_codex_wake_status(session_id):
                 outcome = "error"
                 outcome_detail = _codex_wake_stall_detail(stalled_for, app_transport)
 
-    # The worker publishes threads the app-server daemon stopped answering;
-    # surface that instead of an endless "resuming" spinner.
-    try:
-        from ccc_server import codex_thread_wedge
-        daemon_wedge = codex_thread_wedge.read_published(session_id)
-    except Exception:
-        daemon_wedge = None
-    if daemon_wedge and outcome is None:
+    # A shared app-server delay supersedes an earlier per-thread warning
+    # while delivery is waiting. Preserve completed and already running turns.
+    from ccc_server import codex_thread_wedge
+    daemon_wedge = codex_thread_wedge.read_published(session_id)
+    if daemon_wedge and (
+        (daemon_wedge["scope"] == "server" and not running_reached)
+        or (daemon_wedge["scope"] == "thread" and outcome is None)
+    ):
         outcome = "error"
-        outcome_detail = (
-            f"Codex app-server stopped answering this thread "
-            f"({daemon_wedge.get('timeouts')} timed-out requests); "
-            + (daemon_wedge.get("waiting") or "daemon restart pending")
+        outcome_detail = codex_thread_wedge.message(daemon_wedge) + "; " + (
+            daemon_wedge.get("waiting") or "app-server recovery pending"
         )
 
     active = bool(attempt) and outcome is None
@@ -2518,43 +2516,21 @@ def _codex_restore_or_journal_claim(claim):
 
 
 def _codex_wedge_gate(session_id):
-    """Hold delivery to a thread the app-server daemon stopped answering.
+    """Leave queued input in place while its app-server is unresponsive."""
+    from ccc_server import codex, codex_thread_wedge
 
-    Returns a refusal dict while the thread is wedged and a daemon restart is
-    not yet safe (no request is sent, so hung requests stop piling up inside
-    the daemon), or None to proceed -- including right after a restart.
-    """
-    from ccc_server import codex_thread_wedge
-
-    def turn_active():
-        lock = _core._CODEX_APP_SERVER_LOCK
-        with lock:
-            return bool(_core._codex_app_server_active_turn_fresh(time.time()))
-
-    resolved = _core._resolve_codex_bin() or {}
-    decision = codex_thread_wedge.maybe_recover(
-        session_id,
-        turn_active=turn_active,
-        codex_bin=resolved.get("bin") if resolved.get("available") else "",
-        log=lambda detail: _core._log_activity(
-            "inject", "CODEX_DAEMON_RESTART", detail,
-        ),
+    decision = codex._codex_app_server_recover_wedge(session_id)
+    if decision is None:
+        return None
+    decision.update(
+        wedged=True, action="wait", reason=decision["waiting"],
+        since=decision.get("since", decision.get("first_at")),
     )
-    if not decision.get("wedged"):
-        return None
-    if decision.get("action") == "restarted":
-        # Drop the transport bound to the old daemon; the next request
-        # reconnects to the fresh one.
-        try:
-            _core._codex_app_server_shutdown()
-        except Exception:
-            pass
-        return None
     return {
         "ok": False,
         "delivered": False,
-        "code": "codex_thread_wedged",
-        "error": "Codex app-server is not answering this thread: " + decision["reason"],
+        "code": "codex_app_server_slow" if decision["scope"] == "server" else "codex_thread_wedged",
+        "error": codex_thread_wedge.message(decision) + ": " + decision["waiting"],
         "wedge": decision,
     }
 

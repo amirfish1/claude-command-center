@@ -1,0 +1,1 @@
+- Keep “Waiting on” cards with their own session when split transcripts update in the background.

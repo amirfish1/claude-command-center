@@ -30,6 +30,7 @@ _SCRIPT = re.compile(
 _STYLE = re.compile(
     r'^\s*<link rel="stylesheet" href="/static/([^"?]+)(?:\?[^"\n]*)?"[^>]*>', re.M)
 _ALL_SCRIPTS = re.compile(r'<script\b([^>]*)>(.*?)</script\s*>', re.S | re.I)
+_BODY_CLASS = re.compile(r'(^[ \t]*<body\b[^>]*?[ \t]class=")([^"]*)("[^>]*>)', re.M)
 
 
 class _DashboardPanels(HTMLParser):
@@ -81,13 +82,14 @@ def conversation_page(html):
     panels = _DashboardPanels(html).ranges
     # A changed template must fall back to the full shared page, never remove
     # a partial tree. The composer and all its dialogs remain original markup.
+    placeholders = ""
     if len(panels) == 4:
         for start, end in sorted(panels, reverse=True):
             html = html[:start] + html[end:]
-        html = html.replace('<body class="voice-call-btn-off">',
-                            '<body class="voice-call-btn-off">'
-                            '<div id="convList" hidden></div>'
-                            '<input id="convSearch" hidden>', 1)
+        placeholders = '<div id="convList" hidden></div><input id="convSearch" hidden>'
+    html = _BODY_CLASS.sub(
+        lambda match: (match[1] + match[2] + ' conversation-popout ccc-app-embed'
+                       + match[3] + placeholders), html, count=1)
     # Start the bounded read and renderer download ahead of optional assets.
     html = html.replace('<meta charset="utf-8">', '<meta charset="utf-8">\n'
                         '<script src="/static/app-embed-boot.js"></script>\n'
@@ -123,8 +125,7 @@ def conversation_page(html):
                           '<script src="/static/{bundle}" defer></script>')
     html = bundled_assets(_STYLE, STYLES, "conversation-extensions.css",
                           '<link rel="stylesheet" href="/static/{bundle}">')
-    return html.replace('<body class="voice-call-btn-off">',
-                        '<body class="voice-call-btn-off conversation-popout ccc-app-embed">', 1)
+    return html
 
 
 def _json_element(element_id, data, *, source=None):

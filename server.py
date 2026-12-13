@@ -17553,6 +17553,7 @@ def _archive_response_cache_signature(key):
 
 
 def _archive_response_cache_put(key, conversations, signature=None):
+    """Store a full build and return its generation stamp."""
     rows = [dict(r) for r in (conversations or []) if isinstance(r, dict)]
     _put_ts = time.time()
     with _ARCHIVE_RESPONSE_CACHE_LOCK:
@@ -17572,6 +17573,7 @@ def _archive_response_cache_put(key, conversations, signature=None):
         current = _ARCHIVE_RESPONSE_CACHE.get(key)
         if saved and current and current.get("cached_at") == _put_ts:
             current["conversations"] = archive_store.hot_rows(rows)
+    return _put_ts
 
 
 def _archive_response_cache_build_get(key, *, overlay_rows=None, reuse_sidebar_history=False,
@@ -18109,6 +18111,9 @@ try:
 except ValueError:
     _ARCHIVE_SERVE_TTL = 300.0
 _archive_serve_cache = {}      # key -> {"ts", "rows", "ver"} (+ optional prebuilt body)
+# The canonical worker's latest decoded transfer and generation proofs.
+# This exchange belongs to the build lock, independently of the serve cache.
+_archive_refresh_canonical_receipt = ({}, None)
 _archive_serve_lock = threading.Lock()
 _archive_serve_refreshing = {}  # key -> start-time epoch, for in-flight background refreshes
 _archive_serve_generation = 0
@@ -18583,7 +18588,7 @@ _ARCHIVE_HOT_TRANSFER_PREFIX = "hot."
 
 
 def _archive_serve_cache_store(key, rows, generation, ts=None, *, transfer_rows=None, partial=False,
-                               hot_selected=False, hot_reuse=None, persisted_tokens=None,
+                               hot_selected=False, persisted_tokens=None,
                                prime_delta_digests=False):
     """Store rows only if no lifecycle mutation invalidated their build.
 
@@ -18657,7 +18662,6 @@ def _archive_serve_cache_store(key, rows, generation, ts=None, *, transfer_rows=
             prev["ts"] = stamp
             prev["rows"] = diff["rows"]
             prev["transfer_rows"] = transfer_rows
-            prev["hot_reuse"] = hot_reuse
             prev["partial_refresh"] = partial
             return True
         _archive_serve_version += 1
@@ -18665,7 +18669,7 @@ def _archive_serve_cache_store(key, rows, generation, ts=None, *, transfer_rows=
         # row_rev: session id -> version its row last changed (absent = at or
         # before track_since). Feeds the ?since= delta /list.
         entry = {"ts": stamp, "rows": rows, "ver": ver, "track_since": ver, "row_rev": {},
-                 "transfer_rows": transfer_rows, "partial_refresh": partial, "hot_reuse": hot_reuse}
+                 "transfer_rows": transfer_rows, "partial_refresh": partial}
         if diff is not None:
             entry["rows"] = diff["rows"]
             previous_static = prev.get("sidebar_static")
@@ -23394,6 +23398,7 @@ def _archive_compute_rows(key, cache_options, serve_generation=None, progress_st
     # CCC-142: per-phase timings, shipped back by the refresh worker.
     phases = _ARCHIVE_COMPUTE_LAST_PHASES
     phases.clear()
+    full_hydrated = False
     hot_read_options = {"reuse_hot": reuse.select} if reuse is not None else {}
     _ph = time.perf_counter()
     sig = _archive_corpus_signature()
@@ -23579,15 +23584,27 @@ def _archive_compute_rows(key, cache_options, serve_generation=None, progress_st
             if rows is None:
                 phases["tier"] = "full"
                 rows = _build_archive_conversations(**cache_options, progress_step=progress_step)
-                _archive_response_cache_put(key, rows, signature=sig)
+                built_at = _archive_response_cache_put(key, rows, signature=sig)
                 from_cache = False
+                if detached and reuse is not None:
+                    # Seed from the exact canonical generation, using the same
+                    # hydration as the next point refresh. Another publisher
+                    # can win between saving the full build and reading it.
+                    started = time.perf_counter()
+                    hot = _archive_refresh_read(key, hot=True)
+                    if hot is not None and hot["cached_at"] == built_at:
+                        seeded = reuse.seed(hot["conversations"], built_at)
+                        if seeded is not None:
+                            rows = seeded
+                            full_hydrated = True
+                    phases["full_seed_ms"] = round((time.perf_counter() - started) * 1000.0, 1)
         # Rehydration also derives transcript lineage. Persist after it so a
         # fresh detached worker reuses checked heads, including negative hits.
         _sp = time.perf_counter()
         _save_conv_meta_cache()
         phases["meta_save_ms"] = round((time.perf_counter() - _sp) * 1000.0, 1)
         phases["build_ms"] = round((time.perf_counter() - _ph) * 1000.0, 1)
-    if not from_cache:
+    if not from_cache and not full_hydrated:
         # The cache branches already ran all three stamps inside
         # _rehydrate_archive_cached_rows; the full-build branch stamps state
         # internally but not goals/WT badges. Stamping again here duplicated
@@ -23729,6 +23746,12 @@ class _ArchiveHotReuse:
         self.previous_stamp = previous_stamp
         self.expected_stamp = expected_stamp
         self.changed = set(changed_session_ids)
+
+    def seed(self, rows, stamp):
+        """Hydrate an accepted full publication and record fresh proofs."""
+        self.select(list(enumerate(map(_archive_row_sid, rows))), stamp)
+        if self.inputs is not None:
+            return self.hydrate(rows)
 
     def select(self, inventory, stamp):
         self.session_ids = {sid for _, sid in inventory}
@@ -24069,6 +24092,8 @@ def _archive_compute_rows_detached(key, cache_options, serve_generation):
     exit instead of permanently raising the daemon's RSS. The parent only
     decodes the completed row snapshot and publishes it atomically.
     """
+    global _archive_refresh_canonical_receipt
+
     # Keep ticket titles fresh in the long-lived dashboard, without making
     # every one-shot archive build synchronously fetch all remote queues.
     _wt_list_items_for_requests()
@@ -24091,9 +24116,9 @@ def _archive_compute_rows_detached(key, cache_options, serve_generation):
         encoded_options,
         output_name,
     ]
-    # Serialize variants in the parent. The lock cannot coordinate separate
-    # processes, but holding it around the one-shot worker prevents two
-    # option variants from parsing the same corpus concurrently. A bounded
+    # Serialize variants and receipt acceptance in the parent. The lock
+    # cannot coordinate separate processes, but it prevents two local
+    # variants from parsing the same corpus concurrently. A bounded
     # acquire, not `with lock:` -- the subprocess below has its own timeout,
     # but plain lock acquisition did not, so whatever wedged the lock on
     # 2026-08-04 blocked every subsequent refresh attempt forever with no
@@ -24101,36 +24126,41 @@ def _archive_compute_rows_detached(key, cache_options, serve_generation):
     # hanging silent even when it can't fix the underlying stuck holder.
     _rt0 = time.perf_counter()
     _rphase = {}
+    lock_acquired = False
     try:
-        if not _ARCHIVE_BUILD_GLOBAL_LOCK.acquire(timeout=_ARCHIVE_REFRESH_WATCHDOG_S):
+        lock_acquired = _ARCHIVE_BUILD_GLOBAL_LOCK.acquire(timeout=_ARCHIVE_REFRESH_WATCHDOG_S)
+        if not lock_acquired:
             raise RuntimeError(
                 "archive refresh worker could not acquire the build lock within "
                 f"{_ARCHIVE_REFRESH_WATCHDOG_S:.0f}s -- another refresh is stuck holding it"
             )
         _rphase["lock_wait_ms"] = round((time.perf_counter() - _rt0) * 1000.0, 1)
-        try:
-            with _archive_serve_lock:
-                previous = _archive_serve_cache.get(key) or {}
-                basis = previous.get("transfer_rows") or {}
-                hot_reuse = previous.get("hot_reuse")
-            basis_fd = os.open(basis_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            from ccc_server.codex import _codex_archive_holder_sample
-            with os.fdopen(basis_fd, "w", encoding="ascii") as handle:
-                json.dump({"rows": list(basis), "codex_holders": _codex_archive_holder_sample(),
-                           "hot_reuse": hot_reuse},
-                          handle, separators=(",", ":"))
-            completed = subprocess.run(
-                command,
-                cwd=str(CCC_ROOT),
-                env=env,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                timeout=_ARCHIVE_REFRESH_WORKER_TIMEOUT,
-            )
-        finally:
-            _ARCHIVE_BUILD_GLOBAL_LOCK.release()
+        canonical = key == _archive_response_cache_key()
+        with _archive_serve_lock:
+            previous = _archive_serve_cache.get(key) or {}
+            previous_transfer = previous.get("transfer_rows")
+        if canonical:
+            basis, hot_reuse = _archive_refresh_canonical_receipt
+        else:
+            basis, hot_reuse = previous_transfer or {}, None
+        _rphase["basis_rows"] = len(basis)
+        _rphase["basis_proofs"] = len((hot_reuse or {}).get("rows", {}))
+        basis_fd = os.open(basis_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        from ccc_server.codex import _codex_archive_holder_sample
+        with os.fdopen(basis_fd, "w", encoding="ascii") as handle:
+            json.dump({"rows": list(basis), "codex_holders": _codex_archive_holder_sample(),
+                       "hot_reuse": hot_reuse},
+                      handle, separators=(",", ":"))
+        completed = subprocess.run(
+            command,
+            cwd=str(CCC_ROOT),
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=_ARCHIVE_REFRESH_WORKER_TIMEOUT,
+        )
         _rt1 = time.perf_counter()
         _rphase["worker_ms"] = round((_rt1 - _rt0) * 1000.0 - _rphase["lock_wait_ms"], 1)
         try:
@@ -24150,7 +24180,13 @@ def _archive_compute_rows_detached(key, cache_options, serve_generation):
             raise RuntimeError("archive refresh worker returned invalid rows")
         from ccc_server import archive_store
         rows = archive_store.hot_rows(rows)
-        next_proofs = _archive_refresh_reuse_basis(hot_reuse, result)
+        if canonical and _ARCHIVE_SERVE_TTL > 0:
+            # A lifecycle mutation may reject this serve snapshot. Its worker
+            # receipt still pairs exact transfer bodies with SQLite generation
+            # proofs. The next worker checks the generation and its current
+            # overlay inputs before using those bodies.
+            next_proofs = _archive_refresh_reuse_basis(hot_reuse, result)
+            _archive_refresh_canonical_receipt = (result.get("transfer_rows") or {}, next_proofs)
         _rt2 = time.perf_counter()
         _rphase["decode_ms"] = round((_rt2 - _rt1) * 1000.0, 1)
         if _ARCHIVE_SERVE_TTL > 0:
@@ -24161,16 +24197,17 @@ def _archive_compute_rows_detached(key, cache_options, serve_generation):
             stored = _archive_serve_cache_store(
                 key, rows, serve_generation, ts=0 if pending else None,
                 transfer_rows=result.get("transfer_rows"), partial=bool(pending),
-                hot_selected=True, hot_reuse=next_proofs,
+                hot_selected=True,
             )
-            if (stored and not pending and not basis and key == _archive_response_cache_key()
+            _rphase["serve_stored"] = stored
+            if (stored and not pending and not previous_transfer and canonical
                     and len(rows) >= _ARCHIVE_HISTORY_REBASE_MIN_CHANGES):
-                # The first complete transfer is self-contained. Hand off the
-                # file before cleanup and keep the accepted row references in
-                # case the diff retained rows from the previous snapshot.
+                # The first complete serve cut still seeds the history layer.
+                # A transfer with a receipt can omit bodies, so hand off a
+                # self-contained file only when there was no input basis.
                 _archive_history_start_publication(
-                    refresh_source=output_name,
-                    refresh_snapshot=(rows, result.get("transfer_rows") or {}))
+                    refresh_source=output_name if not basis else None,
+                    refresh_snapshot=(rows, {} if basis else result.get("transfer_rows") or {}))
         _rt3 = time.perf_counter()
         _rphase["store_ms"] = round((_rt3 - _rt2) * 1000.0, 1)
         _rphase["rows"] = len(rows)
@@ -24179,6 +24216,8 @@ def _archive_compute_rows_detached(key, cache_options, serve_generation):
         record_diag("archive_rebuild", (_rt3 - _rt0) * 1000.0, _rphase)
         return rows, bool(result.get("from_cache"))
     finally:
+        if lock_acquired:
+            _ARCHIVE_BUILD_GLOBAL_LOCK.release()
         for filename in (output_name, basis_path):
             try:
                 os.unlink(filename)
@@ -42056,6 +42095,11 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
         from ccc_server import list_reader
         if (_conv_reader.is_child() or not list_reader.enabled()
                 or not list_reader.foreign_token(since, _ARCHIVE_DELTA_NONCE)):
+            return False
+        # All-history view tokens have no process nonce. A view minted by the
+        # dashboard (for example when the direct reader could not answer)
+        # can be validated here without a cross-process restore or full body.
+        if since in _ARCHIVE_HISTORY_STATE["views"]:
             return False
         status = _conv_reader.status()
         port = status.get("http_port")

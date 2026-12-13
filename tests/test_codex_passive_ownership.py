@@ -35,7 +35,20 @@ def test_passive_check_reads_without_resuming(monkeypatch, isolated, status, act
 
     monkeypatch.setattr(server, "_codex_app_server_request", rpc)
     assert codex._codex_app_server_thread_is_active("test-thread") is active
-    assert calls == [("thread/read", {"threadId": "test-thread", "includeTurns": True})]
+    assert calls[0] == ("thread/read", {"threadId": "test-thread", "includeTurns": False})
+    assert [m for m, _ in calls[1:]] == ([] if active else ["thread/turns/list"])
+
+
+def test_passive_check_finds_running_turn_without_full_history(monkeypatch, isolated):
+    def rpc(method, params, **kwargs):
+        if method == "thread/turns/list":
+            assert params["limit"] == 1
+            return {"result": {"data": [{"id": "test-turn", "status": "inProgress"}]}}
+        assert params["includeTurns"] is False
+        return {"result": {"thread": {"id": "test-thread", "status": {"type": "notLoaded"}}}}
+
+    monkeypatch.setattr(server, "_codex_app_server_request", rpc)
+    assert codex._codex_app_server_thread_is_active("test-thread")
 
 
 def test_read_failure_preserves_known_active_turn(monkeypatch, isolated):

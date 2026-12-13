@@ -158,3 +158,23 @@ class RelayTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_dashboard_keeps_a_locally_minted_all_view(monkeypatch):
+    import server
+
+    local = "layer-view." + "0" * 32
+    foreign = "layer-view." + "1" * 32
+    relay_calls = []
+    monkeypatch.setitem(server._ARCHIVE_HISTORY_STATE, "views", {local: object()})
+    monkeypatch.setattr(server._conv_reader, "is_child", lambda: False)
+    monkeypatch.setattr(server._conv_reader, "status", lambda: {"ready": True, "http_port": 19081})
+    monkeypatch.setattr(list_reader, "enabled", lambda: True)
+    monkeypatch.setattr(list_reader, "relay", lambda handler, port, **kwargs: relay_calls.append(port) or True)
+    handler = object.__new__(server.CommandCenterHandler)
+    handler.server = type("Server", (), {"server_address": ("127.0.0.1", 9081)})()
+
+    assert not handler._list_reader_relay(local)
+    assert relay_calls == []
+    assert handler._list_reader_relay(foreign)
+    assert relay_calls == [19081]

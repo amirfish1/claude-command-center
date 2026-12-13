@@ -38,7 +38,7 @@ _DASHBOARD_GROUPS = {
     DASHBOARD_DEPENDENCIES: (*_DASHBOARD_BEFORE_CORE, *SCRIPTS[:_CORE_INDEX], "session-origin.js"),
     DASHBOARD_CORE: (SCRIPTS[_CORE_INDEX],),
     DASHBOARD_CONVERSATION_UI: SCRIPTS[_CORE_INDEX + 1:-1],
-    DASHBOARD_APP: ("app.js",),
+    DASHBOARD_APP: ("session-artifacts.js", "app.js"),
 }
 DASHBOARD_PRELOADS = tuple(_DASHBOARD_GROUPS)
 DASHBOARD_SOURCES = tuple(source for group in _DASHBOARD_GROUPS.values() for source in group)

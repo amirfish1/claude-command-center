@@ -1462,6 +1462,7 @@ def isolated_archive_cache(monkeypatch, tmp_path, drain_server_workers):
     """Point the archive response cache at a temp file, empty, no disk load."""
     cache_file = tmp_path / "archive_resp_cache.json"
     monkeypatch.setattr(server, "_ARCHIVE_RESPONSE_CACHE_FILE", cache_file)
+    monkeypatch.setattr(server, "_archive_refresh_canonical_receipt", ({}, None))
     server._ARCHIVE_RESPONSE_CACHE.clear()
     server._ARCHIVE_RESPONSE_CACHE_LOADED = True  # skip loading the real cache
     server._ARCHIVE_BUILD_LOCKS.clear()
@@ -2289,6 +2290,62 @@ def test_archive_background_refresh_uses_detached_process(
     server._archive_serve_refresh(_ALL_KEY, _ALL_OPTS, generation, time.time())
 
     assert detached_calls == [(_ALL_KEY, _ALL_OPTS, generation)]
+
+
+@pytest.mark.parametrize("restamp_during_refresh", [False, True])
+def test_archive_worker_receipt_survives_serve_restamp(
+    isolated_archive_cache, monkeypatch, tmp_path, restamp_during_refresh,
+):
+    from ccc_server import codex
+
+    monkeypatch.setattr(codex, "_codex_archive_holder_sample", lambda: None)
+    monkeypatch.setattr(server, "_wt_list_items_for_requests", lambda: [])
+    monkeypatch.setattr(server, "_archive_refresh_result_dir", lambda: tmp_path)
+    monkeypatch.setattr(server, "_load_conversation_lifecycle_sets", lambda: ({"visible"}, set()))
+    monkeypatch.setattr(server, "_load_session_lane_overrides", lambda: {})
+    existing = {"session_id": "visible", "mtime": 1, "archived": False}
+    worker_row = {"session_id": "dormant", "engine": "claude", "mtime": time.time() - 86400}
+    generation = server._archive_serve_generation
+    assert server._archive_serve_cache_store(_ALL_KEY, [existing], generation)
+    inputs = []
+
+    def run_worker(command, **kwargs):
+        output = Path(command[-1])
+        basis = json.loads(output.with_suffix(".json.basis").read_text())
+        inputs.append(basis)
+        receipt = server._ArchiveHotReuse(basis["hot_reuse"], set(basis["rows"]))
+        receipt.stamp = len(inputs)
+        if len(inputs) == 1:
+            receipt.eligible["dormant"] = worker_row["mtime"]
+            row = worker_row
+            if restamp_during_refresh:
+                server._restamp_archive_serve_cache_local()
+        else:
+            token, = basis["rows"]
+            prior_proof = basis["hot_reuse"]["rows"]["dormant"]
+            assert prior_proof[-1] == token
+            assert basis["hot_reuse"]["stamp"] == 1
+            row = server._ArchiveReusedRow("dormant", prior_proof)
+        server._write_archive_refresh_result(
+            output, {"ok": True, "key": _ALL_KEY, "rows": [row]},
+            basis=set(basis["rows"]), reuse=receipt,
+        )
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(server.subprocess, "run", run_worker)
+    server._archive_compute_rows_detached(_ALL_KEY, _ALL_OPTS, generation)
+    if restamp_during_refresh:
+        # The first exchange was valid, but its older snapshot must not serve.
+        assert server._archive_serve_cache[_ALL_KEY]["rows"][0]["session_id"] == "visible"
+        assert server._archive_serve_cache[_ALL_KEY]["rows"][0]["archived"] is True
+    else:
+        assert server._archive_serve_cache[_ALL_KEY]["rows"] == [worker_row]
+        server._restamp_archive_serve_cache_local()
+    rows, _ = server._archive_compute_rows_detached(
+        _ALL_KEY, _ALL_OPTS, server._archive_serve_generation,
+    )
+    assert rows == [worker_row]
+    assert inputs[0]["rows"] == []
 
 
 def test_cold_persisted_snapshot_does_not_eagerly_rebuild(isolated_archive_cache, monkeypatch):
@@ -7014,7 +7071,10 @@ def test_one_shot_archive_refresh_does_not_schedule_full_marker_rescan(monkeypat
     assert server._SPAWN_MARKER_BACKGROUND_REVALIDATION
 
 
-def test_detached_archive_reuses_proven_row_bodies_after_one_canonical_change(tmp_path, monkeypatch):
+@pytest.mark.parametrize("full_seed", [False, True], ids=["signature-match", "full-rebuild"])
+def test_detached_archive_reuses_proven_row_bodies_after_one_canonical_change(
+    tmp_path, monkeypatch, full_seed,
+):
     from ccc_server import archive_store, cpu_priority
 
     now = 2_000_000_000
@@ -7055,11 +7115,14 @@ def test_detached_archive_reuses_proven_row_bodies_after_one_canonical_change(tm
         return server._read_archive_refresh_result(output, basis=previous)[0]
 
     monkeypatch.setattr(server, "_ARCHIVE_RESPONSE_CACHE_FILE", cache)
+    monkeypatch.setattr(server, "_ARCHIVE_RESPONSE_CACHE", {})
+    monkeypatch.setattr(server, "_ARCHIVE_RESPONSE_CACHE_LOADED", True)
     monkeypatch.setattr(server, "_ARCHIVE_SERVE_TTL", 0)
     monkeypatch.setattr(server, "_WT_DISPLAY_SNAPSHOT_ONLY", False)
     monkeypatch.setattr(server.time, "time", lambda: now)
     monkeypatch.setattr(server, "_archive_corpus_signature", lambda: signature)
     monkeypatch.setattr(server, "_archive_signature_delta", lambda *_: (["changed.jsonl"], [], refresh_engines))
+    monkeypatch.setattr(server, "_build_archive_conversations", lambda **kwargs: rows)
     monkeypatch.setattr(server, "find_all_conversations", lambda **kwargs: [rows[0]])
     monkeypatch.setattr(server, "find_codex_conversations", lambda **kwargs: codex_rows)
     monkeypatch.setattr(server, "find_codex_cloud_conversations", lambda **kwargs: [])
@@ -7078,11 +7141,16 @@ def test_detached_archive_reuses_proven_row_bodies_after_one_canonical_change(tm
     monkeypatch.setattr(cpu_priority, "set_background_priority", lambda role: None)
     names = {}
     monkeypatch.setattr(server, "_load_session_name_overrides", lambda: names)
-    publish()
+    if not full_seed:
+        publish()
     seed = worker(proof={})
+    assert seed["phases"]["tier"] == ("full" if full_seed else "match")
+    assert seed["from_cache"] is not full_seed
     assert seed["hot_reuse"]["stamp"] == now
     assert len(seed["hot_reuse"]["rows"]) == len(rows) - 1
     assert " legacy " not in seed["hot_reuse"]["rows"]
+    if full_seed:
+        assert list(seed["transfer_rows"]) == list(worker()["transfer_rows"])
     previous.update(seed["transfer_rows"])
 
     # One changed canonical body and a new name outside the corpus signature.
