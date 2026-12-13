@@ -6143,6 +6143,12 @@
 
   // Shared conversation-content.js: extractSiblingTaskBody.
 
+  function queueTicketLabel(item) {
+    const title = String(item.title || '').trim();
+    if ((item.source === 'github' || item.github_repo) && title) return title;
+    return item.note || title || item.text || '';
+  }
+
   function visibleQueueNote(value) {
     // Queue notes may be shortened before reaching this renderer. Remove a
     // carrier line even when its JSON was truncated; retain the task text.
@@ -34337,7 +34343,8 @@
       const tHits = (Array.isArray(items) ? items : [])
         .filter(it => it && it.status !== 'closed' && (
           String(_uxqItemRef(it)).toLowerCase().includes(s)
-          || String(it.note || it.title || it.text || '').toLowerCase().includes(s)
+          || String(it.title || '').toLowerCase().includes(s)
+          || String(it.note || it.text || '').toLowerCase().includes(s)
         ))
         .slice(0, 6);
       const groups = [];
@@ -34432,7 +34439,7 @@
   // One ticket row (filtered TICKETS group only).
   function _uxqPickerTicketRow(t) {
     const ref = _uxqItemRef(t);
-    const title = String(t.note || t.title || t.text || '').split('\n')[0];
+    const title = String(queueTicketLabel(t)).split('\n')[0];
     const ageSrc = t.updated_at || t.created_at;
     const ageMs = ageSrc ? Date.parse(ageSrc) : NaN;
     const age = !isNaN(ageMs) ? timeAgo(ageMs).replace(/\s+ago$/, '') : '';
@@ -35393,7 +35400,7 @@
         };
       });
       const ref = on ? _uxqItemRef(on) : stageRef;
-      const title = on ? String(on.note || on.title || on.text || '').split('\n')[0]
+      const title = on ? String(queueTicketLabel(on)).split('\n')[0]
         : (stage || !_uxqItemsLoaded ? 'loading ticket…' : (chips.length ? (chips[0].title || 'waiting on input') : 'idle'));
       // Ticket age from its own claim; a stage session is as old as itself,
       // and without a live claim only the worker's age is left.
@@ -36082,7 +36089,7 @@
       const qTerm = $qSearch ? $qSearch.value.trim().toLowerCase() : '';
       const scoped = qTerm
         ? typeScoped.filter(it => {
-            const hay = (_uxqItemRef(it) + ' ' + (it && it.note || '') + ' ' + (it && it.text || '')).toLowerCase();
+            const hay = (_uxqItemRef(it) + ' ' + (it && it.title || '') + ' ' + (it && it.note || '') + ' ' + (it && it.text || '')).toLowerCase();
             return hay.includes(qTerm);
           })
         : typeScoped;
@@ -36290,7 +36297,7 @@
           + '</div>')
         .join('');
       const queueRowsHtml = visibleRows.map(it => {
-        const noteFull = visibleQueueNote(it.note);
+        const noteFull = visibleQueueNote(queueTicketLabel(it));
         const rawStatus = it.status || 'open';
         const status = _effectiveStatus(it);
         const ref = _uxqItemRef(it);

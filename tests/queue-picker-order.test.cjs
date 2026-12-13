@@ -40,3 +40,15 @@ test('a refreshed touch moves that queue first on the next render', () => {
   queues[1].lastActivitySeconds=0;
   assert.deepEqual(groups(queues).flat.map(q=>q.name),['ALL QUEUES','SECOND','FIRST']);
 });
+
+test('GitHub rows use distinct searchable issue titles even with identical notes', () => {
+  const label = vm.runInNewContext(app.slice(app.indexOf('  function queueTicketLabel('),
+    app.indexOf('  function visibleQueueNote(')) + '\nqueueTicketLabel');
+  const items = ['Repair export', 'Fix sorting'].map((title, i) => ({
+    ref: 'TEST-' + (i + 1), source: 'github', title, note: '**Reports**', status: 'open',
+  }));
+  assert.deepEqual(items.map(label), ['Repair export', 'Fix sorting']);
+  assert.deepEqual(groups([], 'sorting', items).flat.map(row => row.name), ['TEST-2']);
+  assert.equal(label({...items[0], title: ' '}), '**Reports**');
+  assert.equal(label({...items[0], source: 'local'}), '**Reports**');
+});
