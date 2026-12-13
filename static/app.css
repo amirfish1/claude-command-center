@@ -26177,8 +26177,27 @@ body.has-gc-reader .pwa-install-banner {
 .fq-import-fleet-row { display: flex; align-items: center; gap: 8px; }
 .fq-import-fleet-row input[type="number"] { width: 64px; box-sizing: border-box; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); padding: 6px 8px; font: inherit; }
 
-.fq-config-dialog { width: min(760px, 94vw); max-height: min(780px, 88vh); overflow: auto; }
-.fq-config-body { gap: 6px; }
+.fq-config-dialog { width: min(760px, 94vw); max-height: min(780px, 88vh); overflow: hidden; }
+.fq-config-dialog > .fq-ticket-header,
+.fq-config-dialog > .upd-actions { flex-shrink: 0; }
+.fq-config-dialog > .upd-actions { margin-top: 0; padding-top: 10px; border-top: 1px solid var(--border); }
+.fq-config-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  gap: 6px;
+  padding: 3px;
+  margin-inline: -3px;
+}
+@media (max-width: 700px) {
+  .fq-config-composer.upd-overlay {
+    inset: var(--app-vv-top, 0px) 0 auto;
+    height: var(--app-vh, 100dvh);
+    padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+      max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  }
+  .fq-config-dialog { max-height: min(780px, 100%); }
+}
 .fq-config-section { padding: 10px 0; border-bottom: 1px solid var(--border); }
 .fq-config-section:last-of-type { border-bottom: none; }
 .fq-config-eyebrow {

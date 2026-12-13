@@ -73,6 +73,45 @@ test('queue chip opens one settings dialog: runs-on line, combo chips, every sec
  assert(posts.every(p=>p.url===url+'/api/queue/config-options'));
  await page.screenshot({path:path.join(scratch,'desktop-saved.png'),fullPage:true});
 });
+for (const {width, height} of [{width:1440, height:600}, {width:390, height:420}]) {
+ test(`queue save stays reachable throughout the form at ${width}x${height}`, async t => {
+  const {page, posts} = await open(t, width);
+  await page.setViewport({width, height});
+  const position = scroll => page.evaluate(fraction => {
+   const body = document.querySelector('.fq-config-body');
+   const save = document.querySelector('[data-fq-config-save]');
+   const maxScroll = body.scrollHeight - body.clientHeight;
+   body.scrollTop = maxScroll * fraction;
+   const rect = save.getBoundingClientRect();
+   const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+   const lastField = document.getElementById('fqConfigHeadroom').getBoundingClientRect();
+   return {
+    clickable: save.contains(hit),
+    footerY: rect.y,
+    maxScroll,
+    scrollTop: body.scrollTop,
+    lastFieldVisible: lastField.top >= body.getBoundingClientRect().top && lastField.bottom <= rect.top,
+   };
+  }, scroll);
+
+  const top = await position(0);
+  assert(top.clickable, 'Save queue should be in view before scrolling');
+  assert(top.maxScroll > 0);
+  const middle = await position(0.5);
+  const bottom = await position(1);
+  assert(middle.scrollTop > 0 && bottom.scrollTop > middle.scrollTop);
+  assert(middle.clickable && bottom.clickable);
+  assert.equal(middle.footerY, top.footerY);
+  assert.equal(bottom.footerY, top.footerY);
+  assert(bottom.lastFieldVisible, 'the footer should leave the last field accessible');
+  assert.equal(posts.filter(post => post.url === url + '/api/queue/config').length, 0);
+
+  await position(width === 390 ? 1 : 0);
+  await page.screenshot({path:path.join(scratch, `pinned-save-${width}.png`)});
+  assert((await save(page)).closed);
+  assert.equal(posts.filter(post => post.url === url + '/api/queue/config').length, 1);
+ });
+}
 test('combo chip sets engine, model and effort; Save writes the full queue config',async t=>{
  const{page}=await open(t,390);
  await page.click('#fqWorkerSeg .orch-tier-chip[data-engine="codex"]');
