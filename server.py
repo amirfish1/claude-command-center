@@ -9323,66 +9323,6 @@ def _model_policy_error(model):
     )
 
 
-ASTRA_MODEL_KEY = "gpt-6-astra"
-ASTRA_GUARDRAIL_SKILL_FILE = Path.home() / ".claude" / "skills" / "astra-guardrail" / "SKILL.md"
-_ASTRA_GUARDRAIL_CACHE = {"sig": None, "text": ""}
-
-
-def _astra_guardrail_prompt_prefix(engine, model, confirm_blocked_model):
-    """Guardrail text to prepend to a spawn prompt, or "" if not applicable.
-
-    A skill only fires if the model decides to load it -- the 2026-09-05 and
-    2026-09-27 astra incidents both involved a session that never did. When a
-    spawn deliberately opts a blocked model in (confirm_blocked_model=true,
-    the only way an astra spawn reaches this far), push the guardrail's own
-    SKILL.md into the prompt instead of hoping it gets picked up on its own.
-    Astra itself gets it on every Codex spawn, blocked or not: a machine that
-    allows astra still wants its spend rules. Codex-only: astra is a Codex
-    model, and this is read fresh (mtime/size cached) so editing the skill
-    doesn't need a server restart.
-    """
-    if engine != "codex":
-        return ""
-    key = _model_catalog_key(model or _codex_default_model())
-    blocked = bool(confirm_blocked_model) and _model_policy_blocks(key)
-    if not blocked and not key.startswith(ASTRA_MODEL_KEY):
-        return ""
-    path = ASTRA_GUARDRAIL_SKILL_FILE
-    try:
-        st = path.stat()
-        sig = (st.st_mtime_ns, st.st_size)
-    except OSError:
-        return ""
-    cache = _ASTRA_GUARDRAIL_CACHE
-    if cache["sig"] != sig:
-        try:
-            cache["text"] = path.read_text()
-        except OSError:
-            return ""
-        cache["sig"] = sig
-    if not cache["text"]:
-        return ""
-    if blocked:
-        intro = (
-            "You are running as a deny-listed model (gpt-6-astra) that was "
-            "explicitly confirmed for this one task. Follow this guardrail for "
-            "the whole session -- it is not optional reading:\n\n"
-        )
-    else:
-        intro = (
-            "You are running as gpt-6-astra, which is allowed on this machine "
-            "(it is not on the model-policy deny-list), so skip the guardrail's "
-            "opt-in and deny-list steps. Its spend rules still apply for the "
-            "whole session -- this is not optional reading:\n\n"
-        )
-    return (
-        "<astra-guardrail>\n"
-        f"{intro}"
-        f"{cache['text']}\n"
-        "</astra-guardrail>\n\n"
-    )
-
-
 def _model_policy_health():
     """Model-policy deny-list health for `ccc doctor` and /api/healthcheck
     (MEMO-FIX-25). The deny-list gate (_model_policy_blocks) only catches an
@@ -9427,6 +9367,14 @@ def _model_policy_health():
             errors.append(
                 f"~/.codex/config.toml model={codex_model!r} is on the deny-list "
                 "(every bare `codex` invocation defaults to a blocked model)"
+            )
+        elif "astra" in codex_model.lower():
+            # Astra is allowed for deliberate use, but never as the ambient
+            # default: both Astra quota drains (2026-09-05, 2026-09-27) came
+            # from config.toml's top-level model drifting onto it.
+            errors.append(
+                f"~/.codex/config.toml model={codex_model!r} is an Astra model "
+                "(every bare `codex` invocation would run at Astra pricing)"
             )
     try:
         spawn_models = (_load_spawn_defaults() or {}).get("models") or {}
@@ -15639,7 +15587,7 @@ def _apply_claude_goal_command(meta, command_text):
 
 
 # Leading machine wrappers: Conductor's <system_instruction> and CCC's own
-# <astra-guardrail> spawn prefix (_astra_guardrail_prompt_prefix). Either can
+# legacy <astra-guardrail> spawn prefix (removed; old transcripts keep it). Either can
 # come first, so strip every leading block (CCC-277: an Astra spawn was named
 # "<astra-guardrail> You are running as gpt-6-astra...").
 _HOST_SYSTEM_INSTRUCTION_RE = re.compile(
@@ -47228,9 +47176,6 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                     prompt = _wrap_prompt_with_return_address(
                         prompt, report_to, engine=engine, route_id=report_route,
                     )
-                    prompt = _astra_guardrail_prompt_prefix(
-                        engine, model, confirm_blocked_model
-                    ) + prompt
                     spawn_cwd = str(cwd_resolved) if cwd_resolved else None
                     _spawn_phases.mark("dispatch")
                     if engine != "claude":
@@ -47647,9 +47592,6 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                 try:
                     _set_control_plane_action_id(payload.get("idempotency_key"))
                     spawned_via = self._extract_spawned_via()
-                    prompt = _astra_guardrail_prompt_prefix(
-                        "codex", model, confirm_blocked_model
-                    ) + prompt
                     result = spawn_session_codex(
                         prompt,
                         **({"codex_account_id": payload["codex_account_id"]} if payload.get("codex_account_id") else {}),

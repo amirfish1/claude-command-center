@@ -255,6 +255,15 @@ class TestModelPolicyHealth(_PolicyFixture):
         self.assertEqual(report["status"], "error")
         self.assertTrue(any("config.toml" in e and "gpt-6-astra" in e for e in report["errors"]))
 
+    def test_errors_when_codex_config_toml_model_is_astra_even_unblocked(self):
+        self.block()
+        self.write_codex_config("gpt-6.3-astra")
+
+        report = server._model_policy_health()
+
+        self.assertEqual(report["status"], "error")
+        self.assertTrue(any("config.toml" in e and "Astra" in e for e in report["errors"]))
+
     def test_errors_when_spawn_defaults_model_is_blocked(self):
         self.block("gpt-6-astra")
         self.write_defaults(codex="gpt-6-astra")
@@ -292,67 +301,6 @@ class TestModelPolicyHealth(_PolicyFixture):
         logged = "".join(call.args[0] for call in mock_stderr.write.call_args_list if call.args)
         self.assertIn(str(self.policy), logged)
         self.assertIn("missing", logged)
-
-
-class AstraGuardrailPromptTests(_PolicyFixture):
-    """A blocked model spawned with confirm_blocked_model=true must not rely
-    on the model choosing to load the astra-guardrail skill on its own -- the
-    guardrail's own SKILL.md gets pushed into the prompt instead."""
-
-    def setUp(self):
-        super().setUp()
-        self.block("gpt-6-astra")
-        self._skill_tmp = tempfile.TemporaryDirectory()
-        self.skill_file = pathlib.Path(self._skill_tmp.name) / "SKILL.md"
-        self.skill_file.write_text("# Astra guardrail\n\nDo the thing.\n")
-        self._skill_patch = patch.object(server, "ASTRA_GUARDRAIL_SKILL_FILE", self.skill_file)
-        self._skill_patch.start()
-        server._ASTRA_GUARDRAIL_CACHE["sig"] = None
-
-    def tearDown(self):
-        self._skill_patch.stop()
-        server._ASTRA_GUARDRAIL_CACHE["sig"] = None
-        self._skill_tmp.cleanup()
-        super().tearDown()
-
-    def test_injects_for_confirmed_blocked_codex_model(self):
-        prefix = server._astra_guardrail_prompt_prefix("codex", "gpt-6-astra", True)
-        self.assertIn("Do the thing.", prefix)
-        self.assertIn("astra-guardrail", prefix)
-
-    def test_astra_injects_without_confirm(self):
-        prefix = server._astra_guardrail_prompt_prefix("codex", "gpt-6-astra", False)
-        self.assertIn("Do the thing.", prefix)
-
-    def test_no_injection_for_allowed_model(self):
-        self.assertEqual(server._astra_guardrail_prompt_prefix("codex", "gpt-5.6-terra", True), "")
-
-    def test_no_injection_for_unconfirmed_other_blocked_model(self):
-        self.block("gpt-6-astra", "gpt-5.6-sol")
-        self.assertEqual(server._astra_guardrail_prompt_prefix("codex", "gpt-5.6-sol", False), "")
-        self.assertIn("Do the thing.", server._astra_guardrail_prompt_prefix("codex", "gpt-5.6-sol", True))
-
-    def test_unblocked_astra_still_gets_guardrail(self):
-        self.block()
-        prefix = server._astra_guardrail_prompt_prefix("codex", "gpt-6-astra", False)
-        self.assertIn("Do the thing.", prefix)
-        self.assertIn("allowed on this machine", prefix)
-        self.assertNotIn("deny-listed model", prefix)
-
-    def test_no_injection_when_skill_missing(self):
-        self.skill_file.unlink()
-        self.assertEqual(server._astra_guardrail_prompt_prefix("codex", "gpt-6-astra", False), "")
-
-    def test_no_injection_for_other_engines(self):
-        self.assertEqual(server._astra_guardrail_prompt_prefix("claude", "gpt-6-astra", True), "")
-
-    def test_rereads_after_skill_file_changes(self):
-        first = server._astra_guardrail_prompt_prefix("codex", "gpt-6-astra", True)
-        self.assertIn("Do the thing.", first)
-        self.skill_file.write_text("# Astra guardrail\n\nDo the new thing.\n")
-        second = server._astra_guardrail_prompt_prefix("codex", "gpt-6-astra", True)
-        self.assertIn("Do the new thing.", second)
-        self.assertNotIn("Do the thing.", second)
 
 
 if __name__ == "__main__":
