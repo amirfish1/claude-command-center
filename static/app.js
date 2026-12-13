@@ -33567,6 +33567,57 @@
     })();
     return _wtAlertsPromise;
   }
+  // The strip's HTML is replaced on every queue redraw (ticket poll and the
+  // workers.json stream, often within a second of Investigate filing a ticket).
+  // The "Filed REF" label has to live outside that HTML or the button snaps
+  // back to Investigate after the click already succeeded.
+  const _WT_ALERT_FILED_KEY = 'ccc-wt-alert-filed';
+  const _wtAlertsFiled = new Map();
+  const _wtAlertsPending = new Set();
+  function _loadWtAlertsFiled() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(_WT_ALERT_FILED_KEY) || '{}');
+      if (!raw || typeof raw !== 'object') return;
+      Object.keys(raw).forEach(id => {
+        const rec = raw[id];
+        if (rec && rec.ref) _wtAlertsFiled.set(id, { ref: String(rec.ref), queue: String(rec.queue || '') });
+      });
+    } catch (_) {}
+  }
+  function _saveWtAlertsFiled() {
+    try {
+      const obj = {};
+      _wtAlertsFiled.forEach((rec, id) => {
+        if (rec && rec.ref) obj[id] = { ref: rec.ref, queue: rec.queue || '' };
+      });
+      localStorage.setItem(_WT_ALERT_FILED_KEY, JSON.stringify(obj));
+    } catch (_) {}
+  }
+  function _rememberWtAlertFiled(id, ref, queue) {
+    id = String(id || '');
+    ref = String(ref || '');
+    if (!id || !ref) return;
+    const prev = _wtAlertsFiled.get(id);
+    const nextQueue = String(queue || '');
+    if (prev && prev.ref === ref && (prev.queue || '') === nextQueue) return;
+    _wtAlertsFiled.set(id, { ref: ref, queue: nextQueue });
+    _saveWtAlertsFiled();
+  }
+  function _wtAlertInvestigateButtonHtml(alertId) {
+    const filed = _wtAlertsFiled.get(alertId);
+    if (filed && filed.ref) {
+      const label = 'Filed ' + filed.ref;
+      return '<button type="button" class="fq-alert-investigate is-filed" disabled'
+        + ' data-wt-filed="' + escapeAttr(filed.ref) + '"'
+        + ' title="' + escapeAttr('Investigation ticket ' + filed.ref + ' is already filed') + '"'
+        + ' aria-label="' + escapeAttr(label) + '">' + escapeHtml(label) + '</button>';
+    }
+    if (_wtAlertsPending.has(alertId)) {
+      return '<button type="button" class="fq-alert-investigate" disabled aria-label="Filing investigation">Filing…</button>';
+    }
+    return '<button type="button" class="fq-alert-investigate" title="File a WatchTower ticket for a worker to investigate this error" aria-label="Investigate">Investigate</button>';
+  }
+  _loadWtAlertsFiled();
   function _wtAlertRowHtml(a) {
     const sev = String(a.severity || 'error');
     const queue = String(a.queue || '').toUpperCase();
@@ -33602,7 +33653,7 @@
       +   '<div class="fq-alert-title">' + escapeHtml(title) + '</div>'
       +   (detail ? '<div class="fq-alert-detail">' + escapeHtml(detail) + '</div>' : '')
       + '</div>'
-      + '<button type="button" class="fq-alert-investigate" title="File a WatchTower ticket for a worker to investigate this error" aria-label="Investigate">Investigate</button>'
+      + _wtAlertInvestigateButtonHtml(String(a.id || ''))
       + '<button type="button" class="fq-alert-ack" title="Acknowledge and dismiss (re-alerts on a new occurrence)" aria-label="Acknowledge">✓</button>'
       + '</div>';
   }
@@ -33637,6 +33688,9 @@
     const $strip = document.getElementById('queueAlertStrip');
     if (!$strip) return;
     const alerts = ((data && data.alerts) || []).filter(a => a && a.id && !_wtAlertsLocalAcked.has(a.id));
+    alerts.forEach(a => {
+      if (a.investigation_ref) _rememberWtAlertFiled(a.id, a.investigation_ref, a.investigation_queue);
+    });
     if (!alerts.length) {
       $strip.hidden = true;
       $strip.innerHTML = '';
@@ -33678,26 +33732,33 @@
       const inv = e.target.closest('.fq-alert-investigate');
       if (inv) {
         e.stopPropagation();
-        if (inv.disabled) return;
-        inv.disabled = true;
-        inv.textContent = 'Filing…';
+        if (inv.disabled || _wtAlertsPending.has(id) || _wtAlertsFiled.has(id)) return;
+        _wtAlertsPending.add(id);
+        _renderQueueAlertStrip(_wtAlertsCache);
         fetch('/api/watchtower/alerts/investigate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ id }),
         }).then(r => r.json().catch(() => ({}))).then(d => {
-          if (d && d.ok) {
-            inv.textContent = d.ref ? 'Filed ' + d.ref : 'Filed';
-            showOpToast('Investigation ticket ' + (d.ref || 'filed') + ' in ' + (d.queue || 'WATCHTOWER'), 'success');
+          _wtAlertsPending.delete(id);
+          if (d && d.ok && d.ref) {
+            _rememberWtAlertFiled(id, d.ref, d.queue);
+            const cached = (_wtAlertsCache.alerts || []).find(a => a && a.id === id);
+            if (cached) {
+              cached.investigation_ref = d.ref;
+              cached.investigation_queue = d.queue || '';
+            }
+            showOpToast('Investigation ticket ' + d.ref + ' in ' + (d.queue || 'WATCHTOWER'), 'success');
+          } else if (d && d.ok) {
+            showOpToast('Investigation ticket filed in ' + (d.queue || 'WATCHTOWER'), 'success');
           } else {
-            inv.disabled = false;
-            inv.textContent = 'Investigate';
             showOpToast('Investigate failed: ' + ((d && d.error) || 'unknown'), 'error');
           }
+          _renderQueueAlertStrip(_wtAlertsCache);
         }).catch(err => {
-          inv.disabled = false;
-          inv.textContent = 'Investigate';
+          _wtAlertsPending.delete(id);
           showOpToast('Investigate failed: ' + (err && err.message || err), 'error');
+          _renderQueueAlertStrip(_wtAlertsCache);
         });
         return;
       }

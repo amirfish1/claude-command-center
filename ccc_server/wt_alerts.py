@@ -66,6 +66,10 @@ _MAX_ALERTS = 20
 _ACK_RETENTION_S = 30 * 24 * 3600
 
 _ACK_FILE_NAME = "wt-alert-acks.json"
+_INVESTIGATIONS_FILE_NAME = "wt-alert-investigations.json"
+# One record per alert id. The strip shows at most _MAX_ALERTS rows; this
+# only has to outlive a dashboard reload, not every historical failure.
+_INVESTIGATIONS_CAP = 200
 
 _LOG_LINE_RE = re.compile(
     r"^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}) UTC\s+(\S*?)\s*ERROR\s+(.*)$"
@@ -88,12 +92,19 @@ def _wt_home():
         return Path.home() / ".watchtower"
 
 
-def wt_alert_acks_path():
+def _state_dir():
     try:
-        base = Path(_core.COMMAND_CENTER_STATE_DIR)
+        return Path(_core.COMMAND_CENTER_STATE_DIR)
     except Exception:
-        base = Path.home() / ".claude" / "command-center"
-    return base / _ACK_FILE_NAME
+        return Path.home() / ".claude" / "command-center"
+
+
+def wt_alert_acks_path():
+    return _state_dir() / _ACK_FILE_NAME
+
+
+def wt_alert_investigations_path():
+    return _state_dir() / _INVESTIGATIONS_FILE_NAME
 
 
 def _iso(ts):
@@ -637,16 +648,88 @@ def ack_wt_alerts(ids, path=None, now=None):
 INVESTIGATE_QUEUE = "WATCHTOWER"
 
 
-def investigate_wt_alert(alert_id, *, queue=INVESTIGATE_QUEUE, timeout=30):
+def load_wt_alert_investigations(path=None):
+    path = Path(path or wt_alert_investigations_path())
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    out = {}
+    for key, value in data.items():
+        if not isinstance(value, dict):
+            continue
+        ref = str(value.get("ref") or "").strip()
+        if not ref:
+            continue
+        out[str(key)] = {
+            "ref": ref,
+            "queue": str(value.get("queue") or ""),
+            "at": value.get("at"),
+            "alert_ts": value.get("alert_ts"),
+        }
+    return out
+
+
+def remember_wt_alert_investigation(alert_id, ref, queue, *, path=None, now=None,
+                                    alert_ts=None):
+    """Remember which ticket an Investigate click filed for this alert id.
+
+    The queue panel redraws the strip on every ticket-list refresh. Without
+    this record the button text ("Filed REF") is wiped back to "Investigate"
+    even though ``wt add --dedupe-key`` already kept the ticket.
+    """
+    alert_id = str(alert_id or "").strip()
+    ref = str(ref or "").strip()
+    if not alert_id or not ref:
+        return {}
+    now = time.time() if now is None else now
+    path = Path(path or wt_alert_investigations_path())
+    with _lock:
+        records = load_wt_alert_investigations(path)
+        records[alert_id] = {
+            "ref": ref,
+            "queue": str(queue or ""),
+            "at": now,
+            "alert_ts": alert_ts,
+        }
+        if len(records) > _INVESTIGATIONS_CAP:
+            ranked = sorted(records.items(), key=lambda kv: float((kv[1] or {}).get("at") or 0))
+            records = dict(ranked[-_INVESTIGATIONS_CAP:])
+        _save_wt_alert_acks(records, path)
+    return records
+
+
+def _stamp_investigations(alerts, path):
+    records = load_wt_alert_investigations(path)
+    if not records:
+        return
+    for alert in alerts:
+        rec = records.get(alert.get("id"))
+        if not rec:
+            continue
+        alert["investigation_ref"] = rec["ref"]
+        alert["investigation_queue"] = rec.get("queue") or ""
+
+
+def investigate_wt_alert(alert_id, *, queue=INVESTIGATE_QUEUE, timeout=30,
+                         wt_home=None, acks_path=None, items_path=None,
+                         investigations_path=None):
     """File a WatchTower ticket asking a worker to investigate one alert.
 
     Idempotent per alert id (``wt add --dedupe-key``): a second click returns
     the same ticket instead of filing a duplicate. Returns ``{ok, ref, output}``.
+    A successful ref is stored so the strip can keep showing it after a redraw
+    or a dashboard restart.
     """
     import subprocess
     alert_id = str(alert_id or "").strip()
-    alert = next((a for a in collect_wt_alerts(include_acked=True).get("alerts", [])
-                  if a.get("id") == alert_id), None)
+    alert = next((a for a in collect_wt_alerts(
+        include_acked=True, wt_home=wt_home, acks_path=acks_path, items_path=items_path,
+        investigations_path=investigations_path,
+    ).get("alerts", []) if a.get("id") == alert_id), None)
     if not alert:
         return {"ok": False, "error": "alert not found (it may have cleared)"}
     wt = _core._wt_cli_path()
@@ -676,7 +759,14 @@ def investigate_wt_alert(alert_id, *, queue=INVESTIGATE_QUEUE, timeout=30):
     if r.returncode != 0:
         return {"ok": False, "error": out[-300:] or "wt add failed"}
     m = re.search(r"\b[A-Z][A-Z0-9_-]*-\d+\b", out)
-    return {"ok": True, "ref": m.group(0) if m else "", "queue": queue, "output": out[-300:]}
+    ref = m.group(0) if m else ""
+    if ref:
+        try:
+            remember_wt_alert_investigation(
+                alert_id, ref, queue, path=investigations_path, alert_ts=alert.get("ts"))
+        except OSError:
+            pass
+    return {"ok": True, "ref": ref, "queue": queue, "output": out[-300:]}
 
 
 def _is_acked(alert, acks):
@@ -694,7 +784,8 @@ _SEVERITY_RANK = {"critical": 0, "error": 1, "warning": 2}
 
 
 def collect_wt_alerts(*, wt_home=None, acks_path=None, service_status=None,
-                      now=None, include_acked=False, items_path=None):
+                      now=None, include_acked=False, items_path=None,
+                      investigations_path=None):
     """All current WatchTower alerts, un-acked first, severity then newest.
 
     Returns ``{"alerts": [...], "total": n, "acked": m}`` where ``alerts``
@@ -724,8 +815,10 @@ def collect_wt_alerts(*, wt_home=None, acks_path=None, service_status=None,
         _SEVERITY_RANK.get(a.get("severity"), 9),
         -float(a.get("ts") or 0),
     ))
+    shown = visible[:_MAX_ALERTS]
+    _stamp_investigations(shown, investigations_path)
     return {
-        "alerts": visible[:_MAX_ALERTS],
+        "alerts": shown,
         "total": len(alerts) - acked_n,
         "acked": acked_n,
     }

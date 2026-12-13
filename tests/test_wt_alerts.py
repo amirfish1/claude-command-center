@@ -8,8 +8,10 @@ miss above the queue — and so acking one never hides a NEWER failure.
 import importlib
 import json
 import pathlib
+import sys
 import tempfile
 import time
+import types
 import unittest
 from unittest.mock import patch
 
@@ -57,6 +59,7 @@ class _Fixture(unittest.TestCase):
         kw.setdefault("items_path", self.items_path)
         kw.setdefault("service_status", {"ok": True, "installed": True, "state": "online"})
         kw.setdefault("now", NOW)
+        kw.setdefault("investigations_path", self.home / "wt-alert-investigations.json")
         return wt_alerts.collect_wt_alerts(**kw)
 
 
@@ -455,9 +458,21 @@ class TestStaticWiring(unittest.TestCase):
         self.assertIn("function _renderQueueAlertStrip(", js)
         self.assertIn("_fetchWtAlerts(force).then(_renderQueueAlertStrip)", js)
         self.assertIn("class=\"fq-alerts-ack-all\"", js)
+        # A queue redraw replaces the strip. The filed ticket has to live
+        # outside that HTML or the button snaps back to Investigate.
+        self.assertIn("function _rememberWtAlertFiled(", js)
+        self.assertIn("ccc-wt-alert-filed", js)
+        self.assertIn("investigation_ref", js)
+        self.assertIn("fq-alert-investigate is-filed", js)
+        filed = js.index("function _rememberWtAlertFiled(")
+        render = js.index("function _renderQueueAlertStrip(")
+        row = js.index("function _wtAlertRowHtml(")
+        self.assertLess(filed, row)
+        self.assertLess(row, render)
         css = (PROJECT_ROOT / "static" / "app.css").read_text(encoding="utf-8")
         self.assertIn(".fq-alerts[hidden] { display: none; }", css)
         self.assertIn(".fq-alert-ack", css)
+        self.assertIn(".fq-alert-investigate.is-filed:disabled", css)
 
     def test_server_routes_are_registered(self):
         src = (PROJECT_ROOT / "server.py").read_text(encoding="utf-8")
@@ -466,12 +481,49 @@ class TestStaticWiring(unittest.TestCase):
         self.assertIn('if path == "/api/watchtower/alerts/ack":', src)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class InvestigateTests(_Fixture):
     def test_unknown_alert_is_rejected_without_filing(self):
-        res = wt_alerts.investigate_wt_alert("no-such-alert-id")
+        res = wt_alerts.investigate_wt_alert(
+            "no-such-alert-id", wt_home=self.home, acks_path=self.acks,
+            investigations_path=self.home / "wt-alert-investigations.json")
         self.assertFalse(res["ok"])
         self.assertIn("not found", res["error"])
+        self.assertFalse((self.home / "wt-alert-investigations.json").exists())
+
+    def test_filing_is_remembered_and_survives_the_next_read(self):
+        self._write_launch_failures({
+            "OPS:grok": {
+                "queue": "OPS", "engine": "grok", "model": "grok-4.7",
+                "worker_id": "ops-a6235864",
+                "reason": "engine binary broken",
+                "failed_at": NOW - 3600,
+            },
+        })
+        inv = self.home / "wt-alert-investigations.json"
+
+        class _Run:
+            returncode = 0
+            stdout = "FILED: WATCHTOWER-9  Investigate WatchTower alert: engine binary broken\n"
+            stderr = ""
+
+        stub = types.ModuleType("ccc_server._test_wt_cli")
+        stub._wt_cli_path = lambda: "/usr/bin/wt"
+        sys.modules["ccc_server._test_wt_cli"] = stub
+        try:
+            with patch("subprocess.run", return_value=_Run()):
+                res = wt_alerts.investigate_wt_alert(
+                    "launch:OPS:grok", wt_home=self.home, acks_path=self.acks,
+                    investigations_path=inv)
+        finally:
+            sys.modules.pop("ccc_server._test_wt_cli", None)
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["ref"], "WATCHTOWER-9")
+        out = self.collect(investigations_path=inv)
+        self.assertEqual(out["alerts"][0]["investigation_ref"], "WATCHTOWER-9")
+        self.assertEqual(out["alerts"][0]["investigation_queue"], "WATCHTOWER")
+        again = self.collect(investigations_path=inv)
+        self.assertEqual(again["alerts"][0]["investigation_ref"], "WATCHTOWER-9")
+
+
+if __name__ == "__main__":
+    unittest.main()

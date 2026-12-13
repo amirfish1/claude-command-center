@@ -26344,6 +26344,10 @@ body.has-gc-reader .pwa-install-banner {
 }
 .fq-alert-investigate:hover:not(:disabled) { color: var(--text); border-color: rgba(139,148,158,0.7); }
 .fq-alert-investigate:disabled { opacity: 0.6; cursor: default; }
+.fq-alert-investigate.is-filed:disabled {
+  opacity: 1; cursor: default; white-space: nowrap;
+  color: var(--green, #3fb950); border-color: rgba(63,185,80,0.45);
+}
 .fq-alert-row.is-acking { opacity: 0.35; pointer-events: none; }
 
 .fq-health {
