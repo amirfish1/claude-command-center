@@ -653,20 +653,32 @@
     if (!Array.isArray(encodedRows) || encodedRows.length > maxRows) return null;
     return _decodeArchiveRowLayouts({row_layouts:layouts, conversations:encodedRows}).conversations;
   };
+  // Keep the expensive All response when a shorter window refreshes, including
+  // when another tab writes to the same database.
+  const allSlot = {header:'all-header', body:'all-last', pending:null, scheduled:false};
+  const recentSlot = {header:'header', body:'last', pending:null, scheduled:false};
+  const slotForWindow = name => name === 'all' ? allSlot : recentSlot;
+  let cacheRead = 'pending';
   let dbPromise;
   const open = () => dbPromise || (dbPromise = new Promise(resolve => {
     let done = false;
-    const finish = db => { if (done) { db?.close(); return; } done = true; clearTimeout(timer); resolve(db); };
-    const timer = setTimeout(() => finish(null), 500);
+    const finish = (db, reason) => {
+      if (done) { db?.close(); return; }
+      done = true;
+      clearTimeout(timer);
+      if (reason) cacheRead = reason;
+      resolve(db);
+    };
+    const timer = setTimeout(() => finish(null, 'open-timeout'), 500);
     try {
       const request = window.indexedDB.open('ccc-archive-response', 1);
       request.onupgradeneeded = () => request.result.createObjectStore('snapshot');
-      request.onerror = request.onblocked = () => finish(null);
+      request.onerror = request.onblocked = () => finish(null, 'open-error');
       request.onsuccess = () => {
         request.result.onversionchange = () => request.result.close();
         finish(request.result);
       };
-    } catch (_) { finish(null); }
+    } catch (_) { finish(null, 'open-error'); }
   }));
   const validHeader = (value, expectUrl = fullUrl) => {
     const age = value && Date.now() - value.at;
@@ -682,33 +694,54 @@
     if (!db) { resolveHeader(null); return null; }
     return new Promise(resolve => {
       let done = false;
-      const finish = value => { if (!done) { done = true; clearTimeout(timer); resolveHeader(null); resolve(value); } };
+      const finish = (value, reason = 'invalid-body') => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        cacheRead = value ? 'hit' : reason;
+        resolveHeader(null);
+        resolve(value);
+      };
       const savedBodyDeadline = performance.now() + 1500;
-      let timer = setTimeout(() => finish(null), 500);
+      const onTimeout = () => finish(null, 'read-timeout');
+      let timer = setTimeout(onTimeout, 500);
       try {
         // Both reads share one transaction. A tiny validation header can start
         // the request while IndexedDB retrieves the cached body.
         const store = db.transaction('snapshot').objectStore('snapshot');
-        let savedHeader;
-        const meta = store.get('header');
-        meta.onerror = () => resolveHeader(null);
-        meta.onsuccess = () => {
-          if (done) return;
-          savedHeader = validHeader(meta.result) ? meta.result : null;
-          if (windowName === 'all' && savedHeader) {
-            // A committed header can validate while the much larger All
-            // body finishes reading. A premature abort forces a full fetch.
-            clearTimeout(timer);
-            timer = setTimeout(() => finish(null), Math.max(0, savedBodyDeadline - performance.now()));
-          }
-          resolveHeader(savedHeader);
+        const readSlot = slot => {
+          let savedHeader, tryLegacy = false;
+          const meta = store.get(slot.header);
+          meta.onerror = () => resolveHeader(null);
+          meta.onsuccess = () => {
+            if (done) return;
+            // All snapshots written before the two slots shared these keys.
+            tryLegacy = slot === allSlot && !meta.result;
+            if (tryLegacy) return;
+            savedHeader = validHeader(meta.result) ? meta.result : null;
+            if (windowName === 'all' && savedHeader) {
+              // Validate while the larger All body finishes reading.
+              clearTimeout(timer);
+              timer = setTimeout(onTimeout, Math.max(0, savedBodyDeadline - performance.now()));
+            }
+            resolveHeader(savedHeader);
+          };
+          const request = store.get(slot.body);
+          request.onerror = () => finish(null, 'read-error');
+          request.onsuccess = () => {
+            if (done) return;
+            if (tryLegacy) {
+              try { readSlot(recentSlot); } catch (_) { finish(null, 'read-error'); }
+            } else {
+              decode(request.result, savedHeader).catch(() => finish(null));
+            }
+          };
         };
-        const request = store.get('last');
-        request.onerror = () => finish(null);
-        request.onsuccess = async () => {
-          if (done) return;
-          let value = request.result;
-          if (!validHeader(value)) { finish(null); return; }
+        const decode = async (entry, savedHeader) => {
+          let value = entry;
+          if (!value) { finish(null, 'missing'); return; }
+          if (value.url !== fullUrl) { finish(null, 'different-window'); return; }
+          if (!validHeader(value)) { finish(null, 'invalid-metadata'); return; }
           // Text avoids IndexedDB's recursive structured clone of every row.
           // Older object snapshots remain readable during a rolling update.
           if (Object.hasOwn(value, 'packedRows')) {
@@ -766,36 +799,35 @@
             finish(null);
           }
         };
-      } catch (_) { finish(null); }
+        readSlot(slotForWindow(windowName));
+      } catch (_) { finish(null, 'read-error'); }
     });
   })();
   read.then(value => {
     baseAvailable = !!value;
     if (!baseAvailable) startRecent();
   });
-  let pending = null, scheduled = false;
-  // The one saved slot follows the window the sidebar shows now, not only
-  // the window this page booted with. A tab switched to All after boot must
-  // leave an All base behind, or its next reload rebuilds the whole archive
-  // from scratch (CCC-744).
   const windowNames = ['8h', '1d', '7d', 'all'];
   const windowOfUrl = u => windowNames.find(w => u === '/api/conversations/list?window=' + w + '&stale_ok=1');
   const save = (value, delta = null, packed = null) => {
     try { if (localStorage.getItem('ccc-conv-cache') === '0') return; } catch (_) { return; }
-    if (!windowOfUrl(value.url) || !Array.isArray(value.rows) || value.rows.length > maxRows) return;
+    const saveWindow = windowOfUrl(value.url);
+    if (!saveWindow || !Array.isArray(value.rows) || value.rows.length > maxRows) return;
+    const slot = slotForWindow(saveWindow);
+    const {pending} = slot;
     // A refresh can arrive before the idle write of the original wire body.
     // Keep that body as the anchor of the queued patch.
-    const anchor = windowOfUrl(value.url) === '7d' && pending?.packed instanceof ArrayBuffer
+    const anchor = (saveWindow === '7d' || saveWindow === 'all') && pending?.packed instanceof ArrayBuffer
       && pending.value.url === value.url
       && !pending.delta && pending.value.delta && pending.value.delta === delta?.from
       ? pending : null;
-    pending = {value, delta, packed, anchor};
-    if (scheduled) return;
-    scheduled = true;
+    slot.pending = {value, delta, packed, anchor, saveWindow};
+    if (slot.scheduled) return;
+    slot.scheduled = true;
     const run = async () => {
-      scheduled = false;
-      const {value, delta, packed, anchor} = pending; pending = null;
-      const saveWindow = windowOfUrl(value.url);
+      slot.scheduled = false;
+      const {value, delta, packed, anchor, saveWindow} = slot.pending;
+      slot.pending = null;
       const maxSaveBytes = snapshotByteLimit(value.url);
       try {
         const db = await open();
@@ -813,9 +845,11 @@
                 ? JSON.stringify({url:value.url, at, bytes, etag, delta, order})
                 : String(at);
               localStorage.setItem('ccc-archive-response-at:' + saveWindow, hint);
-              // The slot now holds this window; other windows' hints are stale.
-              for (const w of windowNames) {
-                if (w !== saveWindow) localStorage.removeItem('ccc-archive-response-at:' + w);
+              // Only these shorter windows share the same response slot.
+              if (slot === recentSlot) {
+                for (const w of windowNames) {
+                  if (w !== saveWindow && w !== 'all') localStorage.removeItem('ccc-archive-response-at:' + w);
+                }
               }
             } catch (_) {}
           };
@@ -837,8 +871,8 @@
           const storage = encoded
             ? {packedRows:canReadBlob && bytes >= blobMinBytes ? new Blob([encoded]) : encoded}
             : {rowsJson};
-          store.put({...metadata, ...storage, bytes, at}, 'last');
-          store.put({...metadata, bytes, at}, 'header');
+          store.put({...metadata, ...storage, bytes, at}, slot.body);
+          store.put({...metadata, bytes, at}, slot.header);
           markSaved(bytes, metadata);
         };
         if (!delta?.from || !value.delta || delta.changes.length > maxPatchRows) {
@@ -848,7 +882,7 @@
         // Compare and update within the same write transaction. If another
         // tab saved a different base, this delta cannot describe its rows.
         if (anchor) writeFull(anchor.value, anchor.packed);
-        const head = store.get('header');
+        const head = store.get(slot.header);
         head.onsuccess = () => {
           const old = head.result;
           if (validHeader(old, value.url) && old.delta === delta.from
@@ -878,7 +912,7 @@
               if (bytes <= maxSaveBytes && 2 * patchJson.length <= maxPatchBytes) {
                 const baseAt = old.baseAt ?? old.at;
                 const baseDelta = old.baseDelta ?? old.delta;
-                store.put({...metadata, patchJson, bytes, baseBytes, baseAt, baseDelta, at}, 'header');
+                store.put({...metadata, patchJson, bytes, baseBytes, baseAt, baseDelta, at}, slot.header);
                 markSaved(bytes);
                 return;
               }
@@ -914,6 +948,7 @@
   let startFull;
   const fullDemand = new Promise(resolve => { startFull = resolve; });
   snapshot = {read, save, url:fullUrl, recentStart, startRecent:demandRecent,
+    get cacheRead() { return cacheRead; },
     get fetch() {
       allowRecent = true;
       if (recentWanted) startRecent();

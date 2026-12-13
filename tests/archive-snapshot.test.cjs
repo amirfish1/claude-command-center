@@ -446,7 +446,7 @@ async function waitForSnapshot(page, delta, key = 'last', windowName = '7d') {
     const db=await new Promise(resolve=>{const r=indexedDB.open('ccc-archive-response',1);r.onsuccess=()=>resolve(r.result);});
     try {return await new Promise(resolve=>{const r=db.transaction('snapshot').objectStore('snapshot').get(key);r.onsuccess=()=>resolve(r.result?.delta===delta && !!localStorage.getItem('ccc-archive-response-at:'+windowName));});}
     finally {db.close();}
-  },{},delta,key,windowName);
+  },{},delta,windowName === 'all' ? 'all-' + key : key,windowName);
 }
 
 test('saved spans retain the original body through a same-order update', async () => {
@@ -556,7 +556,7 @@ for (const large of [false, true]) {
         });
         try {
           return await new Promise(resolve => {
-            const read = db.transaction('snapshot').objectStore('snapshot').get('last');
+            const read = db.transaction('snapshot').objectStore('snapshot').get('all-last');
             read.onsuccess = () => resolve(read.result.packedRows instanceof Blob);
           });
         } finally {db.close();}
@@ -590,7 +590,8 @@ for (const large of [false, true]) {
           saved:await window.__cccArchiveSnapshot.read,
           early:await window.__cccArchiveSnapshot.fetch,
           recent:(await window.__cccArchiveBootstrap.promise)?.status,
-        })), {saved:null, early:null, recent:200});
+          snapshotRead:window.__cccArchiveSnapshot.cacheRead,
+        })), {saved:null, early:null, recent:200, snapshotRead:'invalid-body'});
       }
     } finally {await context.close();}
   });
@@ -688,6 +689,7 @@ test('a 7d boot that switches to All saves the All list so the reload validates 
       if (!localStorage.getItem('ccc-archive-window')) localStorage.setItem('ccc-archive-window', '7d');
     });
     await page.goto(origin, {waitUntil:'load'});
+    await seed(page, 'valid');
     await page.evaluate(async () => {
       const snapshot = window.__cccArchiveSnapshot;
       await snapshot.fetch;
@@ -697,8 +699,8 @@ test('a 7d boot that switches to All saves the All list so the reload validates 
         rows:[{session_id:'recent'}, {session_id:'older'}]});
     });
     await waitForSnapshot(page, 'valid', 'last', 'all');
-    assert.equal(await page.evaluate(() => localStorage.getItem('ccc-archive-response-at:7d')), null,
-      'the hint must name only the window the saved rows belong to');
+    assert.ok(await page.evaluate(() => localStorage.getItem('ccc-archive-response-at:7d')),
+      'a shorter window keeps its own response hint');
     await page.reload({waitUntil:'load'});
     const restored = await page.evaluate(async () => {
       const snapshot = window.__cccArchiveSnapshot;
@@ -708,6 +710,68 @@ test('a 7d boot that switches to All saves the All list so the reload validates 
     assert.match(restored.url, /window=all/);
     assert.deepEqual(restored.rows, [{session_id:'recent'}, {session_id:'older'}]);
     assert.equal(restored.status, 304, 'the reload sends the saved All token instead of a cold full read');
+  } finally {await context.close();}
+});
+
+test('a shorter window saved by another tab does not evict the All reload base', async () => {
+  const context = await browser.createBrowserContext();
+  try {
+    const allTab = await context.newPage(), recentTab = await context.newPage();
+    await allTab.goto(origin);
+    await allTab.evaluate(rows => {
+      localStorage.setItem('ccc-archive-window', 'all');
+      window.__cccArchiveSettled = true;
+      window.__cccArchiveSnapshot.save({url:'/api/conversations/list?window=all&stale_ok=1',
+        rows, delta:'valid'});
+    }, rows);
+    await allTab.waitForFunction(() => !!localStorage.getItem('ccc-archive-response-at:all'));
+    await recentTab.goto(origin);
+    await recentTab.evaluate(({url, rows}) => {
+      window.__cccArchiveSettled = true;
+      window.__cccArchiveSnapshot.save({url, rows:rows.slice(0, 1), delta:'recent-tab'});
+    }, {url:fullUrl, rows});
+    await waitForSnapshot(recentTab, 'recent-tab');
+    await allTab.reload();
+    const restored = await allTab.evaluate(async () => {
+      const snapshot = window.__cccArchiveSnapshot;
+      return {rows:(await snapshot.read)?.rows, status:(await snapshot.fetch)?.status,
+        snapshotRead:snapshot.cacheRead};
+    });
+    assert.deepEqual(restored, {rows, status:304, snapshotRead:'hit'});
+  } finally {await context.close();}
+});
+
+test('an All reload can still use a snapshot saved under the previous keys', async () => {
+  const context = await browser.createBrowserContext(), page = await context.newPage();
+  try {
+    await page.goto(origin);
+    await seed(page, 'valid');
+    await page.evaluate(async () => {
+      localStorage.setItem('ccc-archive-window', 'all');
+      const db = await new Promise(resolve => {
+        const open = indexedDB.open('ccc-archive-response', 1);
+        open.onsuccess = () => resolve(open.result);
+      });
+      try {
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction('snapshot', 'readwrite');
+          tx.oncomplete = resolve;
+          tx.onerror = reject;
+          const store = tx.objectStore('snapshot');
+          for (const key of ['header', 'last']) {
+            const request = store.get(key);
+            request.onsuccess = () => store.put({...request.result,
+              url:'/api/conversations/list?window=all&stale_ok=1'}, key);
+          }
+        });
+      } finally {db.close();}
+    });
+    await page.reload();
+    const restored = await page.evaluate(async () => {
+      const snapshot = window.__cccArchiveSnapshot;
+      return {rows:(await snapshot.read)?.rows, status:(await snapshot.fetch)?.status};
+    });
+    assert.deepEqual(restored, {rows, status:304});
   } finally {await context.close();}
 });
 
@@ -1034,7 +1098,7 @@ test('a committed All header can validate while the saved rows are still reading
       const get = IDBObjectStore.prototype.get;
       IDBObjectStore.prototype.get = function (key) {
         const request = get.call(this, key);
-        if (key === 'last' && this.transaction.mode === 'readonly') {
+      if (key === 'all-last' && this.transaction.mode === 'readonly') {
           Object.defineProperty(request, 'onsuccess', {
             set(handler) {
               request.addEventListener('success', () => {

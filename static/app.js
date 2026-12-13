@@ -44323,6 +44323,8 @@
             rows: archiveRows.length,
             status: _lastArchiveListHttpStatus,
             since_nav_ms: _perfEnd,
+            snapshot_read: window.__cccArchiveSnapshot?.cacheRead || 'unavailable',
+            window: archiveDataWindow,
           },
         });
       } catch (_) {}
