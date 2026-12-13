@@ -66,7 +66,7 @@ test('a ticket name always opens its session; the count button discloses larger 
     assert.equal(await page.$$eval(single+' .workers-ticket-toggle', es=>es.length),0);
     assert.equal(await page.$$eval(single+' .workers-ticket-session-body', es=>es.length),0);
     await page.click(single+' .workers-ticket-title');
-    await page.click(single+' .fq-recent-state');
+    await page.click(single+' .fq-recent-resolved');
     await page.click(single+' .workers-ticket-context');
     await page.focus(single+' .workers-ticket-title');
     await page.keyboard.press('Enter');
@@ -84,12 +84,12 @@ test('a ticket name always opens its session; the count button discloses larger 
     await page.focus(multi+' .workers-ticket-toggle');
     await page.keyboard.press('Enter');
     assert.equal(await page.$eval(multi+' .workers-ticket-session-body',el=>el.hidden),true);
-    await page.click(multi+' .fq-recent-state');
+    await page.click(multi+' .fq-recent-resolved');
     assert.equal(await page.$eval(multi+' .workers-ticket-session-body',el=>el.hidden),false,'the rest of the row still discloses');
     await page.click('[data-workers-ticket="EXAMPLE-5"] .workers-ticket-title');
     assert.equal(await page.evaluate(()=>picked.at(-1)),'devincli-claimer','a ticket with no listed session opens its claimer');
     const unlisted = '[data-workers-ticket="EXAMPLE-3"]';
-    await page.click(unlisted+' .fq-recent-state');
+    await page.click(unlisted+' .fq-recent-resolved');
     assert.equal(await page.evaluate(()=>tickets.at(-1)),'EXAMPLE-3','an unlisted-session row opens ticket details instead of doing nothing');
     await page.click(unlisted+' .workers-ticket-title');
     await page.click(unlisted+' .workers-ticket-context');
@@ -97,7 +97,7 @@ test('a ticket name always opens its session; the count button discloses larger 
     await page.keyboard.press('Enter');
     await page.keyboard.press('Space');
     assert.deepEqual(await page.evaluate(()=>tickets.slice(-5)),Array(5).fill('EXAMPLE-3'),'title, context and keyboard activation reach the same ticket');
-    await page.click('[data-workers-ticket="EXAMPLE-5"] .fq-recent-state');
+    await page.click('[data-workers-ticket="EXAMPLE-5"] .fq-recent-resolved');
     assert.equal(await page.evaluate(()=>picked.at(-1)),'devincli-claimer','row metadata also opens a known claimer outside the rendered groups');
     await page.click('[data-workers-ticket="EXAMPLE-4"] .workers-ticket-title');
     assert.equal(await page.evaluate(()=>picked.at(-1)),'solo');
@@ -106,7 +106,7 @@ test('a ticket name always opens its session; the count button discloses larger 
     await page.evaluate(()=>_uxqRenderRecentWork());
     assert.equal(await page.$$eval(single+' .workers-ticket-toggle',es=>es.length),0,'poll cannot restore old disclosure');
     await page.setViewport({width:390,height:760});
-    await page.click(unlisted+' .fq-recent-state');
+    await page.click(unlisted+' .fq-recent-resolved');
     assert.equal(await page.evaluate(()=>tickets.at(-1)),'EXAMPLE-3');
     await page.click(single+' .workers-ticket-title');
     assert.equal(await page.evaluate(()=>picked.at(-1)),'owner');

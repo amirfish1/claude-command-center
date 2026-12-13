@@ -22,6 +22,20 @@ function setup(extra = {}) {
 const block = {ref:'TEST-1',status:'awaiting_answer',needs_input:true,
   blocked_at:'2026-01-01T10:00:00Z',block_question:'[Q42:scope] Choose: keep narrow or expand scope.'};
 
+test('Workers groups tickets into collapsible categories instead of a row status', () => {
+  const ctx = setup();
+  ctx.capitalizeSessionTitleStart = value => String(value || '').replace(/^(\s*)([a-z])/, (_, lead, ch) => lead + ch.toUpperCase());
+  vm.runInContext(slice('  function _workersTicketCategory(', '  const _workersCategoryCollapsed'), ctx);
+  const cat = item => ctx._workersTicketCategory(item, ctx._workersTicketState(item));
+  ctx._workersTicketSessions.set('WORK-1', {cards:[{outcome:{kind:'working'}, bucket:'working'}]});
+  assert.equal(cat({ref:'WORK-1', status:'in_progress'}), 'working');
+  assert.equal(cat(block), 'needs-you');
+  assert.equal(cat({ref:'REL-1', status:'awaiting_release'}), 'awaiting-release');
+  assert.equal(cat({ref:'DEP-1', status:'blocked', needs_input:true, blocked_at:'2026-01-01T10:00:00Z',
+    wait:{on:'dependency', ref:'BECKY-1', block_at:'2026-01-01T10:00:00Z'}}), 'waiting');
+  assert.equal(cat({ref:'DONE-1', status:'closed', closed_at:'2026-01-01T12:00:00Z'}), 'resolved');
+});
+
 test('terminal chatter is hidden, active work streams, and recorded block wins over session sign-off', () => {
   const ctx = setup();
   assert.equal(ctx._workersTicketContext({ref:'TEST-2',status:'closed'}, {outcome:{kind:'update',text:'No claimable tickets remain.'}}), null);

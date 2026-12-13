@@ -82,7 +82,7 @@ test('live and full worker refreshes retain session-backed ticket previews', asy
       _workersPaintTicketUpdate('session-a');
     });
     assert.equal((await measure()).context,false);
-    assert.equal(await page.$eval('.fq-recent-state',e=>e.textContent),'Resolved');
+    assert.equal(await page.$eval('[data-workers-ticket="EXAMPLE-1"]', el => el.closest('[data-workers-cat]').dataset.workersCat), 'resolved');
     await page.evaluate(()=>_uxqRenderRecentWork());
     assert.equal((await measure()).context,false);
     assert.deepEqual(errors,[]);

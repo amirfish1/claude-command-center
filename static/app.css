@@ -36661,6 +36661,41 @@ a.local-ci-job:hover { color: var(--accent); }
 /* A represented ticket owns its session tree; unmatched sessions stay below. */
 .conv-workers-activity .fq-recent-state.is-working { color: var(--green); font-weight: 700; }
 .conv-workers-activity .fq-recent-state.is-needs-you { color: var(--orange); font-weight: 700; }
+.workers-cat { min-width: 0; }
+/* Same quiet line as "Queued 2". Native button chrome is what made these white pills. */
+#convList .workers-cat-toggle,
+.fq-recent-rows > .workers-cat > .workers-cat-toggle {
+  appearance: none; -webkit-appearance: none;
+  display: inline-flex; align-items: baseline; gap: 4px;
+  width: auto; max-width: 100%; margin: 8px 0 0; padding: 1px 0;
+  border: 0; border-radius: 0; background: none; box-shadow: none;
+  color: var(--text-secondary, var(--text-muted));
+  font: inherit; font-size: 11px; font-weight: 600; line-height: 1.4;
+  text-align: left; cursor: pointer;
+}
+.fq-recent-rows > .workers-cat:first-child > .workers-cat-toggle,
+.fq-recent-rows > .workers-pending-list + .workers-cat > .workers-cat-toggle { margin-top: 2px; }
+#convList .workers-cat-toggle:hover,
+.fq-recent-rows > .workers-cat > .workers-cat-toggle:hover { color: var(--text); }
+#convList .workers-cat-toggle:focus-visible,
+.fq-recent-rows > .workers-cat > .workers-cat-toggle:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+.workers-cat-chevron {
+  display: inline-block; width: auto; height: auto;
+  border: 0; font-size: 9px; line-height: 1; transform: none;
+}
+.workers-cat.is-collapsed .workers-cat-chevron { transform: rotate(-90deg); }
+.workers-cat-count {
+  margin: 0 0 0 2px; color: inherit; font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+#convList .workers-cat[data-workers-cat="working"] > .workers-cat-toggle,
+.fq-recent-rows > .workers-cat[data-workers-cat="working"] > .workers-cat-toggle { color: var(--green); }
+#convList .workers-cat[data-workers-cat="needs-you"] > .workers-cat-toggle,
+.fq-recent-rows > .workers-cat[data-workers-cat="needs-you"] > .workers-cat-toggle { color: var(--orange); }
+.workers-cat.is-collapsed .workers-cat-body,
+.workers-cat-body[hidden] { display: none; }
 .workers-ticket-entry { min-width: 0; border-bottom: 1px solid var(--border); }
 .conv-workers-activity .workers-ticket-entry .fq-recent-row { border-bottom: 0; }
  .workers-ticket-heading { display: flex; align-items: center; gap: 6px; min-width: 0; }

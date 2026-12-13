@@ -129,7 +129,8 @@ test('desktop and phone render only locally attributed work and retain ticket/se
         ['starting-worker','third-worker'], 'the active ticket row represents its claimant');
       assert.doesNotMatch(await page.$eval('.workers-pending-list',el=>el.innerText), /EXAMPLE-1|Local fix/);
       assert.deepEqual(await page.$$eval('[data-workers-ticket="EXAMPLE-1"] .workers-ticket-title',nodes=>nodes.map(el=>el.textContent)), ['Local fix']);
-      assert.equal(await page.$eval('[data-workers-ticket="EXAMPLE-1"] .fq-recent-state',el=>el.textContent), 'Working');
+      assert.equal(await page.$eval('[data-workers-ticket="EXAMPLE-1"]', el => el.closest('[data-workers-cat]').dataset.workersCat), 'working');
+      assert.equal(await page.$('[data-workers-ticket="EXAMPLE-1"] .fq-recent-state'), null);
       assert.match(await page.$eval('[data-workers-ticket-row="EXAMPLE-1"]',el=>el.title), /local-worker/);
       for (const size of await page.$$eval('[data-workers-pending-id]',nodes=>nodes.map(el=>({
         height:el.getBoundingClientRect().height,
