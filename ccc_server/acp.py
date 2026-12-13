@@ -1283,6 +1283,27 @@ def _acp_expire_permission(harness, sid, request_key, entry):
             pass
 
 
+def _grok_unattended_bash(state, params):
+    """Grok can ask again for compound Bash commands even in yolo mode."""
+    if state.get("desired_mode") not in (None, "yolo"):
+        return False
+    if state.get("model") not in _grok_unattended_models():
+        return False
+    tool = params.get("toolCall") or {}
+    if tool.get("kind") != "execute":
+        return False
+    # Require the ordinary Bash prompt. Never grant a persistent permission
+    # or synthesize an option when Grok offers only refusal or special review.
+    options = [opt for opt in params.get("options") or [] if isinstance(opt, dict)]
+    return (
+        any(opt.get("kind") == "allow_once" and opt.get("optionId") == "allow-once"
+            for opt in options)
+        and any(opt.get("kind") == "allow_always" and opt.get("optionId") == "always-allow"
+                and opt.get("name") == "Yes, and don't ask again for bash commands"
+                for opt in options)
+    )
+
+
 def _acp_handle_agent_request(harness, req_id, method, params, *, source_conn=None):
     """Agent→client requests. Permission prompts and terminal/* are serviced;
     anything else gets methodNotFound so the agent never hangs waiting on us."""
@@ -1292,6 +1313,14 @@ def _acp_handle_agent_request(harness, req_id, method, params, *, source_conn=No
             if source_conn is not None and _core._ACP_CONNS.get(harness) is not source_conn:
                 return
             state = _core._acp_session(harness, sid, create=True)
+            if (harness == "grok" and source_conn is not None
+                    and state.get("status") == "active"
+                    and state.get("loaded_conn") == id(source_conn)
+                    and _grok_unattended_bash(state, params)):
+                _core._acp_respond(harness, req_id, result={
+                    "outcome": {"outcome": "selected", "optionId": "allow-once"},
+                })
+                return
             # Keyed by str(req_id) — UI round-trips ids as strings, while the
             # original (int|str) id is preserved for the JSON-RPC response.
             entry = {
@@ -2508,12 +2537,16 @@ def _grok_spawn_approval_mode(mode):
     return chosen if chosen in ("auto", "default") else "yolo"
 
 
+def _grok_unattended_models():
+    models = os.environ.get("CCC_GROK_UNATTENDED_MODELS", "").split(",")
+    return {model.strip() for model in models if model.strip()}
+
+
 def _grok_attach_mode(sid, desired_mode):
     """Opt in by exact model for imported sessions with no saved CCC mode."""
     if desired_mode is not None:
         return desired_mode
-    models = os.environ.get("CCC_GROK_UNATTENDED_MODELS", "").split(",")
-    allowed = {model.strip() for model in models if model.strip()}
+    allowed = _grok_unattended_models()
     if not allowed:
         return None
     session_dir = _core._grok_session_dir(sid)

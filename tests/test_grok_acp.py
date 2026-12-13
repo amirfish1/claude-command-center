@@ -454,3 +454,38 @@ def test_ui_and_api_pins():
     assert "def spawn_session_grok(" in engines_py
     assert "if (engine === 'grok') return '/api/sessions/spawn-grok';" in app_js
     assert 'option value="grok"' in index_html
+
+
+@pytest.mark.parametrize(("model", "mode", "kind", "allow"), [
+    ("grok-4.7", None, "execute", True),
+    ("grok-4.7", "yolo", "execute", True),
+    ("grok-4.7", "default", "execute", False),
+    ("grok-4.7", "auto", "execute", False),
+    ("grok-4.7", None, "edit", False),
+    ("other", "yolo", "execute", False),
+])
+def test_grok_unattended_bash(monkeypatch, permission_timeout_probe, model, mode, kind, allow):
+    timers, responses, events = permission_timeout_probe
+    monkeypatch.setenv("CCC_GROK_UNATTENDED_MODELS", "grok-4.7")
+    conn = server._ACP_CONNS["grok"]
+    state = server._acp_session("grok", "test", create=True)
+    state.update(status="active", loaded_conn=id(conn), model=model, desired_mode=mode)
+    params = {
+        "sessionId": "test", "toolCall": {"kind": kind},
+        "options": [
+            {"kind": "allow_once", "optionId": "allow-once"},
+            {"kind": "allow_always", "optionId": "always-allow",
+             "name": "Yes, and don't ask again for bash commands"},
+        ],
+    }
+    acp._acp_handle_agent_request("grok", 12, "session/request_permission", params, source_conn=conn)
+    if allow:
+        assert responses == [(("grok", 12), {"result": {"outcome": {
+            "outcome": "selected", "optionId": "allow-once",
+        }}})]
+        assert not timers and not events and not state["pending_permissions"]
+        params["options"].pop(0)
+        acp._acp_handle_agent_request("grok", 13, "session/request_permission", params, source_conn=conn)
+        assert len(responses) == 1 and "13" in state["pending_permissions"]
+    else:
+        assert not responses and "12" in state["pending_permissions"]
