@@ -20407,15 +20407,23 @@ def _archive_history_rebase_cut(cut, key, raw):
     basis = _archive_history_select_basis({}, key, raw, inputs, "", ("gzip",))
     if "gzip" not in basis.frames:
         return None
-    old_sources = basis.inputs.sources
-    changed_hot = sum(
-        source[0] == "hot" and (old := old_sources.get(sid)) is not None
-        and old[0] == "hot" and old != source
-        for sid, source in inputs.sources.items()
-    )
-    if changed_hot < _ARCHIVE_HISTORY_REBASE_MIN_CHANGES:
+    # A growing or aging archive also makes a complete response expensive.
+    # Count changes to the basis even when the row is new or has moved between
+    # the hot snapshot and canonical storage.
+    if _archive_history_source_misses(basis, inputs) < _ARCHIVE_HISTORY_REBASE_MIN_CHANGES:
         return None
-    result = _archive_history_project_cut(cut, basis, persist_topics=False)
+    phases = {}
+    result = _archive_history_project_cut(cut, basis, phases=phases, persist_topics=False)
+    if result is None and ("scope_rejected" in phases or phases.get("expanded_scope_rejected")):
+        # A long gap can exceed the incremental patch limit. This detached
+        # publisher can build a new basis without delaying a sidebar request.
+        complete = _archive_history_project_cut(cut, None, persist_topics=False)
+        if complete is not None:
+            current, rows, _ = complete
+            return layer.make_basis(current.inputs, current.working, current.activity,
+                                    dict(current.metadata, conversations=rows), rebased=True,
+                                    effect_rows={sid: _idea_tickets.archive_effect_row(row)
+                                                 for sid, row in current.effect_rows.items()})
     if result is None:
         return None
     current, rows, _ = result
@@ -21025,7 +21033,9 @@ def _archive_history_should_rebase(state, basis, tail, changes, now):
 
 def _archive_history_source_misses(basis, inputs):
     previous = basis.inputs.sources
-    return sum(previous.get(sid) != value for sid, value in inputs.sources.items())
+    current = inputs.sources
+    return (sum(previous.get(sid) != value for sid, value in current.items())
+            + len(previous.keys() - current.keys()))
 
 
 def _archive_history_select_basis(state, key, raw, inputs, since, encodings):

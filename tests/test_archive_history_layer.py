@@ -1281,19 +1281,29 @@ def test_complete_refresh_recovers_missing_or_incompatible_all_basis(tmp_path, m
     assert dict(zip(payload["row_layouts"][layout], values)) == rows[0]
 
 
-def test_refresh_rebases_only_large_hot_changes(tmp_path, monkeypatch):
+@pytest.mark.parametrize("transition", ["replace", "grow", "remove", "past-patch-limit"])
+def test_refresh_rebases_when_source_drift_is_large(tmp_path, monkeypatch, transition):
     monkeypatch.setattr(layer.list_encoding, "_zstd", lambda raw: None)
     archive = tmp_path / "archive.json"
     monkeypatch.setattr(server, "_ARCHIVE_RESPONSE_CACHE_FILE", archive)
     monkeypatch.setattr(server, "_ARCHIVE_HISTORY_REBASE_MIN_CHANGES", 2)
     key = server._archive_response_cache_key()
     old_rows = [{"session_id": sid, "state": "idle"} for sid in ("a", "b", "c")]
-    new_rows = [dict(row, state="working") for row in old_rows[:2]] + old_rows[2:]
+    if transition in {"grow", "past-patch-limit"}:
+        new_rows = old_rows + [{"session_id": sid, "state": "working"} for sid in ("d", "e")]
+        small_change = new_rows[:-1]
+    elif transition == "remove":
+        new_rows = old_rows[:1]
+        small_change = old_rows[:2]
+    else:
+        new_rows = [dict(row, state="working") for row in old_rows[:2]] + old_rows[2:]
+        small_change = [new_rows[0], *old_rows[1:]]
 
     def guards(rows):
         hot = {row["session_id"]: row for row in rows[:2]}
         return layer.read_inputs(
-            inventory("a", "b", "c"), hot, {sid: layer.hot_row_token(row) for sid, row in hot.items()},
+            inventory(*(row["session_id"] for row in rows)), hot,
+            {sid: layer.hot_row_token(row) for sid, row in hot.items()},
             (), overlay_maps=(), edges=(),
         )
 
@@ -1303,19 +1313,23 @@ def test_refresh_rebases_only_large_hot_changes(tmp_path, monkeypatch):
     target = layer.basis_path(archive)
     assert layer.write_basis(target, server._archive_history_scope(key), basis)
 
-    def project(cut, previous, *, persist_topics):
+    def project(cut, previous, *, phases=None, persist_topics):
         assert not persist_topics
-        assert previous == basis
-        view = layer.View(cut[0], frozenset(("a", "b")), {}, "next", metadata, {})
-        return view, new_rows[:2], {}
+        if transition == "past-patch-limit" and previous is not None:
+            phases["scope_rejected"] = len(new_rows)
+            return None
+        assert previous == (None if transition == "past-patch-limit" else basis)
+        working = frozenset(row["session_id"] for row in new_rows if row["state"] == "working")
+        view = layer.View(cut[0], working, {}, "next", dict(metadata, count=len(new_rows)), {})
+        return view, new_rows, {}
 
     monkeypatch.setattr(server, "_archive_history_project_cut", project)
     after = guards(new_rows)
     assert server._archive_history_rebase_cut((before,), key, basis) is None
-    assert server._archive_history_rebase_cut((guards([new_rows[0], *old_rows[1:]]),), key, basis) is None
+    assert server._archive_history_rebase_cut((guards(small_change),), key, basis) is None
     refreshed = server._archive_history_rebase_cut((after,), key, basis)
     assert refreshed.inputs == after
-    assert refreshed.working == {"a", "b"}
+    assert refreshed.working == {row["session_id"] for row in new_rows if row["state"] == "working"}
     raw = zlib.decompressobj(wbits=31).decompress(refreshed.frames["gzip"])
     packed = json.loads(raw.removeprefix(layer._LAYER_PREFIX))
     assert [dict(zip(packed["row_layouts"][index], values))
