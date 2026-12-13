@@ -1,6 +1,33 @@
 /* Shared transcript event renderer with explicit live-state and control adapters. */
 (function (root) {
   'use strict';
+  // Grok (and any reader that has not decorated yet) stores the compact
+  // carrier as the first line of a user turn. Peel it into the same
+  // attribution chip Claude and Codex already get from the server.
+  function peelCompactSenderHeader(event) {
+    if (!event || event.type !== 'user_text' || event.attribution) return event;
+    const raw = String(event.text || '');
+    const match = raw.match(/^\[sender: (.+?) \((session|service|human|unknown)\) · msg ([0-9a-fA-F-]{36})(?: · reply: ccc send ([^\]]+))?\]\r?\n?([\s\S]*)$/);
+    if (!match) return event;
+    const name = match[1];
+    const kind = match[2];
+    const id = match[3];
+    const reply = match[4] || '';
+    event.text = String(match[5] || '').replace(/^\r?\n/, '');
+    if (kind === 'human') return event;
+    event.attribution = {
+      author: { kind: kind, name_at_send: name, id: name, engine: '' },
+      basis: 'claimed',
+      reply_to: reply ? { addr: reply } : null,
+      relay: [],
+      message_id: id,
+    };
+    // The carrier was read from this machine's transcript. Match the server
+    // decorator, which treats that record as local and omits "node unknown".
+    event.attribution_local = true;
+    if (!event.peer) event.peer = { name: name, from: '', from_mode: '', msg_id: id };
+    return event;
+  }
   function createRenderer({ state, text, helpers }) {
     const { escapeAttr, escapeHtml, linkifyPastedImages, truncate, parseTaskNotificationBlock, renderTaskNotificationBlock, renderMarkdown, renderDevinSummaryBlock, _linkifyEscapedUrls } = text;
     const { activePaneId, paneByPaneId, _ultraFreshFeed, getConvViewForPane, _refreshTokenEconomizerAnnotation, _viewIsWebUiPane, isConversationAtBottom, resetTtsOnNewTurn, formatModelEffort, rowReasoningEffort, _freeServedText, _kimiRegroupTools, isRoutineCodexCoordination, _confirmedResultForTurn, _removeStaleProvisionalsForTurn, queuedRowDeliveryId, _turnOrdinalBefore, eventStamp, nowStamp, _isOriginalAskText, convRowForPane, cleanIssuePrompt, originalAskTextForEvent, syncMobileOriginalAsk, _uxFixesHandledTicketsForRow, _uxFixesQueueProgressForRow, splitFirstSentence, renderImageDescriptors, breadcrumbSpawnedByChipHtml, pastedImageThumbsHtml, _applyStatusRailLayout, _dynAskSchedule, _updateStickyAskSlots, renderSessionTimelineIntoSticky, renderSessionWorkspaceIntoSticky, renderIssueInConvPane, repoPathForIssueNumber, tsSpan, _formatCompactDuration, _formatTokens, _compactEngineLabel, clearSessionSending, syncPendingSendsMapForConv, _stripKimiControlXml, syncPaneLastUserMessage, renderCompactResumeCard, completeCompactRun, _compactRunAnchorTo, userMessageSteerHtml, renderSkillLoadedCard, renderDevinHandoffCard, renderCodexUserText, formatPeerMessageHtml, debugModeEnabled, _convPaneSeedTaskInfo, _kimiToolRowHtml, _kimiThinkingHtml, renderCodexSkillLoadedCard, _planEntriesHtml, _turnDiffBlockHtml, _imageGenerationBlockHtml, assistantMessageActionsHtml, _formatAntigravityTokenChips, _cacheAdjustedInlineHtml, _kimiAppendAssistantEvent, attachPresentationArtifactToAssistant, toolDisplayName, toolBlockSource, formatToolCallDetail, renderToolInputDisclosure, renderToolCommandDisclosure, renderEditDisclosure, _ccOrchScan, isFileToolName, inlineToolImageHtml, _compactRunAdoptDevinSummary, _cacheMissCallout, _recordCacheMissLog, _isNoopAckText, loadToolInputDisclosure, _resultOutcomeInfo, _convPaneMarkTaskCompleted, eventTextString, _ccOrchResultLabels, _kimiUpdateToolGroupHead, _loadCompleteToolOutput, _kimiToolPeekHtml, _toolResultImageKey, _toolResultImagesCardHtml, toolCallForResult, isSuccessfulCommandToolResult, isRoutineSuccessfulToolResult, stampCurrentToolGroup, updateToolGroupLabel, renderToolCodePreview, toolResultOutputLabel, _codexRequestCardHtml, convVerboseOn, _lastRealTranscriptChild, toolGroupCarriesConversationContext, toolCallLooksLikeCodeRead, _upsertProvisionalNode, _findMatchingProvisionalNode, _convLiveRevealNewText, _kimiFlushRegroups, _convPaneSyncJsonlTaskTabs, updateLiveToolStrip, updateCodexStateBadge, clearOptimisticAgentIndicator, clearLiveGeneratingIndicator, fetchSessionUsage, _compactRunClaimSummary, _compactRunMount, _compactRunAdoptBoundary, _foldCompactRecords, _reanchorToTailUnlessOnlyTransientBetween, syncQueuedSteerTray, takeQueuedSendAcknowledgement, _anchorWakeBreakdown, updateSessionOutcomeBanner, _syncThinkingRuns, _ccMarkRuns, anchorCodexStateBadge, updateConversationEndAffordance, scrollConversationToEnd, ffcRefreshForCurrent, _firePhoneModeReadIfDone, _ensureFirstUserPinned, _syncLiveQuestionDuplicateHide, syncUserMessageSteerButtons, _convReplaySweepNewItems, refreshPresentationForPane, _reconcileAnnotationsForPane, markSpawnAssistantPaint, convPaneElById } = helpers;
@@ -194,6 +221,7 @@
     if (_ownsRegroupBatch) _kimiRegroupTools.batch = new Set();
     try {
     for (const sourceEvent of events) {
+      peelCompactSenderHeader(sourceEvent);
       // A transport hop does not make ordinary dashboard input a peer
       // message. Keep its evidence, but use normal input rendering unless
       // the envelope identifies an external session or service.
@@ -2215,5 +2243,5 @@
   }
     return { renderConversationEvents };
   }
-  root.CCCConversationEvents = Object.freeze({ createRenderer });
+  root.CCCConversationEvents = Object.freeze({ createRenderer, peelCompactSenderHeader });
 })(typeof window === 'undefined' ? globalThis : window);

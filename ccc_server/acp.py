@@ -475,12 +475,15 @@ def _acp_transcript_events_after(harness, sid, after_line):
             pass
 
     events = []
+    import sender_envelope as attribution
     for event in all_events:
         try:
             line = int(event.get("line") or 0)
         except (TypeError, ValueError):
             line = 0
         if line > after_line:
+            if event.get("type") == "user_text":
+                attribution.decorate_event(event)
             events.append(event)
     return events
 

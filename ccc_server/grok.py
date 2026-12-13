@@ -2076,6 +2076,19 @@ def _parse_grok_db_messages(session_id):
     return events, line
 
 
+def _decorate_grok_user_events(events):
+    """Hide the compact sender carrier the way Claude and Codex transcripts do.
+
+    Grok records a ccc-send as an ordinary user chunk, header and all. Leaving
+    that line in the bubble shows the routing record as if the person typed it.
+    """
+    import sender_envelope as attribution
+    for event in events:
+        if isinstance(event, dict) and event.get("type") == "user_text":
+            attribution.decorate_event(event)
+    return events
+
+
 def _parse_grok_conversation(session_id, after_line=0):
     """Build a CCC transcript event list for a Grok session: variant-A
     session dir (updates.jsonl preferred, chat_history.jsonl fallback) or
@@ -2091,6 +2104,7 @@ def _parse_grok_conversation(session_id, after_line=0):
             events, line = _parse_grok_chat_history_file(jsonl)
     else:
         events, line = _parse_grok_db_messages(session_id)
+    _decorate_grok_user_events(events)
     if after_line and after_line > 0:
         visible = [e for e in events if e["line"] > after_line]
     else:

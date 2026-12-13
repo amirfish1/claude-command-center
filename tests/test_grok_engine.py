@@ -186,6 +186,36 @@ def test_variant_a_transcript_from_updates_jsonl(monkeypatch, tmp_path):
     assert tail["last_line"] == 4
 
 
+def test_grok_user_chunk_hides_sender_carrier(monkeypatch, tmp_path):
+    """A ccc-send arrives as a user chunk whose first line is the carrier.
+
+    The bubble should show the message, with the sender kept as attribution.
+    """
+    home = _make_variant_a_home(tmp_path)
+    session_dir = home / "sessions" / FAKE_CWD_ENCODED / SID_A
+    msg_id = "11111111-1111-4111-8111-111111111111"
+    body = "OPS-1690 (from the OPS queue worker): commit only your own files."
+    header = (
+        "[sender: 08d72a68-6a84-4f63-b5c9-4544936f2265 (session) · msg "
+        + msg_id
+        + " · reply: ccc send rr_example]\n"
+    )
+    _write_jsonl(session_dir / "updates.jsonl", [{
+        "sessionUpdate": "user_message_chunk",
+        "timestamp": "2026-07-20T09:00:05Z",
+        "content": {"type": "text", "text": header + body},
+    }])
+    monkeypatch.setenv("GROK_HOME", str(home))
+
+    event = server._parse_grok_conversation(SID_A)["events"][0]
+    assert event["type"] == "user_text"
+    assert event["text"] == body
+    assert "[sender:" not in event["text"]
+    assert event["peer"]["msg_id"] == msg_id
+    assert event["attribution"]["author"]["kind"] == "session"
+    assert event["attribution"]["reply_to"]["addr"] == "rr_example"
+
+
 def test_acp_grok_tail_open_returns_only_the_requested_window(monkeypatch, tmp_path):
     """ACP-backed Grok sessions must honor the fast-open tail contract.
 
