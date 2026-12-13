@@ -17605,6 +17605,7 @@ def _archive_response_cache_signature(key):
 
 
 def _archive_response_cache_put(key, conversations, signature=None):
+    """Store a full build and return its generation stamp."""
     rows = [dict(r) for r in (conversations or []) if isinstance(r, dict)]
     _put_ts = time.time()
     with _ARCHIVE_RESPONSE_CACHE_LOCK:
@@ -17624,6 +17625,7 @@ def _archive_response_cache_put(key, conversations, signature=None):
         current = _ARCHIVE_RESPONSE_CACHE.get(key)
         if saved and current and current.get("cached_at") == _put_ts:
             current["conversations"] = archive_store.hot_rows(rows)
+    return _put_ts
 
 
 def _archive_response_cache_build_get(key, *, overlay_rows=None, reuse_sidebar_history=False,
@@ -23446,6 +23448,7 @@ def _archive_compute_rows(key, cache_options, serve_generation=None, progress_st
     # CCC-142: per-phase timings, shipped back by the refresh worker.
     phases = _ARCHIVE_COMPUTE_LAST_PHASES
     phases.clear()
+    full_hydrated = False
     hot_read_options = {"reuse_hot": reuse.select} if reuse is not None else {}
     _ph = time.perf_counter()
     sig = _archive_corpus_signature()
@@ -23631,15 +23634,27 @@ def _archive_compute_rows(key, cache_options, serve_generation=None, progress_st
             if rows is None:
                 phases["tier"] = "full"
                 rows = _build_archive_conversations(**cache_options, progress_step=progress_step)
-                _archive_response_cache_put(key, rows, signature=sig)
+                built_at = _archive_response_cache_put(key, rows, signature=sig)
                 from_cache = False
+                if detached and reuse is not None:
+                    # Seed from the exact canonical generation, using the same
+                    # hydration as the next point refresh. Another publisher
+                    # can win between saving the full build and reading it.
+                    started = time.perf_counter()
+                    hot = _archive_refresh_read(key, hot=True)
+                    if hot is not None and hot["cached_at"] == built_at:
+                        seeded = reuse.seed(hot["conversations"], built_at)
+                        if seeded is not None:
+                            rows = seeded
+                            full_hydrated = True
+                    phases["full_seed_ms"] = round((time.perf_counter() - started) * 1000.0, 1)
         # Rehydration also derives transcript lineage. Persist after it so a
         # fresh detached worker reuses checked heads, including negative hits.
         _sp = time.perf_counter()
         _save_conv_meta_cache()
         phases["meta_save_ms"] = round((time.perf_counter() - _sp) * 1000.0, 1)
         phases["build_ms"] = round((time.perf_counter() - _ph) * 1000.0, 1)
-    if not from_cache:
+    if not from_cache and not full_hydrated:
         # The cache branches already ran all three stamps inside
         # _rehydrate_archive_cached_rows; the full-build branch stamps state
         # internally but not goals/WT badges. Stamping again here duplicated
@@ -23781,6 +23796,12 @@ class _ArchiveHotReuse:
         self.previous_stamp = previous_stamp
         self.expected_stamp = expected_stamp
         self.changed = set(changed_session_ids)
+
+    def seed(self, rows, stamp):
+        """Hydrate an accepted full publication and record fresh proofs."""
+        self.select(list(enumerate(map(_archive_row_sid, rows))), stamp)
+        if self.inputs is not None:
+            return self.hydrate(rows)
 
     def select(self, inventory, stamp):
         self.session_ids = {sid for _, sid in inventory}

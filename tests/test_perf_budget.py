@@ -7014,7 +7014,10 @@ def test_one_shot_archive_refresh_does_not_schedule_full_marker_rescan(monkeypat
     assert server._SPAWN_MARKER_BACKGROUND_REVALIDATION
 
 
-def test_detached_archive_reuses_proven_row_bodies_after_one_canonical_change(tmp_path, monkeypatch):
+@pytest.mark.parametrize("full_seed", [False, True], ids=["signature-match", "full-rebuild"])
+def test_detached_archive_reuses_proven_row_bodies_after_one_canonical_change(
+    tmp_path, monkeypatch, full_seed,
+):
     from ccc_server import archive_store, cpu_priority
 
     now = 2_000_000_000
@@ -7055,11 +7058,14 @@ def test_detached_archive_reuses_proven_row_bodies_after_one_canonical_change(tm
         return server._read_archive_refresh_result(output, basis=previous)[0]
 
     monkeypatch.setattr(server, "_ARCHIVE_RESPONSE_CACHE_FILE", cache)
+    monkeypatch.setattr(server, "_ARCHIVE_RESPONSE_CACHE", {})
+    monkeypatch.setattr(server, "_ARCHIVE_RESPONSE_CACHE_LOADED", True)
     monkeypatch.setattr(server, "_ARCHIVE_SERVE_TTL", 0)
     monkeypatch.setattr(server, "_WT_DISPLAY_SNAPSHOT_ONLY", False)
     monkeypatch.setattr(server.time, "time", lambda: now)
     monkeypatch.setattr(server, "_archive_corpus_signature", lambda: signature)
     monkeypatch.setattr(server, "_archive_signature_delta", lambda *_: (["changed.jsonl"], [], refresh_engines))
+    monkeypatch.setattr(server, "_build_archive_conversations", lambda **kwargs: rows)
     monkeypatch.setattr(server, "find_all_conversations", lambda **kwargs: [rows[0]])
     monkeypatch.setattr(server, "find_codex_conversations", lambda **kwargs: codex_rows)
     monkeypatch.setattr(server, "find_codex_cloud_conversations", lambda **kwargs: [])
@@ -7078,11 +7084,16 @@ def test_detached_archive_reuses_proven_row_bodies_after_one_canonical_change(tm
     monkeypatch.setattr(cpu_priority, "set_background_priority", lambda role: None)
     names = {}
     monkeypatch.setattr(server, "_load_session_name_overrides", lambda: names)
-    publish()
+    if not full_seed:
+        publish()
     seed = worker(proof={})
+    assert seed["phases"]["tier"] == ("full" if full_seed else "match")
+    assert seed["from_cache"] is not full_seed
     assert seed["hot_reuse"]["stamp"] == now
     assert len(seed["hot_reuse"]["rows"]) == len(rows) - 1
     assert " legacy " not in seed["hot_reuse"]["rows"]
+    if full_seed:
+        assert list(seed["transfer_rows"]) == list(worker()["transfer_rows"])
     previous.update(seed["transfer_rows"])
 
     # One changed canonical body and a new name outside the corpus signature.
