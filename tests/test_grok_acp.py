@@ -162,7 +162,9 @@ def test_grok_harness_is_registered():
 
 
 @pytest.mark.parametrize("effort", [None, "low", "medium", "high", "xhigh"])
-def test_session_new_sends_yolo_meta(monkeypatch, effort):
+def test_session_new_sends_yolo_meta(monkeypatch, effort, tmp_path):
+    monkeypatch.setattr(server, "COMMAND_CENTER_STATE_DIR", tmp_path)
+    monkeypatch.setattr(server, "_ACP_SESSION_STATE", {})
     captured = {}
     set_configs = []
 
@@ -289,6 +291,32 @@ def test_grok_attach_on_view_prompts_without_a_known_spawn_mode(monkeypatch, gro
     assert probe.calls == [("session/load", {
         "sessionId": probe.sid, "cwd": "/tmp/repo", "mcpServers": [],
     })]
+
+
+@pytest.mark.parametrize("history", [True, False])
+@pytest.mark.parametrize(("mode", "model", "meta"), [
+    (None, "grok-4.7", {"yoloMode": True}),
+    (None, "grok-4.7-other", None),
+    (None, None, None),
+    ("default", "grok-4.7", None),
+    ("auto", "grok-4.7", {"autoMode": True}),
+    ("unknown", "grok-4.7", None),
+])
+def test_grok_import_approval_opt_in(monkeypatch, grok_reattach, tmp_path, history, mode, model, meta):
+    probe = grok_reattach
+    monkeypatch.setenv("CCC_GROK_UNATTENDED_MODELS", "other, grok-4.7")
+    monkeypatch.setattr(server, "_grok_session_dir", lambda sid: tmp_path)
+    (tmp_path / "summary.json").write_text(json.dumps({"current_model_id": model}))
+    if history:
+        probe.transcript.write_text("{}\n")
+    server._acp_state_file("grok").write_text(json.dumps({
+        "sessions": {probe.sid: {"cwd": "/tmp/repo", "desired_mode": mode}}
+    }))
+    assert acp._acp_load("grok", probe.sid, "/tmp/repo")["ok"]
+    method, params = probe.calls[0]
+    assert method == ("session/resume" if history else "session/load")
+    assert params.get("_meta") == meta
+    assert server._acp_session("grok", probe.sid)["desired_mode"] == mode
 
 
 def test_grok_approval_mode_is_not_sent_as_a_live_config_change(monkeypatch):

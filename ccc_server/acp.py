@@ -2508,6 +2508,22 @@ def _grok_spawn_approval_mode(mode):
     return chosen if chosen in ("auto", "default") else "yolo"
 
 
+def _grok_attach_mode(sid, desired_mode):
+    """Opt in by exact model for imported sessions with no saved CCC mode."""
+    if desired_mode is not None:
+        return desired_mode
+    models = os.environ.get("CCC_GROK_UNATTENDED_MODELS", "").split(",")
+    allowed = {model.strip() for model in models if model.strip()}
+    if not allowed:
+        return None
+    session_dir = _core._grok_session_dir(sid)
+    if session_dir is None:
+        return None
+    summary = _core._grok_json_file(session_dir / "summary.json")
+    model = summary.get("current_model_id")
+    return "yolo" if isinstance(model, str) and model in allowed else None
+
+
 def _grok_approval_meta(mode):
     """Send approval flags only for a known unattended mode."""
     if mode == "auto":
@@ -2894,7 +2910,7 @@ def _acp_load(harness, sid, cwd):
         desired_mode = state.get("desired_mode")
     attach_params = {"sessionId": sid, "cwd": cwd, "mcpServers": []}
     if harness == "grok":
-        meta = _grok_approval_meta(desired_mode)
+        meta = _grok_approval_meta(_grok_attach_mode(sid, desired_mode))
         if meta:
             attach_params["_meta"] = meta
     resp = _core._acp_request(harness, method, attach_params, timeout=_acp_load_timeout(harness), sid=sid)
