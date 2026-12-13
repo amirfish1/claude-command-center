@@ -2259,7 +2259,14 @@ window.addEventListener('resize', () => (0, sharedState.positionSlashCommandMenu
     (0, sharedState._insertAnnotationNote)(markEl, note, id, sessionId);
 
     const composerEl = (typeof sharedState.composerInputForPane === 'function' && (0, sharedState.composerInputForPane)(paneId)) || document.getElementById('convInput');
-    if (composerEl) (0, sharedState.insertAtCursor)(composerEl, _annotationComposerText(jsonlLine, fullText, note));
+    if (composerEl) {
+      const before = composerEl.value.charAt(composerEl.selectionStart - 1);
+      const after = composerEl.value.charAt(composerEl.selectionEnd);
+      const prefix = /\S/.test(before) ? ' ' : '';
+      const suffix = /\S/.test(after) ? ' ' : '';
+      const annotation = _annotationComposerText(jsonlLine, fullText, note);
+      (0, sharedState.insertAtCursor)(composerEl, prefix + annotation + suffix);
+    }
 
     const list = (0, sharedState._annotationsForSession)(sessionId);
     list.push({ id: id, jsonlLine: jsonlLine, excerpt: _annotationExcerpt(fullText), note: note, createdAt: Date.now() });
