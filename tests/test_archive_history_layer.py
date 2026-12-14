@@ -297,9 +297,11 @@ def test_seven_day_basis_preserves_current_rows_order_and_token(tmp_path, monkey
             assert response.read() == b""
             if commit_stage == "guards":
                 publications = []
+                published = threading.Event()
                 monkeypatch.setattr(server, "_archive_seven_day_compatible", lambda *args: False)
                 monkeypatch.setattr(server, "_archive_history_start_publication",
-                                    lambda **kwargs: publications.append(kwargs))
+                                    lambda **kwargs: (publications.append(kwargs),
+                                                      published.set()))
                 connection.request("GET", url, headers={"Accept-Encoding": "gzip"})
                 response = connection.getresponse()
                 assert response.status == 200
@@ -308,6 +310,8 @@ def test_seven_day_basis_preserves_current_rows_order_and_token(tmp_path, monkey
                     "Content-Encoding") == "gzip" else raw)
                 assert "history_layer" not in fallback
                 assert fallback["count"] == len(expected["conversations"])
+                # The handler asks for the rebuild after it has sent the body.
+                assert published.wait(timeout=5)
                 assert len(publications) == 1
                 assert publications[0]["seven_day"] is True
                 assert publications[0]["refresh_snapshot"][0] is updated
