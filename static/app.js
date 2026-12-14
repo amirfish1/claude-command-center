@@ -32484,10 +32484,30 @@
   // _advanceMainAfterPopout) into the now-vacated main pane — so triaging
   // a list of sessions keeps the one just finished visible for reference
   // instead of replacing it outright.
+  // The New session view has no conversation to move: keep its composer where
+  // it is (draft and pickers untouched) and open the last-viewed session
+  // beside it (CCC-875).
+  async function splitBesideNewSession() {
+    const items = [...document.querySelectorAll('#convList .conv-item[data-id]')]
+      .filter(el => el.offsetParent && el.dataset.id);
+    const recent = _swipeRecent.find(id => items.some(el => el.dataset.id === id));
+    const besideId = recent || (items[0] && items[0].dataset.id);
+    if (!besideId) {
+      try { showOpToast('No conversation to open beside the new session', 'ok'); } catch (_) {}
+      return;
+    }
+    await openConversationInPane(besideId, null, 'vertical');
+    setActivePaneById('p1');
+  }
+
   async function moveMainConversationToSplitAndAdvance() {
+    const isNewSession = currentConversation === '__new__';
+    if (isNewSession && !(splitState.orientation && splitState.panes.length >= 2)) {
+      return splitBesideNewSession();
+    }
     const convId = (typeof currentConversation === 'string' && currentConversation && currentConversation !== '__new__')
       ? currentConversation : null;
-    if (!convId) {
+    if (!convId && !isNewSession) {
       try { showOpToast('No conversation selected to split', 'error'); } catch (_) {}
       return;
     }

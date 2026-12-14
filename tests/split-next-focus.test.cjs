@@ -65,9 +65,10 @@ test('split-and-advance still focuses the left pane after loading it', () => {
   assert.match(body, /await selectConversation\(nextId, 'p1'\);\s*setActivePaneById\('p1'\);/);
 });
 
-function advanceHarness(rows, { current = 'moved', repaint, sessionIds = {} } = {}) {
+function advanceHarness(rows, { current = 'moved', repaint, sessionIds = {}, recent = [] } = {}) {
   const ctx = {
     currentConversation: current,
+    _swipeRecent: recent,
     sessionIdByConv: sessionIds,
     splitState: { orientation: null, panes: [{ id: 'p1', conversationId: current }], activeIndex: 0 },
     document: { querySelectorAll: () => rows },
@@ -85,7 +86,8 @@ function advanceHarness(rows, { current = 'moved', repaint, sessionIds = {} } = 
     setActivePaneById: paneId => { ctx.splitState.activeIndex = ctx.splitState.panes.findIndex(p => p.id === paneId); },
   };
   vm.createContext(ctx);
-  vm.runInContext('async ' + extractFunction('moveMainConversationToSplitAndAdvance')
+  vm.runInContext('async ' + extractFunction('splitBesideNewSession')
+    + '; async ' + extractFunction('moveMainConversationToSplitAndAdvance')
     + '; this.advance = moveMainConversationToSplitAndAdvance;', ctx);
   return ctx;
 }
@@ -142,4 +144,17 @@ test('split compares session identities even when conversation ids differ', asyn
   });
   await ctx.advance();
   assertSplit(ctx, 'next', 'current');
+});
+
+test('split on the New session view keeps it and opens the last-viewed session beside it', async () => {
+  const ctx = advanceHarness([row('first'), row('viewed')], { current: '__new__', recent: ['gone', 'viewed'] });
+  await ctx.advance();
+  assertSplit(ctx, '__new__', 'viewed');
+  assert.deepEqual([...ctx.toasts], []);
+});
+
+test('split on the New session view falls back to the first visible session', async () => {
+  const ctx = advanceHarness([row('hidden', 'hidden', false), row('first')], { current: '__new__' });
+  await ctx.advance();
+  assertSplit(ctx, '__new__', 'first');
 });

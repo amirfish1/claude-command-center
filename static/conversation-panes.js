@@ -58,7 +58,9 @@
         ? ((state.conversationsData || []).find(x => x && x.id === convId)
           || (Array.isArray(state.archiveData) ? state.archiveData.find(x => x && ((x.id || x.session_id) === convId)) : null))
         : null;
-      if (convId || row) (0, helpers.updatePaneHeader)(paneId, row || { id: convId, session_id: convId });
+      // '__new__' is the New session placeholder, not a session to title (CCC-875).
+      if (convId === '__new__') (0, helpers.updatePaneHeader)(paneId, { display_name: 'New session' }, { category: 'new session', title: 'New session' });
+      else if (convId || row) (0, helpers.updatePaneHeader)(paneId, row || { id: convId, session_id: convId });
       // CCC-215: the rail's session-id chip and Codex diagnostics are
       // singletons last written for whichever pane loaded most recently;
       // repaint them for the newly focused pane.
