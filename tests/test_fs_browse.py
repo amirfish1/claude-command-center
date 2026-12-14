@@ -77,5 +77,12 @@ def test_text_preview_does_not_expand_os_opener_categories(tmp_path):
         report = tmp_path / ('report' + ext)
         report.write_text('Inert report')
         assert not server._safe_local_file_open_path(report)
-    for ext in ('.sh', '.py', '.app', '.command', '.bin'):
+    for ext in ('.sh', '.py'):
+        # Readable as inert source (CCC-876), still never handed to the OS opener.
+        script = tmp_path / ('script' + ext)
+        script.write_text('echo hi')
+        assert server._categorize_file_target(str(script), preview=True) == 'text'
+        assert server._categorize_file_target(str(script)) is None
+        assert not server._safe_local_file_open_path(script)
+    for ext in ('.app', '.command', '.bin'):
         assert server._categorize_file_target('/tmp/unsafe' + ext, preview=True) is None
