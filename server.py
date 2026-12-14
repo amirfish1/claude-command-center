@@ -4926,8 +4926,14 @@ FILE_EXT_TO_CATEGORY = {
 }
 
 
-# Inert previews may read reports without widening the OS opener allow-list.
-PREVIEW_TEXT_EXTENSIONS = frozenset({".txt", ".log", ".json"})
+# Inert previews may read reports and source files (served as nosniff
+# text/plain) without widening the OS opener allow-list.
+PREVIEW_TEXT_EXTENSIONS = frozenset({
+    ".txt", ".log", ".json", ".jsonl",
+    ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".vue", ".svelte", ".css", ".scss",
+    ".py", ".rb", ".go", ".rs", ".java", ".kt", ".swift", ".c", ".h", ".cpp", ".hpp",
+    ".cs", ".php", ".sh", ".sql", ".toml", ".yaml", ".yml", ".xml", ".graphql", ".proto",
+})
 
 
 MESSAGE_MD_DIR = Path.home() / ".claude" / "command-center" / "message-md"
@@ -41989,6 +41995,8 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                 ".csv": "text/plain; charset=utf-8",
             }
             content_type = ct_map.get(ext)
+            if media_category == "text":
+                content_type = "text/plain; charset=utf-8"
             if content_type is None:
                 # Whitelisted extension without a known type (e.g. .heic,
                 # .avif): don't guess — force a download, never render it.

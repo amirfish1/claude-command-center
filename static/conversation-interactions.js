@@ -3332,6 +3332,23 @@ document.addEventListener('keydown', (ev) => {
     });
   }
 
+  // Mirrors the source/report extensions in server.py PREVIEW_TEXT_EXTENSIONS.
+  const TEXT_PREVIEW_PATH_RE = /\.(?:txt|log|jsonl?|[cm]?js|jsx|tsx?|vue|svelte|s?css|py|rb|go|rs|java|kt|swift|[ch]|[ch]pp|cs|php|sh|sql|toml|ya?ml|xml|graphql|proto)$/i;
+
+  // "file:///a/b.ts:83:4#x" -> { path: "/a/b.ts", line: 83 }
+  function splitPathLine(raw) {
+    const clean = String(raw).replace(/^file:\/\//i, '').split('?')[0];
+    const m = /^(.*?)(?::(\d+)(?::\d+)?|#L(\d+)(?:-L?\d+)?)?$/.exec(clean);
+    return { path: m[1].split('#')[0], line: Number(m[2] || m[3] || 0) };
+  }
+
+  function textPreviewUrl(path, ctx) {
+    const u = new URL('/api/media', window.location.origin);
+    const payload = pathOpenPayload(path, ctx);
+    for (const key of Object.keys(payload)) u.searchParams.set(key, payload[key]);
+    return u.href;
+  }
+
   function pathOpenPayload(path, ctx) {
     const payload = { path };
     if (ctx.id) payload.session_id = ctx.id;
@@ -3494,6 +3511,21 @@ document.addEventListener('click', async (ev) => {
     } else if (markdown && ctx.id && !p.startsWith('/')) {
       (0, sharedState.openFilePathInMediaLightbox)(p, '', ctx);
       return;
+    }
+    // Source and report files read in the side viewer at the linked line;
+    // opening their folder shows nothing useful.
+    const text = splitPathLine(p);
+    if (TEXT_PREVIEW_PATH_RE.test(text.path)
+        && typeof sharedState._canUseStatusRailViewer === 'function'
+        && (0, sharedState._canUseStatusRailViewer)()
+        && typeof sharedState.loadTextIntoFileViewer === 'function') {
+      try {
+        await (0, sharedState.loadTextIntoFileViewer)(
+          textPreviewUrl(text.path, ctx), text.path.split('/').pop(), text.path, { line: text.line });
+        return;
+      } catch (_) {
+        // Unreadable here: /api/open reports why.
+      }
     }
     a.style.opacity = '0.5';
     try {

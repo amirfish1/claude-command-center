@@ -1025,6 +1025,18 @@
     });
   }
 
+  function _markTextViewerLine(pre, text, line) {
+    const lines = text.split('\n');
+    if (line > lines.length) return;
+    const mark = document.createElement('mark');
+    mark.textContent = lines[line - 1] || ' ';
+    pre.replaceChildren(
+      lines.slice(0, line - 1).map(l => l + '\n').join(''),
+      mark,
+      lines.slice(line).map(l => '\n' + l).join(''));
+    mark.scrollIntoView({ block: 'center' });
+  }
+
   async function loadTextIntoFileViewer(url, label, filePath, opts) {
     const previewStartedFor = _previewConvKey();
     const r = await fetch(url, { cache: 'no-store', cccPriority: 'user' });
@@ -1064,6 +1076,7 @@
     if (fsBtn) fsBtn.hidden = true;
     if (extBtn) extBtn.hidden = !filePath;
     _showRailFileViewer(rail, opts);
+    if (bodyEl && opts && opts.line) _markTextViewerLine(bodyEl.firstChild, text, opts.line);
     rememberSessionPreview({ type: 'text', url, label: label || '', filePath: filePath || '' }, previewStartedFor);
   }
 

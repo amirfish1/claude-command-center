@@ -32,6 +32,13 @@ class FolderViewerListingTests(unittest.TestCase):
             self.assertEqual(r["selected"], "a.png")
             self.assertEqual(r["path"], str(Path(d).resolve()))
 
+    def test_source_files_preview_as_text_but_secrets_and_openers_do_not(self):
+        for name in ("a.ts", "b.py", "c.yaml"):
+            self.assertEqual(server._categorize_file_target(name, preview=True), "text", name)
+            self.assertIsNone(server._categorize_file_target(name), name)
+        for name in (".env", "id.pem", "a.bin"):
+            self.assertIsNone(server._categorize_file_target(name, preview=True), name)
+
     def test_missing_path_errors(self):
         self.assertFalse(server._browse_folder_for_viewer("/nonexistent/zzz")["ok"])
 
