@@ -1848,14 +1848,15 @@ _MODEL_RATES = {
     # GPT-5.6 cache writes are 1.25x input and cache reads are 10% of input.
     # https://openai.com/index/gpt-5-6/ (checked 2026-08)
     "gpt-5.6-sol": (5.00, 6.25, 0.50, 30.00),
-    "gpt-5.6-terra": (2.50, 3.125, 0.25, 15.00),
-    "gpt-5.6-luna": (1.00, 1.25, 0.10, 6.00),
-    "gpt-5.4": (2.50, 0.00, 0.00, 15.00),
+    # Terra, Luna and 5.4 cache reads: developers.openai.com pricing, 2026-12-14.
+    "gpt-5.6-terra": (2.00, 2.50, 0.20, 12.00),
+    "gpt-5.6-luna": (0.20, 0.25, 0.02, 1.20),
+    "gpt-5.4": (2.50, 0.00, 0.25, 15.00),
     "gpt-5.3-codex": (1.75, 0.00, 0.00, 14.00),
     "gpt-5.2-codex": (1.75, 0.00, 0.00, 14.00),
     "gpt-5.1-codex-max": (1.25, 0.00, 0.00, 10.00),
-    "gpt-5.4-mini": (0.75, 0.00, 0.00, 4.50),
-    "gpt-5.4-nano": (0.20, 0.00, 0.00, 1.25),
+    "gpt-5.4-mini": (0.75, 0.00, 0.075, 4.50),
+    "gpt-5.4-nano": (0.20, 0.00, 0.02, 1.25),
     # Kimi lists cache misses, cache hits, and output separately. Kimi's
     # inputCacheCreation bucket is priced as a cache miss.
     # https://www.kimi.com/resources/kimi-k3-pricing
@@ -1924,29 +1925,37 @@ def _rates_for_model_known(model):
 
 
 def _rates_for_canonical_model(m):
+    rates = _table_rates(m)
+    # The fetched OpenAI price wins over the table, which only goes stale:
+    # CCC-881 (new model missing) and CCC-882 (price cuts never applied).
+    discovered = _discovered_openai_rates(m, rates)
+    if discovered:
+        return discovered, True
+    if rates:
+        return rates, True
+    return list(_FALLBACK_RATES), False
+
+
+def _table_rates(m):
     if m in _MODEL_RATES:
-        return list(_MODEL_RATES[m]), True
+        return list(_MODEL_RATES[m])
     for key, rates in _MODEL_RATES.items():
         canonical_key = _canonical_model_name(key)
         if canonical_key == m:
-            return list(rates), True
+            return list(rates)
         if (
             canonical_key.startswith("claude-")
             and m.startswith(canonical_key + "-")
         ):
-            return list(rates), True
-    discovered = _discovered_openai_rates(m)
-    if discovered:
-        return discovered, True
-    return list(_FALLBACK_RATES), False
+            return list(rates)
+    return None
 
 
-def _discovered_openai_rates(m):
-    """Rates for a model newer than the table, from the daily OpenAI price fetch.
+def _discovered_openai_rates(m, table):
+    """This model's rates from the daily OpenAI price fetch, or None.
 
-    Without this a new release is silently priced as the engine's fallback
-    model (CCC-881: gpt-6.3-astra shown at gpt-5.6-terra rates). Called once
-    per distinct model id; results are memoized until the next price refresh.
+    Columns the page omits keep the table's value. Called once per distinct
+    model id; results are memoized until the next price refresh.
     """
     path = getattr(_core, "_OPENAI_PRICING_CATALOG_FILE", None)
     if not path or not m.startswith("gpt-"):
@@ -1956,10 +1965,12 @@ def _discovered_openai_rates(m):
             pricing = json.load(fh).get("pricing") or {}
         for slug, rec in pricing.items():
             if _canonical_model_name(slug) == m:
+                cache_write = table[1] if table else 0.0
+                cache_read = table[2] if table else rec["input"]
                 return [
                     float(rec["input"]),
-                    float(rec.get("cache_write") or 0.0),
-                    float(rec.get("cache_read", rec["input"])),
+                    float(rec.get("cache_write", cache_write)),
+                    float(rec.get("cache_read", cache_read)),
                     float(rec["output"]),
                 ]
     except (OSError, ValueError, KeyError, TypeError, AttributeError):

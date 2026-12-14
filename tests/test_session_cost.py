@@ -6,6 +6,14 @@ import time
 import pytest
 
 import server
+from ccc_server import morning_launch
+
+
+@pytest.fixture(autouse=True)
+def _table_prices_only(tmp_path, monkeypatch):
+    # The host's fetched OpenAI prices override the table; keep them out.
+    monkeypatch.setattr(server, "_OPENAI_PRICING_CATALOG_FILE", tmp_path / "absent.json")
+    monkeypatch.setattr(morning_launch, "_RATES_KNOWN_MEMO", {})
 
 
 def test_claude_usage_cost_breakdown_prices_each_cache_bucket():
@@ -106,8 +114,8 @@ def test_week_rankings_force_refresh_bypasses_cached_rows(monkeypatch):
     [
         ("codex", "gpt-6-astra", 10.0 + 0.0 + 1.0 + 50.0),
         ("codex", "gpt-5.6-sol", 5.0 + 6.25 + 0.5 + 30.0),
-        ("codex", "gpt-5.6-terra", 2.5 + 3.125 + 0.25 + 15.0),
-        ("codex", "gpt-5.6-luna", 1.0 + 1.25 + 0.1 + 6.0),
+        ("codex", "gpt-5.6-terra", 2.0 + 2.5 + 0.2 + 12.0),
+        ("codex", "gpt-5.6-luna", 0.2 + 0.25 + 0.02 + 1.2),
         ("kimi", "kimi-code/k3", 3.0 + 3.0 + 0.3 + 15.0),
         ("kimi", "kimi-code/kimi-for-coding", 0.95 + 0.95 + 0.19 + 4.0),
         (
@@ -170,8 +178,6 @@ def test_astra_6_3_uses_its_own_list_price():
 
 
 def test_model_newer_than_the_table_uses_the_discovered_price(tmp_path, monkeypatch):
-    from ccc_server import morning_launch
-
     catalog = tmp_path / "openai-pricing.json"
     catalog.write_text(json.dumps({"pricing": {
         "gpt-99.1-astra": {"input": 7.0, "cache_read": 0.7, "output": 70.0},
@@ -183,3 +189,16 @@ def test_model_newer_than_the_table_uses_the_discovered_price(tmp_path, monkeypa
 
     assert known
     assert rates == [7.0, 0.0, 0.7, 70.0]
+
+
+def test_fetched_price_overrides_a_stale_table_row(tmp_path, monkeypatch):
+    catalog = tmp_path / "openai-pricing.json"
+    catalog.write_text(json.dumps({"pricing": {
+        "gpt-5.6-terra": {"input": 1.5, "cache_read": 0.15, "output": 9.0},
+    }}), encoding="utf-8")
+    monkeypatch.setattr(server, "_OPENAI_PRICING_CATALOG_FILE", catalog)
+
+    rates, known = server._rates_for_model_known("gpt-5.6-terra")
+
+    assert known
+    assert rates == [1.5, 2.5, 0.15, 9.0]
