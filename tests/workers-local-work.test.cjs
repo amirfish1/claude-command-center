@@ -69,6 +69,48 @@ test('foreign work cannot crowd out the recent ten genuine local tickets', () =>
   assert.deepEqual(refs(ctx), [...Array.from({length:10},(_,i)=>'LOCAL-'+(13-i)), 'LOCAL-0']);
 });
 
+test('all current owner waits and legitimate session questions merge by ticket', () => {
+  const day = '2026-01-04T00:00:00Z';
+  const active = (ref, extras) => item(ref, {status:'open', closed_at:null, ...extras});
+  const items = [
+    active('LOCAL-1', {claimed_session_id:'new'}),
+    active('LOCAL-2', {history:[{event:'answer', at:day}]}),
+    active('LOCAL-3', {needs_input:true, wait:{on:'worker'}}),
+    active('LOCAL-4'),
+    item('LOCAL-5'),
+    active('LOCAL-6'),
+    active('LOCAL-7'),
+  ];
+  const owners = Array.from({length:14}, (_, i) => active('FLEET-'+i, {
+    needs_input:true, status:'awaiting_answer',
+    ...(i % 2 ? {_ownerNode:'another-node'} : {}),
+    ...(i % 3 ? {blocked_at:'2021-01-01T00:00:00Z'} : {}),
+  }));
+  const cards = [
+    ['LOCAL-1', 'old'], ['LOCAL-2', 'answered'], ['LOCAL-3', 'reassigned'],
+    ['LOCAL-4', 'valid'], ['LOCAL-5', 'closed'],
+    ['LOCAL-6', 'tag-answered', {outcome:{kind:'next', text:'[Q100:question] Pick an option.'}}],
+    ['LOCAL-7', 'replied', {last_event_type:'user'}], ['FLEET-0', 'duplicate'], ['', 'standalone'],
+  ].map(([ticketRef, id, data]) => ({ticketRef, card:{
+    id, modified:'2026-01-03T00:00:00Z', archived:true,
+    outcome:{kind:'next', text:'Choose an option.'}, ...data,
+  }}));
+  const ctx = fixture(items, {
+    owners, cards, _ultraFreshTime:value => Date.parse(value || '') || 0,
+    _ultraFreshCurrent:card => card, _applyLiveOverlayToRow:card => card,
+    sessionIsOptimisticallySending:() => false, sidebarSessionWorking:() => false,
+    rowOutcomeView:card => card.outcome, workerRowFacts:card => ({title:card.id}),
+    window:{cccQuestionTags:{isAnswered: n => n === '100'}},
+  });
+  vm.runInContext('_workersOwnerTickets = owners; _workersSessionSources = cards', ctx);
+  const needsYou = () => Array.from(ctx._workersActivityRows().filter(row => row.workerState.rank === 1), row => row.item.ref);
+  assert.deepEqual(needsYou().sort(), [...owners.map(ticket => ticket.ref), 'LOCAL-4', 'session:standalone'].sort());
+  owners.splice(0, owners.length);
+  items.push(active('FLEET-0', {needs_input:true, wait:{on:'worker'}}));
+  cards[3].card.last_event_type = 'user';
+  assert.deepEqual(needsYou(), ['session:standalone'], 'withdrawn and newly answered questions disappear');
+});
+
 test('desktop and phone render only locally attributed work and retain ticket/session links', async () => {
   const puppeteer = require('../require-puppeteer.js');
   const { findChromePath } = require('../puppeteer-browser-config.js');
@@ -147,6 +189,23 @@ test('desktop and phone render only locally attributed work and retain ticket/se
     }
     await page.click('[data-workers-ticket="EXAMPLE-1"] .workers-ticket-title');
     assert.equal(await page.evaluate(()=>picked.at(-1)), 'local-session', 'the ticket opens a live worker session before its card loads');
+    await page.evaluate(() => {
+      _workersOwnerTickets = Array.from({length:13}, (_, i) => ({
+        ref:'DECIDE-' + i, title:'Outstanding decision ' + i, status:'awaiting_answer',
+        needs_input:true, block_question:'Keep or replace?', _ownerNode:i ? '' : 'peer',
+        _ownerWebUrl:i ? '' : 'https://example.test/', _ownerMachine:i ? '' : 'Remote peer',
+      }));
+      _uxqRenderRecentWork();
+    });
+    for (const width of [1100, 390]) {
+      await page.setViewport({width,height:760});
+      const decisionRows = await page.$$eval('section[data-workers-cat="needs-you"] [data-workers-ticket]', nodes => nodes.map(n => n.dataset.workersTicket));
+      assert.equal(decisionRows.length, 13);
+      assert.equal(new Set(decisionRows).size, 13);
+      assert.equal(await page.$eval('[data-workers-ticket="DECIDE-0"] a', el => el.href), 'https://example.test/?ticket=DECIDE-0');
+      assert.ok(await page.$('section[data-workers-cat="working"] [data-workers-ticket="EXAMPLE-1"]'));
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    }
 
     await page.evaluate(() => {
       _uxqHealthCache.wt_workers.find(w => w.worker_id === 'local-worker').claimed_tickets = [

@@ -31,6 +31,7 @@ test('live and full worker refreshes retain session-backed ticket previews', asy
       const card = {id:'session-a',session_id:'session-a',bucket:'working',outcome:{kind:'working',text:'Checking the event against the current source.'}};
       const _workersTicketSessions = new Map([['EXAMPLE-1',{count:1,lanes:0,cards:[card],html:''}]]);
       const _workersTicketExpanded = new Set();
+      const _workersOwnerUnavailable = [];
       let _workersTicketRecentSignature = '';
       const WORKERS_RECENT_DETAILED = 0;
       const _uxqItemRef = item => item.ref;

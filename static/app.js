@@ -27529,7 +27529,9 @@
     const _wkClusterBucket = (cluster) => {
       let best = 'done';
       ((cluster && cluster.rows) || []).forEach(item => {
-        const b = workerStateBucket(item && item.card);
+        const bucket = workerStateBucket(item && item.card);
+        const b = bucket === 'needs-you' && !_workersSessionQuestion(item.card,
+          _uxqItemForRef(_wkTicketRefOf(item.card))) ? 'idle' : bucket;
         if (WORKER_BUCKET_ORDER[b] < WORKER_BUCKET_ORDER[best]) best = b;
       });
       return best;
@@ -27631,6 +27633,10 @@
     // in the session list. Search never hides rows behind ticket disclosures.
     _workersTicketSessions = new Map();
     if (_allTabView === 'workers' && !_ipSearchActive) {
+      _workersSessionSources = _allTabUnfilteredConvs
+        .filter(card => _allTabLaneFor(card) === 'workers' || (_ticketView
+          && _sidebarLanes.ticketViewLane(card, _allTabLaneFor(card))))
+        .map(card => ({card, ticketRef: _wkTicketRefOf(card)}));
       _workersAssignedTicketRefs = new Set();
       _workersFallbackTickets = [];
       _workersIdeaTicketActivity = new Map();
@@ -27672,7 +27678,7 @@
           status: cluster.rows.some(r => workerStateBucket(r.card) === 'idle') ? 'standing by' : 'finished',
           claimed_at: new Date(_allTabClusterMtime(cluster) * 1000 || Date.now()).toISOString()});
       }
-      const recentRefs = new Set(_workersActivityRows().map(r => _uxqItemRef(r.item)));
+      const recentRefs = new Set(_workersActivityRows().filter(r => !r.item._ownerNode).map(r => _uxqItemRef(r.item)));
       const partition = _workersPartitionTicketClusters(_allTabClusters, recentRefs, _wkTicketRefOf);
       for (const [ref, clusters] of partition.matched) {
         const cards = clusters.flatMap(c => c.rows.map(r => r.card));
@@ -28226,7 +28232,7 @@
             + (others ? ' &middot; ' + others + ' exception' + (others === 1 ? '' : 's') + ' marked' : '') + '</span>'
           : '';
         _workersUniformHtml = '<div class="conv-workers-uniform" data-role="workers-uniform"'
-          + ' title="' + escapeAttr('Working now counts sessions mid-turn, the same signal the Queues tab shows. Needs you = alive and waiting on an answer or approval. Standing by = alive with no turn running. Finished = process gone. Engine and cost are stated once here and dropped from rows that match; any row that differs keeps its own glyph.') + '">'
+          + ' title="' + escapeAttr('Working now counts sessions mid-turn, the same signal the Queues tab shows. Needs you shows open owner decisions and session questions. Standing by = alive with no turn running. Finished = process gone. Engine and cost are stated once here and dropped from rows that match; any row that differs keeps its own glyph.') + '">'
           + (_wkSectionCounts ? '' : live + bits.map(b => sep + b).join('')) + note
           + '</div>';
       }
@@ -34692,6 +34698,9 @@
   let _workersTabWasActive = false;
   let _workersAssignedTicketRefs = new Set();
   let _workersFallbackTickets = conversationInitializers._workersFallbackTickets();
+  let _workersSessionSources = [];
+  let _workersOwnerTickets = [];
+  let _workersOwnerUnavailable = [];
   // Ticket view: idea ticket ref -> newest activity (ms) of its sessions.
   let _workersIdeaTicketActivity = new Map();
   function _workersLocalWorkIdentities() {
@@ -34721,22 +34730,101 @@
       return matches([by.worker, by.session_id, event.worker, event.session_id]);
     });
   }
+  function _workersSessionQuestion(card, ticket) {
+    if (!card || card.trashed || card.idea_ticket?.closed || card.stale_tool_call
+        || (card.explicitly_archived ?? card.idea_ticket?.explicitly_archived)) return '';
+    if (ticket && (ticket.status === 'closed' || ticket.closed_at || ticket.duplicate_of
+        || ticket.needs_input || ticket.status === 'awaiting_release')) return '';
+    const sid = String(card.session_id || card.id || '').replace(/^devincli-/, '');
+    if (!sid || sessionIsOptimisticallySending(card.session_id || card.id)) return '';
+    const claimant = String(ticket?.claimed_session_id || '').replace(/^devincli-/, '');
+    if (claimant && claimant !== sid) return '';
+    const current = _ultraFreshCurrent(card);
+    const live = _applyLiveOverlayToRow(current);
+    const at = Math.max(_ultraFreshTime(current.modified || current.mtime), _ultraFreshTime(current.last_event_ts));
+    if (!claimant && ticket?.claimed_by && _ultraFreshTime(ticket.claimed_at) > at) return '';
+    if (current.last_event_type === 'user' || live.stale_tool_call
+        || (live.last_event_type === 'user' && _ultraFreshTime(live.last_event_ts) >= at)
+        || sidebarSessionWorking(current, live)) return '';
+    const outcome = rowOutcomeView(current.archived ? {...current, archived:false} : current);
+    const pending = live.is_live && (live.question_waiting || live.needs_approval);
+    const question = pending
+      ? live.question_waiting_message || live.needs_approval_message || 'Respond to the pending session request.'
+      : outcome.kind === 'next' && !outcome.attn?.handoff ? outcome.text : '';
+    if (!question) return '';
+    const ask = outcome.next || question;
+    const tag = ask.match(/\[Q(\d+)(?::[a-z0-9-]+)?\]/i)?.[1];
+    if (tag && window.cccQuestionTags?.isAnswered(tag)) return '';
+    const history = [...(ticket?.history || []), ...(ticket?.timeline || [])];
+    if (history.some(event => event && (
+      (['answer', 'unblock', 'claim', 'close', 'wait'].includes(event.event) && _ultraFreshTime(event.at) >= at)
+      || (tag && event.event === 'block' && new RegExp('^\\s*\\[Q' + tag + '[:\\]]', 'i').test(event.question || ''))
+    ))) return '';
+    if (ticket?.pending_answer && _ultraFreshTime(ticket.pending_answer.state_at) >= at) return '';
+    return question;
+  }
+
+  function _workersNeedsYouRows(items) {
+    const current = new Map(items.map(item => [_uxqItemRef(item), item]));
+    const decisions = new Map();
+    for (const ticket of _workersOwnerTickets) {
+      const ref = _uxqItemRef(ticket);
+      const snapshot = current.get(ref);
+      const sharedIssue = ticket.github_repo && ticket.github_repo === snapshot?.github_repo;
+      if ((!ticket._ownerNode || sharedIssue) && snapshot
+          && _ultraFreshTime(snapshot.updated_at) > _ultraFreshTime(ticket.updated_at)
+          && (snapshot.blocked_at !== ticket.blocked_at || !snapshot.needs_input
+            || snapshot.wait?.revision !== ticket.wait?.revision || snapshot.status === 'closed')) continue;
+      const key = ticket._ownerNode && !ticket.github_repo ? ticket._ownerNode + ':' + ref : ref;
+      decisions.set(key, {...ticket, _workerOwnerWait:true});
+    }
+    const latest = new Map();
+    for (const {card, ticketRef} of _workersSessionSources) {
+      const sid = card.id || card.session_id;
+      if (!sid) continue;
+      const ref = ticketRef || 'session:' + (card.session_id || sid);
+      if (decisions.has(ref)) continue;
+      const ticket = current.get(ref);
+      const live = _ultraFreshCurrent(card);
+      const at = Math.max(_ultraFreshTime(live.modified || live.mtime), _ultraFreshTime(live.last_event_ts));
+      if (latest.has(ref) && latest.get(ref).at >= at) continue;
+      latest.set(ref, {at, ticket, card, sid});
+    }
+    for (const [ref, {at, ticket, card, sid}] of latest) {
+      const question = _workersSessionQuestion(card, ticket);
+      if (!question) continue;
+      decisions.set(ref, {...ticket, ref, _sessionId:sid, _sessionOnly:!ticket && ref.startsWith('session:'),
+        title:ticket?.title || workerRowFacts(card).title || card.display_name || 'Worker session',
+        _workerSessionQuestion:question, _questionAt:at});
+    }
+    return [...decisions.values()].map(item => {
+      const ms = Date.parse(item.blocked_at || item.updated_at || item.created_at || '') || item._questionAt || 0;
+      return {item, ms, at: ms ? new Date(ms).toISOString() : '', worker:item._ownerMachine || item.wait?.host || item.claimed_machine,
+        workerState:{label:'Needs you', rank:1, css:'is-needs-you'}};
+    }).sort((a, b) => b.ms - a.ms);
+  }
+
   function _workersActivityRows() {
     const items = [..._uxqItemsCache.items];
     const refs = new Set(items.map(_uxqItemRef));
     for (const item of _workersFallbackTickets) if (!refs.has(item.ref)) { items.push(item); refs.add(item.ref); }
     _workersOverlayLiveClaims(items);
+    const decisions = _workersNeedsYouRows(items);
+    const decisionRefs = new Set(decisions.filter(({item}) => !item._ownerNode || item.github_repo)
+      .map(row => _uxqItemRef(row.item)));
     // Queue snapshots sync across machines; their recent work is not evidence
     // that any worker on this host participated. Filter before the ten-row cap.
     const localIds = _workersLocalWorkIdentities();
     const workerTickets = items.filter(item => !item._sessionOnly && !_workersIdeaTicket(item)
       && _workersTicketInvolvesLocalWork(item, localIds));
-    return _uxqRecentWorkItems(workerTickets, Infinity)
+    const history = _uxqRecentWorkItems(workerTickets, Infinity)
       .concat(_workersIdeaTicketRows(items))
+      .filter(row => !decisionRefs.has(_uxqItemRef(row.item)))
       .map(row => ({...row, workerState:_workersTicketState(row.item)}))
       .sort((a, b) => a.workerState.rank - b.workerState.rank || b.ms - a.ms)
       // Keep every working ticket; only history is bounded by the row cap.
       .filter((row, i) => i < 10 || row.workerState.rank === 0 || _workersAssignedTicketRefs.has(_uxqItemRef(row.item)));
+    return history.concat(decisions).sort((a, b) => a.workerState.rank - b.workerState.rank || b.ms - a.ms);
   }
   let _workersTicketSessions = conversationInitializers._workersTicketSessions();
   let _workersTicketRecentSignature = '';
@@ -34789,6 +34877,8 @@
   // is working, waiting on the owner, or most recent. A ticket whose session
   // is not in the list still opens the one that claimed it, when known.
   function _workersTicketOpenSession(item, sessions) {
+    if (item?._ownerNode) return '';
+    if (item?._sessionId) return item._sessionId;
     const single = _workersSingleTicketSession(sessions);
     if (single) return single;
     if (sessions && sessions.cards.length) {
@@ -35062,7 +35152,15 @@
     }).join('');
   }
   function _workersActivitySignature(rows) {
-    return [...new Set(rows.map(r => _uxqItemRef(r.item)))].join('|');
+    return rows.map(({item}) => (item._ownerNode || '') + ':' + _uxqItemRef(item)).join('|');
+  }
+  function _workersRemoteTicketUrl(item) {
+    try {
+      const url = new URL(item._ownerWebUrl || item.url);
+      if (!['http:', 'https:'].includes(url.protocol)) return '';
+      if (item._ownerWebUrl) url.searchParams.set('ticket', _uxqItemRef(item));
+      return url.href;
+    } catch (_) { return ''; }
   }
   let _workersPendingRefreshTimer = null;
   function _uxqRenderRecentWork() {
@@ -35101,7 +35199,7 @@
       const title = String(item.title || item.note || item.text || '').split('\n')[0]
         .replace(/(?:file:\/\/)?\/[^\s]*\/(?:pasted-images|attachments)\/[^\s]+/g, '')
         .trim() || 'Attached report';
-      const sessions = _workersTicketSessions.get(ref);
+      const sessions = item._ownerNode ? null : _workersTicketSessions.get(ref);
       const ticketState = row.workerState;
       const working = ticketState.label === 'Working';
       const state = ticketState.label;
@@ -35120,31 +35218,41 @@
       const singleSession = _workersSingleTicketSession(sessions);
       // Open the session when known, otherwise the ticket's full context.
       const openSession = _workersTicketOpenSession(item, sessions);
-      const titleHtml = openSession
+      const remoteUrl = item._ownerNode && _workersRemoteTicketUrl(item);
+      const titleHtml = item._ownerNode
+        ? (remoteUrl ? '<a class="workers-ticket-title" href="' + escapeAttr(remoteUrl)
+          + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(title) + '</a>'
+          : '<span class="workers-ticket-title">' + escapeHtml(title) + '</span>')
+        : openSession
         ? '<button type="button" class="workers-ticket-title" data-workers-ticket-open="' + escapeAttr(openSession)
           + '" aria-label="' + escapeAttr('Open session: ' + title) + '">' + escapeHtml(title) + '</button>'
         : '<button type="button" class="workers-ticket-title" data-uxq-recent-ref="' + escapeAttr(ref)
           + '" aria-label="' + escapeAttr('Open ' + ref + ' details: ' + title) + '">' + escapeHtml(title) + '</button>';
       const ticketButton = '<div class="fq-recent-row' + (brief ? ' is-brief' : ' is-detailed') + '"'
-        + ' data-workers-ticket-row="' + escapeAttr(ref) + '"'
+        + (item._ownerNode ? '' : ' data-workers-ticket-row="' + escapeAttr(ref) + '"')
         + (brief ? ' title="' + escapeAttr(briefTitle) + '"' : '')
         + '>'
-        + '<span class="fq-recent-title"><button type="button" class="fq-recent-ref workers-ticket-link" data-uxq-recent-ref="' + escapeAttr(ref) + '" aria-label="Open ' + escapeAttr(item._sessionOnly ? 'session' : ref + ' details') + '">' + escapeHtml(item._sessionOnly ? 'Session' : ref) + '</button> '
+        + '<span class="fq-recent-title">' + (item._ownerNode
+          ? '<span class="fq-recent-ref">' + escapeHtml(ref) + '</span>'
+          : '<button type="button" class="fq-recent-ref workers-ticket-link" data-uxq-recent-ref="' + escapeAttr(ref)
+            + '" aria-label="Open ' + escapeAttr(item._sessionOnly ? 'session' : ref + ' details') + '">'
+            + escapeHtml(item._sessionOnly ? 'Session' : ref) + '</button>') + ' '
         + titleHtml + '</span>'
         + '<span class="fq-recent-meta">'
-        + (timerHtml || '<time class="fq-recent-resolved" datetime="' + escapeAttr(row.at) + '" title="Last activity: ' + escapeAttr(absolute) + '">'
-          + escapeHtml(_uxqRelTime(row.at)) + '</time>')
+        + (timerHtml || (row.at ? '<time class="fq-recent-resolved" datetime="' + escapeAttr(row.at) + '" title="Last activity: ' + escapeAttr(absolute) + '">'
+          + escapeHtml(_uxqRelTime(row.at)) + '</time>' : ''))
         + '<span>' + escapeHtml(row.worker || 'Worker not recorded') + '</span></span>'
         // Relative and absolute are separate spans so the narrow Workers lane
         // can drop the absolute stamp (still in the tooltip) without losing
         // the "how long ago", which is the part you actually scan.
-        + '<time class="fq-recent-time" datetime="' + escapeAttr(row.at) + '" title="' + escapeAttr(dates || row.at) + '">'
+        + (row.at ? '<time class="fq-recent-time" datetime="' + escapeAttr(row.at) + '" title="' + escapeAttr(dates || row.at) + '">'
         + '<span class="fq-recent-rel">' + escapeHtml(_uxqRelTime(row.at)) + '</span>'
-        + '<span class="fq-recent-abs"> · ' + escapeHtml(absolute) + '</span></time>'
+        + '<span class="fq-recent-abs"> · ' + escapeHtml(absolute) + '</span></time>' : '')
         + (row.summary ? '<span class="fq-recent-summary">' + escapeHtml(row.summary) + '</span>' : '')
         + '</div>';
       const cat = _workersTicketCategory(item, ticketState);
-      let entry = '<div class="workers-ticket-entry" data-workers-ticket="' + escapeAttr(ref) + '" data-workers-cat="' + escapeAttr(cat) + '">'
+      let entry = '<div class="workers-ticket-entry" data-workers-ticket="' + escapeAttr(ref) + '" data-workers-cat="' + escapeAttr(cat) + '"'
+        + (item._ownerNode ? ' data-workers-owner-node="' + escapeAttr(item._ownerNode) + '"' : '') + '>'
         + '<div class="workers-ticket-heading">' + ticketButton + '</div>' + updateHtml + '</div>';
       if (sessions && !singleSession) {
         const label = sessions.count + (sessions.count === 1 ? ' session' : ' sessions')
@@ -35158,7 +35266,10 @@
       }
       (catBuckets[cat] || catBuckets.waiting).push(entry);
     });
-    const html = _workersPendingHtml(pending) + (_workersCategorySections(catBuckets)
+    const unavailable = _workersOwnerUnavailable.length
+      ? '<div class="fq-recent-empty" role="status">Owner decisions unavailable on '
+        + escapeHtml(_workersOwnerUnavailable.join(', ')) + '.</div>' : '';
+    const html = _workersPendingHtml(pending) + unavailable + (_workersCategorySections(catBuckets)
       || '<div class="fq-recent-empty">No recorded work yet.</div>');
     hosts.forEach($el => {
       const $awaiting = $el.querySelector('[data-role="workers-awaiting"]');
@@ -35179,6 +35290,7 @@
       if ($el.dataset.recentWorkBound) return;
       $el.dataset.recentWorkBound = '1';
       $el.addEventListener('click', ev => {
+        if (ev.target.closest?.('[data-workers-owner-node]')) return;
         const catToggle = ev.target.closest && ev.target.closest('[data-workers-cat-toggle]');
         if (catToggle) {
           ev.preventDefault(); ev.stopPropagation();
@@ -35222,7 +35334,7 @@
           const entry = toggle.closest('.workers-ticket-entry');
           const body = entry.querySelector('.workers-ticket-session-body');
           if (!body) {
-            const item = _uxqItemForRef(ref) || _workersFallbackTickets.find(ticket => _uxqItemRef(ticket) === ref);
+            const item = _workersActivityRows().find(row => !row.item._ownerNode && _uxqItemRef(row.item) === ref)?.item;
             const sid = _workersTicketOpenSession(item, _workersTicketSessions.get(ref));
             if (sid) selectConversation(sid);
             else _uxqOpenItemDetail(ref);
@@ -35244,7 +35356,7 @@
         const $row = ev.target.closest && ev.target.closest('[data-uxq-recent-ref]');
         if (!$row) return;
         const ref = $row.getAttribute('data-uxq-recent-ref');
-        const item = _uxqItemForRef(ref) || _workersFallbackTickets.find(t => t.ref === ref);
+        const item = _workersActivityRows().find(row => !row.item._ownerNode && _uxqItemRef(row.item) === ref)?.item;
         if (item?._sessionOnly) { selectConversation(item._sessionId); return; }
         if (item) _uxqPickerPickTicket(ref, item);
         else _uxqOpenItemDetail(ref);
@@ -35632,7 +35744,24 @@
   // the Workers tab would see an empty recent-work list until they opened
   // Queues once. Warm it on the same terms as the worker-health poll.
   let _wtActivityWarmInFlight = false;
+  let _workersOwnerReadAt = 0;
+  let _workersOwnerRead = null;
+  function _workersRefreshOwnerTickets(force) {
+    if (_workersOwnerRead || (!force && Date.now() - _workersOwnerReadAt < 15000)) return;
+    _workersOwnerReadAt = Date.now();
+    _workersOwnerRead = backgroundApiFetch('/api/queue/list?needs_owner=1&scope=all', {cache:'no-store'})
+      .then(res => res.json())
+      .then(data => {
+        if (!data.ok || !Array.isArray(data.items)) return;
+        _workersOwnerTickets = data.items;
+        _workersOwnerUnavailable = data.unavailable_nodes || [];
+        _scheduleSidebarRender({lifecycle:true});
+      })
+      .catch(() => {})
+      .finally(() => { _workersOwnerRead = null; });
+  }
   function _wtWarmActivityForWorkersLane(force = false) {
+    _workersRefreshOwnerTickets(force);
     if (_wtActivityWarmInFlight) return;
     if (!force && Date.now() - (_uxqItemsCache.ts || 0) < 15000) return;
     _wtActivityWarmInFlight = true;

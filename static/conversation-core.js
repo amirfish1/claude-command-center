@@ -13574,7 +13574,6 @@
     const cards = sessions ? sessions.cards : [];
     if (cards.some(c => rowOutcomeView(_ultraFreshCurrent(_applyLiveOverlayToRow(c))).kind === 'working')) return {label:'Working', rank:0, css:'is-working'};
     const sections = cards.map(ticketSessionSection);
-    if (sections.includes('needs-you')) return {label:'Needs you', rank:1, css:'is-needs-you'};
     if (sections.includes('active')) return {label:'Open', rank:2, css:'is-open'};
     if (item.status === 'closed' || item.closed_at) return {label:'Resolved', rank:4, css:'is-resolved'};
     if (sections.includes('finished')) return {label:'Finished', rank:4, css:'is-resolved'};
@@ -13585,8 +13584,8 @@
     if (_workersIdeaTicket(item)) return _workersIdeaTicketState(item);
     if (item.status === 'closed' || item.closed_at) return {label:'Resolved', rank:4, css:'is-resolved'};
     const attention = _uxqTicketAttention(item);
-    if (attention && attention.blocked) return {label:attention.owner ? 'Needs you' : attention.key === 'worker' ? 'Waiting for worker' : attention.label,
-      rank:attention.owner ? 1 : 3, css:attention.owner ? 'is-needs-you' : ''};
+    if (attention && attention.blocked) return {label:attention.owner ? 'Blocked' : attention.key === 'worker' ? 'Waiting for worker' : attention.label,
+      rank:3, css:''};
     // Use the same scheduled-wait label as Queues rather than plain open.
     if (attention && attention.key === 'deferred') return {label:attention.label, rank:3, css:''};
     if (_workersActiveClaim(item)) return {label:'Working', rank:0, css:'is-working'};
@@ -13595,7 +13594,6 @@
     const outcome = card && rowOutcomeView(card);
     if (sessions && sessions.cards.some(c => rowOutcomeView(_ultraFreshCurrent(_applyLiveOverlayToRow(c))).kind === 'working')) return {label:'Working', rank:0, css:'is-working'};
     if (item.status === 'open') return {label:'Open', rank:2, css:'is-open'};
-    if (item.needs_input || item.status === 'needs_input') return {label:'Needs you', rank:1, css:'is-needs-you'};
     if (item.status === 'in_progress') return {label:outcome && outcome.kind === 'plan' ? outcome.label : card ? 'Idle' : 'Claimed', rank:3, css:''};
     return {label:capitalizeSessionTitleStart(String(item.status || 'open').replace(/_/g, ' ')), rank:3, css:''};
   }
@@ -13618,24 +13616,23 @@
   }
 
   function _workersTicketContext(item, card, fallback) {
+    if (item._workerSessionQuestion) return {text:item._workerSessionQuestion, category:''};
     const QA = window.QueueAttention;
     const idea = _workersIdeaTicket(item);
     // An idea ticket records the owner's own session, so "workers cannot
     // claim this yet" says nothing; only a recorded question is a blocker.
-    const reason = QA && (!idea || QA.needsOwner(item)) && QA.blockReason(item);
+    const reason = QA && (!idea || item._workerOwnerWait) && QA.blockReason(item);
     if (reason) return reason;
     // The "Working" state already says it; a filler line would cost a row.
     if (!card && _workersActiveClaim(item)) return null;
     const outcome = card && rowOutcomeView(card);
-    // An idea ticket's session speaks to its owner: show what it is asking.
-    if (outcome && outcome.kind === 'next' && idea) return {text:outcome.text, category:''};
     // Terminal worker sign-offs describe its drained queue, not this ticket.
     return outcome && outcome.kind === 'working'
       ? {text:_workersMeaningfulUpdate(outcome.text || fallback), category:''} : null;
   }
 
   function _workersTicketChoices(item, card) {
-    if (!item.needs_input || !window.QueueAttention?.needsOwner(item)) return [];
+    if (!item.needs_input || !window.QueueAttention?.needsOwner(item) || item._ownerNode) return [];
     const question = String(item.block_question || '');
     const tag = (question.match(/\[Q\d+(?::[a-z0-9-]+)?\]/i) || [])[0];
     const authored = card && card.session_state;
@@ -13664,7 +13661,8 @@
     const category = context.category ? '<span class="workers-block-category" title="' + (0, sharedState.escapeAttr)(context.categorySource + ': ' + context.category) + '">' + (0, sharedState.escapeHtml)(context.category) + '</span>' : '';
     const choices = _workersTicketChoices(item, card);
     const buttons = choices.map((choice, index) => '<button type="button" class="workers-block-choice" data-workers-choice="' + index + '" data-workers-ref="' + (0, sharedState.escapeAttr)(ref) + '" title="' + (0, sharedState.escapeAttr)('Send answer: ' + choice.reply) + '">' + (0, sharedState.escapeHtml)(choice.label) + '</button>').join('');
-    const review = context.owner ? '<button type="button" class="workers-block-choice" data-workers-review="' + (0, sharedState.escapeAttr)(ref) + '">Answer…</button>' : '';
+    const review = (context.owner || item._workerOwnerWait) && !item._ownerNode
+      ? '<button type="button" class="workers-block-choice" data-workers-review="' + (0, sharedState.escapeAttr)(ref) + '">Answer…</button>' : '';
     return '<div class="workers-ticket-context" data-workers-ticket-row="' + (0, sharedState.escapeAttr)(ref) + '">'
       + '<div class="workers-ticket-update" title="' + (0, sharedState.escapeAttr)(context.full || context.text) + '">' + category + (0, sharedState.escapeHtml)(context.text) + '</div>'
       + (buttons || review ? '<div class="workers-block-choices">' + buttons + review + '</div>' : '') + '</div>';
@@ -13680,6 +13678,7 @@
       const contextHtml = item ? _workersTicketContextHtml(item, latest) : '';
       for (const entry of document.querySelectorAll('[data-workers-ticket]')) {
         if (entry.dataset.workersTicket !== ref) continue;
+        if (entry.dataset.workersCat === 'needs-you') continue;
         if (item && entry.dataset.workersCat) {
           const cat = _workersTicketCategory(item);
           if (entry.dataset.workersCat !== cat && typeof sharedState._uxqRenderRecentWork === 'function') {

@@ -37547,6 +37547,8 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
             qs = urllib.parse.parse_qs(parsed.query)
             status_filter = (qs.get("status", [""])[0] or "").strip() or None
             lane_filter = (qs.get("lane", [""])[0] or "").strip() or None
+            needs_owner = (qs.get("needs_owner", [""])[0] or "").strip() in ("1", "true", "yes")
+            owner_options = {"needs_owner": True} if needs_owner else {}
             # ?fresh=1 is the queue panel's manual Refresh button: bypass the
             # TTL memo for a synchronous rebuild. Ignored while GitHub sync is
             # rate-limited so a stale client can't be used to hammer the API
@@ -37558,17 +37560,24 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
             # this per open tab, and list_items() can shell out to `gh issue
             # list` for GitHub-backed queues on a cold cache.
             try:
-                items = _ux_fixes_list_items_cached(status_filter, lane_filter, fresh=fresh)
-                synced_at = _ux_fixes_list_synced_at(status_filter, lane_filter)
+                items = _ux_fixes_list_items_cached(status_filter, lane_filter, fresh=fresh, **owner_options)
+                synced_at = _ux_fixes_list_synced_at(status_filter, lane_filter, **owner_options)
+                if needs_owner and qs.get("scope") == ["all"]:
+                    from ccc_server.fleet import _fleet_owner_waits
+                    items, unavailable = _fleet_owner_waits(status_filter, lane_filter, items)
+                    return self.send_json({
+                        "ok": True, "items": items, "count": len(items),
+                        "synced_at": synced_at, "unavailable_nodes": unavailable,
+                    }, write_timeout=_QUEUE_LIST_WRITE_TIMEOUT, defer_write=True)
                 # ?slim=1 trims closed-ticket prose the list rows never read
                 # (see _ux_fixes_slim_items). Opt-in: default shape unchanged.
                 _slim = (qs.get("slim", [""])[0] or "").strip() in ("1", "true", "yes")
                 _memo_items = items
                 if _slim:
-                    items = _ux_fixes_slim_items(items, scope=(status_filter, lane_filter))
+                    items = _ux_fixes_slim_items(items, scope=(status_filter, lane_filter, needs_owner))
                 # ?since=<version>: only tickets changed since the snapshot the
                 # client holds (CCC-142). Unknown versions get the full list.
-                _scope = (status_filter, lane_filter, _slim)
+                _scope = (status_filter, lane_filter, _slim, needs_owner)
                 _ver, _keys, _digests = _queue_list_version(_scope, _memo_items, items)
                 _since = (qs.get("since", [""])[0] or "").strip()
                 if _since:

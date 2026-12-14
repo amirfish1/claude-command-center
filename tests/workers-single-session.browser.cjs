@@ -38,6 +38,7 @@ test('a ticket name always opens its session; the count button discloses larger 
         ['EXAMPLE-4',{count:1,lanes:0,cards:[{id:'solo'}],html:'<div>Solo</div>'}],
       ]);
       const _workersTicketExpanded = new Set(['EXAMPLE-1']);
+      const _workersOwnerUnavailable = [];
       let _workersTicketRecentSignature = '';
       const _workersFallbackTickets = [];
       const conversationsData = [{id:'devincli-claimer',session_id:'devincli-claimer'}];

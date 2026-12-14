@@ -61,6 +61,7 @@ async function renderList(page, touch) {
       ['EXAMPLE-4', {count:3, lanes:2, cards:[{id:'a'}, {id:'b'}, {id:'c'}], html:'<div>lanes</div>'}],
     ]);
     const _workersTicketExpanded = new Set();
+    const _workersOwnerUnavailable = [];
     let _workersTicketRecentSignature = '';
     const _uxqItemRef = item => item.ref;
     const _uxqTicketAttention = item => window.QueueAttention.project(item, {explain:true});

@@ -461,6 +461,49 @@ def _federation_self_api(method, api_path, body=None, query=None, timeout=60.0):
         return {"ok": False, "error": f"self-api call failed: {e}"}
 
 
+_OWNER_WAIT_PEER_FIELDS = (
+    "ref", "number", "title", "project", "status", "lane", "url", "github_repo",
+    "needs_input", "block_kind", "block_question", "blocked_at", "updated_at", "wait",
+)
+
+
+def _fleet_owner_waits(status, lane, local_items):
+    from ccc_server import memory_fanout
+
+    def issue_key(item):
+        repo = item.get("github_repo")
+        if repo:
+            return str(repo).lower(), item.get("number")
+        return None
+
+    rows = list(local_items)
+    shared = {issue_key(item): index for index, item in enumerate(rows) if issue_key(item)}
+    unavailable = []
+    for peer in memory_fanout.fan_out("queue_owner_waits", {"status": status, "lane": lane}):
+        name = peer.get("name") or peer["node_id"]
+        result = peer.get("result") or {}
+        # Cached answers on unreachable nodes cannot establish a current wait.
+        if peer["status"] != memory_fanout.OK or not isinstance(result.get("items"), list):
+            unavailable.append(name)
+            continue
+        web = _federation_peer_web_url(peer["node_id"], allow_fetch=False)
+        for item in result["items"]:
+            if not isinstance(item, dict) or not item.get("ref"):
+                continue
+            row = dict(item, _ownerNode=peer["node_id"], _ownerMachine=name,
+                       _ownerWebUrl=web.get("web_url"))
+            key = issue_key(item)
+            if key in shared:
+                prior = rows[shared[key]]
+                if (item.get("updated_at") or "") > (prior.get("updated_at") or ""):
+                    rows[shared[key]] = row
+                continue
+            if key:
+                shared[key] = len(rows)
+            rows.append(row)
+    return rows, unavailable
+
+
 # action -> (method, path, mutating). Mutating actions are deduped by req_id
 # so a retried route envelope never double-executes an external effect.
 _FEDERATION_ROUTE_ACTIONS = {
@@ -468,6 +511,7 @@ _FEDERATION_ROUTE_ACTIONS = {
     "inject": ("POST", "/api/inject-input", True),
     "ask": ("POST", "/api/ask", False),
     "group_chat_read": ("GET", "/api/group-chat/read", False),
+    "queue_owner_waits": ("GET", "/api/queue/list", False),
     "group_chat_post": ("POST", "/api/group-chat/post", True),
     "group_chat_nudge": ("POST", "/api/group-chat/nudge", True),
     "group_chat_add": ("POST", "/api/group-chat/add", True),
@@ -688,6 +732,20 @@ def _federation_execute_route(envelope, peer=None):
         return {"ok": False, "error": "routing_loop",
                 "detail": "hop limit exhausted"}, 400
     method, api_path, mutating = spec
+    if action == "queue_owner_waits":
+        # A peer can ask only for its target's current owner waits. Never
+        # forward a recursive scope, arbitrary endpoint arguments or archive.
+        query = {"needs_owner": "1"}
+        for key in ("status", "lane"):
+            if isinstance(args.get(key), str):
+                query[key] = args[key][:80]
+        result = _federation_self_api(method, api_path, query=query, timeout=5.0)
+        if result.get("ok"):
+            result = {"ok": True, "items": [
+                {key: row[key] for key in _OWNER_WAIT_PEER_FIELDS if key in row}
+                for row in result.get("items", [])
+            ]}
+        return {"ok": True, "result": result}, 200
     req_id = str(args.get("idempotency_key") or (args["attr"].get("message_id") if isinstance(args.get("attr"), dict) else "") or envelope.get("req_id") or "")
     if action in ("inject", "ask") and isinstance(args.get("attr"), dict):
         import sender_envelope as attribution

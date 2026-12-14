@@ -123,16 +123,17 @@ test('entering Workers bypasses the fresh-cache TTL and schedules an immediate r
   const end = app.indexOf('  // ── picker card', start);
   const calls = [];
   const ctx = {_wtActivityWarmInFlight: false, _uxqItemsCache: {ts: Date.now()},
+    _workersRefreshOwnerTickets: force => calls.push(['owner', force]),
     _fetchUxqItems: async (...args) => calls.push(['items', ...args]),
     _fetchUxqHealth: async (...args) => calls.push(['health', ...args]),
     _scheduleSidebarRender: opts => calls.push(['render', opts.lifecycle])};
   vm.createContext(ctx);
   vm.runInContext(app.slice(start, end), ctx);
   ctx._wtWarmActivityForWorkersLane();
-  assert.equal(calls.length, 0);
+  assert.deepEqual(calls.splice(0), [['owner', false]]);
   ctx._wtWarmActivityForWorkersLane(true);
   await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(calls, [['items', false, true], ['health', false, true], ['render', true]]);
+  assert.deepEqual(calls, [['owner', true], ['items', false, true], ['health', false, true], ['render', true]]);
 });
 
 
@@ -234,16 +235,18 @@ test('active workers lead resolved activity and a parked claim is not Working', 
     {ref:'TEST-3', claimed_by:'local-worker', status:'in_progress', needs_input:true, claimed_at:'2026-01-01T11:00:00Z'},
   ];
   const ctx = {_uxqTicketAttention: () => null, _uxqItemsCache:{items}, _uxqItemRef:item=>item.ref,
+    _ultraFreshTime: value => Date.parse(value || '') || 0,
     _ultraFreshCurrent:c=>c, _applyLiveOverlayToRow:c=>c,
     workerStateBucket:c=>c.bucket, rowOutcomeView:c=>c.outcome,
     _uxqHealthCache:{worker_session_map:{'local-worker':'local-session'}}};
   vm.createContext(ctx);
   vm.runInContext(app.slice(start, end), ctx);
   vm.runInContext(`_workersTicketSessions.set('TEST-2', {cards:[{bucket:'working',outcome:{kind:'working'}}]});
-    _workersTicketSessions.set('TEST-3', {cards:[{bucket:'idle',outcome:{kind:'next'}}]});`, ctx);
+    _workersTicketSessions.set('TEST-3', {cards:[{bucket:'idle',outcome:{kind:'next'}}]});
+    _workersOwnerTickets = [_uxqItemsCache.items[2]];`, ctx);
   assert.deepEqual(Array.from(ctx._workersActivityRows(), r=>r.item.ref), ['TEST-2','TEST-3','TEST-1']);
   assert.equal(ctx._workersTicketState(items[1]).label, 'Working');
-  assert.equal(ctx._workersTicketState(items[2]).label, 'Needs you');
+  assert.equal(ctx._workersActivityRows()[1].workerState.label, 'Needs you');
   assert.equal(ctx._workersTicketState(items[0]).label, 'Resolved');
   items[2].needs_input = false;
   vm.runInContext(`_workersTicketSessions.get('TEST-3').cards[0].outcome = {kind:'update'};`, ctx);

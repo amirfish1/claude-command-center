@@ -65,6 +65,45 @@ def test_unknown_or_other_scope_version_falls_back_to_full_list():
     assert server._queue_list_delta(("open", None, True), v1, rows, v1, keys, d) is None
 
 
+def test_owner_filter_http_cache_and_delta_are_isolated(monkeypatch):
+    server = _load_server()
+    from ccc_server import queue_events as events
+    calls = []
+    rows = _rows(16)
+    owners = rows[:13]
+
+    def list_items(*, status, lane, needs_owner=False):
+        calls.append((status, lane, needs_owner))
+        return list(owners if needs_owner else rows)
+
+    monkeypatch.setattr(server._q, "list_items", list_items)
+    monkeypatch.setattr(events, "_ux_fixes_list_cache", {})
+    monkeypatch.setattr(server, "_save_bg_route_cpu", lambda: None)
+    httpd = server.http.server.ThreadingHTTPServer(("127.0.0.1", 0), server.CommandCenterHandler)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    try:
+        def get(query):
+            with closing(http.client.HTTPConnection(*httpd.server_address, timeout=5)) as conn:
+                conn.request("GET", "/api/queue/list?" + query)
+                response = conn.getresponse()
+                result = json.load(response)
+                assert response.status == 200, result
+                return result
+
+        owner = get("needs_owner=1&slim=1&status=open&lane=express")
+        board = get("needs_owner=0&slim=1&status=open&lane=express&since=" + owner["version"])
+        assert owner["items"] == owners and board["items"] == rows
+        assert get("needs_owner=1&slim=1&status=open&lane=express&since=" + board["version"])["items"] == owners
+        unchanged = get("needs_owner=1&slim=1&status=open&lane=express&since=" + owner["version"])
+        assert unchanged["unchanged"] and unchanged["synced_at"] == owner["synced_at"]
+        assert calls == [("open", "express", True), ("open", "express", False)]
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+        thread.join()
+
+
 def test_keyless_and_duplicate_rows_always_ship():
     server = _load_server()
     scope = (None, None, False)
@@ -75,6 +114,36 @@ def test_keyless_and_duplicate_rows_always_ship():
     v2, keys2, d2 = server._queue_list_version(scope, rows2, rows2)
     delta = server._queue_list_delta(scope, v1, rows2, v2, keys2, d2)
     assert sorted(delta["changed"]) == ["#0", "#2"]
+
+
+def test_fleet_owner_waits_keep_distinct_local_refs_and_ignore_stale_peers(monkeypatch):
+    from ccc_server import fleet, memory_fanout
+
+    base = {"ref": "DEMO-1", "number": 1}
+    shared = dict(base, github_repo="example/widgets")
+    remote = [base, shared, {"ref": "DEMO-2"}]
+    peers = [
+        {"node_id": "peer-a", "name": "Reachable", "status": "ok", "result": {"items": remote}},
+        {"node_id": "peer-b", "name": "Offline", "status": "timeout", "result": {"items": remote}},
+    ]
+    seen = []
+    monkeypatch.setattr(memory_fanout, "fan_out", lambda action, args: seen.append((action, args)) or peers)
+    monkeypatch.setattr(fleet, "_federation_peer_web_url", lambda node, **kw: {"web_url": "https://example.test/"})
+    rows, unavailable = fleet._fleet_owner_waits(None, "express", [base, shared])
+    assert seen == [("queue_owner_waits", {"status": None, "lane": "express"})]
+    assert unavailable == ["Offline"]
+    assert [(row["ref"], row.get("_ownerNode")) for row in rows] == [
+        ("DEMO-1", None), ("DEMO-1", None), ("DEMO-1", "peer-a"), ("DEMO-2", "peer-a"),
+    ]
+    reads = []
+    monkeypatch.setattr(fleet, "_federation_self_api", lambda method, path, **kw:
+                        reads.append((method, path, kw["query"])) or
+                        {"ok": True, "items": [dict(base, history=["omitted"])]})
+    call = {"action": "queue_owner_waits", "args": {"scope": "all", "fresh": "1"}, "hops": 1}
+    assert fleet._federation_execute_route(call, {"scopes": ["memory:read"]})[1] == 403
+    result, status = fleet._federation_execute_route(call)
+    assert status == 200 and result["result"]["items"] == [base]
+    assert reads == [("GET", "/api/queue/list", {"needs_owner": "1"})]
 
 
 def test_full_queue_representation_negotiates_and_reuses_fallback(monkeypatch):

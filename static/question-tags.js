@@ -664,6 +664,7 @@
 
   return {
     open: openQuestion, history: openHistory, queue: openQueue, answerTicket: answerTicket, boot: boot, splitTags: splitTags, openQuestions: openQuestions, chipify: chipify,
+    isAnswered: function (n) { return !!index.byN[n]?.answered; },
     classify: classify, groups: groups, queueKeys: queueKeys, plain: plain,
     // Test seams: the verified count and the queue it reads.
     _setQueue: function (count, rows) { queue.count = count; queue.rows = rows || []; },

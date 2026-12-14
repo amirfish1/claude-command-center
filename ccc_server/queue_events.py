@@ -1064,7 +1064,7 @@ def with_waiting_on(items, extra=None):
 def _list_items_with_waiting_on(status_filter, lane_filter, **kw):
     items = _core._q.list_items(status=status_filter, lane=lane_filter, **kw) or []
     extra = None
-    if status_filter or lane_filter:
+    if status_filter or lane_filter or kw.get("needs_owner"):
         # A filtered list can miss its blockers; resolve against the full memo.
         with _ux_fixes_list_cache_lock:
             ent = _ux_fixes_list_cache.get(("", ""))
@@ -1088,8 +1088,12 @@ def _ux_fixes_cache_ack(item, keys=("resolution", "history", "updated_at")):
     ref = item.get("ref")
     changes = {key: item[key] for key in keys if key in item}
     with _ux_fixes_list_cache_lock:
-        for entry in _ux_fixes_list_cache.values():
+        for scope, entry in list(_ux_fixes_list_cache.items()):
             if any(row.get("ref") == ref for row in entry["items"]):
+                if len(scope) == 3:
+                    # A wait reassignment can change membership in this list.
+                    _ux_fixes_list_cache.pop(scope)
+                    continue
                 entry["items"] = [
                     dict(row, **changes) if row.get("ref") == ref else row
                     for row in entry["items"]
@@ -1097,8 +1101,13 @@ def _ux_fixes_cache_ack(item, keys=("resolution", "history", "updated_at")):
                 entry.pop("board_delta_base", None)
 
 
-def _ux_fixes_list_refresh(status_filter, lane_filter):
+def _ux_fixes_list_key(status_filter, lane_filter, needs_owner):
     key = (status_filter or "", lane_filter or "")
+    return (*key, "needs_owner") if needs_owner else key
+
+
+def _ux_fixes_list_refresh(status_filter, lane_filter, needs_owner=False):
+    key = _ux_fixes_list_key(status_filter, lane_filter, needs_owner)
     try:
         # CCC-142: the unfiltered board is kept current by the helper's
         # GitHub watch; take its copy instead of rebuilding it here.
@@ -1112,7 +1121,8 @@ def _ux_fixes_list_refresh(status_filter, lane_filter):
                     return
             except Exception:
                 pass
-        items = _list_items_with_waiting_on(status_filter, lane_filter)
+        items = _list_items_with_waiting_on(
+            status_filter, lane_filter, **({"needs_owner": True} if needs_owner else {}))
         with _ux_fixes_list_cache_lock:
             _ux_fixes_list_cache[key] = {"ts": time.time(), "items": items}
     except Exception:
@@ -1122,7 +1132,7 @@ def _ux_fixes_list_refresh(status_filter, lane_filter):
             _ux_fixes_list_refreshing.discard(key)
 
 
-def _ux_fixes_list_items_cached(status_filter=None, lane_filter=None, fresh=False):
+def _ux_fixes_list_items_cached(status_filter=None, lane_filter=None, fresh=False, *, needs_owner=False):
     """TTL memo for /api/ux-fixes/list, stale-while-revalidate: past the TTL
     the last copy is served immediately and one background thread rebuilds —
     GitHub-backed queue merges (`gh issue list`) never block a request.
@@ -1132,11 +1142,14 @@ def _ux_fixes_list_items_cached(status_filter=None, lane_filter=None, fresh=Fals
     `_github_sync_status()` first and skip `fresh` while rate-limited rather
     than spend quota chasing a backoff window.
     """
-    key = (status_filter or "", lane_filter or "")
+    key = _ux_fixes_list_key(status_filter, lane_filter, needs_owner)
+    options = {"needs_owner": True} if needs_owner else {}
     if fresh:
         try:
-            items = _list_items_with_waiting_on(status_filter, lane_filter, fresh=True)
+            items = _list_items_with_waiting_on(status_filter, lane_filter, fresh=True, **options)
         except TypeError:
+            if needs_owner:
+                raise
             items = _list_items_with_waiting_on(status_filter, lane_filter)
         with _ux_fixes_list_cache_lock:
             _ux_fixes_list_cache[key] = {"ts": time.time(), "items": items}
@@ -1154,11 +1167,11 @@ def _ux_fixes_list_items_cached(status_filter=None, lane_filter=None, fresh=Fals
                 _ux_fixes_list_refreshing.add(key)
                 threading.Thread(
                     target=_ux_fixes_list_refresh,
-                    args=(status_filter, lane_filter),
+                    args=(status_filter, lane_filter, needs_owner),
                     daemon=True, name="uxq-list-refresh",
                 ).start()
         return ent["items"]
-    items = _list_items_with_waiting_on(status_filter, lane_filter)
+    items = _list_items_with_waiting_on(status_filter, lane_filter, **options)
     with _ux_fixes_list_cache_lock:
         if len(_ux_fixes_list_cache) > 32:
             _ux_fixes_list_cache.clear()
@@ -1166,10 +1179,10 @@ def _ux_fixes_list_items_cached(status_filter=None, lane_filter=None, fresh=Fals
     return items
 
 
-def _ux_fixes_list_synced_at(status_filter=None, lane_filter=None):
+def _ux_fixes_list_synced_at(status_filter=None, lane_filter=None, *, needs_owner=False):
     """Epoch of the cache entry serving the given (status, lane) key, for the
     queue panel's "Last synced" label. None if nothing has been fetched yet."""
-    key = (status_filter or "", lane_filter or "")
+    key = _ux_fixes_list_key(status_filter, lane_filter, needs_owner)
     with _ux_fixes_list_cache_lock:
         ent = _ux_fixes_list_cache.get(key)
     return ent["ts"] if ent else None
