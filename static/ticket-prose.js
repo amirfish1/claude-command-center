@@ -191,6 +191,99 @@
     return html;
   }
 
+  // Only use visible ticket prose. Keep the most recent answer even after a
+  // long run of progress notes. Never include linked chats or attachments.
+  function briefEvidence(item, timeline) {
+    function clip(value, limit) {
+      var text = String(value || '').trim();
+      return text.length <= limit ? text : text.slice(0, limit - 1) + '…';
+    }
+    var events = timeline.filter(function (ev) {
+      return ev && ['progress', 'answer', 'comment', 'reopen', 'block'].includes(ev.event)
+        && (ev.text || ev.reason || ev.question);
+    });
+    var answer = events.filter(function (ev) { return ev.event === 'answer'; }).pop();
+    var recent = events.slice(-8);
+    if (answer && !recent.includes(answer)) recent.unshift(answer);
+    var lines = [
+      clip(item.ref, 64) + ' ' + clip(item.title || item.note, 300),
+      'Request ' + clip(item.created_at, 32) + ' ' + clip(item.text || item.note, 1800),
+      'Current wait ' + clip(item.wait && item.wait.on, 30) + ' ' + clip(item.wait && item.wait.note, 400)
+    ];
+    if (item.wait && item.wait.decide_by) lines.push('Decide by ' + clip(item.wait.decide_by, 48));
+    if (item.wait && item.wait.consequence) lines.push('If unanswered ' + clip(item.wait.consequence, 600));
+    recent.forEach(function (ev) {
+      lines.push(clip(ev.at, 32) + ' ' + ev.event + ' ' + clip(ev.text || ev.reason || ev.question, 800));
+    });
+    return lines.join('\n');
+  }
+
+  function mountDecisionBrief(root, item, timeline) {
+    var question = String(item.block_question || '').trim();
+    if (!question || !root) return;
+    var evidence = briefEvidence(item, timeline);
+    var panel = document.createElement('section');
+    panel.className = 'tp-blocked tp-decision-brief';
+    panel.innerHTML = '<h3 class="tp-blocked-title">Decision brief</h3>'
+      + '<div class="tp-reading" aria-live="polite"><p>' + esc(question) + '</p>'
+      + '<button type="button" class="tp-explain">Prepare decision brief</button>'
+      + '<p class="tp-reading-note">Uses Claude with the question and ticket excerpts below.</p></div>'
+      + '<details class="tp-reading-source"><summary>Review ticket excerpts</summary>'
+      + '<div style="white-space:pre-wrap">' + esc(question) + '\n' + esc(evidence) + '</div></details>';
+    root.prepend(panel);
+    var slot = panel.querySelector('.tp-reading');
+    var button = panel.querySelector('button');
+    var reply = root.querySelector('.uxq-answer-input');
+    if (reply) {
+      var jump = document.createElement('button');
+      jump.type = 'button';
+      jump.className = 'tp-reading-reply';
+      jump.textContent = 'Write your reply';
+      jump.addEventListener('click', function () {
+        reply.scrollIntoView({block:'center'});
+        reply.focus({preventScroll:true});
+      });
+      panel.appendChild(jump);
+    }
+    var started = false;
+    async function prepare(cachedOnly) {
+      if (!cachedOnly) {
+        started = true;
+        button.disabled = true;
+        button.textContent = 'Preparing brief…';
+      }
+      var controller = new AbortController();
+      var timer = setTimeout(function () { controller.abort(); }, cachedOnly ? 5000 : 65000);
+      try {
+        var response = await fetch('/api/queue/decision-brief', {
+          method: 'POST', headers: {'Content-Type': 'application/json'}, signal: controller.signal,
+          body: JSON.stringify({text: question, ticket_context: evidence, cached_only: cachedOnly})
+        });
+        var data = await response.json();
+        if (!panel.isConnected || (cachedOnly && started)) return;
+        var brief = data.reading;
+        if (!response.ok || !data.ok || !brief || !brief.story) {
+          if (cachedOnly) return;
+          throw new Error(data.error || 'Brief unavailable.');
+        }
+        slot.innerHTML = '<h3 class="tp-reading-question">' + esc(brief.question) + '</h3>'
+          + [['story','What happened'], ['last_word','Last recorded direction'], ['context','Why work stopped'],
+             ['proposal','Recommendation'], ['opposition','Why not'], ['confidence','Confidence'],
+             ['risk','Impact and risk'], ['relevance','Does it still matter?']].map(function (pair) {
+            return '<section><h4>' + pair[1] + '</h4><p>' + esc(brief[pair[0]]) + '</p></section>';
+          }).join('') + '<p class="tp-reading-note">AI brief based on ticket excerpts only. Check the original before deciding.</p>';
+      } catch (error) {
+        if (!cachedOnly && panel.isConnected) {
+          button.disabled = false;
+          button.textContent = 'Retry decision brief';
+          slot.querySelector('.tp-reading-note').textContent = 'Brief unavailable. The ticket excerpts and original question are still available.';
+        }
+      } finally { clearTimeout(timer); }
+    }
+    button.addEventListener('click', function () { prepare(false); });
+    prepare(true);
+  }
+
   function renderReading(reading, source) {
     var option = String(source || '').match(/\bRecommend(?:ed|ation):\s*\(([A-Z](?:\+[A-Z])*)\)/i);
     function line(tag, cls, text) { return '<' + tag + ' class="' + cls + '">' + esc(text) + '</' + tag + '>'; }
@@ -456,6 +549,8 @@
     cleanForTitle: cleanForTitle,
     render: render,
     renderBlocked: renderBlocked,
+    mountDecisionBrief: mountDecisionBrief,
+    briefEvidence: briefEvidence,
     renderReading: renderReading,
     hydrateBlocked: hydrateBlocked,
     renderTranscript: renderTranscript,

@@ -42,6 +42,34 @@ const { findChromePath } = require('../puppeteer-browser-config.js');
     assert.equal(await page.evaluate(() => document.activeElement.className), 'uxq-answer-input');
     assert.equal(await page.evaluate(() => calls.length), 2); // navigation never submits
     assert.equal(await page.$eval('.tp-blocked', e => e.scrollWidth <= e.clientWidth), true);
+    await page.evaluate(() => {
+      const root = document.querySelector('#modal');
+      root.replaceChildren();
+      window.calls = [];
+      window.fetch = async (url, args) => {
+        const body = JSON.parse(args.body);
+        calls.push({url, body});
+        return {ok:true, json:async () => body.cached_only ? {ok:true,cached:false} : {
+          ok:true, reading:{question:'Archive duplicate reports?', story:'Two identical reports were found.',
+            last_word:'Keep all source files.', context:'The answer conflicts with the request.',
+            proposal:'Verify both copies first.', opposition:'This delays cleanup.', confidence:'0.8, copies verified.',
+            risk:'Low impact, medium risk.', relevance:'Unknown. <img src=x>'}
+        }};
+      };
+      window.CCCTicketProse.mountDecisionBrief(root, {ref:'EX-1', block_question:'Archive duplicate reports?',
+        text:'Clean up duplicate entries.'}, [{event:'answer', text:'Keep all source files.'}]);
+    });
+    assert.equal(await page.evaluate(() => calls.length === 1 && calls[0].body.cached_only), true);
+    await page.click('.tp-decision-brief button');
+    await page.waitForSelector('.tp-decision-brief .tp-reading-question');
+    assert.equal(await page.evaluate(() => calls.length === 2 && calls[1].url === '/api/queue/decision-brief'
+      && !calls[1].body.cached_only && calls[1].body.ticket_context.includes('Keep all source files.')), true);
+    assert.equal(await page.$('.tp-decision-brief img'), null);
+    for (const width of [390, 1040]) {
+      await page.setViewport({width, height:844});
+      assert.equal(await page.$eval('.tp-decision-brief', e => e.scrollWidth <= e.clientWidth && e.innerText.includes('Why not')), true);
+      if (process.env.BRIEF_CAPTURE) await page.screenshot({path:process.env.BRIEF_CAPTURE + width + '.png',fullPage:true});
+    }
     console.log('PASS: fallback, retry, disclosure, mobile width, reply focus without submission');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

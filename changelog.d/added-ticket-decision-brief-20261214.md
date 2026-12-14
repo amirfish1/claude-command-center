@@ -1,0 +1,1 @@
+Blocked ticket details can prepare a decision brief from the original request, recent activity and last recorded answer. Review the excerpts before generating it, then revisit the cached brief while the evidence stays the same.

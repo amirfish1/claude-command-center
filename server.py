@@ -48430,7 +48430,7 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                 self.send_json(reply_to_issue(num, comment_body, action, repo_path=ctx["repo_path"]))
             except RepoContextError as e:
                 self.send_json(e.as_payload(), e.status)
-        elif path == "/api/queue/explain-block":
+        elif path in ("/api/queue/explain-block", "/api/queue/decision-brief"):
             from ccc_server.blocked_reading import explain
             try:
                 length = int(self.headers.get("Content-Length", "0"))
@@ -48440,9 +48440,13 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                 payload = json.loads(self.rfile.read(length) or b"{}")
                 if not isinstance(payload, dict):
                     raise ValueError("Expected an object")
-                binary = _resolve_claude_bin()
+                brief = path == "/api/queue/decision-brief"
+                cached_only = brief and payload.get("cached_only") is True
+                binary = {} if cached_only else _resolve_claude_bin()
                 self.send_json(explain(
-                    payload.get("text"), claude_bin=binary.get("bin") if binary.get("available") else None,
+                    ticket_context=(payload.get("ticket_context") or "") if brief else None,
+                    cached_only=cached_only,
+                    text=payload.get("text"), claude_bin=binary.get("bin") if binary.get("available") else None,
                     cache_dir=Path.home() / ".claude" / "command-center" / "blocked-reading",
                     scratch_dir=_SCRATCH_DIR,
                 ))

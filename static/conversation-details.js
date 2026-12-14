@@ -4094,6 +4094,9 @@
 
     document.body.appendChild(modal);
     _uxqBindSessionActivity(modal, ref);
+    if (status === 'blocked' && item.needs_input && (attention?.owner || isGated)) {
+      window.CCCTicketProse?.mountDecisionBrief?.(modal.querySelector('.uxq-td-main'), item, timeline);
+    }
     if (window.CCCTicketProse && window.CCCTicketProse.hydrateBlocked) {
       const latestBlock = timeline.filter(ev => ev && ev.event === 'block').slice(-1)[0];
       window.CCCTicketProse.hydrateBlocked(modal,

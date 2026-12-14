@@ -44,3 +44,17 @@ test('recommended option label stays tied to the source', () => {
   const data = {question:'Use short rows?',proposal:'Load details on open.',consequence:'Less detail on the board.',context:'Work paused.',alternatives:[]};
   assert.match(ctx.window.CCCTicketProse.renderReading(data, 'Recommended: (A+C) use short rows.'), /The proposal \(A\+C\)/);
 });
+
+test('brief excerpts retain prior direction, omit unrelated fields and update on new evidence', () => {
+  const evidence = ctx.window.CCCTicketProse.briefEvidence;
+  const item = {ref:'EX-1', text:'original request', attachments:['private'], wait:{on:'owner', note:'choice needed'}};
+  const events = [{event:'answer', at:'2026-05-01', text:'Hold off'}];
+  for (let i=0; i<40; i++) events.push({event:'progress', text:'x'.repeat(1000)});
+  const source = evidence(item, events);
+  assert.ok(source.length <= 12000);
+  assert.match(source, /original request/);
+  assert.match(source, /2026-05-01 answer Hold off/);
+  assert.doesNotMatch(source, /private/);
+  events.push({event:'comment', text:'New evidence'});
+  assert.match(evidence(item, events), /New evidence/);
+});
