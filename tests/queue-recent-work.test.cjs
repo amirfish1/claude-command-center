@@ -282,6 +282,7 @@ test('Workers recent-work signature matches post-attach session state and does n
   const ctx = {
     _allTabView: 'workers', _ipSearchActive: false,
     _uxqTicketAttention: () => null, _uxqItemsCache: {items}, _uxqItemRef: item => item.ref,
+    sessionIconEngine: row => row.engine || 'claude', getEngineSvg: () => '<svg></svg>', SESSION_ENGINE_LABELS: {},
     _ultraFreshCurrent: c => c, _applyLiveOverlayToRow: c => c,
     workerStateBucket: c => c.bucket, rowOutcomeView: c => c.outcome,
     _uxqHealthCache: {worker_session_map: {'local-worker': 'local-session'}, pending_workers: []},

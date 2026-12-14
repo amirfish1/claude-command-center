@@ -1072,6 +1072,35 @@ def _list_items_with_waiting_on(status_filter, lane_filter, **kw):
     return with_stages(with_waiting_on(items, extra))
 
 
+def _ticket_session_engine(item):
+    """Engine that worked a ticket, from evidence only; "" when unknown."""
+    attempts = (item.get("token_usage") or {}).get("attempts") or []
+    recorded = ((item.get("claim_proc") or {}).get("engine")
+                or (attempts[-1].get("engine") if attempts else None)
+                or (item.get("prior_claim_proc") or {}).get("engine"))
+    if recorded:
+        return recorded
+    sids = [item.get("claimed_session_id")]
+    for event in reversed(item.get("history") or []):
+        by = event.get("by")
+        sids.append(by.get("session_id") if isinstance(by, dict) else event.get("session_id"))
+    for sid in dict.fromkeys(s for s in sids if s):
+        engine = _core._detect_session_engine(sid)
+        # "claude" is the detector's fallback, so require the transcript.
+        if engine != "claude" or _core._find_session_jsonl(sid):
+            return engine
+    return ""
+
+
+def with_session_engine(items):
+    """CCC-883: owner-wait rows name their engine (they reach peers trimmed)."""
+    out = []
+    for item in items:
+        engine = _ticket_session_engine(item)
+        out.append(dict(item, session_engine=engine) if engine else item)
+    return out
+
+
 _UX_FIXES_LIST_TTL = 10.0
 _ux_fixes_list_cache = {}
 _ux_fixes_list_cache_lock = threading.Lock()

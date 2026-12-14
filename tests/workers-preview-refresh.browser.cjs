@@ -35,6 +35,7 @@ test('live and full worker refreshes retain session-backed ticket previews', asy
       let _workersTicketRecentSignature = '';
       const WORKERS_RECENT_DETAILED = 0;
       const _uxqItemRef = item => item.ref;
+      const sessionIconEngine = row => row.engine || 'claude', getEngineSvg = () => '<svg class="conv-session-svg" viewBox="0 0 24 24"></svg>', SESSION_ENGINE_LABELS = {};
       const _uxqItemForRef = ref => _uxqItemsCache.items.find(item => item.ref === ref);
       const _workersActivityRows = () => (_uxqItemsCache.items.length ? _uxqItemsCache.items : _workersFallbackTickets).map(item => ({item,at:'2026-01-01T12:00:00Z',workerState:_workersTicketState(item),worker:'Example worker'}));
       const _uxqHealthCache = {wt_workers:[]};

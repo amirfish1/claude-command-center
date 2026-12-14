@@ -36730,6 +36730,11 @@ a.local-ci-job:hover { color: var(--accent); }
 .workers-cat.is-collapsed .workers-cat-body,
 .workers-cat-body[hidden] { display: none; }
 .workers-ticket-entry { min-width: 0; border-bottom: 1px solid var(--border); }
+.workers-ticket-entry, .workers-pending-entry { position: relative; }
+.fq-recent-rows .workers-ticket-entry, .fq-recent-rows .workers-pending-entry { padding-left: 19px; }
+/* CCC-883: engine icon in a left gutter, so it adds no row height. */
+.workers-row-engine { position: absolute; left: 0; top: 7px; display: inline-flex; }
+.workers-row-engine.unknown { color: var(--text-muted); opacity: .6; }
 .conv-workers-activity .workers-ticket-entry .fq-recent-row { border-bottom: 0; }
  .workers-ticket-heading { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .workers-ticket-heading .fq-recent-row { flex: 1 1 auto; min-width: 0; }

@@ -464,6 +464,7 @@ def _federation_self_api(method, api_path, body=None, query=None, timeout=60.0):
 _OWNER_WAIT_PEER_FIELDS = (
     "ref", "number", "title", "project", "status", "lane", "url", "github_repo",
     "needs_input", "block_kind", "block_question", "blocked_at", "updated_at", "wait",
+    "session_engine",
 )
 
 

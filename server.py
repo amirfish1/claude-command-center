@@ -37573,6 +37573,9 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
             try:
                 items = _ux_fixes_list_items_cached(status_filter, lane_filter, fresh=fresh, **owner_options)
                 synced_at = _ux_fixes_list_synced_at(status_filter, lane_filter, **owner_options)
+                if needs_owner:
+                    from ccc_server.queue_events import with_session_engine
+                    items = with_session_engine(items)
                 if needs_owner and qs.get("scope") == ["all"]:
                     from ccc_server.fleet import _fleet_owner_waits
                     items, unavailable = _fleet_owner_waits(status_filter, lane_filter, items)

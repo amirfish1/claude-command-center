@@ -12,6 +12,7 @@ function setup(extra = {}) {
     _applyLiveOverlayToRow:c=>c, _ultraFreshCurrent:c=>c,
     _ultraFreshTime:value=>Number(value) > 1e12 ? Number(value) : Number(value || 0)*1000,
     workerStateBucket:c=>c.bucket, rowOutcomeView:c=>c.outcome,
+    sessionIconEngine:row=>row.engine || 'claude', getEngineSvg:()=>'<svg></svg>', SESSION_ENGINE_LABELS:{},
     ...extra};
   vm.createContext(ctx);
   vm.runInContext(slice('  function escapeHtml(s)', '  function unescapeHtml(s)')
@@ -216,4 +217,13 @@ test('live worker task title follows its newest active claim, including note-onl
   assert.match(html, /Repair the latest report/);
   assert.doesNotMatch(html, />Earlier task</);
   assert.match(html, /data-workers-pending-session="session-1"/);
+});
+
+test('each pending worker leads with its engine icon; unknown is not shown as Claude', () => {
+  const ctx = setup({conversationsData:[], _uxqRelTime:()=>'1m', workerSectionHeaderHtml:()=>''});
+  const html = engine => ctx._workersPendingHtml([{worker_id:'w', engine, ticket_items:[]}]);
+  assert.match(html('codex'), /workers-row-engine codex"/);
+  assert.match(html(''), /workers-row-engine unknown"[^>]*Engine not recorded/);
+  assert.equal(ctx._workersEngineSource({token_usage:{attempts:[{engine:'grok'},{engine:'codex'}]}}).engine, 'codex');
+  assert.equal(ctx._workersEngineSource({}), null);
 });

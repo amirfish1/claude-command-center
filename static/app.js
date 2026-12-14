@@ -35069,6 +35069,47 @@
       : {label:'Standing by', css:'', text:'The worker process is running with no recent activity.'};
     return {label:'Session not listed', css:'', text:'The worker session is registered; activity details are unavailable.'};
   }
+  // CCC-883: each Workers row leads with the icon of the engine that worked it.
+  // Evidence only (its loaded session, the recorded attempt or the live
+  // worker); unknown stays a neutral glyph instead of defaulting to Claude.
+  let _workersEngineCardsFor = null;
+  let _workersEngineCards = new Map();
+  function _workersEngineCard(sid) {
+    const rows = typeof conversationsData !== 'undefined' && Array.isArray(conversationsData) ? conversationsData : [];
+    if (rows !== _workersEngineCardsFor) {
+      _workersEngineCardsFor = rows;
+      _workersEngineCards = new Map();
+      for (const c of rows) {
+        if (!c) continue;
+        for (const id of [c.id, c.session_id]) if (id) _workersEngineCards.set(String(id), c);
+      }
+    }
+    return sid ? _workersEngineCards.get(String(sid)) || _workersEngineCards.get('devincli-' + sid) : null;
+  }
+  function _workersEngineSource(item, sessions) {
+    const own = _workersEngineCard(item._sessionId) || _workersEngineCard(item.claimed_session_id)
+      || (sessions && sessions.cards.length ? _workersLatestTicketCard(sessions) : null);
+    if (own) return own;
+    if (item.session_engine) return { engine: item.session_engine };
+    const attempts = item.token_usage?.attempts || [];
+    const health = (typeof _uxqHealthCache === 'undefined' ? null : _uxqHealthCache) || {};
+    const worker = item.claimed_by && (health.wt_workers || []).find(w => w && w.worker_id === item.claimed_by);
+    const engine = item.claim_proc?.engine || attempts[attempts.length - 1]?.engine || worker?.engine
+      || item.prior_claim_proc?.engine;
+    if (engine) return { engine };
+    const events = [...(item.history || []), ...(item.timeline || [])];
+    for (let i = events.length - 1; i >= 0; i--) {
+      const card = _workersEngineCard(events[i]?.by?.session_id || events[i]?.session_id);
+      if (card) return card;
+    }
+    return null;
+  }
+  function _workersEngineIconHtml(source) {
+    const engine = source ? sessionIconEngine(source) : '';
+    const label = engine ? SESSION_ENGINE_LABELS[engine] || engine : 'Engine not recorded';
+    return '<span class="conv-session-icon workers-row-engine ' + (engine || 'unknown') + '" role="img" aria-label="'
+      + escapeAttr(label) + '" title="' + escapeAttr(label) + '">' + getEngineSvg(engine) + '</span>';
+  }
   function _workersPendingHtml(workers) {
     if (!workers.length) return '';
     return '<section class="workers-pending-list" aria-label="Other live workers on this machine">'
@@ -35090,6 +35131,7 @@
           + escapeAttr(w.session_id) + '" aria-label="' + escapeAttr('Open session: ' + title) + '">'
           + escapeHtml(title) + '</button>' : '<span class="workers-ticket-title">' + escapeHtml(title) + '</span>';
         return '<div class="workers-pending-entry" data-workers-pending-id="' + escapeAttr(w.worker_id || '') + '">'
+          + _workersEngineIconHtml(_workersEngineCard(w.session_id) || (w.engine ? { engine: w.engine } : null))
           + '<div class="workers-pending-heading" title="' + escapeAttr(title) + '">' + open
           + '<span class="workers-pending-state ' + state.css + '" title="' + escapeAttr(state.text) + '">' + escapeHtml(state.label) + '</span></div>'
           + '<div class="workers-pending-meta" title="' + escapeAttr(meta + age + activity) + '">' + escapeHtml(meta) + '</div>'
@@ -35302,14 +35344,15 @@
         + (row.summary ? '<span class="fq-recent-summary">' + escapeHtml(row.summary) + '</span>' : '')
         + '</div>';
       const cat = _workersTicketCategory(item, ticketState);
+      const engineHtml = _workersEngineIconHtml(_workersEngineSource(item, sessions));
       let entry = '<div class="workers-ticket-entry" data-workers-ticket="' + escapeAttr(ref) + '" data-workers-cat="' + escapeAttr(cat) + '"'
         + (item._ownerNode ? ' data-workers-owner-node="' + escapeAttr(item._ownerNode) + '"' : '') + '>'
-        + '<div class="workers-ticket-heading">' + ticketButton + '</div>' + updateHtml + '</div>';
+        + engineHtml + '<div class="workers-ticket-heading">' + ticketButton + '</div>' + updateHtml + '</div>';
       if (sessions && !singleSession) {
         const label = sessions.count + (sessions.count === 1 ? ' session' : ' sessions')
           + (sessions.lanes ? ' · ' + sessions.lanes + (sessions.lanes === 1 ? ' lane' : ' lanes') : '');
         entry = '<div class="workers-ticket-entry' + (sessions.lanes ? ' has-lanes' : '') + '" data-workers-ticket="' + escapeAttr(ref) + '" data-workers-cat="' + escapeAttr(cat) + '">'
-          + '<div class="workers-ticket-heading" data-workers-ticket-row="' + escapeAttr(ref) + '">' + ticketButton
+          + engineHtml + '<div class="workers-ticket-heading" data-workers-ticket-row="' + escapeAttr(ref) + '">' + ticketButton
           + '<button type="button" class="workers-ticket-toggle" data-workers-ticket-toggle="' + escapeAttr(ref) + '"'
           + ' aria-expanded="' + expanded + '" aria-label="' + escapeAttr(label + ' for ' + ref) + '" title="' + escapeAttr(label) + '">'
           + escapeHtml(String(sessions.count)) + '</button></div>' + updateHtml

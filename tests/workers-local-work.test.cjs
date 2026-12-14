@@ -130,6 +130,7 @@ test('desktop and phone render only locally attributed work and retain ticket/se
         wt_workers:[{worker_id:'starting-worker',queue:'BUILD',alive:true,session_id:'starting-session',idle_seconds:2}]};
       const conversationsData = [{id:'local-session'}];
       const _uxqItemRef = item => item.ref;
+      const sessionIconEngine = row => row.engine || 'claude', getEngineSvg = () => '<svg class="conv-session-svg" viewBox="0 0 24 24"></svg>', SESSION_ENGINE_LABELS = {};
       const _uxqItemForRef = ref => _uxqItemsCache.items.find(item=>item.ref===ref);
       const _uxqTicketAttention = () => null;
       const _scheduleSidebarRender = () => {};

@@ -48,6 +48,7 @@ test('a ticket name always opens its session; the count button discloses larger 
       const _workersAwaitingTickets = () => [];
       const _uxqItemsCache = {items:[]};
       const _workersPendingHtml = () => '';
+      const _workersEngineSource = () => null, _workersEngineIconHtml = () => '';
       const _scheduleSidebarRender = () => {};
       const _workersLatestTicketCard = s => s?.cards[0];
       const _workersTicketContextHtml = item => '<div class="workers-ticket-context" data-workers-ticket-row="'+item.ref+'">Checking request recovery.</div>';

@@ -64,6 +64,7 @@ async function renderList(page, touch) {
     const _workersOwnerUnavailable = [];
     let _workersTicketRecentSignature = '';
     const _uxqItemRef = item => item.ref;
+    const sessionIconEngine = row => row.engine || 'claude', getEngineSvg = () => '<svg class="conv-session-svg" viewBox="0 0 24 24"></svg>', SESSION_ENGINE_LABELS = {};
     const _uxqTicketAttention = item => window.QueueAttention.project(item, {explain:true});
     const _workersActivityRows = () => ITEMS.map(item => ({item, at:'2026-01-01T12:00:00Z',
       workerState:{label:item.needs_input ? 'Needs you' : item.closed_at ? 'Resolved' : 'Working',
