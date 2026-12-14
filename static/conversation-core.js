@@ -2418,6 +2418,21 @@
       const top = Math.max(0, (body || pane || document.body).getBoundingClientRect().top);
       const room = Math.floor(sheet.parentElement.getBoundingClientRect().top - top - 14);
       sheet.style.setProperty('--f2c-room', Math.max(room, 180) + 'px');
+      // The sheet opens rightward from the offer pill, whose place depends on
+      // the buttons beside it: pull it back inside the composer.
+      sheet.style.left = sheet.style.maxWidth = '';
+      const bar = panel.closest('.conv-input-bar');
+      if (!bar) return;
+      // Splits, sidebar drags and late layout resize it without a window resize.
+      if (!bar._f2Fit && typeof ResizeObserver === 'function') {
+        bar._f2Fit = new ResizeObserver(() => f2FitSheet(panel));
+        bar._f2Fit.observe(bar);
+      }
+      const bounds = bar.getBoundingClientRect();
+      if (sheet.getBoundingClientRect().width > bounds.width) sheet.style.maxWidth = bounds.width + 'px';
+      const box = sheet.getBoundingClientRect();
+      const over = Math.min(box.right - bounds.right, box.left - bounds.left);
+      if (over > 0) sheet.style.left = -over + 'px';
     } catch (_) {}
   }
 

@@ -67,6 +67,7 @@ const sizes = [
   {name: 'phone with keyboard up', width: 390, height: 420, touch: true},
   {name: 'narrow window', width: 1000, height: 700, touch: false},
   {name: 'desktop', width: 1440, height: 900, touch: false},
+  {name: 'narrow split', width: 1000, height: 700, touch: false, pane: 320},
 ];
 
 (async () => {
@@ -79,7 +80,10 @@ const sizes = [
       const tab = await browser.newPage();
       await tab.setViewport({width: size.width, height: size.height, isMobile: size.touch, hasTouch: size.touch});
       await tab.goto(base + '/');
-      await tab.evaluate(() => window.fit());
+      await tab.evaluate(pane => {
+        if (pane) document.querySelector('.conv-pane').style.flex = '0 0 ' + pane + 'px';
+        window.fit();
+      }, size.pane);
       const seen = await tab.evaluate(() => {
         const box = el => { const r = el.getBoundingClientRect(); return {left: r.left, top: r.top, right: r.right, bottom: r.bottom}; };
         const reachable = el => {
@@ -101,9 +105,8 @@ const sizes = [
       assert.ok(seen.start.top >= 0 && seen.start.bottom <= seen.vh, label + 'Continue is on screen ' + JSON.stringify(seen.start)); checks++;
       assert.ok(seen.startReachable, label + 'Continue can be tapped'); checks++;
       assert.ok(seen.closeReachable, label + 'Done can be tapped'); checks++;
-      // Wide windows anchor the sheet to the offer pill, whose place in the
-      // toolbar this small page does not reproduce; width matters below 1200.
-      if (size.width <= 1200) { assert.ok(seen.sheet.left >= 0 && seen.sheet.right <= seen.vw, label + 'sheet fits the width'); checks++; }
+      assert.ok(seen.sheet.left >= 0 && seen.sheet.right <= seen.vw, label + 'sheet fits the width ' + JSON.stringify(seen.sheet)); checks++;
+      if (size.pane) { assert.ok(seen.sheet.right <= size.pane, label + 'sheet stays inside its pane ' + JSON.stringify(seen.sheet)); checks++; }
       assert.ok(seen.sheet.top >= seen.transcriptTop - 1, label + 'sheet stays below the session header ' + JSON.stringify(seen.sheet)); checks++;
       assert.ok(seen.titleReachable && seen.startStillReachable, label + 'fields scroll while Continue stays pinned'); checks++;
       if (size.height <= 420) { assert.ok(seen.scrolls, label + 'a short screen scrolls inside the sheet'); checks++; }
