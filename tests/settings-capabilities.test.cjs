@@ -21,7 +21,7 @@ const car=between('  // ── Car Mode (hands-free voice operator)', '  // ─�
 const tts=between('  function renderTtsVoiceStepper(', '  renderAllConversationBackgroundPalettes();');
 const wiring=between('  if ($voiceSettingsBtn) $voiceSettingsBtn.addEventListener','  // Tab close/navigation:');
 const voiceMount=between('  window.cccVoiceSetup?.mount({','  window.cccEngineConnection?.mount({');
-const capMount=between('  window.cccSettingsCapabilities?.mount({','  window.cccSettingsContext?.mount({');
+const capMount=between('  window.cccSettingsCapabilities?.mount({','  window.cccSettingsHealth?.mount({');
 const voicePanel=between('  function voiceOpenPanel() {','  function voiceHidePanel() {');
 const phoneButton=between("  const $phoneAccessBtn = document.getElementById('phoneAccessBtn');",'  if ($networkBackdrop)');
 const encoded=JSON.stringify(html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'')).replace(/</g,'\\u003c');
@@ -56,6 +56,7 @@ $settingsModal.addEventListener('click',e=>{${ffClick}});
 document.getElementById('opener').onclick=()=>{openSettingsModal({focusSearch:false});setActiveSettingsRailSection('capabilities');const fold=document.querySelector('#settingsSection-capabilities>details');if(fold)fold.open=true;};
 document.getElementById('settingsModalClose').onclick=closeSettingsModal;document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$settingsModal.hidden)closeSettingsModal();});
 window.__navigate=setActiveSettingsRailSection;window.__search=applySettingsSearch;
+function ff(name){return !!(window.__CCC_FLAGS__||{})[name];}
 fetch('/api/features').then(r=>r.json()).then(d=>{window.__CCC_FLAGS__=d.preview;window.__CCC_FLAGS_META__=d.preview_meta;window.dispatchEvent(new CustomEvent('ccc:flags'));});
 </script><script src="/static/free-settings.js"></script>`;
 let child,browser,url;

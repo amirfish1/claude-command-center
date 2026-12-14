@@ -64,7 +64,7 @@ test('the rendered desktop outcome includes the loading message without a footer
   const row = { id: 'preview', _statusLoading: true };
   const html = vm.runInNewContext('(function () {' + app.slice(start, end) + '\nreturn outcomeHtml; })()', {
     c: row, _outView: loadRowOutcomeView()(row), _readyToCloseRow: false,
-    _childLaneRow: true, isBacklogRow: false, isGithubPrRow: false,
+    _childLaneRow: true, client: null, isBacklogRow: false, isGithubPrRow: false,
     escapeHtml: String, escapeAttr: String,
     rowHandoff: () => null, sessionAttentionStep: () => null, attentionChipsHtml: () => '',
     _nowSec: Math.floor(Date.now() / 1000),
@@ -82,7 +82,7 @@ test('a lane idle over a day drops its Update text so the full title shows', () 
     const row = { id: 'lane', modified, session_state: { did: 'Answered the question.' } };
     return vm.runInNewContext('(function () {' + app.slice(start, end) + '\nreturn outcomeHtml; })()', {
       c: row, _outView: loadRowOutcomeView()(row), _readyToCloseRow: false,
-      _childLaneRow: childLane, isBacklogRow: false, isGithubPrRow: false,
+      _childLaneRow: childLane, client: null, isBacklogRow: false, isGithubPrRow: false,
       escapeHtml: String, escapeAttr: String, _nowSec: now,
       rowHandoff: () => null, sessionAttentionStep: () => null, attentionChipsHtml: () => '',
     });

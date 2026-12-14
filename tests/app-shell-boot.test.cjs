@@ -10,7 +10,7 @@ function boot({search='?ccc_app=demo', saved=null, apps=[], framed=false, provid
   const window = {addEventListener:(key, fn)=>listeners.set(key, fn),
     removeEventListener:key=>listeners.delete(key), dispatchEvent(){}};
   window.self=window; window.top=framed ? {} : window;
-  const document = {body:null, documentElement:{appendChild:frame=>frames.push(frame),classList:{add:name=>classes.add(name)}},
+  const document = {body:null, addEventListener(){}, documentElement:{appendChild:frame=>frames.push(frame),classList:{add:name=>classes.add(name)}},
     getElementById:id=>id==='cccAppStartup' && provided ? {textContent:JSON.stringify(provided)} : frames.find(f=>f.id===id),
     createElement:()=>({dataset:{},style:{},contentWindow:{},addEventListener(){}})};
   const fetch=async url=>{reads.push(url);return {ok:true,json:async()=>({apps})};};

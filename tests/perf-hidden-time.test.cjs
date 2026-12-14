@@ -136,11 +136,14 @@ test('both metrics report active ms plus wall_ms/hidden_ms detail', () => {
   const arc = app.indexOf("_perfEvent('archive_load'");
   const conv = app.indexOf('const _perfOpenEvent = {');
   assert.ok(arc > 0 && conv > 0);
-  for (const at of [arc, conv]) {
-    const body = app.slice(at - 400, at + 700);
-    assert.match(body, /_perfActiveElapsed\(_perf\w+\.??t0|_perfActiveElapsed\(_perfArchiveT0|_perfActiveElapsed\(_perfConvOpen\.t0/);
-    assert.match(body, /wall_ms: Math\.round\(_perfWall\)/);
-    assert.match(body, /hidden_ms: Math\.round\(_perfWall - _perfActive\)/);
+  // The archive metric delegates to the shared paint-timing helper.
+  assert.match(app.slice(arc - 400, arc), /_archivePaintTiming\(_perfArchiveT0, _perfEnd\)/);
+  const helper = app.indexOf('  function _archivePaintTiming(');
+  assert.ok(helper > 0);
+  for (const body of [app.slice(helper, app.indexOf('\n  }', helper)), app.slice(conv - 400, conv + 700)]) {
+    assert.match(body, /_perfActiveElapsed\(/);
+    assert.match(body, /wall_ms: Math\.round\((_perfWall|wallMs)\)/);
+    assert.match(body, /hidden_ms: Math\.round\((_perfWall - _perfActive|wallMs - visibleMs)\)/);
   }
 });
 

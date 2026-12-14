@@ -11,6 +11,7 @@ test('worker health-only events refresh queue health without rereading the sideb
   const context = vm.createContext({
     _dashboardEventState: { invalidations: new Map(), seq: 0, bootId: 'boot' },
     _persistDashboardEventCursor: () => {},
+    document: { hidden: false, addEventListener() {} },
     _uxqItemsPromise: null, _wtWorkersPromise: null,
     _uxqHealthAppliedSeq: 0, _uxqHealthReqSeq: 0, _wtWorkersVersion: 0,
     _uxqItemsCache: { ts: 1 }, _uxqHealthCache: { ts: 1 }, _wtWorkersCache: { ts: 1 },
@@ -45,6 +46,7 @@ test('queue event bursts coalesce into one delayed archive refresh', async () =>
   let refreshes = 0;
   const timers = [];
   const context = vm.createContext({
+    document: { hidden: false, addEventListener() {} },
     _dashboardEventState:{invalidations:new Map([['q1',{resource:'queue',id:'ONE'}],['q2',{resource:'queue',id:'TWO'}]])},
     _uxqItemsPromise:null, _wtWorkersPromise:null, _uxqItemsVersion:0,
     _uxqHealthAppliedSeq:0,_uxqHealthReqSeq:0,_wtWorkersVersion:0,
@@ -79,7 +81,7 @@ test('passive queue and archive invalidations defer fetches and repaints while t
   const composerEl = { tagName: 'TEXTAREA', id: 'convInput', closest: () => null };
   const context = vm.createContext({
     Date: { now: () => now },
-    document: { activeElement: composerEl },
+    document: { hidden: false, addEventListener() {}, activeElement: composerEl },
     _lastTextKeyTs: 4500,
     _dashboardEventState: {
       invalidations: new Map([

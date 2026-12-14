@@ -151,7 +151,7 @@ test('index.html ships the shell assets and the Settings entry point', () => {
 
 test('app.js defers the engines first-run to claimFirstRun', () => {
   const app = require('./legacy-dashboard-source.cjs');
-  assert.ok(app.includes('cccOnboarding.claimFirstRun'), 'handoff hook missing');
+  assert.ok(/cccOnboarding\??\.claimFirstRun\(\)/.test(app), 'handoff hook missing');
 });
 
 test('welcome -> steps -> key -> task -> finale happy path', async (t) => {

@@ -14,6 +14,7 @@ test('decision context loads the full root reply once and escapes content as tex
   let refreshes = 0;
   const full = 'A'.repeat(350) + ' <script>literal evidence</script>\n<session-state>hidden';
   const context = vm.createContext({
+    window: { matchMedia: () => ({ matches: true }) },
     Map, String, JSON, Array, AbortSignal, encodeURIComponent,
     _ultraFreshRow: () => ({ last_assistant_text: preview }),
     syncRowQuickActions: () => { refreshes++; },
@@ -47,6 +48,7 @@ test('decision context loads the full root reply once and escapes content as tex
 test('unavailable decision context gives a recovery path', async () => {
   const host = { textContent: '' };
   const context = vm.createContext({
+    window: { matchMedia: () => ({ matches: true }) },
     Map, String, JSON, Array, AbortSignal, encodeURIComponent,
     _ultraFreshRow: () => ({ last_assistant_text: 'Preview' }),
     syncRowQuickActions: () => {},

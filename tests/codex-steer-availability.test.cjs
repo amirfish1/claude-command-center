@@ -55,7 +55,7 @@ test('touch composer keeps Steer reachable through its shipped actions menu', as
   try {
     const page = await browser.newPage();
     await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
-    await page.setContent('<meta name="viewport" content="width=device-width,initial-scale=1"><div class="conv-pane is-webui-session" style="width:390px;height:844px"><div class="conv-input-bar visible"><button class="steer-btn" aria-label="Steer">Steer</button><div class="conv-actions-group"><button id="convActionsBtn">+</button><div id="convActionsMenu" style="display:none"><button class="conv-actions-item" data-act="steer">Steer</button></div></div></div></div>');
+    await page.setContent('<meta name="viewport" content="width=device-width,initial-scale=1"><div class="conv-pane is-webui-session" style="width:390px;height:844px;display:flex;flex-direction:column;justify-content:flex-end"><div id="convInputBar" class="conv-input-bar visible"><button class="steer-btn" aria-label="Steer">Steer</button><div class="conv-actions-group"><button id="convActionsBtn" class="conv-actions-btn">+</button><div id="convActionsMenu" class="conv-actions-menu" style="display:none"><button class="conv-actions-item" data-act="steer">Steer</button></div></div><label class="orch-model-choice" hidden><select></select></label><textarea></textarea></div></div>');
     await page.addStyleTag({ content: fs.readFileSync('static/app.css', 'utf8') });
     await page.addScriptTag({content: inputSource});
     await page.evaluate(({ composer }) => {

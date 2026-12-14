@@ -45,7 +45,7 @@ test('ready explanation shows a completion check and ends in an Archive button',
   const start = app.indexOf('      // Outcome line (GOAL-1)');
   const outcome = app.slice(start, app.indexOf('      const _outcomeInline =', start));
   const html = vm.runInNewContext(code + '\n(function(){\n' + outcome + '\nreturn outcomeHtml;})()', {
-    c: reviewedRow, isBacklogRow: false, isGithubPrRow: false, _isWorkingRow: false,
+    c: reviewedRow, client: null, isBacklogRow: false, isGithubPrRow: false, _isWorkingRow: false,
     _outView: loadRowOutcomeView()(reviewedRow, { childLane: false }),
     _codexStateWorking: false, _readyToCloseRow: true, _childLaneRow: false,
     sessionIsOptimisticallySending: () => false, preSendPreviewFor: () => null,
@@ -65,7 +65,7 @@ test('child lanes get no Close or attention chips; they report to their parent',
   const start = app.indexOf('      // Outcome line (GOAL-1)');
   const outcome = app.slice(start, app.indexOf('      const _outcomeInline =', start));
   const html = vm.runInNewContext(code + '\n(function(){\n' + outcome + '\nreturn outcomeHtml;})()', {
-    c: reviewedRow, isBacklogRow: false, isGithubPrRow: false, _isWorkingRow: false,
+    c: reviewedRow, client: null, isBacklogRow: false, isGithubPrRow: false, _isWorkingRow: false,
     _outView: loadRowOutcomeView()(reviewedRow, { childLane: true }),
     _codexStateWorking: false, _readyToCloseRow: true, _childLaneRow: true,
     sessionIsOptimisticallySending: () => false, preSendPreviewFor: () => null,

@@ -10,7 +10,7 @@ function fixture(saved={}) {
  const input={value:'',classList:classes(),dispatchEvent(){},setSelectionRange(){}};
  const send={classList:classes()},steer={classList:classes()},compact={classList:classes()};
  const controls={'textarea, input[type="text"]':input,'.send-btn':send,'.steer-btn':steer,'.compact-btn':compact,'#convTtyLabel, .tty-label, [data-role="tty-label"]':{}};
- const bar={dataset:{},classList:classes(),querySelector:s=>controls[s]||null};
+ const bar={dataset:{},closest:()=>null,classList:classes(),querySelector:s=>controls[s]||null};
  const pane={id:'p1',conversationId:'one'};
  const state={currentConversation:'one',currentSession:{id:'one',source:'codex'},conversationsData:[{id:'one'}],archiveData:[],liveStatus:{},activeTab:'sessions',$convInputBar:bar,$convInput:input,
   activePaneId:()=>pane.id,paneByPaneId:()=>pane,getConvInputBarForPane:()=>bar,convPaneElById:()=>({querySelector:()=>input})};

@@ -26,7 +26,7 @@ function harness({ hidden = false, brokenAgent = false, waitFrom, parentOrigin, 
   agent.performance.timeOrigin += 100;
   if (brokenAgent) Object.defineProperty(agent, 'performance', { get() { throw Error('denied'); } });
   const ctx = {
-    APP: 'example', thumb: false, agentId: 'session-1', frameFor: { 'session-1': { contentWindow: agent } },
+    APP: 'example', thumb: false, drawer: false, agentId: 'session-1', frameFor: { 'session-1': { contentWindow: agent } },
     performance: performance([resource(origin + '/static/app-kit.js', 30, 80)]),
     document: { hidden, addEventListener() {} },
     location: { origin, href: origin + '/view/example' },

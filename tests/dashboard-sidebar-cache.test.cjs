@@ -253,7 +253,7 @@ test('network failure keeps the preview; successful empty history removes it', a
     c.write([{ id: 'cached' }], '7d');
     c.paint();
     Object.assign(c, {
-      document: { getElementById: () => ({classList:{add() {}}}) },
+      document: { getElementById: () => ({classList:{add() {}, contains: () => false}}) },
       AbortController, performance,
       requestAnimationFrame: callback => callback(),
       _clientLog() {}, _startArchiveProgressPoll() {}, _stopArchiveProgressPoll() {},

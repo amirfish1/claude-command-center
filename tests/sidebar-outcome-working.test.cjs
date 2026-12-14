@@ -19,7 +19,7 @@ function renderOutcome(row, overlay = row) {
     _outView: rowOutcomeView(row, {}),
     _readyToCloseRow: false, readyToCloseArchiveHtml: () => '',
     _childLaneRow: false, rowHandoff: () => null, sessionAttentionStep: () => null, attentionChipsHtml: () => '',
-    c: row, isBacklogRow: false, isGithubPrRow: false, _isWorkingRow: false,
+    c: row, client: null, isBacklogRow: false, isGithubPrRow: false, _isWorkingRow: false,
     _codexStateWorking: row.codex_state === 'working',
     sessionIsOptimisticallySending: () => false, preSendPreviewFor: () => null,
     _applyLiveOverlayToRow: () => overlay, escapeHtml: escape, escapeAttr: escape,

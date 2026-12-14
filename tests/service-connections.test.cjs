@@ -12,7 +12,7 @@ const search=between('  function ensureSettingsRowCrumb(','  function settingsRe
 const shell=between('  let settingsSearchFocusTimer;','  // Deep link:');
 const close=between('  function closeSettingsModal() {','  // Exposed for call sites');
 const deepLink=between('  // Deep link:','  // ── First-run engines screen');
-const mount=between('  window.cccServiceConnections?.mount({','  window.cccSettingsContext?.mount({');
+const mount=between('  window.cccServiceConnections?.mount({','  window.cccSettingsHealth?.mount({');
 const encoded=JSON.stringify(html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'')).replace(/</g,'\\u003c');
 const fixture=`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/static/app.css"><link rel="stylesheet" href="/static/service-connections.css"><style>body{display:block}#settingsModal .settings-modal{width:min(1100px,96vw)}#settingsPane>.settings-section:not(.is-active-section){display:none!important}#settingsPane>.settings-section.is-active-section{display:block}#settingsBtn{display:none}</style><button id="opener" data-mobile-nav-menu>Connections</button><button id="settingsBtn" hidden>Settings</button><script src="/static/service-connections.js"></script><script>
 const parsed=new DOMParser().parseFromString(${encoded},'text/html');document.body.append(parsed.getElementById('settingsModal'));

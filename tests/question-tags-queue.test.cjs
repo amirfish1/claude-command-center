@@ -40,6 +40,7 @@ async function load(browser, {questions, decision}) {
     + '<button data-conv-tab="decisions2" id="d2" onclick="window.d2clicks=(window.d2clicks||0)+1">Decisions</button><button data-qtag-menu hidden></button>');
   await page.evaluate((questions, decision) => {
     window.decision = decision;
+    window.cccFF = () => true; // Decisions is a progressive-disclosure flag
     window.fetch = async (url) => ({json: async () => String(url).includes('decision-inbox')
       ? window.decision : {ok: true, questions}});
   }, questions, decision);

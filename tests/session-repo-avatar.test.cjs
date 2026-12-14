@@ -37,6 +37,7 @@ const portraitEnd = source.indexOf('  // Same cleanup as server _archive_list_pr
 vm.runInContext(source.slice(portraitStart, portraitEnd), context);
 context.getEngineSvg = engine => '<svg data-engine="' + engine + '"></svg>';
 context._workersHoistState = {engine: '', tier: ''};
+vm.runInContext(require('./conversation-source.cjs').functionSource('_eveSessionAvatarHtml', true).replace(/\bsharedState\./g, ''), context);
 const renderStart = source.indexOf('  function sessionEngineIconHtml(');
 const renderEnd = source.indexOf('  let _optimisticAgentTimer', renderStart);
 vm.runInContext(source.slice(renderStart, renderEnd), context);

@@ -177,7 +177,7 @@ test('archive rendering indexes continuation parents once and preserves first-ro
 test('continuations replace the from chip with an expandable earlier-session list', () => {
   assert.equal(css.includes('.conv-session-origin-chip.is-successor'), false);
   assert.match(app, /if \(contId\) return '';/);
-  assert.equal(app.includes('const earlierDetailsHtml = _sessionFamilyDetailsHtml('), true);
+  assert.equal(app.includes('+ _sessionEarlierListHtml(earlierRows);'), true);
   assert.equal(app.includes("'.conv-family-link[data-parent-sid]'"), true);
 });
 
@@ -193,7 +193,7 @@ test('the selected-row title no longer carries ⤴ from: chips', () => {
 
 test('a continuation is not counted as a lane of its origin; the head carries the chain lanes', () => {
   assert.match(app, /if \(!pid \|\| continuationParentId\(row\) === pid\) return;/);
-  assert.equal(app.includes('subagentClusterMeta ? [] : [..._familyIds].flatMap(id => _sessionChildrenById.get(id) || [])'), true);
+  assert.match(app, /\? \[\] : \[\.\.\.familyIds\]\.flatMap\(id => _sessionChildrenById\.get\(id\) \|\| \[\]\);/);
 });
 
 test('effective-parent lookups index origin markers once per snapshot, not once per row', () => {

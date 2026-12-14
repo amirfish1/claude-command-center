@@ -4,10 +4,12 @@ const fs = require('node:fs');
 const puppeteer = require('../require-puppeteer.js');
 const { findChromePath } = require('../puppeteer-browser-config.js');
 const app = require('./legacy-dashboard-source.cjs');
+const { functionSource } = require('./conversation-source.cjs');
 const css = fs.readFileSync('static/app.css', 'utf8');
 function fn(name) {
   const start = app.indexOf('  function ' + name + '(');
-  assert.ok(start >= 0, name);
+  // Helpers that only shared modules call are not inlined into the dashboard source.
+  if (start < 0) return functionSource(name, true).replace(/\bsharedState\./g, '') + '\n';
   return app.slice(start, app.indexOf('\n  }', start) + 4);
 }
 test('status follows new messages and streaming updates without repeated DOM rebuilds', async () => {
@@ -85,7 +87,7 @@ test('working status keeps its Thinking row while a completed sidecar name linge
       window.updateLiveStripOffset = () => {};
       (0, eval)(code + '\nwindow.updateLive = updateLiveToolStrip;');
     }, fn('anchorCodexStateBadge') + fn('_reanchorToTailUnlessOnlyTransientBetween')
-      + fn('getSingleLiveToolInline') + fn('_wireLiveInlineExpand') + fn('updateLiveToolStrip'));
+      + fn('getSingleLiveToolInline') + fn('_wireLiveInlineExpand') + fn('_syncActivityRunCancel') + fn('updateLiveToolStrip'));
     const result = await page.evaluate(() => {
       const view = getConvView();
       updateLive();
@@ -127,7 +129,7 @@ test('Codex in-flight tool card expands on click to the full command (CCC-227)',
       window.updateLiveStripOffset = () => {};
       (0, eval)(code + '\nwindow.updateLive = updateLiveToolStrip;');
     }, fn('anchorCodexStateBadge') + fn('_reanchorToTailUnlessOnlyTransientBetween')
-      + fn('getSingleLiveToolInline') + fn('_wireLiveInlineExpand') + fn('updateLiveToolStrip'), full);
+      + fn('getSingleLiveToolInline') + fn('_wireLiveInlineExpand') + fn('_syncActivityRunCancel') + fn('updateLiveToolStrip'), full);
     const result = await page.evaluate(() => {
       updateLive();
       const row = document.querySelector('.conv-live-tool-inline');
@@ -220,7 +222,7 @@ test('manual Codex compaction uses one card through stale live polls and transcr
       '_compactElapsedLabel', '_compactStepIndexFor', '_compactRunStepsHtml', '_compactRunResultHtml',
       '_compactRunActive', '_compactRunFor', '_compactRunPaint', '_compactRunMount', '_stopCompactRunTimer',
       'beginCompactRun', 'adoptCompactRunResult', 'openConvRow', 'codexActiveItemLabel',
-      'getSingleLiveToolInline', '_wireLiveInlineExpand', 'updateLiveToolStrip', '_compactRunAdoptBoundary',
+      'getSingleLiveToolInline', '_wireLiveInlineExpand', '_syncActivityRunCancel', 'updateLiveToolStrip', '_compactRunAdoptBoundary',
     ].map(fn).join('\n');
     const result = await page.evaluate(code => {
       window.getConvView = window._compactRunView = () => document.querySelector('.conversations-view');
