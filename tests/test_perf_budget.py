@@ -2019,7 +2019,9 @@ def test_headless_overlay_gets_worker_title_without_waiting_for_ticket_refresh(m
     from ccc_server import headless_transcripts, wt_snapshot
 
     state = tmp_path / "state"
-    projects = tmp_path / "projects"
+    # The scan also checks ~/.claude/projects exists; CI has no real one.
+    projects = tmp_path / ".claude" / "projects"
+    monkeypatch.setenv("HOME", str(tmp_path))
     cwd = tmp_path / "repo"
     cwd.mkdir()
     sid = "new-headless"
