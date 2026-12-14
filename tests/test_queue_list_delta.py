@@ -70,7 +70,9 @@ def test_owner_filter_http_cache_and_delta_are_isolated(monkeypatch):
     from ccc_server import queue_events as events
     calls = []
     rows = _rows(16)
+    rows[0]["claim_proc"] = {"engine": "codex"}
     owners = rows[:13]
+    enriched_owners = [dict(owners[0], session_engine="codex"), *owners[1:]]
 
     def list_items(*, status, lane, needs_owner=False):
         calls.append((status, lane, needs_owner))
@@ -93,8 +95,9 @@ def test_owner_filter_http_cache_and_delta_are_isolated(monkeypatch):
 
         owner = get("needs_owner=1&slim=1&status=open&lane=express")
         board = get("needs_owner=0&slim=1&status=open&lane=express&since=" + owner["version"])
-        assert owner["items"] == owners and board["items"] == rows
-        assert get("needs_owner=1&slim=1&status=open&lane=express&since=" + board["version"])["items"] == owners
+        assert owner["items"] == enriched_owners and board["items"] == rows
+        owner_again = get("needs_owner=1&slim=1&status=open&lane=express&since=" + board["version"])
+        assert owner_again["items"] == enriched_owners and owner_again["version"] == owner["version"]
         unchanged = get("needs_owner=1&slim=1&status=open&lane=express&since=" + owner["version"])
         assert unchanged["unchanged"] and unchanged["synced_at"] == owner["synced_at"]
         assert calls == [("open", "express", True), ("open", "express", False)]

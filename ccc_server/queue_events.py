@@ -1063,13 +1063,16 @@ def with_waiting_on(items, extra=None):
 
 def _list_items_with_waiting_on(status_filter, lane_filter, **kw):
     items = _core._q.list_items(status=status_filter, lane=lane_filter, **kw) or []
+    needs_owner = kw.get("needs_owner")
     extra = None
-    if status_filter or lane_filter or kw.get("needs_owner"):
+    if status_filter or lane_filter or needs_owner:
         # A filtered list can miss its blockers; resolve against the full memo.
         with _ux_fixes_list_cache_lock:
             ent = _ux_fixes_list_cache.get(("", ""))
         extra = ent["items"] if ent else None
-    return with_stages(with_waiting_on(items, extra))
+    items = with_stages(with_waiting_on(items, extra))
+    # Enrich once per cached snapshot so slim and delta polls reuse its identity.
+    return with_session_engine(items) if needs_owner else items
 
 
 def _ticket_session_engine(item):
