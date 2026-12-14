@@ -1405,7 +1405,8 @@
             const inputDisclosure = renderToolInputDisclosure(b, renderedConversationId, ev.line);
             const commandDisclosure = renderToolCommandDisclosure(b, detail);
             const editDisclosure = renderEditDisclosure(b);
-            const commandClass = (commandDisclosure || editDisclosure) ? ' has-command-disclosure' : '';
+            const commandClass = ((commandDisclosure || editDisclosure) ? ' has-command-disclosure' : '')
+              + (b.command && detail.full && String(b.command).trim().startsWith(detail.full.replace(/…$/, '')) ? ' raw-command' : '');
             const toolUseId = String(b.id || b.tool_use_id || '').trim();
             // ACP (kimi) permission requests carry their options on the block
             // — render them as inline buttons; the delegated click handler
@@ -1620,7 +1621,9 @@
             + 'Output:          ' + output.toLocaleString() + ' tokens\n'
             + 'Reasoning:       ' + reasoning.toLocaleString() + ' tokens'
             + (total ? '\nTotal:           ' + total.toLocaleString() + ' tokens' : '');
-          statsHtml += '<span title="' + escapeHtml(tokenTip) + '">Tokens: in ' + escapeHtml(_formatTokens(input) + cachedText)
+          statsHtml += '<span class="turn-token-total" title="' + escapeAttr(tokenTip) + '">'
+            + escapeHtml(_formatTokens(total || input + output)) + ' tokens</span>'
+            + '<span class="turn-token-breakdown" title="' + escapeHtml(tokenTip) + '">Tokens: in ' + escapeHtml(_formatTokens(input) + cachedText)
             + ' · out ' + escapeHtml(_formatTokens(output) + reasoningText) + '</span>';
         } else if (ev.cost_usd != null && ev.cost_usd !== '') {
           const cost = typeof ev.cost_usd === 'number' ? '$' + ev.cost_usd.toFixed(4) : ev.cost_usd;

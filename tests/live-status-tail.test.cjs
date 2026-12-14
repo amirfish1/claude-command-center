@@ -144,6 +144,27 @@ test('Codex in-flight tool card expands on click to the full command (CCC-227)',
     assert.equal(result.after, full);
     assert.equal(result.afterPoll, full);
     assert.equal(result.expanded, true);
+    const compact = await page.evaluate(() => {
+      document.body.classList.add('conv-compact');
+      const row = getConvView().querySelector('.conv-live-tool-inline');
+      const badge = document.createElement('div');
+      badge.className = 'conv-codex-state state-working';
+      getConvView().appendChild(badge);
+      window._optimisticAgeLabel = () => '12s';
+      liveStatus.workingSince = Date.now() / 1000 - 12;
+      window.codexTokenUsageText = () => '10K tok';
+      row.click();
+      const elapsed = row.querySelector('.cl-turn-age');
+      const single = !badge.checkVisibility() && elapsed.checkVisibility() && elapsed.textContent === '12s';
+      const quiet = !row.querySelector('.cl-file').checkVisibility() && !row.querySelector('.cl-tokens').checkVisibility();
+      row.click();
+      const details = row.querySelector('.cl-file').checkVisibility() && row.querySelector('.cl-tokens').checkVisibility();
+      badge.classList.add('writer-external');
+      const writer = badge.checkVisibility();
+      badge.className = 'conv-codex-state state-stuck';
+      return {single,quiet,details,writer,stuck:badge.checkVisibility()};
+    });
+    assert.deepEqual(compact,{single:true,quiet:true,details:true,writer:true,stuck:true});
   } finally {
     await browser.close();
   }

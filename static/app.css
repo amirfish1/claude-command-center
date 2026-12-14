@@ -1935,6 +1935,8 @@
   }
   .result-copy-agent-answer.speaking.paused { color: var(--text-muted); opacity: 0.7; }
   .event.result .stats { margin-top: 4px; }
+  .turn-token-total, body.conv-compact .turn-token-breakdown { display: none; }
+  body.conv-compact .turn-token-total { display: inline; cursor: help; }
   .event.result .stats span { margin-right: 16px; }
   /* Error / exhaustion results: a turn that stopped because of a token /
      subscription limit (or other error) must read as a stop, not "Done". */
@@ -2468,7 +2470,18 @@
   body:not([data-conv-view="verbose"]) .event.assistant.thinking-run-event:not(:has(> .thinking-run)):has(> .activity-run) { display: block !important; }
   body:not([data-conv-view="verbose"]) .event.assistant.thinking-run-event > .activity-run { display: block !important; }
   .activity-run-orchestration { display: none; }
+  body.conv-compact .conversations-view .activity-run { display: flex; flex-direction: column; }
+  body.conv-compact .activity-run-message:has(.activity-run-opening-note) { order: -1; }
   body.conv-compact .activity-run-header { display: flex; align-items: center; }
+  body.conv-compact .activity-run-toggle { flex: none; white-space: nowrap; }
+  body.conv-compact .activity-run:not(.has-error).has-command-preview > .activity-run-message:has(.activity-run-preview):not(:has(.activity-run-cancel)),
+  body.conv-compact .activity-run-message:has(> .activity-run-preview:empty):not(:has(.activity-run-cancel)) { display: none; }
+  body.conv-compact .conversations-view .activity-run-orchestration .cc-orch-chip {
+    background: transparent; border: 0; border-radius: 3px; padding: 0 2px;
+    font-weight: 400; color: var(--text-muted);
+  }
+  body.conv-compact .conversations-view .activity-run-orchestration .cc-orch-chip::before { content: "·  " attr(data-cc-orch); }
+  body.conv-compact .activity-run-orchestration .cc-orch-link { text-decoration: underline dotted; text-underline-offset: 3px; }
   body.conv-compact .activity-run-orchestration:not(:empty) { display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; }
   body.conv-compact .activity-run-preview { height: 1.5em; -webkit-line-clamp: 1; }
   body.conv-compact .activity-run.is-expanded > .activity-run-message:has(> .activity-run-preview) { display: none; }
@@ -14788,6 +14801,18 @@
     border-radius: 6px;
     cursor: pointer;
     user-select: none;
+  }
+  /* The generating row carries the elapsed time in Compact. Keep separate
+     badges for outside writers, intervention controls and abnormal states. */
+  .cl-turn-age { display: none; }
+  body.conv-compact .conversations-view > .conv-live-tool-inline.is-generating ~ .conv-codex-state.state-working:not(.writer-desktop, .writer-external):not(:has(button)) { display: none; }
+  body.conv-compact .conv-live-tool-inline.is-generating .cl-turn-age {
+    display: inline; font-variant-numeric: tabular-nums; font-weight: 400;
+  }
+  body.conv-compact .conv-live-tool-inline.is-generating:not(.is-expanded) :is(.cl-tokens, .cl-file.is-shell-detail) { display: none; }
+  body.conv-compact .conv-live-tool-inline.is-generating {
+    align-items: center; border: 0; background: transparent; padding: 3px 10px;
+    margin: 6px 0; color: var(--text-muted);
   }
   .conv-live-tool-inline .cl-hint {
     color: var(--text-muted);
@@ -33721,6 +33746,7 @@ body.conv-compact.conv-compact .conversations-view .assistant-message-actions,
 body.conv-compact.conv-compact .conversations-view details.tool-command-disclosure { display: none !important; }
 /* A schema response is the answer itself, carried in the tool arguments.
    Keep it reachable when routine input disclosures are hidden. */
+body.conv-compact.conv-compact .conversations-view .activity-run-open details.tool-command-disclosure,
 body.conv-compact.conv-compact .conversations-view details.tool-command-disclosure.tool-structured-output { display: block !important; }
 body.conv-compact.conv-compact .conversations-view .event.attachment-event:not(.hook-failed) { display: none !important; }
 /* Every assistant text message keeps its speak/copy actions and timestamp
@@ -33732,6 +33758,9 @@ body.conv-compact.conv-compact .conversations-view .event.attachment-event:not(.
    only place the turn number and time live: keep those (and speak/copy)
    visible in compact too; token chips stay hidden. */
 body.conv-compact.conv-compact .conversations-view .kimi-answer-meta { display: flex !important; }
+/* Fold each narration toolbar with its original text, so multiple rows
+   of detached buttons don't pile up below the progress summary. */
+body.conv-compact.conv-compact .conversations-view .assistant-text.activity-run-source:not(.activity-run-open) + .kimi-answer-meta { display: none !important; }
 body.conv-compact.conv-compact .conversations-view .kimi-answer-meta .msg-ts,
 body.conv-compact.conv-compact .conversations-view .kimi-answer-meta .line-num { display: inline !important; }
 body.conv-compact.conv-compact .conversations-view .kimi-answer-meta .assistant-message-actions { display: inline-flex !important; }

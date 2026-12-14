@@ -1891,6 +1891,8 @@
   // and user messages end the block, and text after the last activity stays
   // visible in the transcript.
   function _syncActivityRuns(view) {
+    const compact = document.body.classList.contains('conv-compact');
+    const skillSelector = '.skill-loaded-card, .skill-loaded-event';
     const stale = new Set(view.querySelectorAll('.activity-run'));
     const sources = new Set(view.querySelectorAll('.activity-run-source'));
     let members = [];
@@ -1955,7 +1957,14 @@
       }
       const narration = members.filter(member => member.matches('.assistant-text'));
       const activity = members.filter(member => !member.matches('.assistant-text'));
-      const toolActivity = activity.filter(member => !member.matches('.thinking-run'));
+      const skills = activity.filter(member => member.matches(skillSelector));
+      const toolActivity = activity.filter(member => !member.matches('.thinking-run, ' + skillSelector));
+      const toolCalls = toolActivity.flatMap(el => el.matches('.tool-call, .kimi-tool')
+        ? [el] : Array.from(el.querySelectorAll('.tool-call, .kimi-tool')));
+      const count = toolCalls.length + skills.length;
+      const toggle = slot.querySelector('.activity-run-toggle');
+      const heading = compact ? (count ? count + (count === 1 ? ' action' : ' actions') : 'Activity') : 'Working';
+      if (toggle.textContent !== heading) toggle.textContent = heading;
       const firstNote = narration[0];
       const lastNote = narration[narration.length - 1];
       const openingText = firstNote && firstNote !== lastNote ? firstNote.textContent.trim() : '';
@@ -1964,20 +1973,21 @@
       if (opening.textContent !== openingText) opening.textContent = openingText;
       if (note.textContent !== noteText) note.textContent = noteText;
       // Thinking is shown on its own; the preview line tracks the latest tool.
-      const latest = toolActivity[toolActivity.length - 1] || activity[activity.length - 1];
-      const calls = latest.matches('.tool-call, .kimi-tool') ? [latest] : Array.from(latest.querySelectorAll('.tool-call, .kimi-tool'));
-      const lastCall = calls[calls.length - 1];
-      const detail = latest.matches('.thinking-run') ? latest.querySelector('.thinking-run-preview')
-        : (lastCall || latest).querySelector('.tool-detail, .kimi-tool-arg, .tcg-label, .kimi-tg-label');
+      const lastCall = toolCalls[toolCalls.length - 1];
+      const detail = lastCall?.querySelector('.tool-detail, .kimi-tool-arg');
       const preview = slot.querySelector('.activity-run-preview');
       const failed = members.some(member => member.matches('.tool-call-fail, .kimi-tool.err')
         || member.querySelector('.tool-call-fail, .kimi-tool-status.error'));
       // Never fall back to the call's whole text: it carries timestamps, line
       // numbers and the hidden input/result disclosures. A call without a
       // detail previews as its tool name.
-      const nameEl = (lastCall || latest).querySelector('.tool-name, .kimi-tool-name');
-      const fallback = calls.length ? (nameEl?.textContent || '') : latest.textContent;
-      const text = toolActivity.length ? (detail?.textContent || fallback || '').trim() : '';
+      const nameEl = lastCall?.querySelector('.tool-name, .kimi-tool-name');
+      const text = (detail?.textContent || nameEl?.textContent || '').trim();
+      // Keep descriptions like “Check the report”. Shell previews often
+      // duplicate the command verbatim, truncated by the tool renderer.
+      const rawCommand = lastCall?.classList.contains('raw-command')
+        || /^(?:\S*\/)?(?:ba|z|fi)?sh\s+-[a-z]*c\s/.test(text);
+      slot.classList.toggle('has-command-preview', !!rawCommand);
       const label = (failed ? 'Failed: ' : '') + (text ? text.replace(/[.…]+$/u, '') : '');
       if (preview.textContent !== label + (text ? '...' : '')) {
         preview.textContent = label;
@@ -1993,12 +2003,13 @@
         slot,
         opening: openingText ? firstNote : null,
         note: noteText ? lastNote : null,
-        tool: text ? lastCall || latest : null,
+        tool: text ? lastCall : null,
       };
       slot.classList.toggle('has-error', failed);
       const title = failed ? 'Tool failed — show activity history' : 'Show activity history';
       if (slot.querySelector('button').title !== title) slot.querySelector('button').title = title;
-      const labels = _ccOrchLabels(activity.map(el => ({ el })));
+      const skillNames = skills.map(el => el.querySelector('.skill-loaded-title')?.textContent.trim()).filter(Boolean);
+      const labels = [...new Set([...skillNames, ..._ccOrchLabels(toolCalls.map(el => ({ el })))])];
       const chips = slot.querySelector('.activity-run-orchestration');
       const visibleLabels = labels.slice(0, 4);
       if (labels.length > 4) visibleLabels.push('+' + (labels.length - 4));
@@ -2025,7 +2036,8 @@
         el.classList.remove('collapsed');
         el.querySelector(':scope > .kimi-tool-group-head')?.setAttribute('aria-expanded', 'true');
       }
-      if (!needsAttention && el.matches('.thinking-run, .tool-call-group, .tool-call, .kimi-tool-group, .kimi-tool')) {
+      if (!needsAttention && (el.matches('.thinking-run, .tool-call-group, .tool-call, .kimi-tool-group, .kimi-tool')
+          || (compact && el.matches(skillSelector)))) {
         members.push(...pendingText, el);
         pendingText = [];
       } else if (el.matches('.assistant-text') && !el.closest('.ccc-video-cleared')

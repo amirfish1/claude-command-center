@@ -8,7 +8,7 @@ const app = fs.readFileSync(require.resolve('../static/app.js'), 'utf8');
 const css = fs.readFileSync(require.resolve('../static/app.css'), 'utf8');
 const marker = '\n})();\n\n/* === Hero: Fleet Pulse === */';
 assert.ok(app.includes(marker));
-const exposed = app.replace(marker, '\nwindow.thinkingTest={renderConversationEvents,activePaneId,getConvViewForPane,_syncThinkingRuns,_prependConversationEvents,startLiveStatusPolling};' + marker);
+const exposed = app.replace(marker, '\nwindow.thinkingTest={setConvViewMode,renderConversationEvents,activePaneId,getConvViewForPane,_syncThinkingRuns,_prependConversationEvents,startLiveStatusPolling};' + marker);
 
 test('real renderers replace consecutive thoughts in a steady slot, then preserve activity boundaries', async () => {
   const browser = await puppeteer.launch({ executablePath: findChromePath(), args: ['--no-sandbox'] });
@@ -271,6 +271,58 @@ test('real renderers replace consecutive thoughts in a steady slot, then preserv
           await page.screenshot({path:process.env.CCC_THINKING_SCREENSHOTS + '/compact-activity-' + width + '-' + merged + '.png'});
         }
       }
+    }
+    // Repeated skill loads, narration and raw commands form one disclosure.
+    for (const width of [1280, 390]) {
+      await page.setViewport({width, height:850});
+      await page.evaluate(() => window.cccMobileNav.show());
+      await page.waitForFunction(() => !document.querySelector('.main').getAnimations().some(a => a.playState === 'running'));
+      const compact = await page.evaluate(() => {
+        const h = window.thinkingTest, paneId = h.activePaneId(), view = h.getConvViewForPane(paneId);
+        view.closest('.conv-pane').classList.add('is-webui-session', 'is-codex-session');
+        h.setConvViewMode('compact');
+        view.replaceChildren();
+        const cmd = "/bin/bash -lc 'wt find APP-12'";
+        const skill = {kind:'skill_loaded', name:'project-guide', path:'docs/SKILL.md'};
+        h.renderConversationEvents([
+          {type:'result', line:1300000, duration_ms:12000, token_usage:{input_tokens:800,output_tokens:200}},
+          {type:'user_text', line:1300001, text:'Why did the build stop?'},
+          ...[
+            {kind:'text',text:'I’ll check the build log and the latest test results.'},
+            skill,
+            {kind:'tool_use',name:'Bash',id:'log',command:'cat build.log',detail:'cat build.log'},
+            {kind:'text',text:'The build stopped while running the tests. I’ll check the failure report.'},
+            skill,
+            {kind:'tool_use',name:'Bash',id:'lookup',detail:cmd,command:cmd},
+          ].map((block,i) => ({type:'assistant',line:1300002+i,blocks:[block]})),
+        ], paneId, {initialLoad:true});
+        const visible = selector => [...view.querySelectorAll(selector)].filter(el => el.checkVisibility());
+        return {headings:visible('.activity-run-toggle').map(el=>el.textContent),
+          skills:visible('.skill-loaded-card').length, commands:visible('.activity-run-preview').length,
+          labels:visible('.activity-run-orchestration .cc-orch-chip').map(el=>el.dataset.ccOrch),
+          notes:visible('.activity-run-note').length, toolbars:visible('.kimi-answer-meta').length, tokens:visible('.turn-token-total').length,
+          breakdown:visible('.turn-token-breakdown').length, fits:view.scrollWidth <= view.clientWidth + 1};
+      });
+      if (process.env.CCC_THINKING_SCREENSHOTS) {
+        await page.screenshot({path:process.env.CCC_THINKING_SCREENSHOTS + '/skills-' + width + '.png'});
+      }
+      assert.deepEqual(compact,{headings:['4 actions'],skills:0,commands:0,labels:['project-guide','wt find · APP-12'],
+        notes:2,toolbars:0,tokens:1,breakdown:0,fits:true});
+      const expanded = await page.evaluate(() => {
+        const h = window.thinkingTest, view = h.getConvViewForPane(h.activePaneId());
+        view.querySelector('.activity-run-toggle').click();
+        const cards = [...view.querySelectorAll('.skill-loaded-card')];
+        const visible = cards.length === 2 && cards.every(el=>el.checkVisibility());
+        const call = view.querySelector('[data-tool-use-id="lookup"]');
+        call.querySelector('.kimi-tool-head').click();
+        const full = call.querySelector('pre').checkVisibility() && call.querySelector('pre').textContent.includes('wt find APP-12');
+        view.querySelector('.activity-run-toggle').click();
+        h.setConvViewMode('normal');
+        const normal = cards.every(el=>el.checkVisibility()) && view.querySelector('.turn-token-breakdown').checkVisibility();
+        h.setConvViewMode('compact');
+        return {visible,full,normal,regrouped:view.querySelectorAll('.activity-run').length === 1};
+      });
+      assert.deepEqual(expanded,{visible:true,full:true,normal:true,regrouped:true});
     }
     await page.evaluate(() => window.thinkingTest.startLiveStatusPolling());
     for (const merged of [false, true, 'codex']) {

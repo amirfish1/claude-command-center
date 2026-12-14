@@ -2485,6 +2485,7 @@
       get _ccRunsRaf() { return _ccRunsRaf; },
       set _ccRunsRaf(value) { _ccRunsRaf = value; },
       get _ccMarkRuns() { return _ccMarkRuns; },
+      get _syncThinkingRuns() { return _syncThinkingRuns; },
       get _ccRunsObserver() { return _ccRunsObserver; },
       get CONV_VIEW_MODES() { return CONV_VIEW_MODES; },
       get convViewMode() { return convViewMode; },

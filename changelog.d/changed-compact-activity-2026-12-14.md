@@ -1,0 +1,1 @@
+Compact conversations group skill loads and tool calls behind an action count. Expand it for commands and details. Live Codex progress now shows elapsed time in the same row, and token breakdowns stay available on hover.

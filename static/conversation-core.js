@@ -5124,6 +5124,7 @@
         ? String(sharedState.liveStatus.pendingTool) : '';
       const _toolTxt = _activeItem.label || _kimiPendingTool || (_isCodex ? 'Thinking…' : (_webuiPane ? 'Working…' : 'Generating…'));
       const _detailTxt = _activeItem.label ? _activeItem.detail : '';
+      const shellDetail = /^(bash|shell|exec_command|shell_command|commandExecution)$/i.test(_activeItem.label);
       // CCC-227: the Codex in-flight card ("▶ Bash /bin/bash -lc …") must
       // expand on click like the sidecar tool card below.
       _wireLiveInlineExpand(inline);
@@ -5134,13 +5135,17 @@
         ? '<button type="button" class="cl-working-wake-btn" title="No output for ' + Math.max(1, Math.floor(_silenceSec / 60)) + 'm - click to send a status-check nudge">Nudge</button>'
         : '';
       inline.className = 'conv-live-tool-inline is-generating' + (_activeItem.label ? ' in-flight' : '')
-        + (_detailTxt && inline.classList.contains('is-expanded') ? ' is-expanded' : '');
+        + ((_detailTxt || _tokTxt) && inline.classList.contains('is-expanded') ? ' is-expanded' : '');
       // Webui panes get the kimi-web moon-phases waiting spinner (honest
       // busy signal — no fake per-token streaming); other engines keep the
       // generic pulse.
+      const since = _isCodex && sharedState.liveStatus.codexState === 'working' && Number(sharedState.liveStatus.workingSince);
+      const turnAge = since > 0 ? '<span class="cl-turn-age" data-working-since="' + since + '">'
+        + (0, sharedState.escapeHtml)(_optimisticAgeLabel(Date.now() - since * 1000)) + '</span>' : '';
       const generatingHtml = (_webuiPane && !_activeItem.label ? _kimiMoonHtml() : '<span class="cl-pulse"></span>')
         + '<span class="cl-tool">' + ((_activeItem.label || _kimiPendingTool) ? '▶ ' : '') + (0, sharedState.escapeHtml)(_toolTxt) + '</span>'
-        + (_detailTxt ? '<span class="cl-file">' + (0, sharedState.escapeHtml)(_detailShown) + '</span>' : '')
+        + (_detailTxt ? '<span class="cl-file' + (shellDetail ? ' is-shell-detail' : '') + '">' + (0, sharedState.escapeHtml)(_detailShown) + '</span>' : '')
+        + turnAge
         + (_tokTxt ? '<span class="cl-age cl-tokens">' + (0, sharedState.escapeHtml)(_tokTxt) + '</span>' : '')
         + _wakeBtnHtml;
       if (inline.innerHTML !== generatingHtml) inline.innerHTML = generatingHtml;
@@ -18945,7 +18950,8 @@
     // orchestration chips Claude's .tool-call rows carry (_ccOrchLabels).
     const ccOrch = (0, sharedState._ccOrchResultLabels)(Array.from((0, hostServices._ccOrchScan)(inputText || summary)), outputText).join('|');
     return '<div class="kimi-tool' + (status === 'error' ? ' err' : '') + (open ? ' open' : '')
-      + (b.approval_required ? ' acp-needs-approval' : '') + '"'
+      + (b.approval_required ? ' acp-needs-approval' : '')
+      + (b.command && summary && inputText.startsWith(summary.replace(/…$/, '')) ? ' raw-command' : '') + '"'
       + (toolUseId ? ' data-tool-use-id="' + (0, sharedState.escapeAttr)(toolUseId) + '"' : '')
       + (ccOrch ? ' data-cc-orch="' + (0, sharedState.escapeAttr)(ccOrch) + '"' : '') + '>'
       + '<div class="kimi-tool-head"' + (expandable ? ' role="button" tabindex="0" aria-expanded="' + String(open) + '" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();this.click()}" onclick="this.setAttribute(\'aria-expanded\',this.parentElement.classList.toggle(\'open\'))"' : '') + '>'

@@ -3903,6 +3903,9 @@ document.addEventListener('click', (ev) => {
       if (el) view.scrollTop += el.getBoundingClientRect().top - view.getBoundingClientRect().top - (useExact ? off : 0);
     });
     _syncConvViewSegs(mode);
+    // Skill cards join activity only in Compact. Recompute existing turns
+    // immediately, including completed sessions with no future events.
+    document.querySelectorAll('.conversations-view').forEach(view => (0, sharedState._syncThinkingRuns)(view));
     applyConvVerbose(on);
     restoreAnchors();
     requestAnimationFrame(() => { restoreAnchors(); setTimeout(restoreAnchors, 150); });
