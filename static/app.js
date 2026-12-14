@@ -6457,6 +6457,34 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _ultraFreshStart, { once: true });
   else _ultraFreshStart();
 
+  // Opening a Workers session, by any route, also lists it in My work. The
+  // server keeps the list so phone and desktop agree. It only grows, so
+  // updates merge.
+  const _ownerViews = {};
+  function _applyOwnerViews(views) {
+    let added = false;
+    Object.entries(views || {}).forEach(([sid, at]) => {
+      if (!_ownerViews[sid]) added = true;
+      _ownerViews[sid] = Math.max(Number(at) || 0, _ownerViews[sid] || 0);
+    });
+    if (added && typeof _scheduleSidebarRender === 'function') _scheduleSidebarRender({ lifecycle: true });
+  }
+  function refreshOwnerViews() {
+    return fetch('/api/owner-views', { cache: 'no-store' })
+      .then(r => r.ok ? r.json() : null)
+      .then(d => { if (d && d.ok) _applyOwnerViews(d.views); })
+      .catch(() => {});
+  }
+  window.addEventListener('ccc:conversation-selected', event => {
+    const sid = String(event.detail?.threadId || '');
+    // A scripted browser (agent UI checks) is not the owner looking.
+    if (!sid || sid === '__new__' || navigator.webdriver) return;
+    const now = Date.now() / 1000;
+    if (now - (_ownerViews[sid] || 0) < 3600) return;
+    _applyOwnerViews({ [sid]: now });
+    ccPostJson('/api/owner-views', { session_id: sid }).catch(() => {});
+  });
+
   // Mirrors idea_tickets.attention() on the server for the owner-facing
   // cases: a handed-off ticket (running, or blocked on a question) and a
   // finished turn that needs the owner without naming a next step (a
@@ -23088,8 +23116,10 @@
     // Ticket view: Workers also holds what All showed (Features, Small bugs
     // and, on a small install, sessions with no ticket).
     const ticketView = _ideaTicketsOn && ticketViewOn();
+    const viewedWorker = (c, lane) => _ideaTicketsOn && lane === 'workers'
+      && typeof _ownerViews === 'object' && !!_ownerViews[_allTabSessionId(c)];
     const ticketViewLane = (c, lane = laneFor(c)) => lane === 'ideas' || lane === 'smallbugs'
-      || codingInAll(c, lane);
+      || codingInAll(c, lane) || viewedWorker(c, lane);
     const directMatch = (c, tab, search = false) => {
       if (search) {
         if (tab === 'queues' || tab === 'jobs' || tab === 'decisions' || tab === 'decisions2' || tab === 'log' || tab === 'ask') return false;
@@ -43062,6 +43092,7 @@
       scheduleDashboardInvalidation('queue');
       scheduleDashboardInvalidation('archive');
       refreshTodayStars();
+      refreshOwnerViews();
       return true;
     }
     if (_dashboardEventState.bootId && event.boot_id !== _dashboardEventState.bootId) {
@@ -43086,6 +43117,7 @@
     if (event.topic === 'conversation.patch') _applyDashboardConversationPatch(event);
     else if (event.topic === 'session.patch') _applyDashboardSessionPatch(event);
     else if (event.topic === 'today-stars.patch') _applyTodayStars(event.patch && event.patch.stars);
+    else if (event.topic === 'owner-views.patch') _applyOwnerViews(event.patch && event.patch.views);
     else if (event.topic === 'pane.open') _applyPaneOpen(event);
     else if (event.topic === 'notify.request') {
       try { if (window.cccNotify) window.cccNotify._deliver(event.patch || {}); } catch (_) {}
@@ -43149,6 +43181,8 @@
     refreshTodayStars();
     // A tab woken after midnight or after missed events re-reads the stars.
     document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshTodayStars(); });
+    refreshOwnerViews();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshOwnerViews(); });
   }
   window.__cccDashboardEvents = { apply: applyDashboardEvent, schedule: scheduleDashboardInvalidation };
   // ── End unified dashboard events ──────────────────────────────────────

@@ -205,7 +205,7 @@
     '/api/throughput', '/api/objects', '/api/codex/stuck-summary', '/api/health',
     '/api/cloud-relay/indicator', '/api/phone-access/status', '/api/car-mode/status',
     '/api/version', '/api/decision-inbox', '/api/engines/installed', '/api/free-runtime/status',
-    '/api/today-stars', '/api/group-chats', '/api/watchtower/alerts', '/api/repo/list',
+    '/api/today-stars', '/api/owner-views', '/api/group-chats', '/api/watchtower/alerts', '/api/repo/list',
     '/api/system/anomalies',
   ];
         return _appEmbedSkipPrefixes;

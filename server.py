@@ -144,6 +144,7 @@ from ccc_server import model_discovery as _model_discovery
 from ccc_server import run_in_terminal as _run_in_terminal
 from ccc_server import wt_review as _wt_review
 from ccc_server import today_stars as _today_stars
+from ccc_server import owner_views as _owner_views
 from ccc_server import media_preview as _media_preview
 from ccc_server import cpu_accounting as _cpu_accounting
 from ccc_server import spawn_phases as _spawn_phases
@@ -1304,6 +1305,7 @@ def _install_python_stack_dump_handler(log_path=None):
 # intercepted by setting QUESTION_RELAY_ENV on the spawned process.
 QUESTION_RELAY_DIR = COMMAND_CENTER_STATE_DIR / "questions"
 TODAY_STARS_FILE = COMMAND_CENTER_STATE_DIR / "today-stars.json"  # {session_id: starred_at}
+OWNER_VIEWS_FILE = COMMAND_CENTER_STATE_DIR / "owner-views.json"  # {session_id: opened_at}
 QUESTION_RELAY_ENV = "CCC_QUESTION_RELAY"
 # Claude Code kills a hook that runs past its registered timeout. The
 # PreToolUse hook blocks here while a relayed AskUserQuestion waits for an
@@ -41280,6 +41282,9 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
         elif path == "/api/today-stars":
             # Today-only stars; the dashboard expires them at local midnight.
             self.send_json({"ok": True, "stars": _today_stars.load(TODAY_STARS_FILE)})
+        elif path == "/api/owner-views":
+            # Sessions opened in a dashboard; opened Workers rows join My work.
+            self.send_json({"ok": True, "views": _owner_views.load(OWNER_VIEWS_FILE)})
         elif path == "/api/conversations/list":
             # Lightweight archive feed for the sidebar. This deliberately
             # projects the existing cache-backed snapshot; /all keeps its full
@@ -48567,6 +48572,26 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                 return
             _publish_dashboard_patch("today-stars.patch", "today-stars", "all", {"stars": stars})
             self.send_json({"ok": True, "stars": stars})
+        elif path == "/api/owner-views":
+            # Body: {session_id}. Recorded when a dashboard opens a session.
+            length = int(self.headers.get("Content-Length", "0"))
+            body = self.rfile.read(length) if length > 0 else b""
+            try:
+                payload = json.loads(body) if body else {}
+            except json.JSONDecodeError:
+                payload = {}
+            sid = str(payload.get("session_id") or "").strip() if isinstance(payload, dict) else ""
+            try:
+                views = _owner_views.mark(OWNER_VIEWS_FILE, sid)
+            except ValueError as e:
+                self.send_json({"ok": False, "error": str(e)}, 400)
+                return
+            except OSError as e:
+                self.send_json({"ok": False, "error": str(e)}, 500)
+                return
+            _publish_dashboard_patch(
+                "owner-views.patch", "owner-views", "all", {"views": {sid: views.get(sid)}})
+            self.send_json({"ok": True, "views": views})
         elif re.match(r"^/api/conversations/[^/]+/pin$", path):
             conv_id = urllib.parse.unquote(path.split("/")[-2])
             length = int(self.headers.get("Content-Length", "0"))

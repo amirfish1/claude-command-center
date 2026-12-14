@@ -7,11 +7,11 @@ const modelCode = app.slice(app.indexOf('  const _NON_WORKER_SPAWNED_VIAS'), app
 const foldCode = app.slice(app.indexOf('  function _continuationFoldMaps('), app.indexOf('  let _f2ContinuationEdgesCache'));
 const budgetCode = app.slice(app.indexOf('  function _sidebarBudgetIdeaLane('), app.indexOf('  // What an empty list says'));
 
-function setup(rows, {engine = '', cutoff = 0, f2 = {}, workerIds = [], liveWorkers = [], ticketView = false, open = ''} = {}) {
+function setup(rows, {engine = '', cutoff = 0, f2 = {}, workerIds = [], liveWorkers = [], ticketView = false, open = '', views = {}} = {}) {
   const classifications = [];
   const sectioned = [];
   const context = {
-    Map, Set, currentConversation: open,
+    Map, Set, currentConversation: open, _ownerViews: views,
     workerSelfTicketRef: row => row.selfTicket || '',
     _workerRoleFromPrompt: row => row.promptRole || '',
     workerRowFacts: row => ({isHelper: !!row.helperTicket, ticketRef: row.helperTicket}),
@@ -267,6 +267,18 @@ test('CCC-739: automation-started sessions stay out of All; owner-started ones s
   const moved = setup(rows).model;
   assert.equal(moved.laneFor(routine), 'coding', 'a manual move still wins');
   assert.equal(moved.laneFor(handoff), 'coding', 'a manual move still wins over the topic');
+});
+
+test('CCC-877: an opened worker session joins My work and stays in Workers', () => {
+  const ticket = row('ticket', {idea_ticket: {ref: 'TEST-1'}});
+  const opened = row('opened', {spawned_lane: 'workers'});
+  const unopened = row('unopened', {spawned_lane: 'workers'});
+  const {model} = setup([ticket, opened, unopened], {views: {opened: 1}});
+  assert.equal(model.matches(opened, 'alltickets', false), true);
+  assert.equal(model.matches(unopened, 'alltickets', false), false);
+  assert.equal(model.matches(opened, 'workers', false), true);
+  assert.equal(model.counts.alltickets, 2);
+  assert.equal(model.counts.workers, 2);
 });
 
 test('engine and time filters exclude hidden rows from the remaining count; search spans both', () => {
