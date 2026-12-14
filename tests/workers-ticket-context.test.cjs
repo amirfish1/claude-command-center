@@ -29,7 +29,8 @@ test('Workers groups tickets into collapsible categories instead of a row status
   const cat = item => ctx._workersTicketCategory(item, ctx._workersTicketState(item));
   ctx._workersTicketSessions.set('WORK-1', {cards:[{outcome:{kind:'working'}, bucket:'working'}]});
   assert.equal(cat({ref:'WORK-1', status:'in_progress'}), 'working');
-  assert.equal(cat(block), 'needs-you');
+  assert.equal(cat(block), 'waiting', 'unclassified history cannot establish an owner decision');
+  assert.equal(cat({...block,_workerOwnerWait:true}), 'needs-you');
   assert.equal(cat({ref:'REL-1', status:'awaiting_release'}), 'awaiting-release');
   assert.equal(cat({ref:'DEP-1', status:'blocked', needs_input:true, blocked_at:'2026-01-01T10:00:00Z',
     wait:{on:'dependency', ref:'BECKY-1', block_at:'2026-01-01T10:00:00Z'}}), 'waiting');
@@ -73,7 +74,7 @@ test('live claims remain visible while session details load, without inventing a
     assert.equal(ctx._workersTicketState(item).label, 'Claimed', JSON.stringify(patch));
   }
   ctx._uxqHealthCache.wt_workers = [worker];
-  assert.equal(ctx._workersTicketState({...block,claimed_by:'worker-1'}).label, 'Needs you');
+  assert.equal(ctx._workersTicketState({...block,_workerOwnerWait:true,claimed_by:'worker-1'}).label, 'Needs you');
   assert.equal(ctx._workersTicketState({...item,status:'closed'}).label, 'Resolved');
 });
 

@@ -226,12 +226,15 @@ test('an idea ticket is dated by its sessions and labelled Feature or Small bug'
 
 test('an idea ticket takes its state from its sessions, in the sections the old tabs used', () => {
   const ctx = workersList();
-  const state = cards => {
+  const state = (cards, decision = {}) => {
     ctx._workersTicketSessions.set('IDEAS-1', { cards });
-    return ctx._workersTicketState({ ref: 'IDEAS-1', status: 'open' });
+    return ctx._workersTicketState({ ref: 'IDEAS-1', status: 'open', ...decision });
   };
   assert.deepEqual({ ...state([{ section: 'active', outcome: { kind: 'working' } }]) }, { label: 'Working', rank: 0, css: 'is-working' });
-  assert.equal(state([{ section: 'finished' }, { section: 'needs-you' }]).label, 'Needs you');
+  const sessions = [{ section: 'finished' }, { section: 'needs-you' }];
+  const current = { _workerSessionQuestion: 'Choose the layout.' };
+  assert.equal(state(sessions, current).label, 'Needs you');
+  assert.equal(state(sessions).label, 'Finished', 'a stale session section cannot revive a question');
   assert.equal(state([{ section: 'active' }]).label, 'Open');
   assert.equal(state([{ section: 'finished' }]).label, 'Finished');
   assert.equal(state([{ section: 'archived' }]).label, 'Archived');
@@ -240,15 +243,15 @@ test('an idea ticket takes its state from its sessions, in the sections the old 
   assert.equal(ctx._workersTicketState({ ref: 'IDEAS-1', status: 'closed' }).label, 'Resolved');
   // The owner's next step is the context line; worker tickets keep their own rule.
   const asking = { outcome: { kind: 'next', text: 'Choose the layout.' } };
-  assert.equal(ctx._workersTicketContext({ ref: 'IDEAS-1', status: 'open' }, asking).text, 'Choose the layout.');
+  assert.equal(ctx._workersTicketContext({ ref: 'IDEAS-1', status: 'open', ...current }, asking).text, 'Choose the layout.');
   assert.equal(ctx._workersTicketContext({ ref: 'CCC-4', status: 'in_progress' }, asking), null);
   // "Workers cannot claim this yet" is about worker tickets, not the owner's own.
   const unready = { status: 'open', readiness: 'needs-spec' };
-  assert.equal(ctx._workersTicketContext({ ...unready, ref: 'IDEAS-1' }, asking).text, 'Choose the layout.');
+  assert.equal(ctx._workersTicketContext({ ...unready, ref: 'IDEAS-1', ...current }, asking).text, 'Choose the layout.');
   assert.equal(ctx._workersTicketContext({ ...unready, ref: 'IDEAS-1' }, { outcome: {} }), null);
   assert.match(ctx._workersTicketContext({ ...unready, ref: 'CCC-4' }, null).text, /cannot claim/);
   const question = { ref: 'IDEAS-1', status: 'open', needs_input: true, block_question: 'Choose: narrow or wide.' };
-  assert.match(ctx._workersTicketContext(question, asking).text, /narrow or wide/, 'a recorded question still leads');
+  assert.match(ctx._workersTicketContext({ ...question, _workerOwnerWait: true }, asking).text, /narrow or wide/, 'a recorded question still leads');
 });
 
 test('a ticket name opens a session: the only one, else the lead topic, else its claimer', () => {

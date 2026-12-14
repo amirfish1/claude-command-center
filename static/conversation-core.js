@@ -13581,8 +13581,10 @@
   }
 
   function _workersTicketState(item) {
-    if (_workersIdeaTicket(item)) return _workersIdeaTicketState(item);
     if (item.status === 'closed' || item.closed_at) return {label:'Resolved', rank:4, css:'is-resolved'};
+    // Only the owner query and current session checks establish a decision.
+    if (item._workerOwnerWait || item._workerSessionQuestion) return {label:'Needs you', rank:1, css:'is-needs-you'};
+    if (_workersIdeaTicket(item)) return _workersIdeaTicketState(item);
     const attention = _uxqTicketAttention(item);
     if (attention && attention.blocked) return {label:attention.owner ? 'Blocked' : attention.key === 'worker' ? 'Waiting for worker' : attention.label,
       rank:3, css:''};

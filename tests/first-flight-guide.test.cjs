@@ -606,7 +606,12 @@ test('live dashboard walk keeps composer, Queue, Workers, and Delegation on real
     lines.push('errors=' + errors.length + (errors.length ? ' ' + errors.join('; ') : ''));
     fs.writeFileSync(logLive, lines.join('\n') + '\n', 'utf8');
 
-    assert.ok(recorded.length >= 20, 'live walk expected >=20 steps, got ' + recorded.length);
+    // A fresh dashboard can lack session rows (status and transcript) and
+    // the optional health shortcut. Require every stable target by name.
+    const required = ['welcome', 'lhs', 'conversations', 'search', 'new-session', 'composer',
+      'engine-picker', 'send', 'settings', 'workers-tab', 'workers-lane', 'rhs', 'queue-tab',
+      'first-queue', 'first-ticket', 'auto-drain', 'queue-model', 'delegation', 'finale'];
+    assert.deepEqual(recorded.map(s => s.stepId).filter(id => required.includes(id)), required);
     assert.ok(recorded[0]?.total > 0, 'the live guide must declare its steps');
     const visited = await page.evaluate(() => window.cccTour.getState().visited.map(step => step.id));
     assert.deepEqual(recorded.map(step => step.stepId), visited, 'record every reachable step; unavailable anchors are skipped by the guide');

@@ -34800,7 +34800,7 @@
     return [...decisions.values()].map(item => {
       const ms = Date.parse(item.blocked_at || item.updated_at || item.created_at || '') || item._questionAt || 0;
       return {item, ms, at: ms ? new Date(ms).toISOString() : '', worker:item._ownerMachine || item.wait?.host || item.claimed_machine,
-        workerState:{label:'Needs you', rank:1, css:'is-needs-you'}};
+        workerState:_workersTicketState(item)};
     }).sort((a, b) => b.ms - a.ms);
   }
 
