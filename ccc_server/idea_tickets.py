@@ -1578,6 +1578,15 @@ def _autopilot_handoff(ref, sid, mtime, did):
             _inflight.discard(("autopilot", ref))
 
 
+def _owner_brief_guidance():
+    # Older WatchTower installations still support the original handoff.
+    try:
+        from watchtower.workers import OWNER_BRIEF_GUIDANCE
+    except ImportError:
+        return ""
+    return OWNER_BRIEF_GUIDANCE + "\n"
+
+
 def _handoff_prompt(ref, auto):
     why = ("CCC's autopilot handed this session off: your last turn ended with "
            "work you own still remaining." if auto else
@@ -1594,6 +1603,7 @@ def _handoff_prompt(ref, auto):
         "and end your turn:\n"
         f"  wt block {ref} --kind input --wait-on owner --question "
         "\"<one self-contained question>\"\n"
+        + _owner_brief_guidance() +
         "The answer will be sent back to this session. Work that only waits on a "
         "routine job (a scheduled release) does not need the owner: close the "
         "ticket and name that job in the summary. Work scheduled for a later "
@@ -1733,7 +1743,7 @@ def _legacy_answer(ticket, text):
     sent = _inject(target, (
         f"[CCC handoff] The owner answered your question on {ref}:\n\n{text}\n\n"
         f"Continue driving {ref} to a verified close (wt close {ref} ... when done, "
-        f"or wt block {ref} --kind input --wait-on owner --question ... if stuck again)."),
+        f"or wt block {ref} --kind input --wait-on owner --question ... if stuck again).\n" + _owner_brief_guidance()),
         "handoff-answer")
     if not sent.get("ok"):
         return {"ok": False, "error": sent.get("error") or "inject failed", "ref": ref}
@@ -1861,7 +1871,7 @@ def _legacy_watch_one(ref, h, info, *, now=None):
         f"[CCC handoff] Reminder: you own {ref} and it is still open. Continue "
         "the remaining work now. Close it with wt close when verified, or "
         f"wt block {ref} --kind input --wait-on owner --question \"...\" if you "
-        "need the owner."), "handoff-nudge")
+        "need the owner.\n" + _owner_brief_guidance()), "handoff-nudge")
     if sent.get("ok"):
         _set_handoff(ref, nudges=nudges + 1, nudged_at=int(now))
         _core._log_activity("idea", "HANDOFF_NUDGE", f"{ref} {sid} #{nudges + 1}")

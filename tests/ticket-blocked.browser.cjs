@@ -70,6 +70,21 @@ const { findChromePath } = require('../puppeteer-browser-config.js');
       assert.equal(await page.$eval('.tp-decision-brief', e => e.scrollWidth <= e.clientWidth && e.innerText.includes('Why not')), true);
       if (process.env.BRIEF_CAPTURE) await page.screenshot({path:process.env.BRIEF_CAPTURE + width + '.png',fullPage:true});
     }
+    await page.evaluate(() => {
+      const root = document.querySelector('#modal');
+      const question = ['[Q12:rows] Change the rows?', 'What happened: Slow list', 'Last word: Hold',
+        'Why blocked: Need scope', 'Recommendation: Short rows', 'Why not: Less detail',
+        'Confidence: 0.8 <img src=x>', 'Time relevance: Unknown', 'Impact and risk: L/L',
+        'Your call: Keep or change'].join('\n');
+      root.innerHTML = window.CCCTicketProse.renderBlocked(question) + '<input class="uxq-answer-input">';
+      window.CCCTicketProse.mountDecisionBrief(root, {block_question:question}, []);
+      window.CCCTicketProse.hydrateBlocked(root, question);
+    });
+    await page.waitForFunction(() => document.querySelector('.tp-decision-brief').innerText.includes('Less detail'));
+    assert.equal(await page.$('.tp-decision-brief .tp-explain, .tp-decision-brief img'), null);
+    await page.click('.tp-decision-brief .tp-reading-reply');
+    assert.equal(await page.evaluate(() => document.activeElement.className), 'uxq-answer-input');
+    assert.equal(await page.evaluate(() => calls.length), 2, 'worker brief needs no generation or cache request');
     console.log('PASS: fallback, retry, disclosure, mobile width, reply focus without submission');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -218,6 +218,30 @@
     return lines.join('\n');
   }
 
+  // WatchTower puts the worker's decision card in the question itself.
+  // Preserve every line, including holds and any additional pitch details.
+  function workerBrief(question) {
+    var lines = String(question || '').trim().split(/\r?\n/);
+    var ask = lines.shift();
+    var headings = /^(What happened|Last word|Why blocked|Recommendation|Why not|Confidence|Time relevance|Impact and risk|Your call):\s*(.*)$/i;
+    var parts = [];
+    lines.forEach(function (line) {
+      var match = line.trim().match(headings);
+      if (match) parts.push({label:match[1], text:match[2]});
+      else if (parts.length) parts[parts.length - 1].text += '\n' + line;
+      else ask += '\n' + line;
+    });
+    var labels = new Set(parts.filter(function (p) { return p.text.trim(); })
+      .map(function (p) { return p.label.toLowerCase(); }));
+    if (!['what happened', 'why blocked', 'recommendation', 'why not', 'confidence'].every(function (key) {
+      return labels.has(key);
+    })) return '';
+    return '<h3 class="tp-reading-question">' + esc(ask) + '</h3>' + parts.map(function (p) {
+      return '<section><h4>' + esc(p.label) + '</h4><p style="white-space:pre-wrap">'
+        + esc(p.text.trim()) + '</p></section>';
+    }).join('');
+  }
+
   function mountDecisionBrief(root, item, timeline) {
     var question = String(item.block_question || '').trim();
     if (!question || !root) return;
@@ -244,6 +268,11 @@
         reply.focus({preventScroll:true});
       });
       panel.appendChild(jump);
+    }
+    var authored = workerBrief(question);
+    if (authored) {
+      slot.innerHTML = authored;
+      return;
     }
     var started = false;
     async function prepare(cachedOnly) {
@@ -301,7 +330,7 @@
   }
 
   function hydrateBlocked(root, currentQuestion) {
-    var cards = Array.from(root.querySelectorAll('.tp-blocked'));
+    var cards = Array.from(root.querySelectorAll('.tp-blocked[data-block-source]'));
     cards.forEach(function (card) {
       var button = card.querySelector('.tp-explain');
       var slot = card.querySelector('.tp-reading');
@@ -368,7 +397,7 @@
       button.addEventListener('click', explain);
       // Historical notes stay opt-in; only the current block gets one automatic
       // explanation when brought into view. No calls from a hidden timeline.
-      if (source === currentQuestion && typeof IntersectionObserver !== 'undefined') {
+      if (source === currentQuestion && !workerBrief(source) && typeof IntersectionObserver !== 'undefined') {
         var observer = new IntersectionObserver(function (entries) {
           if (!root.isConnected) { observer.disconnect(); return; }
           if (entries.some(function (entry) { return entry.isIntersecting; })) {
