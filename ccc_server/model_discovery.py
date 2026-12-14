@@ -214,7 +214,8 @@ def parse_openai_pricing(markdown: str) -> Dict[str, dict]:
     idx = {
         "input": col("short context input"),
         "cache_read": col("short context cached input"),
-        "cache_write": col("short context cache writes"),
+        # The page renamed this column when it added a 12h write tier.
+        "cache_write": col("short context cache writes") or col("short context 30m write"),
         "output": col("short context output"),
         "long_input": col("long context input"),
         "long_output": col("long context output"),

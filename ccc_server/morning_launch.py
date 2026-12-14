@@ -1837,6 +1837,13 @@ _MODEL_RATES = {
     # Standard short-context API equivalent (not subscription quota pricing).
     # https://developers.openai.com/api/docs/pricing (checked 2026-10-18).
     "gpt-6.1-sol": (2.00, 2.50, 0.10, 10.00),
+    # Same page, checked 2026-12-14.
+    "gpt-6.3-astra": (8.00, 10.00, 0.40, 40.00),
+    "gpt-6.2-astra": (8.00, 10.00, 0.40, 40.00),
+    "gpt-6.2-sol": (2.00, 2.50, 0.10, 10.00),
+    "gpt-6.1-terra": (1.00, 1.25, 0.05, 5.00),
+    "gpt-6-sol": (2.00, 2.50, 0.20, 10.00),
+    "gpt-6-luna": (0.10, 0.125, 0.01, 0.50),
     "gpt-5.5": (5.00, 0.00, 0.50, 30.00),
     # GPT-5.6 cache writes are 1.25x input and cache reads are 10% of input.
     # https://openai.com/index/gpt-5-6/ (checked 2026-08)
@@ -1928,7 +1935,36 @@ def _rates_for_canonical_model(m):
             and m.startswith(canonical_key + "-")
         ):
             return list(rates), True
+    discovered = _discovered_openai_rates(m)
+    if discovered:
+        return discovered, True
     return list(_FALLBACK_RATES), False
+
+
+def _discovered_openai_rates(m):
+    """Rates for a model newer than the table, from the daily OpenAI price fetch.
+
+    Without this a new release is silently priced as the engine's fallback
+    model (CCC-881: gpt-6.3-astra shown at gpt-5.6-terra rates). Called once
+    per distinct model id; results are memoized until the next price refresh.
+    """
+    path = getattr(_core, "_OPENAI_PRICING_CATALOG_FILE", None)
+    if not path or not m.startswith("gpt-"):
+        return None
+    try:
+        with open(path, encoding="utf-8") as fh:
+            pricing = json.load(fh).get("pricing") or {}
+        for slug, rec in pricing.items():
+            if _canonical_model_name(slug) == m:
+                return [
+                    float(rec["input"]),
+                    float(rec.get("cache_write") or 0.0),
+                    float(rec.get("cache_read", rec["input"])),
+                    float(rec["output"]),
+                ]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        pass
+    return None
 
 
 _SESSION_COST_FALLBACK_MODELS = {

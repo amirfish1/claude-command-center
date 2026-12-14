@@ -156,3 +156,30 @@ def test_session_usage_cost_normalizes_bad_and_empty_totals():
 
     assert result["cost_usd"] == 0
     assert all(value == 0 for value in result["cost_breakdown_usd"].values())
+
+
+def test_astra_6_3_uses_its_own_list_price():
+    cost = server._session_usage_cost("codex", "gpt-6.3-astra", {
+        "total_input_tokens": 1_000_000,
+        "total_cache_read_tokens": 1_000_000,
+        "total_output_tokens": 1_000_000,
+    })
+
+    assert cost["cost_usd"] == pytest.approx(8.0 + 0.4 + 40.0)
+    assert cost["cost_basis"] == "api_list_price"
+
+
+def test_model_newer_than_the_table_uses_the_discovered_price(tmp_path, monkeypatch):
+    from ccc_server import morning_launch
+
+    catalog = tmp_path / "openai-pricing.json"
+    catalog.write_text(json.dumps({"pricing": {
+        "gpt-99.1-astra": {"input": 7.0, "cache_read": 0.7, "output": 70.0},
+    }}), encoding="utf-8")
+    monkeypatch.setattr(server, "_OPENAI_PRICING_CATALOG_FILE", catalog)
+    monkeypatch.setattr(morning_launch, "_RATES_KNOWN_MEMO", {})
+
+    rates, known = server._rates_for_model_known("gpt-99.1-astra")
+
+    assert known
+    assert rates == [7.0, 0.0, 0.7, 70.0]

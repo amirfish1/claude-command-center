@@ -9884,6 +9884,9 @@ def _refresh_openai_pricing_catalog():
             "pricing": pricing,
         }
         _write_json_atomic(_OPENAI_PRICING_CATALOG_FILE, payload)
+        # A model that was unknown a moment ago may be priced now.
+        from ccc_server.morning_launch import _RATES_KNOWN_MEMO
+        _RATES_KNOWN_MEMO.clear()
         from ccc_server.usage_db.models import pricing_key as _usage_pricing_key
         try:
             _write_discovered_rates(
