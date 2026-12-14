@@ -45,6 +45,8 @@ function harness(split, options = {}) {
     moveInputCaretToEnd: noop, isTouchPrimary: () => false,
     bound: [], bindPendingSendDeliveryId: (pending, id) => ctx.bound.push([pending, id]),
   };
+  // Browser scripts publish helpers on `window` while their controllers start.
+  ctx.window = ctx;
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync('static/conversation-core.js', 'utf8'), ctx);
   ctx.fetchInjectWithRetry = ctx.CCCConversationCore.createController({ state: ctx, helpers: ctx }).fetchInjectWithRetry;
