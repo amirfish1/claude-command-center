@@ -34156,8 +34156,10 @@
   }
 
   // Shared conversation-views.js: _uxqSetScopeOverride.
-  // Status filter for the Queue panel: 'all' or 'open'. Open keeps active
-  // work plus the last 12 hours of completed work for immediate context.
+  // Status filter for the Queue panel: 'all' or 'open'. Open keeps every
+  // ticket that is not a clean finish. A green dot is a closed ticket with
+  // nothing left unresolved (acked notes count as finished). Those stay on
+  // All. Amber closes, blocks, and live work stay on Open.
   // A simple global view pref, not per-session.
   const _UXQ_FILTER_LS = 'ccc-uxq-filter';
   const _UXQ_HISTORY_PAGE_SIZE = 80;
@@ -34253,13 +34255,20 @@
 
   function _uxqFilterItems(items, statusFilter, typeFilter) {
     const source = Array.isArray(items) ? items : [];
-    const recentClosedCutoff = Date.now() - 12 * 60 * 60 * 1000;
+    // Same rule as the row's green dot: closed, and every unresolved note is
+    // missing or already acked. Anything else is still work.
+    const isGreenClose = it => {
+      if (!it || it.status !== 'closed') return false;
+      const res = it.resolution;
+      const notes = res && Array.isArray(res.unresolved) ? res.unresolved : [];
+      const ack = res && res.unresolved_ack;
+      for (let i = 0; i < notes.length; i++) {
+        if (notes[i] && !(ack && typeof ack === 'object' && ack[String(i)])) return false;
+      }
+      return true;
+    };
     const statusScoped = statusFilter === 'all'
-      ? source : source.filter(it => {
-          if (!it || it.status !== 'closed') return true;
-          const closedAt = Date.parse(it.closed_at || '');
-          return Number.isFinite(closedAt) && closedAt >= recentClosedCutoff;
-        });
+      ? source : source.filter(it => !isGreenClose(it));
     return typeFilter === 'all'
       ? statusScoped
       : statusScoped.filter(it => ((it && it.type) === 'feature' ? 'feature' : 'bug') === typeFilter);
@@ -37362,7 +37371,7 @@
         } catch (_) { /* leave hidden on probe failure */ }
       })();
     }
-    // Status filter toggle (All | Open). 'open' hides closed tickets.
+    // Status filter toggle (All | Open). 'open' hides clean green closes.
     const $filter = document.getElementById('queueFilterToggle');
     if ($filter) {
       $filter.addEventListener('click', (ev) => {

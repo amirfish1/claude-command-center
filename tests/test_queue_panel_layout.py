@@ -543,19 +543,24 @@ vm.createContext(context);
 vm.runInContext(%s, context);
 const items = [
   { id: 'open-bug', status: 'open', type: 'bug' },
+  { id: 'wip-bug', status: 'in_progress', type: 'bug' },
+  { id: 'blocked-bug', status: 'blocked', type: 'bug', needs_input: true },
   { id: 'closed-recent-bug', status: 'closed', type: 'bug', closed_at: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString() },
   { id: 'closed-old-bug', status: 'closed', type: 'bug', closed_at: new Date(Date.now() - 13 * 60 * 60 * 1000).toISOString() },
+  { id: 'closed-unresolved-bug', status: 'closed', type: 'bug', closed_at: new Date(Date.now() - 30 * 60 * 60 * 1000).toISOString(), resolution: { unresolved: ['still open'] } },
+  { id: 'closed-acked-bug', status: 'closed', type: 'bug', closed_at: new Date(Date.now() - 60 * 60 * 1000).toISOString(), resolution: { unresolved: ['seen'], unresolved_ack: { '0': true } } },
   { id: 'open-feature', status: 'open', type: 'feature' },
   { id: 'closed-recent-feature', status: 'closed', type: 'feature', closed_at: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString() },
   { id: 'closed-old-feature', status: 'closed', type: 'feature', closed_at: new Date(Date.now() - 13 * 60 * 60 * 1000).toISOString() },
+  { id: 'closed-unresolved-feature', status: 'closed', type: 'feature', resolution: { unresolved: ['gap'] } },
 ];
 const cases = {
-  'all/all': ['open-bug', 'closed-recent-bug', 'closed-old-bug', 'open-feature', 'closed-recent-feature', 'closed-old-feature'],
-  'all/bug': ['open-bug', 'closed-recent-bug', 'closed-old-bug'],
-  'all/feature': ['open-feature', 'closed-recent-feature', 'closed-old-feature'],
-  'open/all': ['open-bug', 'closed-recent-bug', 'open-feature', 'closed-recent-feature'],
-  'open/bug': ['open-bug', 'closed-recent-bug'],
-  'open/feature': ['open-feature', 'closed-recent-feature'],
+  'all/all': ['open-bug', 'wip-bug', 'blocked-bug', 'closed-recent-bug', 'closed-old-bug', 'closed-unresolved-bug', 'closed-acked-bug', 'open-feature', 'closed-recent-feature', 'closed-old-feature', 'closed-unresolved-feature'],
+  'all/bug': ['open-bug', 'wip-bug', 'blocked-bug', 'closed-recent-bug', 'closed-old-bug', 'closed-unresolved-bug', 'closed-acked-bug'],
+  'all/feature': ['open-feature', 'closed-recent-feature', 'closed-old-feature', 'closed-unresolved-feature'],
+  'open/all': ['open-bug', 'wip-bug', 'blocked-bug', 'closed-unresolved-bug', 'open-feature', 'closed-unresolved-feature'],
+  'open/bug': ['open-bug', 'wip-bug', 'blocked-bug', 'closed-unresolved-bug'],
+  'open/feature': ['open-feature', 'closed-unresolved-feature'],
 };
 for (const [key, expected] of Object.entries(cases)) {
   const [status, type] = key.split('/');
