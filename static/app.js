@@ -3194,8 +3194,18 @@
   // Bridge for markup that lives outside this closure (e.g. the page-global
   // injection-health banner in index.html) to open a session by id without
   // duplicating selectConversation's pane/tray/scroll-restore logic.
+  // An open app or the Queues frame covers the conversation pane. Selecting
+  // a session there leaves it hidden until the app is closed (CCC-894).
   window.cccOpenSession = function (sid) {
-    try { if (sid) selectConversation(sid); } catch (_) {}
+    try {
+      if (!sid) return;
+      if (document.body && document.body.matches('.ccc-mobile-app-open, .ccc-core-app-open')) {
+        try { window.__cccLeaveAppAt = performance.now(); } catch (_) {}
+        if (typeof window.cccOpenApp === 'function') window.cccOpenApp('sessions');
+        else if (typeof window.cccSwitchCoreApp === 'function') window.cccSwitchCoreApp('sessions', { force: true });
+      }
+      selectConversation(sid);
+    } catch (_) {}
   };
   // Resolve notice details independently, using sidebar presentation rules.
   window.cccFleetSessionInfo = function (sid, resolved) {

@@ -10,7 +10,17 @@
   window.__cccBackgroundApiFetch = conversation.backgroundApiFetch;
   window.cccRenderMarkdown = conversation.renderMarkdown;
   window.cccFrontSessionId = () => conversation.currentSession?.id || '';
-  window.cccOpenSession = id => conversation.selectConversation(id);
+  // Same uncover as the dashboard bridge: a covering app would hide the
+  // session this opens (CCC-894).
+  window.cccOpenSession = id => {
+    if (!id) return;
+    if (document.body && document.body.matches('.ccc-mobile-app-open, .ccc-core-app-open')) {
+      try { window.__cccLeaveAppAt = performance.now(); } catch (_) {}
+      if (typeof window.cccOpenApp === 'function') window.cccOpenApp('sessions');
+      else if (typeof window.cccSwitchCoreApp === 'function') window.cccSwitchCoreApp('sessions', { force: true });
+    }
+    conversation.selectConversation(id);
+  };
   window.CCCToolResultImagesCardHtml = conversation._toolResultImagesCardHtml;
   window.CCCKimiTidyToolGroups = conversation._kimiTidyToolGroups;
   window.openFolderViewer = conversation.openFolderViewer;

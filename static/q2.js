@@ -2823,7 +2823,11 @@
     // read by any boot param (app.js only checks conv/conversation/
     // session_id), so the page ignored it and opened whatever conversation
     // was last selected instead of this one.
+    // data-q2-open-parent: when Queues is hosted in the dashboard, a plain
+    // click shows that session in the dashboard instead of a tab behind the
+    // app frame. Modifier-clicks keep the new-tab popout (CCC-894).
     return '<a class="q2-linkbtn" target="_blank" rel="noopener"'
+      + ' data-q2-open-parent="' + esc(sid) + '"'
       + ' href="/?ccc_popout=conversation&conv=' + encodeURIComponent(sid) + '"'
       + ' title="' + esc(sid) + '">' + esc(label) + ' &#8599;</a>';
   }
@@ -4253,6 +4257,20 @@
   }
 
   document.addEventListener('click', function (e) {
+    var openCcc = e.target.closest && e.target.closest('[data-q2-open-parent]');
+    if (openCcc && !e.button && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+      try {
+        var parentWin = window.parent;
+        if (parentWin && parentWin !== window && typeof parentWin.cccOpenSession === 'function') {
+          var conv = openCcc.getAttribute('data-q2-open-parent') || '';
+          if (conv) {
+            e.preventDefault();
+            parentWin.cccOpenSession(conv);
+            return;
+          }
+        }
+      } catch (_) {}
+    }
     var ack = e.target.closest('[data-q2-ack]');
     if (ack) { e.stopPropagation(); acknowledgeResolution(ack); return; }
     var back = e.target.closest('[data-q2-mobile-back]');

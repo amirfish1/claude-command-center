@@ -4485,11 +4485,20 @@
       sel.addEventListener('change', () => _uxqSaveField(ref, sel.getAttribute('data-field'), sel.value));
     });
 
-    // Session links (in both timeline and sidebar)
+    // Session links (in both timeline and sidebar). "open in CCC" has to
+    // land in the visible dashboard: from an embedded app, ask the top
+    // window, which also drops a covering app frame (CCC-894).
     modal.querySelectorAll('[data-sid]').forEach(btn => {
       btn.addEventListener('click', () => {
         const sid = btn.getAttribute('data-sid');
-        if (sid && typeof sharedState.selectConversation === 'function') { close(); (0, sharedState.selectConversation)(sid); }
+        if (!sid) return;
+        close();
+        let opener = window;
+        try {
+          if (window.top && window.top !== window && typeof window.top.cccOpenSession === 'function') opener = window.top;
+        } catch (_) {}
+        if (typeof opener.cccOpenSession === 'function') opener.cccOpenSession(sid);
+        else if (typeof sharedState.selectConversation === 'function') (0, sharedState.selectConversation)(sid);
       });
     });
 
