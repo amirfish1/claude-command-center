@@ -63,7 +63,11 @@
   var css = [
     ':root{--k-bg:#0f1115;--k-panel:#161a21;--k-line:#2b323d;--k-text:#edf0f5;--k-muted:#a8b2c2;--k-accent:#80b9ff;--k-good:#8bd8ac;--k-bad:#ff8f8f;--k-tile:#1d232d}',
     '[data-theme="light"]{--k-bg:#f5f6f8;--k-panel:#fff;--k-line:#d9dee6;--k-text:#1a1f29;--k-muted:#5d6878;--k-accent:#1f6fd0;--k-good:#1c8a50;--k-bad:#c62828;--k-tile:#eef1f5}',
-    '.ccck-shell{display:grid;grid-template-columns:minmax(0,1fr) 5px var(--ccck-w,36%);height:100vh;color:var(--k-text)}',
+    '.ccck-shell{display:grid;grid-template-columns:minmax(0,1fr) 5px var(--ccck-w,36%);width:100%;max-width:none;height:100vh;color:var(--k-text)}',
+    /* A page's body {max-width;margin:auto;padding} is for its document. Once the
+       shell wraps that document, the same box would also shrink the agent pane
+       and center the whole app in the window (CCC-888). */
+    'body:has(> .ccck-shell){max-width:none!important;width:auto!important;min-width:0!important;margin:0!important;padding:0!important}',
     '@media(min-width:901px){.ccck-shell{grid-template-columns:minmax(0,1fr) 5px min(var(--ccck-w,36%),75%)}.ccck-shell[data-conversation-side="left"]{grid-template-columns:min(var(--ccck-w,36%),75%) 5px minmax(0,1fr)}.ccck-shell[data-conversation-side="left"] .ccck-side{order:-2}.ccck-shell[data-conversation-side="left"] .ccck-grip{order:-1}}',
     '.ccck-content{min-width:0;overflow:auto;height:100vh}',
     '.ccck-wrapped{display:flex;flex-direction:column}.ccck-wrapped>iframe{flex:1;min-height:0}',
@@ -521,7 +525,26 @@
     shell.querySelectorAll('.ccck-modes .ccck-btn').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.mode === m)); });
     syncAgentPanel();
   }
+  // Read before the shell exists: body:has(> .ccck-shell) then clears this box.
+  function keepDocumentMeasure(content) {
+    var body = document.body;
+    if (!body || content.parentNode !== body) return;
+    var cs = getComputedStyle(body);
+    var max = cs.maxWidth;
+    if (max && max !== 'none' && getComputedStyle(content).maxWidth === 'none') {
+      content.style.boxSizing = 'border-box';
+      content.style.width = '100%';
+      content.style.maxWidth = max;
+      content.style.marginLeft = 'auto';
+      content.style.marginRight = 'auto';
+    }
+    if ([cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].some(function (p) { return p && p !== '0px'; })) {
+      content.style.boxSizing = 'border-box';
+      content.style.padding = cs.paddingTop + ' ' + cs.paddingRight + ' ' + cs.paddingBottom + ' ' + cs.paddingLeft;
+    }
+  }
   function buildShell(content) {
+    keepDocumentMeasure(content);
     shell = $('div', 'ccck-shell');
     shell.dataset.mode = 'app';
     content.parentNode.insertBefore(shell, content);
