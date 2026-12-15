@@ -262,12 +262,27 @@ def test_inbound_unroutable_frame_is_logged_not_injected(monkeypatch, tmp_path, 
 
 
 def test_inbound_connection_wrong_token_is_rejected(monkeypatch, tmp_path, sock_dir):
-    socket_path, token = _start_real_peer(monkeypatch, tmp_path, sock_dir)
+    socket_path, _ = _start_real_peer(monkeypatch, tmp_path, sock_dir)
     calls = []
+    logged = []
     monkeypatch.setattr(server, "_inject_text_into_session", lambda *a, **k: calls.append((a, k)))
-    s = _send_frame(socket_path, "wrong-token", json.dumps({"session_id": "x", "text": "y"}))
-    time.sleep(0.3)
-    s.close()
+    monkeypatch.setattr(server, "_log_activity", lambda *args: logged.append(args))
+    frames = ccc_peer_uds.build_frame_lines(
+        json.dumps({"session_id": "x", "text": "y"}), token="wrong-token", msg_id="m-1",
+    )
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
+        conn.settimeout(2.0)
+        conn.connect(socket_path)
+        # The server can close as soon as it sees the bad token.
+        conn.sendall(b"".join(frames))
+        try:
+            reply = conn.recv(1)
+        except ConnectionResetError:
+            # Closing a socket with unread data can also signal a reset.
+            reply = b""
+        assert reply == b""
+
+    assert ("peer", "CCC-PEER-AUTH-FAIL", "inbound auth token mismatch") in logged
     assert calls == []
 
 
