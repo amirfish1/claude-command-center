@@ -124,7 +124,11 @@ test('swipe left reveals More + Archive, full swipe archives, right swipe stars,
     // Phone list rows hide every child but .wa-row; the tray must stay visible.
     await swipe('Wa',300,190);
     assert.equal(await page.$eval('#Wa',el=>el.classList.contains('is-swipe-open')),true);
-    const tray=await page.$eval('#Wa .conv-swipe-tray',el=>({display:getComputedStyle(el).display,width:el.getBoundingClientRect().width}));
+    const tray = await page.$eval('#Wa .conv-swipe-tray', el => {
+      // The settling transform can round the bounding box below its layout width.
+      const {display, width} = getComputedStyle(el);
+      return {display, width: parseFloat(width)};
+    });
     assert.notEqual(tray.display,'none','swipe tray visible inside #convList phone rows');
     assert.ok(tray.width>=148,'tray has room for More + Archive');
     await page.$eval('#Wa',el=>{el.style.contentVisibility='auto';});
