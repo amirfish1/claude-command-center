@@ -24142,6 +24142,8 @@ def _archive_refresh_worker_main(encoded_options, output_path):
         from ccc_server.cpu_priority import set_background_priority
         set_background_priority("archive")
         _load_conv_meta_cache(lazy=True)
+        from ccc_server.log_parse import _backfill_unchanged_tail_cursors
+        _backfill_unchanged_tail_cursors()
         raw_options = base64.urlsafe_b64decode(encoded_options.encode("ascii"))
         cache_options = json.loads(raw_options.decode("utf-8"))
         if not isinstance(cache_options, dict):

@@ -1442,6 +1442,109 @@ def _claude_usage_cost_breakdown(model, usage):
     return out
 
 
+def _tail_resume_ready(meta):
+    """True when an append can continue this parse instead of rereading it."""
+    if not isinstance(meta, dict):
+        return False
+    scanned = meta.get("scanned_bytes")
+    return (isinstance(scanned, int) and scanned > 0
+            and isinstance(meta.get("resume_prefix"), str)
+            and isinstance(meta.get("usage_message_ids"), list))
+
+
+def _stamp_tail_resume_cursor(path, meta, size):
+    """Record a finished parse at ``size`` without reading the transcript body.
+
+    The totals already cover this byte range. The next append then folds only
+    the new lines. A file that does not end on a newline is still being
+    written, so it is left alone.
+    """
+    if _tail_resume_ready(meta) or not isinstance(size, int) or size <= 0:
+        return False
+    try:
+        with open(path, "rb") as raw:
+            raw.seek(size - 1)
+            if raw.read(1) != b"\n":
+                return False
+        with open(path, "r", encoding="utf-8", errors="replace") as handle:
+            prefix = handle.read(64)
+    except (OSError, ValueError):
+        return False
+    meta["scanned_bytes"] = size
+    meta["resume_prefix"] = prefix
+    if not isinstance(meta.get("usage_message_ids"), list):
+        meta["usage_message_ids"] = []
+    if not isinstance(meta.get("pending_pr_ids"), list):
+        meta["pending_pr_ids"] = []
+    if not isinstance(meta.get("scan_pos"), int):
+        meta["scan_pos"] = max(
+            int(meta.get("last_edit_pos") or 0),
+            int(meta.get("last_commit_pos") or 0),
+            int(meta.get("last_push_pos") or 0),
+        )
+    return True
+
+
+_tail_resume_backfill_done = False
+
+
+def _backfill_unchanged_tail_cursors(min_bytes=1_000_000):
+    """Stamp resume cursors for large transcripts that have not grown.
+
+    The archive worker only reparses a file after it changes. A large session
+    cached before cursors existed otherwise pays a full reread on its first
+    append. Unchanged files can record the cursor from the size already
+    reflected in their totals. Runs once per worker process, before the
+    measured refresh.
+    """
+    global _tail_resume_backfill_done
+    if _tail_resume_backfill_done:
+        return 0
+    _tail_resume_backfill_done = True
+    cache = _core._conv_meta_cache
+    if not isinstance(cache, _DetachedConvMetaCache):
+        return 0
+    try:
+        rows = list(cache.connection.execute(
+            """
+            SELECT path, json_extract(body, '$.cache_key[1]')
+            FROM metadata
+            WHERE version=? AND json_valid(body)
+              AND json_type(body, '$.scanned_bytes') IS NULL
+              AND json_extract(body, '$.cache_key[1]') >= ?
+            """,
+            (_CONV_META_SCHEMA_VERSION, int(min_bytes)),
+        ))
+    except (sqlite3.Error, TypeError, ValueError):
+        return 0
+    stamped = 0
+    for path, old_size in rows:
+        if not isinstance(path, str):
+            continue
+        try:
+            size = os.stat(path).st_size
+        except OSError:
+            continue
+        try:
+            old_size = int(old_size)
+        except (TypeError, ValueError):
+            continue
+        if size != old_size:
+            continue
+        meta = cache.get(path)
+        if not isinstance(meta, dict):
+            continue
+        if not _stamp_tail_resume_cursor(path, meta, size):
+            continue
+        with _core._conv_meta_cache_lock:
+            _core._conv_meta_cache[path] = meta
+            _mark_conv_meta_dirty(path)
+        stamped += 1
+    if stamped:
+        _save_conv_meta_cache()
+    return stamped
+
+
 def _extract_tail_meta(path):
     """Extract metadata + session signals from a jsonl in a single pass.
 
@@ -1486,6 +1589,12 @@ def _extract_tail_meta(path):
         # non-emitting process (archive worker) would never be emitted by
         # the dashboard, because the cache hit skips the parse loop.
         _core._emit_interrupts_from_meta(cached, path.stem)
+        # The totals already match this size. Remember the cursor now so the
+        # next append does not reread a session that has grown to 100MB.
+        if _stamp_tail_resume_cursor(path, cached, st.st_size):
+            with _core._conv_meta_cache_lock:
+                _core._conv_meta_cache[str(path)] = cached
+                _mark_conv_meta_dirty(str(path))
         return cached
     meta = {
         "bookkeeping_filtered": 1,
@@ -1616,8 +1725,20 @@ def _extract_tail_meta(path):
                         _subagent_by_id[entry["id"]] = entry
                         _subagent_order.append(entry["id"])
             file_ended_clean = True
-            for line in f:
-                partial = not line.endswith("\n")
+            while True:
+                line_start = f.tell()
+                line = f.readline()
+                if not line:
+                    break
+                if not line.endswith("\n"):
+                    # The writer is mid-line. Leave the cursor on the last
+                    # complete byte. Discarding it made the next one-file
+                    # refresh reread the whole session (CCC-896).
+                    file_ended_clean = False
+                    if line_start > 0:
+                        resume_cursor = line_start
+                        resume_prefix = prefix
+                    break
                 _pos += 1
                 # Unrolled on purpose — see the note by _META_MARKERS. These
                 # three tests run ~1.4M times per cold scan.
@@ -1641,9 +1762,6 @@ def _extract_tail_meta(path):
                     or '"type":"system"' in line
                 )
                 if not (is_meta or is_signal or is_typed):
-                    if partial:
-                        file_ended_clean = False
-                        break
                     continue
                 try:
                     ev = json.loads(line)
@@ -1968,9 +2086,6 @@ def _extract_tail_meta(path):
                                     "https://github.com/" + mp.group(1)
                                     + "/pull/" + mp.group(2)
                                 )
-                if partial:
-                    file_ended_clean = False
-                    break
             if file_ended_clean:
                 resume_cursor = f.tell()
                 resume_prefix = prefix

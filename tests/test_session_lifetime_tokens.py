@@ -100,6 +100,58 @@ def test_tail_meta_resume_ignores_a_replayed_message_id(tmp_path):
     assert server._extract_tail_meta(transcript)["lifetime_tokens"] == 105
 
 
+def test_tail_meta_cache_hit_stamps_a_cursor_for_the_next_append(tmp_path):
+    """An old cache entry has totals but no cursor. Stamp it without rereading.
+
+    The following append must add only the new message. A full reread would
+    also see the first message and total 107.
+    """
+    transcript = tmp_path / "stamp.jsonl"
+    _write_jsonl(transcript, [_assistant("msg-1", 100)])
+    first = server._extract_tail_meta(transcript)
+    assert first["lifetime_tokens"] == 100
+    cached = server._conv_meta_cache[str(transcript)]
+    for key in ("scanned_bytes", "resume_prefix", "usage_message_ids", "scan_pos"):
+        cached.pop(key, None)
+
+    stamped = server._extract_tail_meta(transcript)
+
+    assert stamped["lifetime_tokens"] == 100
+    assert stamped["scanned_bytes"] == transcript.stat().st_size
+    cached = server._conv_meta_cache[str(transcript)]
+    cached["lifetime_tokens"] = 0
+    cached["total_input_tokens"] = 0
+    cached["usage_message_ids"] = []
+    with transcript.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(_assistant("msg-2", 7)) + "\n")
+
+    assert server._extract_tail_meta(transcript)["lifetime_tokens"] == 7
+
+
+def test_tail_meta_partial_line_keeps_the_resume_cursor(tmp_path):
+    """A mid-write tail must not throw away the cursor and reread the file."""
+    transcript = tmp_path / "partial.jsonl"
+    _write_jsonl(transcript, [_assistant("msg-1", 100)])
+    first = server._extract_tail_meta(transcript)
+    cursor = first["scanned_bytes"]
+    cached = server._conv_meta_cache[str(transcript)]
+    cached["lifetime_tokens"] = 0
+    cached["total_input_tokens"] = 0
+    cached["usage_message_ids"] = []
+    partial = json.dumps(_assistant("msg-2", 7))
+    with transcript.open("a", encoding="utf-8") as handle:
+        handle.write(partial[:12])
+
+    mid = server._extract_tail_meta(transcript)
+
+    assert mid["lifetime_tokens"] == 0
+    assert mid["scanned_bytes"] == cursor
+    with transcript.open("a", encoding="utf-8") as handle:
+        handle.write(partial[12:] + "\n")
+
+    assert server._extract_tail_meta(transcript)["lifetime_tokens"] == 7
+
+
 def test_tail_meta_rewritten_prefix_scans_the_whole_file(tmp_path):
     transcript = tmp_path / "rewrite.jsonl"
     _write_jsonl(transcript, [_assistant("msg-1", 100)])
