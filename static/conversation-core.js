@@ -12257,6 +12257,9 @@
   // fetched output tail; refreshed at most every 4s while a row is open.
   const _bgWaitOpen = new Set();
   const _bgWaitOut = new Map();
+  // Sessions whose Waiting-on ticket rows show the full title. A status poll
+  // rebuilds the strip, so the choice has to live outside the DOM.
+  const _laneTicketTitlesOpen = new Set();
   // Status polls follow focus. Keep each pane's last matching snapshot for
   // transcript renders that arrive while the other pane is focused.
   const _laneStatusByPane = new WeakMap();
@@ -12349,6 +12352,20 @@
     return out;
   }
 
+  // One token before ": " is a ticket slug (addons-regulars-packs: offer …).
+  // The two glanceable words are the sentence after it, not that slug.
+  function _ticketWaitBrief(title) {
+    const raw = String(title || '').replace(/\s+/g, ' ').trim();
+    if (!raw) return { brief: '', compact: false };
+    let body = raw;
+    const colon = raw.indexOf(': ');
+    if (colon > 0 && colon <= 60 && !/\s/.test(raw.slice(0, colon))) {
+      body = raw.slice(colon + 2).trim();
+    }
+    const words = body.split(' ').filter(Boolean);
+    return { brief: words.slice(0, 2).join(' '), compact: words.length > 2 || body !== raw };
+  }
+
   // Working-subagent strip at the end of the open transcript: one chip per
   // lane still mid-turn, so a turn-end glance inside the conversation shows
   // who is still running. sidebarSessionWorking counts a task lane's
@@ -12418,9 +12435,11 @@
       }
       return metadata(watched || rows.length ? 'waiting' : 'not watched', reported);
     });
+    const titlesOpen = _laneTicketTitlesOpen.has(sid);
+    const ticketCompact = tickets.some(t => _ticketWaitBrief(t.title).compact);
     const sig = JSON.stringify([rows.map(c => c.id), agentMeta,
       waits.map(w => [w.id, !!w.stopped, _bgWaitOpen.has(sid + ':' + w.id)]), waitMeta,
-      tickets.map(t => [t.ref, t.title]), ticketMeta, pending, pendingMeta]);
+      tickets.map(t => [t.ref, t.title]), ticketMeta, pending, pendingMeta, titlesOpen]);
     if (existing) {
       if (existing.dataset.laneSig === sig && existing.dataset.sid === sid) {
         // Events appended after it would strand it mid-transcript.
@@ -12441,7 +12460,12 @@
     // rows expand in place to show the command and its live output tail.
     const onlyStopped = !rows.length && !watched && (waits.length || pending.length);
     strip.classList.toggle('is-stopped', !!onlyStopped);
-    strip.innerHTML = '<div class="clls-label">' + (onlyStopped ? 'Waiting on, but nothing is watching' : 'Waiting on') + '</div>' + rows.map((c, i) => {
+    strip.classList.toggle('is-ticket-titles', titlesOpen && ticketCompact);
+    const titlesBtn = ticketCompact
+      ? '<button type="button" class="clls-titles-toggle" data-tickets-toggle aria-expanded="'
+        + (titlesOpen ? 'true' : 'false') + '">' + (titlesOpen ? 'Hide titles' : 'Show titles') + '</button>'
+      : '';
+    strip.innerHTML = '<div class="clls-head"><div class="clls-label">' + (onlyStopped ? 'Waiting on, but nothing is watching' : 'Waiting on') + '</div>' + titlesBtn + '</div>' + rows.map((c, i) => {
       const label = sidebarRowDisplayTitle(c.display_name || c.ai_title || (c.first_message || '') || c.id);
       return '<button type="button" class="clls-row" data-conv-open="' + escA(c.id) + '"'
         + ' title="' + escA('Open sub-agent transcript: ' + label) + '">'
@@ -12467,11 +12491,16 @@
         + (open ? _bgWaitPanelHtml(view, sid, w) : '')
         + '</div>';
     }).join('') + tickets.map((t, i) => {
+      const brief = _ticketWaitBrief(t.title);
+      const visible = (titlesOpen || !brief.compact) ? String(t.title || '') : brief.brief;
+      const tip = (t.ref + (t.title ? ' · ' + t.title : ''))
+        + '. WatchTower messages this session when this ticket moves. Click to open it.';
       return '<a href="#" class="clls-row is-ticket watchtower-ticket-link" data-watchtower-ticket="' + escA(t.ref) + '"'
-        + ' title="' + escA('Subscribed: WatchTower messages this session when ' + t.ref + ' moves. Click to open the ticket.') + '">'
+        + ' title="' + escA(tip) + '" aria-label="' + escA(tip) + '">'
         + '<span class="conv-subagent-live-dot" aria-hidden="true"></span>'
         + '<span class="clls-kind">ticket</span>'
-        + '<span class="clls-text">' + esc(t.ref + (t.title ? ' · ' + t.title : '')) + '</span>'
+        + '<span class="clls-ref">' + esc(t.ref) + '</span>'
+        + (visible ? '<span class="clls-text">' + esc(visible) + '</span>' : '')
         + '<span class="clls-since">' + esc(ticketMeta[i]) + '</span>'
         + '<span class="clls-go" aria-hidden="true">›</span></a>';
     }).join('') + pending.map((p, i) => {
@@ -12505,6 +12534,16 @@
           call.classList.add('clls-flash');
           setTimeout(() => call.classList.remove('clls-flash'), 1600);
         }
+        return;
+      }
+      const titlesToggle = t && t.closest && t.closest('[data-tickets-toggle]');
+      if (titlesToggle) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (_laneTicketTitlesOpen.has(sid)) _laneTicketTitlesOpen.delete(sid);
+        else _laneTicketTitlesOpen.add(sid);
+        strip.dataset.laneSig = '';
+        updateLiveLaneStrip(view);
         return;
       }
       const toggle = t && t.closest && t.closest('[data-bg-toggle]');

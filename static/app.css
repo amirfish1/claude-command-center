@@ -1215,10 +1215,32 @@
     font-size: 12px;
     color: var(--text-muted);
   }
+  .conv-live-lane-strip .clls-head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+  }
   .conv-live-lane-strip .clls-label {
     color: var(--green, #3fb950);
     font-weight: 600;
     margin-bottom: 1px;
+  }
+  .conv-live-lane-strip .clls-titles-toggle {
+    margin-left: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+  }
+  .conv-live-lane-strip .clls-titles-toggle:hover,
+  .conv-live-lane-strip .clls-titles-toggle:focus-visible {
+    color: var(--text);
+    text-decoration: underline;
+    outline: none;
   }
   .conv-live-lane-strip .clls-row {
     display: flex;
@@ -1288,12 +1310,27 @@
     letter-spacing: 0.03em;
     color: var(--text-muted);
   }
+  .conv-live-lane-strip .clls-ref {
+    flex: 0 0 auto;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: color-mix(in srgb, #a371f7 22%, transparent);
+    font-weight: 600;
+  }
   .conv-live-lane-strip .clls-text {
     flex: 1 1 auto;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .conv-live-lane-strip.is-ticket-titles .clls-row.is-ticket {
+    align-items: flex-start;
+  }
+  .conv-live-lane-strip.is-ticket-titles .clls-row.is-ticket .clls-text {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: unset;
   }
   .conv-live-lane-strip .clls-since {
     flex: 0 0 auto;

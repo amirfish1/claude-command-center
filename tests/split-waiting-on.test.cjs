@@ -7,6 +7,8 @@ const { findChromePath } = require('../puppeteer-browser-config.js');
 
 test('Waiting on follows the transcript pane through background updates and session switches', async () => {
   const staticDir = path.join(__dirname, '../static');
+  const css = fs.readFileSync(path.join(staticDir, 'app.css'), 'utf8');
+  assert.match(css, /\.is-ticket-titles \.clls-row\.is-ticket \.clls-text \{[^}]*white-space:\s*normal/);
   const app = fs.readFileSync(path.join(staticDir, 'app.js'), 'utf8');
   const marker = '\n})();\n\n/* === Hero: Fleet Pulse === */';
   assert.ok(app.includes(marker));
@@ -78,7 +80,39 @@ test('Waiting on follows the transcript pane through background updates and sess
       const leftExpanded = !!h.getConvViewForPane(left.id).querySelector('.clls-bg.is-open');
       Object.assign(left, { conversationId: 'replacement', currentSession: { id: 'replacement', source: 'claude' } });
       render(left);
-      return { rightInBackground, leftInBackground, rightTicket, leftExpanded, afterSwitch: snapshot(left) };
+      h.setStatus({
+        forSessionId: 'right',
+        live: true,
+        ticketWaits: [
+          { ref: 'GUT-58', title: 'addons-regulars-packs: offer add-ons in the client portal, use prepaid' },
+          { ref: 'GUT-62', title: 'copy each therapist schedule from Mindbody tonight' },
+          { ref: 'TASK-9', title: 'Short title' },
+        ],
+      });
+      render(right);
+      const ticketView = () => h.getConvViewForPane(right.id);
+      const ticketRows = () => [...ticketView().querySelectorAll('.clls-row.is-ticket')].map(el => ({
+        ref: el.querySelector('.clls-ref')?.textContent || '',
+        text: el.querySelector('.clls-text')?.textContent || '',
+        tip: el.getAttribute('title') || '',
+      }));
+      const compactTickets = ticketRows();
+      const toggle = ticketView().querySelector('[data-tickets-toggle]');
+      const beforeToggle = toggle ? { label: toggle.textContent, expanded: toggle.getAttribute('aria-expanded') } : null;
+      toggle?.click();
+      const expandedTickets = ticketRows();
+      const afterToggle = ticketView().querySelector('[data-tickets-toggle]');
+      const expandedState = afterToggle ? {
+        label: afterToggle.textContent,
+        expanded: afterToggle.getAttribute('aria-expanded'),
+        open: ticketView().querySelector('.conv-live-lane-strip')?.classList.contains('is-ticket-titles') || false,
+      } : null;
+      afterToggle?.click();
+      const collapsedAgain = ticketRows().map(row => row.text);
+      return {
+        rightInBackground, leftInBackground, rightTicket, leftExpanded, afterSwitch: snapshot(left),
+        compactTickets, beforeToggle, expandedTickets, expandedState, collapsedAgain,
+      };
     });
     assert.deepEqual(result, {
       rightInBackground: null,
@@ -86,6 +120,43 @@ test('Waiting on follows the transcript pane through background updates and sess
       rightTicket: 'TASK-1',
       leftExpanded: true,
       afterSwitch: null,
+      compactTickets: [
+        {
+          ref: 'GUT-58',
+          text: 'offer add-ons',
+          tip: 'GUT-58 · addons-regulars-packs: offer add-ons in the client portal, use prepaid. WatchTower messages this session when this ticket moves. Click to open it.',
+        },
+        {
+          ref: 'GUT-62',
+          text: 'copy each',
+          tip: 'GUT-62 · copy each therapist schedule from Mindbody tonight. WatchTower messages this session when this ticket moves. Click to open it.',
+        },
+        {
+          ref: 'TASK-9',
+          text: 'Short title',
+          tip: 'TASK-9 · Short title. WatchTower messages this session when this ticket moves. Click to open it.',
+        },
+      ],
+      beforeToggle: { label: 'Show titles', expanded: 'false' },
+      expandedTickets: [
+        {
+          ref: 'GUT-58',
+          text: 'addons-regulars-packs: offer add-ons in the client portal, use prepaid',
+          tip: 'GUT-58 · addons-regulars-packs: offer add-ons in the client portal, use prepaid. WatchTower messages this session when this ticket moves. Click to open it.',
+        },
+        {
+          ref: 'GUT-62',
+          text: 'copy each therapist schedule from Mindbody tonight',
+          tip: 'GUT-62 · copy each therapist schedule from Mindbody tonight. WatchTower messages this session when this ticket moves. Click to open it.',
+        },
+        {
+          ref: 'TASK-9',
+          text: 'Short title',
+          tip: 'TASK-9 · Short title. WatchTower messages this session when this ticket moves. Click to open it.',
+        },
+      ],
+      expandedState: { label: 'Hide titles', expanded: 'true', open: true },
+      collapsedAgain: ['offer add-ons', 'copy each', 'Short title'],
     });
   } finally {
     await browser.close();
