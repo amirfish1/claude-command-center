@@ -66,8 +66,9 @@
     '.ccck-shell{display:grid;grid-template-columns:minmax(0,1fr) 5px var(--ccck-w,36%);width:100%;max-width:none;height:100vh;color:var(--k-text)}',
     /* A page's body {max-width;margin:auto;padding} is for its document. Once the
        shell wraps that document, the same box would also shrink the agent pane
-       and center the whole app in the window (CCC-888). */
-    'body:has(> .ccck-shell){max-width:none!important;width:auto!important;min-width:0!important;margin:0!important;padding:0!important}',
+       and center the whole app in the window (CCC-888). A body class, not
+       body:has(), so the dashboard's selector guard still holds. */
+    'body.ccck-shell-open{max-width:none!important;width:auto!important;min-width:0!important;margin:0!important;padding:0!important}',
     '@media(min-width:901px){.ccck-shell{grid-template-columns:minmax(0,1fr) 5px min(var(--ccck-w,36%),75%)}.ccck-shell[data-conversation-side="left"]{grid-template-columns:min(var(--ccck-w,36%),75%) 5px minmax(0,1fr)}.ccck-shell[data-conversation-side="left"] .ccck-side{order:-2}.ccck-shell[data-conversation-side="left"] .ccck-grip{order:-1}}',
     '.ccck-content{min-width:0;overflow:auto;height:100vh}',
     '.ccck-wrapped{display:flex;flex-direction:column}.ccck-wrapped>iframe{flex:1;min-height:0}',
@@ -525,7 +526,7 @@
     shell.querySelectorAll('.ccck-modes .ccck-btn').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.mode === m)); });
     syncAgentPanel();
   }
-  // Read before the shell exists: body:has(> .ccck-shell) then clears this box.
+  // Read before body.ccck-shell-open clears the page's own box.
   function keepDocumentMeasure(content) {
     var body = document.body;
     if (!body || content.parentNode !== body) return;
@@ -542,6 +543,7 @@
       content.style.boxSizing = 'border-box';
       content.style.padding = cs.paddingTop + ' ' + cs.paddingRight + ' ' + cs.paddingBottom + ' ' + cs.paddingLeft;
     }
+    body.classList.add('ccck-shell-open');
   }
   function buildShell(content) {
     keepDocumentMeasure(content);
