@@ -1261,7 +1261,7 @@ test('successive deltas preserve ordering, replacements and removals without rew
   } finally {await context.close();}
 });
 
-test('a token-holding boot read stays on the page origin and warms the reader afterwards (CCC-725)', async () => {
+test('a token-holding boot read asks the reader before the page connection (CCC-893)', async () => {
   const readerHits = [];
   const reader = http.createServer((req,res) => {
     readerHits.push(req.url);
@@ -1290,10 +1290,11 @@ test('a token-holding boot read stays on the page origin and warms the reader af
       return {origin:new URL(response.url).origin, status:response.status,
         since:new URL(response.url).searchParams.get('since'), route:response._cccArchiveTiming.route};
     });
-    assert.deepEqual(seen,{origin,status:304,since:'valid',route:'same-origin'});
-    assert.equal(readerHits.filter(u=>u.startsWith('/api/conversations/list')).length,0,
-      'the token-holding boot read skips the reader origin');
-    assert.equal(readerHits.length,0,'the reader warm-up waits for the archive to settle');
+    assert.deepEqual(seen,{origin:'http://127.0.0.1:'+reader.address().port,status:200,since:'valid',route:'reader'});
+    assert.equal(readerHits.filter(u=>u.startsWith('/api/conversations/list')).length,1,
+      'the token-holding boot read uses the reader origin');
+    assert.equal(readerHits.filter(u=>u.startsWith('/api/conv-reader/ping')).length,0,
+      'the reader warm-up still waits for the archive to settle');
     await page.evaluate(()=>{window.__cccArchiveSettled=true;window.dispatchEvent(new Event('ccc:archive-settled'));});
     await page.waitForFunction(()=>performance.getEntriesByType('resource')
       .some(e=>e.name.includes('/api/conv-reader/ping')));

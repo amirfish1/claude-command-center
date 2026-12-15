@@ -168,6 +168,65 @@
   const POLL_HEDGE_MS = 1500, POLL_HEADERS_TIMEOUT_MS = 3000;
   const DIRECT_REFRESH_HEDGE_MS = 600;
   const REFRESH_BACKUP_MS = 1500;
+  // CCC-893: a token-holding boot read used to stay on the page connection so
+  // a phone could skip a fresh reader TLS handshake (CCC-725). On that
+  // connection the handler can finish in ~170ms while the browser still sees
+  // no first byte for ~4.5s. The reader origin is a second connection; the
+  // same boots' direct polls were a few hundred milliseconds. Start it
+  // immediately and open the page connection only if the reader has not
+  // answered.
+  const BOOT_READER_HEDGE_MS = 800;
+  function fetchTokenBoot(readerBase, target, init) {
+    const outer = init && init.signal;
+    if (outer?.aborted) return Promise.reject(outer.reason);
+    const readerCtl = new AbortController();
+    const dashCtl = new AbortController();
+    let settled = false, timer, readerFailed = false, dashFailed = false;
+    return new Promise((resolve, reject) => {
+      const abort = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        readerCtl.abort(outer && outer.reason);
+        dashCtl.abort(outer && outer.reason);
+        reject(outer && outer.reason);
+      };
+      if (outer) outer.addEventListener('abort', abort, {once: true});
+      const usable = response => response && (response.ok || response.status === 304);
+      const finish = (response, route) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (outer) outer.removeEventListener('abort', abort);
+        if (route !== 'reader') readerCtl.abort();
+        if (route !== 'same-origin') dashCtl.abort();
+        response._cccHeadersAt = response._cccHeadersAt ?? performance.now();
+        response._cccArchiveTimingRoute = route;
+        resolve(response);
+      };
+      const giveUp = error => {
+        if (settled || !readerFailed || !dashFailed) return;
+        settled = true;
+        clearTimeout(timer);
+        if (outer) outer.removeEventListener('abort', abort);
+        reject(error || new Error('boot list failed'));
+      };
+      const simple = simpleDirectRequest(target, Object.assign({}, init, {signal: readerCtl.signal}));
+      nativeFetch(readerBase + simple.url, Object.assign({}, simple.init || {}, {
+        credentials: 'include', mode: 'cors',
+      })).then(response => {
+        if (usable(response)) finish(response, 'reader');
+        else { readerFailed = true; readerCtl.abort(); giveUp(); }
+      }, error => { readerFailed = true; giveUp(error); });
+      timer = setTimeout(() => {
+        if (settled) return;
+        nativeFetch(target, Object.assign({}, init, {signal: dashCtl.signal})).then(response => {
+          if (usable(response)) finish(response, 'same-origin');
+          else { dashFailed = true; giveUp(); }
+        }, error => { dashFailed = true; giveUp(error); });
+      }, BOOT_READER_HEDGE_MS);
+    });
+  }
   async function directAlive(base) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), DIRECT_PING_MS);
@@ -991,17 +1050,16 @@
       // Start from the committed hint while IndexedDB opens. A concurrent
       // save or cleared storage can invalidate it; stop the speculative read.
       if (earlyValidator) read.then(base => { if (!matchesBase(base)) controller.abort(); });
-      // CCC-725: a boot read holding a saved delta token answers with a small
-      // delta, so on a phone the reader port's fresh TLS handshake (~1 s) was
-      // most of its cost. It goes to the page's own, already-open connection;
-      // the dashboard relays a reader token to the reader (CCC-701), keeping
-      // the build off its GIL. Full boot reads (no token) stay direct.
+      // A saved delta token used to stay on the page connection (CCC-725) so a
+      // phone could skip a new reader handshake. That connection is where a
+      // finished handler still withheld the first byte for seconds (CCC-893).
+      // Ask the reader first; the page connection is the hedge.
       const directBase = value?.delta ? listDirectBase() : null;
       const response = directBase
-        ? await nativeFetch(target, {signal:controller.signal, headers})
+        ? await fetchTokenBoot(directBase, target, {signal:controller.signal, headers})
         : await window.__cccListFetch(target, {signal:controller.signal, headers});
       response._cccArchiveTiming = {start,headers:response._cccHeadersAt ?? performance.now(),
-        route: directBase ? 'same-origin' : undefined};
+        route: response._cccArchiveTimingRoute};
       // Open the reader connection in the background for later direct polls.
       if (directBase) {
         const warm = () => nativeFetch(directBase + '/api/conv-reader/ping', {
