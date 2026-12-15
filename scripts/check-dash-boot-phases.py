@@ -16,6 +16,14 @@ P95_MS, MIN_N = 3000, 10
 NET_MS = 1000
 NET_SHARE = 0.25
 SW_DELAY_MS, SW_MIN_N = 50, 3
+# CCC-793's accepted cold replay: 440 KiB/s and a 120 ms RTT. A boot whose
+# document and script bodies arrive slower than this, but would finish inside
+# the budget at this rate, is the link rather than the dashboard.
+DESIGN_KIB_S = 440
+DESIGN_SLOW_SHARE = 0.75
+DESIGN_SETUP_MS = 400
+MIN_TRANSFER_KB = 40
+EVAL_GAP_MS = 500
 
 # The worker handles notification clicks. A fetch handler would also route
 # every dashboard request through it, including requests that just pass through.
@@ -110,6 +118,53 @@ def _net_evidence(row, first_list):
     return out
 
 
+def _transfer_evidence(row):
+    """Slow document/script body transfer that the design link would still pass.
+
+    The list request is a poor witness: it runs after those bodies, on a warm
+    connection. Time to first byte is not body throughput, so a proxy stall
+    with almost no bytes (CCC-827) stays in the CCC sample. So does a bundle
+    that would miss the budget even at DESIGN_KIB_S, and evaluation that
+    continues after the last script byte.
+    """
+    detail = row.get('detail') if isinstance(row.get('detail'), dict) else {}
+    boot = float(row.get('ms') or 0)
+    if boot < NET_MS:
+        return None
+    html_kb = float(detail.get('html_kb') or 0)
+    script_kb = float(detail.get('script_transfer_kb') or 0)
+    total = html_kb + script_kb
+    if total < MIN_TRANSFER_KB:
+        return None
+    fetched = detail.get('scripts_fetched') or 0
+    html_ms = detail.get('html_ms')
+    ttfb = detail.get('ttfb_ms')
+    end = detail.get('scripts_end_ms') if fetched else html_ms
+    if not isinstance(end, (int, float)) or end < boot - EVAL_GAP_MS:
+        return None
+    body_ms = 0.0
+    if isinstance(html_ms, (int, float)) and isinstance(ttfb, (int, float)):
+        body_ms += max(0, html_ms - ttfb)
+    if fetched and isinstance(html_ms, (int, float)):
+        body_ms += max(0, end - html_ms)
+    elif fetched:
+        body_ms += end
+    if body_ms < NET_MS:
+        return None
+    design_ms = total / DESIGN_KIB_S * 1000
+    if design_ms + DESIGN_SETUP_MS >= P95_MS:
+        return None
+    rate = total / (body_ms / 1000)
+    if rate >= DESIGN_KIB_S * DESIGN_SLOW_SHARE:
+        return None
+    return {
+        'transfer_kb': round(total),
+        'transfer_body_ms': round(body_ms),
+        'transfer_kib_s': round(rate),
+        'transfer_design_ms': round(design_ms),
+    }
+
+
 def check(events, repo, commit, dashboard_urls, *, recent_only=False):
     now = datetime.now(timezone.utc)
     since = now - timedelta(hours=24)
@@ -126,8 +181,11 @@ def check(events, repo, commit, dashboard_urls, *, recent_only=False):
     net_bound, rows_ccc = [], []
     for r in rows:
         ev = _net_evidence(r, first_list)
+        transfer = _transfer_evidence(r)
+        if transfer:
+            ev.update(transfer)
         r['_net'] = ev
-        if max(ev.get('page_conn_ms') or 0, ev.get('list_net_ms') or 0) >= NET_MS:
+        if transfer or max(ev.get('page_conn_ms') or 0, ev.get('list_net_ms') or 0) >= NET_MS:
             net_bound.append(r)
         else:
             rows_ccc.append(r)
@@ -222,7 +280,8 @@ def check(events, repo, commit, dashboard_urls, *, recent_only=False):
             'slowest': [brief(r) for r in sorted(sw_nav, key=lambda r: -r['detail']['sw_ms'])[:5]],
         },
         'filters': ('deployed >= commit, perf_gate._steady_reason, detail.scripts_fetched present; '
-                    'network-bound = same-boot list_read rt conn + (req_wait - server_ms), or page conn_ms, >= 1000 ms')}}
+                    'network-bound = same-boot list_read rt conn + (req_wait - server_ms), or page conn_ms, >= 1000 ms, '
+                    'or an HTML/script body slower than the 440 KiB/s design link whose bytes would still finish under the budget')}}
 
 
 def main():

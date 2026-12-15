@@ -108,3 +108,50 @@ def test_recent_search_and_full_workspace_have_separate_timings(monkeypatch, tmp
     recent = check.check(events, tmp_path, '', DASHBOARDS, recent_only=True)
     assert recent['status'] == 'pending'
     assert recent['real_data'] is True
+
+
+def _boot(ms, **detail):
+    detail.setdefault('scripts_fetched', 0)
+    return {
+        'ts': datetime.now(timezone.utc).isoformat(),
+        'kind': 'dash_boot',
+        'ms': ms,
+        'detail': detail,
+    }
+
+
+def test_slow_link_body_is_not_ccc_attributable(monkeypatch, tmp_path):
+    # o17tc2: 703 KB of HTML and scripts at ~157 KiB/s, list call 80 ms later.
+    monkeypatch.setattr(check, '_probe_document', lambda url: {'status': 'pass'})
+    monkeypatch.setattr(check, '_probe_worker', lambda url: {'status': 'pass'})
+    slow = _boot(4689, scripts_fetched=3, script_transfer_kb=609, scripts_end_ms=4609,
+                 html_kb=94, html_ms=1333, ttfb_ms=138)
+    rows = [_boot(800) for _ in range(10)] + [slow]
+    events = tmp_path / 'events.jsonl'
+    events.write_text(''.join(json.dumps(row) + '\n' for row in rows))
+
+    report = check.check(events, tmp_path, '', DASHBOARDS)
+
+    assert report['status'] == 'pass'
+    assert report['evidence']['all']['n'] == 10
+    assert report['evidence']['all']['p95_ms'] == 800
+    assert report['evidence']['network_bound']['n'] == 1
+    assert report['evidence']['network_bound']['boots'][0]['net']['transfer_kib_s'] < 330
+
+
+def test_oversized_bundle_and_cache_stall_stay_attributable(monkeypatch, tmp_path):
+    monkeypatch.setattr(check, '_probe_document', lambda url: {'status': 'pass'})
+    monkeypatch.setattr(check, '_probe_worker', lambda url: {'status': 'pass'})
+    huge = _boot(8100, scripts_fetched=2, script_transfer_kb=2000, scripts_end_ms=8000,
+                 html_kb=90, html_ms=400, ttfb_ms=50)
+    cached = _boot(4077, scripts_fetched=0, script_transfer_kb=8, scripts_end_ms=4015,
+                   html_kb=0, html_ms=3712, ttfb_ms=0)
+    rows = [_boot(500) for _ in range(9)] + [huge, cached]
+    events = tmp_path / 'events.jsonl'
+    events.write_text(''.join(json.dumps(row) + '\n' for row in rows))
+
+    report = check.check(events, tmp_path, '', DASHBOARDS)['evidence']
+
+    assert report['all']['n'] == 11
+    assert report['network_bound']['n'] == 0
+    assert report['all']['p95_ms'] == 8100
