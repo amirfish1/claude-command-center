@@ -152,6 +152,26 @@ def test_tail_meta_partial_line_keeps_the_resume_cursor(tmp_path):
     assert server._extract_tail_meta(transcript)["lifetime_tokens"] == 7
 
 
+def test_tail_meta_recovers_a_complete_record_ignored_by_the_old_cache(tmp_path):
+    transcript = tmp_path / "unterminated.jsonl"
+    _write_jsonl(transcript, [_assistant("msg-1", 100)])
+    old_cache = server._extract_tail_meta(transcript)
+    with transcript.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(_assistant("msg-2", 7)))
+    stat = transcript.stat()
+    # The old parser cached the new file size but kept the preceding cursor.
+    old_cache["cache_key"] = (stat.st_mtime_ns, stat.st_size)
+
+    recovered = server._extract_tail_meta(transcript)
+
+    assert recovered["lifetime_tokens"] == 107
+    assert server._extract_tail_meta(transcript) is recovered
+    with transcript.open("a", encoding="utf-8") as handle:
+        handle.write("\n")
+        handle.write(json.dumps(_assistant("msg-3", 3)) + "\n")
+    assert server._extract_tail_meta(transcript)["lifetime_tokens"] == 110
+
+
 def test_tail_meta_rewritten_prefix_scans_the_whole_file(tmp_path):
     transcript = tmp_path / "rewrite.jsonl"
     _write_jsonl(transcript, [_assistant("msg-1", 100)])

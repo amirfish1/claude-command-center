@@ -1584,18 +1584,19 @@ def _extract_tail_meta(path):
                  or not str(cached.get("last_assistant_text") or "").lstrip().startswith("{"))
             and (cached.get("last_event_type") != "user"
                  or cached.get("bookkeeping_filtered") == 1)):
-        # Emit interrupts from cached meta (Change 1: emit-on-cache-hit).
-        # Without this, an interrupt whose transcript was cached by a
-        # non-emitting process (archive worker) would never be emitted by
-        # the dashboard, because the cache hit skips the parse loop.
-        _core._emit_interrupts_from_meta(cached, path.stem)
         # The totals already match this size. Remember the cursor now so the
         # next append does not reread a session that has grown to 100MB.
         if _stamp_tail_resume_cursor(path, cached, st.st_size):
             with _core._conv_meta_cache_lock:
                 _core._conv_meta_cache[str(path)] = cached
                 _mark_conv_meta_dirty(str(path))
-        return cached
+        # Older cursor entries may have skipped a complete JSON record
+        # at EOF. Recheck that tail once before serving the cached state.
+        if (cached.get("scanned_bytes") == st.st_size
+                or cached.get("unterminated_tail_checked")):
+            # A parse in the archive worker leaves emission to the dashboard.
+            _core._emit_interrupts_from_meta(cached, path.stem)
+            return cached
     meta = {
         "bookkeeping_filtered": 1,
         "driver_version": _driver.VERSION,
@@ -1702,7 +1703,9 @@ def _extract_tail_meta(path):
                 and prefix == cached.get("resume_prefix")
                 and isinstance(cached.get("usage_message_ids"), list)
                 and isinstance(old_key, tuple) and len(old_key) >= 2
-                and isinstance(old_key[1], int) and st.st_size > old_key[1]
+                and isinstance(old_key[1], int)
+                and (st.st_size > old_key[1]
+                     or (old_key == cache_key and scanned < st.st_size))
             ):
                 try:
                     f.seek(scanned)
@@ -1724,22 +1727,20 @@ def _extract_tail_meta(path):
                     if isinstance(entry, dict) and entry.get("id"):
                         _subagent_by_id[entry["id"]] = entry
                         _subagent_order.append(entry["id"])
-            file_ended_clean = True
+            meta.pop("unterminated_tail_checked", None)
             while True:
                 line_start = f.tell()
                 line = f.readline()
                 if not line:
                     break
-                if not line.endswith("\n"):
-                    # The writer is mid-line. Leave the cursor on the last
-                    # complete byte. Discarding it made the next one-file
-                    # refresh reread the whole session (CCC-896).
-                    file_ended_clean = False
-                    if line_start > 0:
-                        resume_cursor = line_start
-                        resume_prefix = prefix
-                    break
-                _pos += 1
+                terminated = line.endswith("\n")
+                if terminated:
+                    _pos += 1
+                else:
+                    # Keep a cursor before a partial write (CCC-896).
+                    meta["unterminated_tail_checked"] = True
+                    resume_cursor = line_start
+                    resume_prefix = prefix
                 # Unrolled on purpose — see the note by _META_MARKERS. These
                 # three tests run ~1.4M times per cold scan.
                 is_meta = (
@@ -1767,6 +1768,13 @@ def _extract_tail_meta(path):
                     ev = json.loads(line)
                 except json.JSONDecodeError:
                     continue
+                if not terminated:
+                    # A complete record is visible before its newline. Its
+                    # metadata cannot resume from the preceding cursor, and
+                    # future bytes may still change the interpretation of
+                    # this record, so reparse on the next append.
+                    _pos += 1
+                    resume_cursor = None
                 t = ev.get("type", "")
                 if t == "user" and is_compaction_bookkeeping(ev):
                     continue
@@ -2086,7 +2094,7 @@ def _extract_tail_meta(path):
                                     "https://github.com/" + mp.group(1)
                                     + "/pull/" + mp.group(2)
                                 )
-            if file_ended_clean:
+            if not meta.get("unterminated_tail_checked"):
                 resume_cursor = f.tell()
                 resume_prefix = prefix
     except OSError:
