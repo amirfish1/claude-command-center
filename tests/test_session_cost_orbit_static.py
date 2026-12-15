@@ -111,6 +111,51 @@ def test_presentation_tooltip_keeps_engine_cost_and_activity_independent():
 
     assert unknown["tier"] == ""
     assert unknown["title"] == "Codex · gpt-5.5 · Cost tier unknown · Not working"
+    assert fable["family"] == "fable"
+    assert sol["family"] == "sol"
+    assert unknown["family"] == ""
+
+
+def test_model_family_shades_sol_from_astra_and_claude_models():
+    cases = [
+        ["claude", "claude-fable-5", "fable"],
+        ["claude", "claude-opus-4-8[1m]", "opus"],
+        ["claude", "sonnet-5", "sonnet"],
+        ["claude", "claude-haiku-4-5", "haiku"],
+        ["codex", "gpt-6-astra", "astra"],
+        ["codex", "gpt-6.2-sol", "sol"],
+        ["codex", "gpt-5.6-sol", "sol"],
+        ["codex", "gpt-5.6-terra", "terra"],
+        ["codex", "gpt-5.6-luna", "luna"],
+        ["codex", "gpt-5.5", ""],
+        ["claude", "gpt-6-astra", ""],
+        ["codex", "claude-opus-4-8", ""],
+        ["claude", "", ""],
+    ]
+    actual = _run_helpers(
+        json.dumps(cases) + ".map(([engine, model]) => sessionModelFamily(engine, model))"
+    )
+    assert actual == [case[2] for case in cases]
+
+
+def test_model_family_shades_are_distinct_from_the_engine_base():
+    css = APP_CSS.read_text(encoding="utf-8")
+    start = css.index("/* CCC-892: shade the same engine glyph")
+    end = css.index(".conv-session-icon.pkood", start)
+    shades = css[start:end]
+    for family, variable in (
+        ("fable", "--engine-claude-fable"),
+        ("opus", "--engine-claude-opus"),
+        ("sonnet", "--engine-claude-sonnet"),
+        ("haiku", "--engine-claude-haiku"),
+        ("astra", "--engine-codex-astra"),
+        ("sol", "--engine-codex-sol"),
+        ("terra", "--engine-codex-terra"),
+        ("luna", "--engine-codex-luna"),
+    ):
+        assert f".model-{family}" in shades
+        assert f"color: var({variable});" in shades
+    assert ".cost-premium.claude" not in shades
 
 
 def test_canonical_engine_field_wins_over_generic_source():

@@ -28,6 +28,15 @@
     /* Engine identity colors must contrast with the current theme surfaces. */
     --engine-claude: #f09a78;
     --engine-codex: #3dd68c;
+    /* CCC-892: model families keep the engine glyph and take their own shade. */
+    --engine-claude-fable: #f6d36a;
+    --engine-claude-opus: #ff7a45;
+    --engine-claude-sonnet: #e07ab8;
+    --engine-claude-haiku: #c4b5a0;
+    --engine-codex-astra: #5ce1ff;
+    --engine-codex-sol: #d6e35a;
+    --engine-codex-terra: #e0a15a;
+    --engine-codex-luna: #9db4ff;
     --engine-gemini: #c084fc;
     --engine-cursor: #f08a6b;
     --engine-antigravity: #f2cc60;
@@ -63,6 +72,14 @@
     --cyan: #0e7490;
     --engine-claude: #a34221;
     --engine-codex: #096b3b;
+    --engine-claude-fable: #8a6a00;
+    --engine-claude-opus: #a34221;
+    --engine-claude-sonnet: #8d2d62;
+    --engine-claude-haiku: #6b5a48;
+    --engine-codex-astra: #0b6e8a;
+    --engine-codex-sol: #5c6800;
+    --engine-codex-terra: #8a4b10;
+    --engine-codex-luna: #2a4490;
     --engine-gemini: #7541b0;
     --engine-cursor: #a63c1b;
     --engine-antigravity: #805b00;
@@ -9790,6 +9807,16 @@
     filter: none;
   }
   /* End unified session cost palette */
+  /* CCC-892: shade the same engine glyph by model family. Sol and Astra are
+     both premium, so cost brightness cannot separate them. */
+  :is(.conv-session-icon, .conv-pane-cat-icon, .conv-avatar-model).claude.model-fable { color: var(--engine-claude-fable); }
+  :is(.conv-session-icon, .conv-pane-cat-icon, .conv-avatar-model).claude.model-opus { color: var(--engine-claude-opus); }
+  :is(.conv-session-icon, .conv-pane-cat-icon, .conv-avatar-model).claude.model-sonnet { color: var(--engine-claude-sonnet); }
+  :is(.conv-session-icon, .conv-pane-cat-icon, .conv-avatar-model).claude.model-haiku { color: var(--engine-claude-haiku); }
+  :is(.conv-session-icon, .conv-pane-cat-icon, .conv-avatar-model).codex.model-astra { color: var(--engine-codex-astra); }
+  :is(.conv-session-icon, .conv-pane-cat-icon, .conv-avatar-model).codex.model-sol { color: var(--engine-codex-sol); }
+  :is(.conv-session-icon, .conv-pane-cat-icon, .conv-avatar-model).codex.model-terra { color: var(--engine-codex-terra); }
+  :is(.conv-session-icon, .conv-pane-cat-icon, .conv-avatar-model).codex.model-luna { color: var(--engine-codex-luna); }
   .conv-session-icon.pkood {
     color: #58a6ff;
     --icon-shadow-color: rgba(88, 166, 255, 0.45);

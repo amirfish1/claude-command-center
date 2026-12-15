@@ -3987,6 +3987,29 @@
     return '';
   }
 
+  // Same glyph, different shade: Sol and Astra are both premium Codex, and
+  // Sonnet, Opus and Fable are all the Claude asterisk (CCC-892).
+  function sessionModelFamily(engine, model) {
+    const engineKey = String(engine || '').trim().toLowerCase();
+    const modelKey = String(model || '').trim().toLowerCase();
+    if (!modelKey) return '';
+    const hasFamily = (family) => new RegExp('(^|[-_/])' + family + '($|[-_/\\[])').test(modelKey);
+    if (engineKey === 'claude') {
+      if (hasFamily('fable')) return 'fable';
+      if (hasFamily('opus')) return 'opus';
+      if (hasFamily('sonnet')) return 'sonnet';
+      if (hasFamily('haiku')) return 'haiku';
+      return '';
+    }
+    if (engineKey === 'codex') {
+      if (hasFamily('astra')) return 'astra';
+      if (hasFamily('sol')) return 'sol';
+      if (hasFamily('terra')) return 'terra';
+      if (hasFamily('luna')) return 'luna';
+    }
+    return '';
+  }
+
   function sessionIsActivelyWorking(row, optimistic) {
     if (!row) return false;
     if (row.pending_spawn) return true;
@@ -4021,6 +4044,7 @@
     const engineLabel = sharedState.SESSION_ENGINE_LABELS[engine] || 'Claude';
     const model = String((row && row.model) || '').trim();
     const tier = sessionCostTier(engine, model);
+    const family = sessionModelFamily(engine, model);
     const tierLabel = tierLabels[tier] || '';
     const working = sessionIsActivelyWorking(row, optimistic);
     const activityLabel = working ? 'Working now' : 'Not working';
@@ -4030,7 +4054,7 @@
       tierLabel ? tierLabel + ' cost' : 'Cost tier unknown',
       activityLabel,
     ].join(' · ');
-    return { engine, engineLabel, tier, tierLabel, working, activityLabel, title };
+    return { engine, engineLabel, tier, tierLabel, family, working, activityLabel, title };
   }
 
   function sessionRepoAvatarPath(row) {
@@ -4062,12 +4086,13 @@
     const presentation = sessionIconPresentation(row, optimistic);
     const baseClass = opts.context === 'pane' ? 'conv-pane-cat-icon' : 'conv-session-icon';
     const tierClass = presentation.tier ? ' cost-' + presentation.tier : '';
+    const familyClass = presentation.family ? ' model-' + presentation.family : '';
     const activityClass = presentation.working ? ' is-working' : ' is-not-working';
     // Rows whose engine/tier the banner already states get marked, so the
     // stylesheet can drop just those glyphs and leave the exceptions visible.
     const hoistClass = (sharedState._workersHoistState.engine && presentation.engine === sharedState._workersHoistState.engine ? ' hoisted-engine' : '')
       + (sharedState._workersHoistState.tier && presentation.tier === sharedState._workersHoistState.tier ? ' hoisted-cost' : '');
-    return '<span class="' + baseClass + ' ' + presentation.engine + tierClass + activityClass + hoistClass + '"'
+    return '<span class="' + baseClass + ' ' + presentation.engine + familyClass + tierClass + activityClass + hoistClass + '"'
       + ' title="' + (0, sharedState.escapeAttr)(presentation.title) + '"'
       + ' role="img" aria-label="' + (0, sharedState.escapeAttr)(presentation.title) + '">'
       + getEngineSvg(presentation.engine)
@@ -9595,7 +9620,8 @@
   }
 
   function _avatarModelBadgeHtml(presentation) {
-    return '<span class="conv-avatar-model ' + presentation.engine + ' cost-' + presentation.tier + '" title="' + (0, sharedState.escapeAttr)(presentation.title) + '">'
+    const familyClass = presentation.family ? ' model-' + presentation.family : '';
+    return '<span class="conv-avatar-model ' + presentation.engine + familyClass + ' cost-' + presentation.tier + '" title="' + (0, sharedState.escapeAttr)(presentation.title) + '">'
       + '<span class="conv-avatar-engine" aria-hidden="true">' + getEngineSvg(presentation.engine) + '</span></span>';
   }
 

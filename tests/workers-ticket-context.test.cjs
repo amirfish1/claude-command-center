@@ -227,3 +227,39 @@ test('each pending worker leads with its engine icon; unknown is not shown as Cl
   assert.equal(ctx._workersEngineSource({token_usage:{attempts:[{engine:'grok'},{engine:'codex'}]}}).engine, 'codex');
   assert.equal(ctx._workersEngineSource({}), null);
 });
+
+test('workers engine icon shades Sol, Astra, and Claude model families', () => {
+  const ctx = setup({
+    conversationsData:[{id:'s-sol', engine:'codex', model:'gpt-5.6-sol'}],
+    _uxqRelTime:()=>'1m', workerSectionHeaderHtml:()=>'',
+    SESSION_ENGINE_LABELS:{claude:'Claude', codex:'Codex'},
+    sessionIconEngine:row => row.engine || row.source || 'claude',
+    sessionIconPresentation:row => {
+      const model = String(row.model || '');
+      const family = /astra/.test(model) ? 'astra' : /sol/.test(model) ? 'sol'
+        : /fable/.test(model) ? 'fable' : /opus/.test(model) ? 'opus'
+        : /sonnet/.test(model) ? 'sonnet' : '';
+      const tier = /sonnet/.test(model) ? 'medium' : /opus/.test(model) ? 'high' : family ? 'premium' : '';
+      return {family, tier};
+    },
+  });
+  const sol = ctx._workersEngineIconHtml(ctx._workersEngineSource({claimed_session_id:'s-sol'}));
+  assert.match(sol, /model-sol/);
+  assert.match(sol, /cost-premium/);
+  assert.match(sol, /aria-label="Codex · gpt-5\.6-sol"/);
+  const astra = ctx._workersEngineIconHtml(ctx._workersEngineSource({
+    token_usage:{attempts:[{engine:'codex', model:'gpt-6-astra'}]},
+  }));
+  assert.match(astra, /model-astra/);
+  assert.match(astra, /Codex · gpt-6-astra/);
+  const opus = ctx._workersEngineIconHtml(ctx._workersEngineSource({
+    session_engine:'claude', claim_proc:{model:'claude-opus-4-6'},
+  }));
+  assert.match(opus, /model-opus/);
+  assert.match(opus, /cost-high/);
+  const sonnet = ctx._workersPendingHtml([{worker_id:'w', engine:'claude', model:'claude-sonnet-4-6', ticket_items:[]}]);
+  assert.match(sonnet, /model-sonnet/);
+  assert.match(sonnet, /cost-medium/);
+  assert.doesNotMatch(sol, /model-astra/);
+  assert.doesNotMatch(astra, /model-sol/);
+});

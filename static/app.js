@@ -7828,6 +7828,8 @@
 
   // Shared conversation-core.js: sessionCostTier.
 
+  // Shared conversation-core.js: sessionModelFamily.
+
   // Shared conversation-core.js: sessionIsActivelyWorking.
   // WIP timer chip for the sidebar status slot. The server stamps
   // working_since (epoch the current turn began — codex turn/started, ACP
@@ -35095,17 +35097,27 @@
     }
     return sid ? _workersEngineCards.get(String(sid)) || _workersEngineCards.get('devincli-' + sid) : null;
   }
+  function _workersEngineModel(item) {
+    const attempts = item?.token_usage?.attempts || [];
+    for (let i = attempts.length - 1; i >= 0; i--) {
+      const model = String(attempts[i]?.model || '').trim();
+      if (model) return model;
+    }
+    return String(item?.claim_proc?.model || item?.prior_claim_proc?.model || '').trim();
+  }
   function _workersEngineSource(item, sessions) {
     const own = _workersEngineCard(item._sessionId) || _workersEngineCard(item.claimed_session_id)
       || (sessions && sessions.cards.length ? _workersLatestTicketCard(sessions) : null);
-    if (own) return own;
-    if (item.session_engine) return { engine: item.session_engine };
+    if (own && own.model) return own;
+    const recordedModel = _workersEngineModel(item);
+    if (own) return recordedModel ? { ...own, model: own.model || recordedModel } : own;
+    if (item.session_engine) return { engine: item.session_engine, model: recordedModel };
     const attempts = item.token_usage?.attempts || [];
     const health = (typeof _uxqHealthCache === 'undefined' ? null : _uxqHealthCache) || {};
     const worker = item.claimed_by && (health.wt_workers || []).find(w => w && w.worker_id === item.claimed_by);
     const engine = item.claim_proc?.engine || attempts[attempts.length - 1]?.engine || worker?.engine
       || item.prior_claim_proc?.engine;
-    if (engine) return { engine };
+    if (engine) return { engine, model: recordedModel || worker?.model || '' };
     const events = [...(item.history || []), ...(item.timeline || [])];
     for (let i = events.length - 1; i >= 0; i--) {
       const card = _workersEngineCard(events[i]?.by?.session_id || events[i]?.session_id);
@@ -35115,8 +35127,16 @@
   }
   function _workersEngineIconHtml(source) {
     const engine = source ? sessionIconEngine(source) : '';
-    const label = engine ? SESSION_ENGINE_LABELS[engine] || engine : 'Engine not recorded';
-    return '<span class="conv-session-icon workers-row-engine ' + (engine || 'unknown') + '" role="img" aria-label="'
+    const presentation = source && engine && typeof sessionIconPresentation === 'function'
+      ? sessionIconPresentation(source, false) : null;
+    const family = presentation && presentation.family || '';
+    const tier = presentation && presentation.tier || '';
+    const model = String((source && source.model) || '').trim();
+    const base = engine ? SESSION_ENGINE_LABELS[engine] || engine : 'Engine not recorded';
+    const label = model && engine ? base + ' · ' + model : base;
+    const familyClass = family ? ' model-' + family : '';
+    const tierClass = tier ? ' cost-' + tier : '';
+    return '<span class="conv-session-icon workers-row-engine ' + (engine || 'unknown') + familyClass + tierClass + '" role="img" aria-label="'
       + escapeAttr(label) + '" title="' + escapeAttr(label) + '">' + getEngineSvg(engine) + '</span>';
   }
   function _workersPendingHtml(workers) {
@@ -35140,7 +35160,7 @@
           + escapeAttr(w.session_id) + '" aria-label="' + escapeAttr('Open session: ' + title) + '">'
           + escapeHtml(title) + '</button>' : '<span class="workers-ticket-title">' + escapeHtml(title) + '</span>';
         return '<div class="workers-pending-entry" data-workers-pending-id="' + escapeAttr(w.worker_id || '') + '">'
-          + _workersEngineIconHtml(_workersEngineCard(w.session_id) || (w.engine ? { engine: w.engine } : null))
+          + _workersEngineIconHtml(_workersEngineCard(w.session_id) || (w.engine ? { engine: w.engine, model: w.model || '' } : null))
           + '<div class="workers-pending-heading" title="' + escapeAttr(title) + '">' + open
           + '<span class="workers-pending-state ' + state.css + '" title="' + escapeAttr(state.text) + '">' + escapeHtml(state.label) + '</span></div>'
           + '<div class="workers-pending-meta" title="' + escapeAttr(meta + age + activity) + '">' + escapeHtml(meta) + '</div>'
