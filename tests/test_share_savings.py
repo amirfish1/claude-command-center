@@ -133,13 +133,11 @@ def test_savings_never_leaks_session_identifiers():
 
 def test_share_payload_carries_savings(monkeypatch):
     now = time.time()
-    monkeypatch.setattr(
-        usage,
-        "_throughput_window_turns",
-        lambda start, end, engine: (
-            [_turn(0, now, sid=FREE_SID, cost=3.0)] if engine == "claude" else []
-        ),
-    )
+    def fake_files(start, end, engine):
+        if engine == "claude":
+            yield [_turn(0, now, sid=FREE_SID, cost=3.0)]
+
+    monkeypatch.setattr(usage, "_iter_throughput_window_files", fake_files)
     monkeypatch.setattr(
         share_savings, "free_session_ids", lambda: {FREE_SID}
     )

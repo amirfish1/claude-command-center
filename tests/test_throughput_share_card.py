@@ -1,4 +1,5 @@
 """Share card: totals-only aggregation, caching, and the no-names rule."""
+import gc
 import importlib
 import json
 import sys
@@ -109,11 +110,12 @@ def test_share_payload_is_cached_by_ttl(monkeypatch):
     now = time.time()
     calls = []
 
-    def fake_window_turns(start, end, engine):
+    def fake_window_files(start, end, engine):
         calls.append((engine, start))
-        return [_turn(0, now)] if engine == "claude" else []
+        if engine == "claude":
+            yield [_turn(0, now)]
 
-    monkeypatch.setattr(usage, "_throughput_window_turns", fake_window_turns)
+    monkeypatch.setattr(usage, "_iter_throughput_window_files", fake_window_files)
     usage._THROUGHPUT_SHARE_CACHE.update({"ts": 0.0, "payload": None})
     usage._THROUGHPUT_SHARE_JOB["thread"] = None
 
@@ -129,11 +131,33 @@ def test_share_payload_is_cached_by_ttl(monkeypatch):
     assert len(calls) == 3, f"share payload recomputed inside TTL: {len(calls)} calls"
 
 
+def test_share_build_drops_each_transcript_before_the_next(monkeypatch):
+    """A year of transcripts must not stay resident for the share card."""
+    now = time.time()
+    dropped = []
+
+    class Batch(list):
+        def __del__(self):
+            dropped.append(True)
+
+    def files(start, end, engine):
+        if engine != "claude":
+            return
+        batch = Batch([_turn(0, now), _turn(1, now, tokens_in=10, tokens_out=1)])
+        yield batch
+
+    monkeypatch.setattr(usage, "_iter_throughput_window_files", files)
+    payload = usage._throughput_share_build(now=now)
+    assert sum(row["turns"] for row in payload["daily"]) == 2
+    gc.collect()
+    assert dropped == [True]
+
+
 def test_share_build_failure_degrades_to_empty(monkeypatch):
     def boom(*a, **k):
         raise RuntimeError("x")
 
-    monkeypatch.setattr(usage, "_throughput_window_turns", boom)
+    monkeypatch.setattr(usage, "_iter_throughput_window_files", boom)
     payload = usage._throughput_share_build()
     assert payload["daily"] == []
 

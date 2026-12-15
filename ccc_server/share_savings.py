@@ -102,37 +102,43 @@ def _window_start_day(now=None):
     ).strftime("%Y-%m-%d")
 
 
-def savings_block(payload, turns_by_engine, free_sids=None, now=None):
-    """Return the ``savings`` section for a share payload.
-
-    Each free turn adds its API-priced ``cost_usd`` (the saved amount) and
-    token count to its end-day inside the same window the aggregate used;
-    a day counts a $0 run once per session active that day.
-    """
+def savings_accumulator(free_sids=None, now=None):
+    """Running $0-run totals. Note one turn at a time; do not retain them."""
     if free_sids is None:
         free_sids = free_session_ids()
-    start_day = _window_start_day(now)
-    saved = {}
-    tokens = {}
-    runs = {}
-    seen = set()
-    for _engine, turns in (turns_by_engine or {}).items():
-        for t in turns or []:
-            sid = str(t.get("session_id") or "").strip()
-            if not sid or sid not in free_sids:
-                continue
-            t_end = _core._stats_parse_ts(t.get("t_end"))
-            if not t_end:
-                continue
-            day = t_end.strftime("%Y-%m-%d")
-            if day < start_day:
-                continue
-            saved[day] = saved.get(day, 0.0) + (t.get("cost_usd") or 0.0)
-            tokens[day] = tokens.get(day, 0) + (
-                (t.get("tokens_in") or 0) + (t.get("tokens_out") or 0)
-            )
-            seen.add(sid)
-            runs.setdefault(day, set()).add(sid)
+    return {
+        "free_sids": free_sids,
+        "start_day": _window_start_day(now),
+        "saved": {},
+        "tokens": {},
+        "runs": {},
+        "seen": set(),
+    }
+
+
+def savings_note(acc, turn):
+    sid = str(turn.get("session_id") or "").strip()
+    free_sids = acc["free_sids"]
+    if not sid or sid not in free_sids:
+        return
+    t_end = _core._stats_parse_ts(turn.get("t_end"))
+    if not t_end:
+        return
+    day = t_end.strftime("%Y-%m-%d")
+    if day < acc["start_day"]:
+        return
+    acc["saved"][day] = acc["saved"].get(day, 0.0) + (turn.get("cost_usd") or 0.0)
+    acc["tokens"][day] = acc["tokens"].get(day, 0) + (
+        (turn.get("tokens_in") or 0) + (turn.get("tokens_out") or 0)
+    )
+    acc["seen"].add(sid)
+    acc["runs"].setdefault(day, set()).add(sid)
+
+
+def savings_finish(acc):
+    saved = acc["saved"]
+    tokens = acc["tokens"]
+    runs = acc["runs"]
     daily = [
         {
             "day": day,
@@ -143,12 +149,26 @@ def savings_block(payload, turns_by_engine, free_sids=None, now=None):
         for day in sorted(set(list(saved) + list(tokens) + list(runs)))
     ]
     return {
-        "available": bool(free_sids),
+        "available": bool(acc["free_sids"]),
         "daily": daily,
         "free_saved_usd": round(sum(saved.values()), 4),
         "free_tokens": sum(tokens.values()),
-        "free_runs": len(seen),
+        "free_runs": len(acc["seen"]),
     }
+
+
+def savings_block(payload, turns_by_engine, free_sids=None, now=None):
+    """Return the ``savings`` section for a share payload.
+
+    Each free turn adds its API-priced ``cost_usd`` (the saved amount) and
+    token count to its end-day inside the same window the aggregate used;
+    a day counts a $0 run once per session active that day.
+    """
+    acc = savings_accumulator(free_sids=free_sids, now=now)
+    for _engine, turns in (turns_by_engine or {}).items():
+        for turn in turns or []:
+            savings_note(acc, turn)
+    return savings_finish(acc)
 
 
 def annotate_share_payload(payload, turns_by_engine, free_sids=None, now=None):

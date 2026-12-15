@@ -2997,11 +2997,15 @@ def _throughput_daily_snapshot_path(date_str, engine_filter=None):
     return _core._THROUGHPUT_DISK_CACHE_DIR / f"daily-{safe or 'unknown'}{suffix}.json"
 
 
-def _throughput_window_turns(start_epoch, end_epoch, engine_filter):
-    """Deduped turns whose t_end falls inside [start_epoch, end_epoch)."""
+def _iter_throughput_window_files(start_epoch, end_epoch, engine_filter):
+    """Yield one transcript's in-window turns at a time.
+
+    The caller has to finish with a batch before asking for the next one.
+    Holding every turn for a year is what pushed the dashboard several
+    gigabytes over its resident-memory gate (CCC-885).
+    """
     engine = _core._throughput_engine_filter(engine_filter)
     recent = _core._throughput_recent_conversations(engine, start_epoch)
-    turns = []
     for conv_row in recent:
         sid = conv_row.get("session_id")
         name = conv_row.get("display_name") or conv_row.get("name") or "Untitled"
@@ -3065,6 +3069,7 @@ def _throughput_window_turns(start_epoch, end_epoch, engine_filter):
             full_turns.extend(file_turns)
 
         folder = conv_row.get("folder_path") or ""
+        batch = []
         for t in full_turns:
             t_end = _stats_parse_ts(t.get("t_end"))
             if not t_end:
@@ -3074,7 +3079,17 @@ def _throughput_window_turns(start_epoch, end_epoch, engine_filter):
                 continue
             copied = dict(t)
             copied["folder_path"] = folder
-            turns.append(copied)
+            batch.append(copied)
+        del full_turns
+        if batch:
+            yield batch
+
+
+def _throughput_window_turns(start_epoch, end_epoch, engine_filter):
+    """Deduped turns whose t_end falls inside [start_epoch, end_epoch)."""
+    turns = []
+    for batch in _iter_throughput_window_files(start_epoch, end_epoch, engine_filter):
+        turns.extend(batch)
     turns.sort(key=lambda t: t.get("t_start") or "")
     return _throughput_dedupe_turns(turns)
 
@@ -3197,57 +3212,61 @@ _THROUGHPUT_SHARE_LOCK = threading.Lock()
 _THROUGHPUT_SHARE_JOB = {"thread": None}
 
 
-def _throughput_share_aggregate(turns_by_engine, now=None):
-    """Totals-only daily buckets from {engine: [turn, ...]}.
-
-    Pure function: the per-turn fields read are numeric usage fields, the end
-    timestamp and the session id. Ids are only counted (``agents``: distinct
-    sessions per window), so nothing identifying can reach the output.
-    """
+def _share_bucket_state(now=None):
+    """Mutable totals for the share card. Turns are noted one at a time."""
     now = time.time() if now is None else now
     start_day = (datetime.fromtimestamp(now).astimezone()
                  - timedelta(days=_THROUGHPUT_SHARE_DAYS - 1)).strftime("%Y-%m-%d")
-    days = {}
-    engines_seen = set()
     today = datetime.fromtimestamp(now).astimezone()
-    agent_windows = {
-        window: ((today - timedelta(days=window - 1)).strftime("%Y-%m-%d"), set())
-        for window in (7, 30)
+    return {
+        "now": now,
+        "start_day": start_day,
+        "days": {},
+        "engines_seen": set(),
+        "agent_windows": {
+            window: ((today - timedelta(days=window - 1)).strftime("%Y-%m-%d"), set())
+            for window in (7, 30)
+        },
     }
-    for engine, turns in turns_by_engine.items():
-        for t in turns:
-            t_end = _stats_parse_ts(t.get("t_end"))
-            if not t_end:
-                continue
-            day = t_end.strftime("%Y-%m-%d")
-            if day < start_day:
-                continue
-            sid = t.get("session_id")
-            if sid:
-                for window_start, agent_ids in agent_windows.values():
-                    if day >= window_start:
-                        agent_ids.add(sid)
-            row = days.get(day)
-            if row is None:
-                row = days[day] = {
-                    "day": day, "tokens": 0, "raw_context_tokens": 0,
-                    "cache_read_tokens": 0, "turns": 0,
-                    "active_duration_sec": 0.0, "cost_usd": 0.0,
-                    "engine_tokens": {},
-                }
-            tokens = (t.get("tokens_in") or 0) + (t.get("tokens_out") or 0)
-            row["tokens"] += tokens
-            row["raw_context_tokens"] += t.get("raw_context_tokens") or t.get("tokens_in") or 0
-            row["cache_read_tokens"] += t.get("cache_read_tokens") or 0
-            row["turns"] += 1
-            row["active_duration_sec"] += t.get("dur_sec") or 0
-            row["cost_usd"] += t.get("cost_usd") or 0.0
-            row["engine_tokens"][engine] = row["engine_tokens"].get(engine, 0) + tokens
-            if tokens:
-                engines_seen.add(engine)
+
+
+def _share_note_turn(state, engine, turn):
+    t_end = _stats_parse_ts(turn.get("t_end"))
+    if not t_end:
+        return
+    day = t_end.strftime("%Y-%m-%d")
+    if day < state["start_day"]:
+        return
+    sid = turn.get("session_id")
+    if sid:
+        for window_start, agent_ids in state["agent_windows"].values():
+            if day >= window_start:
+                agent_ids.add(sid)
+    days = state["days"]
+    row = days.get(day)
+    if row is None:
+        row = days[day] = {
+            "day": day, "tokens": 0, "raw_context_tokens": 0,
+            "cache_read_tokens": 0, "turns": 0,
+            "active_duration_sec": 0.0, "cost_usd": 0.0,
+            "engine_tokens": {},
+        }
+    tokens = (turn.get("tokens_in") or 0) + (turn.get("tokens_out") or 0)
+    row["tokens"] += tokens
+    row["raw_context_tokens"] += turn.get("raw_context_tokens") or turn.get("tokens_in") or 0
+    row["cache_read_tokens"] += turn.get("cache_read_tokens") or 0
+    row["turns"] += 1
+    row["active_duration_sec"] += turn.get("dur_sec") or 0
+    row["cost_usd"] += turn.get("cost_usd") or 0.0
+    row["engine_tokens"][engine] = row["engine_tokens"].get(engine, 0) + tokens
+    if tokens:
+        state["engines_seen"].add(engine)
+
+
+def _share_finish(state):
     daily = []
-    for day in sorted(days):
-        row = days[day]
+    for day in sorted(state["days"]):
+        row = state["days"][day]
         row["active_duration_sec"] = round(row["active_duration_sec"], 2)
         row["cost_usd"] = round(row["cost_usd"], 4)
         daily.append(row)
@@ -3255,26 +3274,63 @@ def _throughput_share_aggregate(turns_by_engine, now=None):
         "ok": True,
         "pending": False,
         "days": _THROUGHPUT_SHARE_DAYS,
-        "generated_at": now,
-        "engines": sorted(engines_seen),
-        "agents": {str(w): len(ids) for w, (_start, ids) in agent_windows.items()},
+        "generated_at": state["now"],
+        "engines": sorted(state["engines_seen"]),
+        "agents": {
+            str(window): len(ids)
+            for window, (_start, ids) in state["agent_windows"].items()
+        },
         "daily": daily,
     }
+
+
+def _throughput_share_aggregate(turns_by_engine, now=None):
+    """Totals-only daily buckets from {engine: [turn, ...]}.
+
+    Pure function: the per-turn fields read are numeric usage fields, the end
+    timestamp and the session id. Ids are only counted (``agents``: distinct
+    sessions per window), so nothing identifying can reach the output.
+    """
+    state = _share_bucket_state(now)
+    for engine, turns in turns_by_engine.items():
+        for turn in turns:
+            _share_note_turn(state, engine, turn)
+    return _share_finish(state)
 
 
 def _throughput_share_build(now=None):
     now = time.time() if now is None else now
     start_epoch = now - _THROUGHPUT_SHARE_DAYS * 86400
-    turns_by_engine = {}
+    end_epoch = now + 60
+    state = _share_bucket_state(now)
+    try:
+        savings = share_savings.savings_accumulator(now=now)
+    except Exception:
+        savings = None
     for engine in _THROUGHPUT_SHARE_ENGINES:
         try:
-            turns_by_engine[engine] = _throughput_window_turns(start_epoch, now + 60, engine)
+            files = _iter_throughput_window_files(start_epoch, end_epoch, engine)
+            for batch in files:
+                # Dedupe inside this transcript, then drop it. A year of turns
+                # is never resident together.
+                for turn in _throughput_dedupe_turns(batch):
+                    _share_note_turn(state, engine, turn)
+                    if savings is not None:
+                        share_savings.savings_note(savings, turn)
+                del batch
         except Exception:
-            turns_by_engine[engine] = []
-    payload = _throughput_share_aggregate(turns_by_engine, now=now)
-    payload = share_savings.annotate_share_payload(
-        payload, turns_by_engine, now=now
-    )
+            continue
+    payload = _share_finish(state)
+    if savings is None:
+        payload["savings"] = {
+            "available": False,
+            "daily": [],
+            "free_saved_usd": 0.0,
+            "free_tokens": 0,
+            "free_runs": 0,
+        }
+    else:
+        payload["savings"] = share_savings.savings_finish(savings)
     _THROUGHPUT_SHARE_CACHE["payload"] = payload
     _THROUGHPUT_SHARE_CACHE["ts"] = time.time()
     return payload
