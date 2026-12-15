@@ -5082,6 +5082,12 @@
             if (snapshot.delta) sharedState._archiveAllDelta.set(key, {
               rows: snapshot.rows, token: snapshot.delta, order: snapshot.order,
             });
+            // The saved full window is already in memory. Paint it before the
+            // conditional request returns (Q409). A slow dashboard relay must
+            // not leave the sidebar on the loading placeholder.
+            if (Array.isArray(snapshot.rows) && snapshot.rows.length) {
+              try { opts.onSavedSnapshot?.(snapshot.rows); } catch (_) {}
+            }
           }
         }
         const prevEtag = sharedState._archiveAllEtag.get(key);
@@ -5615,8 +5621,22 @@
         // Ordinary response parsing waits for recent rows to paint; the early
         // conditional response can already be parsed while the app loads.
         const fill = { painted: false };
+        const paintSavedSnapshot = (rows) => {
+          if (!isCurrentWindow() || !Array.isArray(rows) || !rows.length) return;
+          if (sharedState.archiveLoaded && sharedState.archiveDataWindow === requestedWindow
+              && !sharedState._archiveFromLocalCache && sharedState.archiveData?.length) return;
+          sharedState.archiveData = _applyPendingDashboardConversationPatches(
+            _mergeArchivePrSnapshot(rows, sharedState.archiveData));
+          sharedState.archiveDataWindow = requestedWindow;
+          sharedState.archiveLoaded = true;
+          window.__cccArchiveSnapshotPaint = { window: requestedWindow, rows: sharedState.archiveData.length };
+          _setArchiveCompleteness(requestedWindow, false, sharedState.archiveData.length, false, true);
+          (0, hostServices.renderArchiveList)(_archiveQuery(), { force: true, skipReorderAnimation: true });
+          fill.painted = true;
+        };
         fullRead = loadArchiveAll({ staleOk: opts.staleOk !== false && !opts.force,
-          window: requestedWindow, afterPaint, fill, onValidated: () => { validatedReady({validated:true}); } });
+          window: requestedWindow, afterPaint, fill, onSavedSnapshot: paintSavedSnapshot,
+          onValidated: () => { validatedReady({validated:true}); } });
         try {
           // A validated complete response can be ready before the recent-row
           // request. Its rows already include the preview and all ancestors.
@@ -5626,7 +5646,10 @@
             initialController.abort('archive-complete');
           }
           const first = result.first;
-          if (Array.isArray(first) && isCurrentWindow()) {
+          // A saved full-window snapshot is already on screen. The recent
+          // preview is a subset and must not replace it.
+          if (Array.isArray(first) && isCurrentWindow()
+              && window.__cccArchiveSnapshotPaint?.window !== requestedWindow) {
             sharedState.archiveData = _applyPendingDashboardConversationPatches(
               _mergeArchivePrSnapshot(first, sharedState.archiveData));
             sharedState.archiveDataWindow = requestedWindow;

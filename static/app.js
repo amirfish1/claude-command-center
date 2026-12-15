@@ -44657,7 +44657,13 @@
     // early-returns above, so this really is "rows are visible", not merely
     // "fetch returned". Fires once per page load, and only if the loading
     // placeholder was actually shown (non-archive-mode loads never set t0).
-    if (_perfArchiveT0 !== null && !_perfArchiveFired && window.__cccArchiveProgress?.complete) {
+    // A saved full-window snapshot is the first paint the user sees (Q409).
+    // Waiting for the conditional refresh made archive_load track a relay
+    // delay after the rows were already available.
+    const savedFullWindow = window.__cccArchiveSnapshotPaint?.window === archiveDataWindow
+      && window.__cccArchiveSnapshotPaint.rows > 0 && archiveRows.length > 0;
+    if (_perfArchiveT0 !== null && !_perfArchiveFired
+        && (window.__cccArchiveProgress?.complete || savedFullWindow)) {
       _perfArchiveFired = true;
       try {
         const _perfEnd = performance.now();

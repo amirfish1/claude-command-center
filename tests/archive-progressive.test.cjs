@@ -258,3 +258,40 @@ test('cached preview paints with an incomplete notice before a ready full respon
   assert.equal(f.context.window.__cccArchiveProgress.complete, true);
   assert.equal(f.notice.hidden, true);
 });
+
+test('saved full-window snapshot paints before the conditional request and is not replaced by the recent preview', async () => {
+  const f = setup({manualFrames: true});
+  let resolveFull;
+  const full = new Promise(resolve => { resolveFull = resolve; });
+  f.context.loadArchiveAll = async opts => {
+    f.calls.push(opts);
+    if (opts.initial) return [{session_id: 'recent'}];
+    opts.onSavedSnapshot?.([
+      {session_id: 'saved'},
+      {session_id: 'older'},
+    ]);
+    if (opts.afterPaint) await opts.afterPaint;
+    return full;
+  };
+  const task = f.context.refreshArchiveData();
+  await initialPaint(f);
+  assert.deepEqual(f.paints, [['saved', 'older']]);
+  assert.equal(f.context.window.__cccArchiveSnapshotPaint.window, '7d');
+  assert.equal(f.context.window.__cccArchiveSnapshotPaint.rows, 2);
+  assert.equal(f.context.window.__cccArchiveProgress.complete, false);
+  assert.equal(f.notice.hidden, false);
+  assert.match(f.notice.textContent, /incomplete/);
+  assert.equal(f.calls[1].fill.painted, true);
+  resolveFull([{session_id: 'saved'}, {session_id: 'fresh'}]);
+  await task;
+  assert.deepEqual(f.paints.at(-1), ['saved', 'fresh']);
+  assert.equal(f.context.window.__cccArchiveProgress.complete, true);
+  assert.equal(f.notice.hidden, true);
+});
+
+test('loadArchiveAll offers the saved snapshot before it waits on the boot fetch', () => {
+  const src = functionSource('loadArchiveAll');
+  const paint = src.indexOf('opts.onSavedSnapshot');
+  const fetch = src.indexOf('__cccArchiveSnapshot.fetch');
+  assert.ok(paint > 0 && fetch > paint);
+});
