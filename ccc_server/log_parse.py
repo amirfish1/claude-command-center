@@ -9,6 +9,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone, time as datetime_time
 from pathlib import Path
 import contextlib
+import copy
 import functools
 import json
 import os
@@ -1569,9 +1570,54 @@ def _extract_tail_meta(path):
     _subagent_order = []  # insertion order so we can pull the last N
     _usage_message_ids = set()
     _pos = 0
+    resume_cursor = None
+    resume_prefix = ""
     try:
         with open(path, "r", encoding="utf-8", errors="replace") as f:
+            # An appended JSONL keeps its prefix. A one-file archive refresh
+            # then folds only the new lines, instead of rereading a session
+            # that has grown to tens of megabytes (CCC-887).
+            prefix = f.read(64)
+            scanned = cached.get("scanned_bytes") if isinstance(cached, dict) else None
+            old_key = cached.get("cache_key") if isinstance(cached, dict) else None
+            resumed = False
+            if (
+                isinstance(cached, dict)
+                and driver_current
+                and ("turn_has_tools" in cached
+                     or not str(cached.get("last_assistant_text") or "").lstrip().startswith("{"))
+                and (cached.get("last_event_type") != "user"
+                     or cached.get("bookkeeping_filtered") == 1)
+                and isinstance(scanned, int) and scanned > 0
+                and isinstance(cached.get("resume_prefix"), str)
+                and prefix == cached.get("resume_prefix")
+                and isinstance(cached.get("usage_message_ids"), list)
+                and isinstance(old_key, tuple) and len(old_key) >= 2
+                and isinstance(old_key[1], int) and st.st_size > old_key[1]
+            ):
+                try:
+                    f.seek(scanned)
+                except (OSError, ValueError):
+                    f.seek(0)
+                else:
+                    if f.tell() == scanned:
+                        resumed = True
+                    else:
+                        f.seek(0)
+            else:
+                f.seek(0)
+            if resumed:
+                meta = copy.deepcopy(cached)
+                _pos = int(meta.get("scan_pos") or 0)
+                _usage_message_ids.update(meta.get("usage_message_ids") or [])
+                _pending_pr_ids.update(meta.get("pending_pr_ids") or [])
+                for entry in meta.get("subagent_open") or []:
+                    if isinstance(entry, dict) and entry.get("id"):
+                        _subagent_by_id[entry["id"]] = entry
+                        _subagent_order.append(entry["id"])
+            file_ended_clean = True
             for line in f:
+                partial = not line.endswith("\n")
                 _pos += 1
                 # Unrolled on purpose — see the note by _META_MARKERS. These
                 # three tests run ~1.4M times per cold scan.
@@ -1595,6 +1641,9 @@ def _extract_tail_meta(path):
                     or '"type":"system"' in line
                 )
                 if not (is_meta or is_signal or is_typed):
+                    if partial:
+                        file_ended_clean = False
+                        break
                     continue
                 try:
                     ev = json.loads(line)
@@ -1919,8 +1968,14 @@ def _extract_tail_meta(path):
                                     "https://github.com/" + mp.group(1)
                                     + "/pull/" + mp.group(2)
                                 )
+                if partial:
+                    file_ended_clean = False
+                    break
+            if file_ended_clean:
+                resume_cursor = f.tell()
+                resume_prefix = prefix
     except OSError:
-        pass
+        resume_cursor = None
     # Finalize subagent meta now that we've walked the file: count what's
     # still in-flight and snapshot the most recent 8 for the rail panel.
     if _subagent_by_id:
@@ -1936,6 +1991,19 @@ def _extract_tail_meta(path):
             }
             for tid in last_ids if tid in _subagent_by_id
         ]
+    if resume_cursor is not None:
+        meta["scanned_bytes"] = resume_cursor
+        meta["resume_prefix"] = resume_prefix
+        meta["scan_pos"] = _pos
+        meta["usage_message_ids"] = list(_usage_message_ids)
+        meta["pending_pr_ids"] = sorted(_pending_pr_ids)
+        meta["subagent_open"] = [dict(entry) for entry in _subagent_by_id.values()]
+    else:
+        for key in (
+            "scanned_bytes", "resume_prefix", "scan_pos",
+            "usage_message_ids", "pending_pr_ids", "subagent_open",
+        ):
+            meta.pop(key, None)
     meta["cache_key"] = cache_key
     with _core._conv_meta_cache_lock:
         _core._conv_meta_cache[str(path)] = meta

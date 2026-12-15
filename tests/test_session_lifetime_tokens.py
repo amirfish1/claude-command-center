@@ -50,6 +50,77 @@ def test_claude_tail_meta_sums_reported_usage_once_per_message(tmp_path):
     assert meta["lifetime_tokens"] == 245
 
 
+def _assistant(message_id, input_tokens):
+    return {
+        "type": "assistant",
+        "timestamp": "2026-07-30T10:00:00Z",
+        "message": {
+            "id": message_id,
+            "model": "claude-test",
+            "usage": {"input_tokens": input_tokens},
+            "content": [{"type": "text", "text": message_id}],
+        },
+    }
+
+
+def test_tail_meta_resume_reads_only_the_appended_lines(tmp_path):
+    """A grown transcript must fold the suffix onto the saved totals.
+
+    Zeroing the cached total and forgetting the first message id makes a
+    full reread disagree with a suffix fold: the reread would see 100 again.
+    """
+    transcript = tmp_path / "grow.jsonl"
+    _write_jsonl(transcript, [_assistant("msg-1", 100)])
+    first = server._extract_tail_meta(transcript)
+    assert first["lifetime_tokens"] == 100
+    assert isinstance(first.get("usage_message_ids"), list)
+    assert "msg-1" in first["usage_message_ids"]
+
+    cached = server._conv_meta_cache[str(transcript)]
+    cached["lifetime_tokens"] = 0
+    cached["total_input_tokens"] = 0
+    cached["usage_message_ids"] = []
+    with transcript.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(_assistant("msg-2", 7)) + "\n")
+
+    second = server._extract_tail_meta(transcript)
+
+    assert second["lifetime_tokens"] == 7
+    assert "msg-2" in second["usage_message_ids"]
+
+
+def test_tail_meta_resume_ignores_a_replayed_message_id(tmp_path):
+    transcript = tmp_path / "replay.jsonl"
+    _write_jsonl(transcript, [_assistant("msg-1", 100)])
+    assert server._extract_tail_meta(transcript)["lifetime_tokens"] == 100
+    with transcript.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(_assistant("msg-1", 100)) + "\n")
+        handle.write(json.dumps(_assistant("msg-2", 5)) + "\n")
+
+    assert server._extract_tail_meta(transcript)["lifetime_tokens"] == 105
+
+
+def test_tail_meta_rewritten_prefix_scans_the_whole_file(tmp_path):
+    transcript = tmp_path / "rewrite.jsonl"
+    _write_jsonl(transcript, [_assistant("msg-1", 100)])
+    first = server._extract_tail_meta(transcript)
+    assert first["lifetime_tokens"] == 100
+    cached = server._conv_meta_cache[str(transcript)]
+    cached["lifetime_tokens"] = 0
+    cached["total_input_tokens"] = 0
+    cached["usage_message_ids"] = []
+    # Longer than the original, but not an append: the opening bytes change.
+    replacement = _assistant("msg-9", 40)
+    replacement["timestamp"] = "2026-08-01T11:11:11Z"
+    replacement["message"]["content"][0]["text"] = "x" * 80
+    _write_jsonl(transcript, [replacement])
+    assert transcript.stat().st_size > first["cache_key"][1]
+
+    rescanned = server._extract_tail_meta(transcript)
+
+    assert rescanned["lifetime_tokens"] == 40
+
+
 def test_codex_tail_meta_uses_latest_cumulative_total(tmp_path):
     rollout = tmp_path / "rollout.jsonl"
     _write_jsonl(rollout, [
