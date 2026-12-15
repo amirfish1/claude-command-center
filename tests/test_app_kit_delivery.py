@@ -1,10 +1,21 @@
 """Fixed kit bytes can use either loader without a critical HTTP read."""
 import base64
+from pathlib import Path
 
 import pytest
 
 from ccc_server.app_embed import application_page
 from ccc_server.app_kit_delivery import MAX_BYTES, script_url
+
+
+def test_shipped_kit_fits_inline_delivery_budget():
+    static_dir = Path(__file__).resolve().parents[1] / "static"
+    url = script_url("", static_dir, "/static/app-kit.js")
+    source = (static_dir / "app-kit.js").read_bytes()
+    assert url.startswith("data:application/javascript;base64,"), (
+        f"The shipped app kit is {len(source)} bytes; inline delivery allows {MAX_BYTES}"
+    )
+    assert base64.b64decode(url.split(",", 1)[1]) == source
 
 
 @pytest.mark.parametrize("loader", [

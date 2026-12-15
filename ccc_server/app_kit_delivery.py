@@ -7,7 +7,8 @@ from html.parser import HTMLParser
 from .asset_versions import STATIC_ASSET_VERSIONS
 from .bounded_cache import ByteBudgetCache
 
-MAX_BYTES = 64 * 1024
+# Bound the base64 payload at 128 KiB while allowing the shipped kit to grow.
+MAX_BYTES = 96 * 1024
 _POLICIES = ByteBudgetCache(max_bytes=4 << 20, max_entries=16)
 
 
