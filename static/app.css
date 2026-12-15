@@ -37197,6 +37197,23 @@ body.mobile-home-measuring .mobile-home-quick { transition: none !important; }
   #convList.workers-view .workers-block-choice { min-height: 28px; }
 }
 
+/* Phone Workers: the ticket rows were their own scroller, so scrolling them
+   left the CI line, worker count and New session row pinned, and the list's
+   bottom-nav padding sat as an empty band under that scroller. One scroller
+   lets those headers (and the in-list window / queued / other-machines
+   chrome) leave with the scroll. The nav clearance stays the end padding of
+   #convList, so it only shows once the last ticket is in view. */
+@media (max-width: 1200px) and (pointer: coarse), (max-width: 700px) {
+  #convList.workers-view > .conv-archived-section,
+  #convList.workers-view .conv-workers-activity,
+  #convList.workers-view .conv-workers-activity .fq-recent-work,
+  #convList.workers-view .conv-workers-activity .fq-recent-rows {
+    flex: 0 0 auto;
+    max-height: none;
+    overflow: visible;
+  }
+}
+
 .local-ci-runner { white-space: nowrap; }
 .local-ci-inline-icons { display: inline-flex; gap: 3px; margin-inline-end: 4px; vertical-align: middle; }
 .local-ci-inline-icons svg { width: 13px; height: 13px; }

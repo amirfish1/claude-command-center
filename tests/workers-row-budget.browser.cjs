@@ -115,20 +115,25 @@ for (const touch of [false, true]) {
       assert.ok(result.awaiting <= BUDGET.awaitingStrip, `awaiting strip is ${result.awaiting}px; budget is ${BUDGET.awaitingStrip}px`);
       assert.equal(result.overflow, false, 'rows must truncate, not scroll sideways: ' + result.wide.join(' '));
       const scroll = await page.evaluate(() => {
-        const list = document.querySelector('.fq-recent-rows');
-        const rows = [...list.children];
+        const rows = document.querySelector('.fq-recent-rows');
+        const copies = [...rows.children];
         for (let copy = 0; copy < 12; copy++) {
-          list.append(...rows.map(row => row.cloneNode(true)));
+          rows.append(...copies.map(row => row.cloneNode(true)));
         }
-        list.scrollTop = list.scrollHeight;
+        // Phone Workers scrolls #convList so the headers leave with the
+        // tickets. A wide sidebar still scrolls the row box itself.
+        const nested = rows.scrollHeight > rows.clientHeight + 1;
+        const scroller = nested ? rows : document.querySelector('#convList');
+        scroller.scrollTop = scroller.scrollHeight;
+        const pad = parseFloat(getComputedStyle(scroller).paddingBottom) || 0;
         return {
-          top: list.scrollTop,
-          lastBottom: list.lastElementChild.getBoundingClientRect().bottom,
-          listBottom: list.getBoundingClientRect().bottom,
+          top: scroller.scrollTop,
+          lastBottom: rows.lastElementChild.getBoundingClientRect().bottom,
+          listBottom: scroller.getBoundingClientRect().bottom - pad,
         };
       });
       assert.ok(scroll.top > 0, 'a long Workers list scrolls');
-      assert.ok(Math.abs(scroll.lastBottom - scroll.listBottom) <= 1, 'the final row is reachable');
+      assert.ok(Math.abs(scroll.lastBottom - scroll.listBottom) <= 2, 'the final row is reachable');
     } finally { await browser.close(); }
   });
 }

@@ -279,8 +279,15 @@
   function render() {
     var list = $('convList');
     if (!list) return;
+    // Workers (and every tab that is not Coding) has no use for peer
+    // sessions. An offline peer used to keep the "Other machines" header
+    // on those tabs anyway, because only the row list was tab-gated.
+    if (!sidebarTabIsCoding()) {
+      if (sectionEl && sectionEl.parentNode) sectionEl.remove();
+      return;
+    }
     var peers = state.nodes.filter(function (n) { return !n.self; });
-    var rows = (peers.length && sidebarTabIsCoding()) ? visibleRows() : [];
+    var rows = peers.length ? visibleRows() : [];
     var offlineOnly = peers.filter(function (n) {
       return n.ok === false && !state.rows.some(function (r) { return r.node_id === n.node_id; });
     });
