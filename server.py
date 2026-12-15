@@ -17735,9 +17735,64 @@ def _archive_bound_assistant_text(text, head=700, tail=700):
     return text[:head] + "..." + text[-tail:]
 
 
+_archive_seeded_corpus = None
+
+
+def _install_corpus_snapshot(corpus):
+    """Use a dashboard-computed signature for the next corpus check.
+
+    The detached worker is a new process, so the in-memory TTL cache cannot
+    see the watches the dashboard already applied. Seeding the maps keeps the
+    one-file refresh from stating every transcript again.
+    """
+    global _archive_seeded_corpus
+    if not isinstance(corpus, dict) or not corpus.get("incremental"):
+        return False
+    sig = corpus.get("sig")
+    raw_files = corpus.get("files")
+    raw_extras = corpus.get("extras")
+    if not isinstance(sig, str) or not isinstance(raw_files, list) or not isinstance(raw_extras, dict):
+        return False
+    files = {}
+    for item in raw_files:
+        if (
+            not isinstance(item, (list, tuple)) or len(item) != 3
+            or not isinstance(item[0], str)
+            or not isinstance(item[1], (int, float)) or not isinstance(item[2], (int, float))
+        ):
+            return False
+        files[item[0]] = (int(item[1]), int(item[2]))
+    extras = {}
+    for key, value in raw_extras.items():
+        if not isinstance(key, str):
+            return False
+        if isinstance(value, str):
+            extras[key] = value
+        elif isinstance(value, (int, float)) and not isinstance(value, bool):
+            extras[key] = int(value)
+        else:
+            return False
+    _archive_seeded_corpus = (sig, files, extras)
+    return True
+
+
 def _archive_corpus_signature():
     """Corpus fingerprint, memoized for _ARCHIVE_SIG_TTL so concurrent per-key
     refreshes share one full-corpus walk instead of each re-scanning it."""
+    global _archive_seeded_corpus
+    seeded = _archive_seeded_corpus
+    if seeded is not None:
+        _archive_seeded_corpus = None
+        sig, files, extras = seeded
+        with _archive_sig_lock:
+            if _ARCHIVE_SIG_TTL > 0:
+                _archive_sig_cache["ts"] = time.time()
+                _archive_sig_cache["sig"] = sig
+            _ARCHIVE_STATMAP_BY_SIG.pop(sig, None)
+            _ARCHIVE_STATMAP_BY_SIG[sig] = (files, extras)
+            while len(_ARCHIVE_STATMAP_BY_SIG) > _ARCHIVE_STATMAP_MAX:
+                _ARCHIVE_STATMAP_BY_SIG.pop(next(iter(_ARCHIVE_STATMAP_BY_SIG)))
+        return sig
     if _ARCHIVE_SIG_TTL > 0:
         now = time.time()
         with _archive_sig_lock:
@@ -17978,6 +18033,62 @@ def _codex_rollout_day_dirs():
     ]
 
 
+def _scan_claude_project_dir(directory):
+    """Stat Claude transcripts directly in one project directory.
+
+    Subagent files live one level down at ``<session>/subagents/agent-*.jsonl``.
+    A missing subagent directory is the common case and costs one failed open.
+    """
+    files = {}
+    try:
+        with os.scandir(directory) as it:
+            for entry in it:
+                if entry.name.endswith(".jsonl"):
+                    try:
+                        st = entry.stat()
+                    except OSError:
+                        continue
+                    files[entry.path] = (st.st_mtime_ns, st.st_size)
+                elif entry.is_dir():
+                    try:
+                        with os.scandir(os.path.join(entry.path, "subagents")) as sit:
+                            for sub in sit:
+                                if not (sub.name.startswith("agent-") and sub.name.endswith(".jsonl")):
+                                    continue
+                                try:
+                                    st = sub.stat()
+                                except OSError:
+                                    continue
+                                files[sub.path] = (st.st_mtime_ns, st.st_size)
+                    except OSError:
+                        continue
+    except OSError:
+        return files
+    return files
+
+
+def _archive_claude_transcript_files(projects_root=None):
+    """(mtime_ns, size) for every Claude transcript the archive signature covers."""
+    root = Path(projects_root) if projects_root is not None else Path.home() / ".claude" / "projects"
+    files = {}
+    for directory in _archive_canonical_project_dirs(root):
+        files.update(_scan_claude_project_dir(directory))
+    return files
+
+
+def _archive_signature_digest(files, extras):
+    """Same sha1 the corpus signature has always published from these maps."""
+    parts = [f"{path}|{mtime}|{size}" for path, (mtime, size) in files.items()]
+    parts.extend(f"{extra}|{mtime}" for extra, mtime in extras.items())
+    parts.sort()
+    digest = hashlib.sha1()
+    for part in parts:
+        digest.update(part.encode("utf-8", "replace"))
+        digest.update(b"\n")
+    digest.update(str(len(parts)).encode())
+    return digest.hexdigest()
+
+
 def _archive_corpus_signature_parts():
     """Cheap stat-only fingerprint of the conversation corpus on disk.
 
@@ -18001,47 +18112,14 @@ def _archive_corpus_signature_parts():
     _rehydrate_archive_cached_rows and coalesced by the serve cache, so it does
     not need to gate the transcript-parse cache.
     """
-    parts = []
-    files = {}
+    files = _archive_claude_transcript_files()
+    extras_map = _archive_corpus_extras()
+    return _archive_signature_digest(files, extras_map), files, extras_map
+
+
+def _archive_corpus_extras():
+    """Dir-level mtimes for engine stores. Stat only — no transcript walk."""
     extras_map = {}
-    projects_root = Path.home() / ".claude" / "projects"
-    for directory in _archive_canonical_project_dirs(projects_root):
-        try:
-            with os.scandir(directory) as it:
-                for e in it:
-                    if e.name.endswith(".jsonl"):
-                        try:
-                            st = e.stat()
-                        except OSError:
-                            continue
-                        parts.append(f"{e.path}|{st.st_mtime_ns}|{st.st_size}")
-                        files[e.path] = (st.st_mtime_ns, st.st_size)
-                    elif e.is_dir():
-                        # Task-tool subagent transcripts at
-                        # <sid>/subagents/agent-*.jsonl — file granularity
-                        # like the parents, so a new/changed/removed
-                        # subagent invalidates the snapshot (and lands in
-                        # the incremental delta's changed/removed lists).
-                        # One scandir per session dir; sessions with no
-                        # subagents raise FileNotFoundError at syscall cost.
-                        try:
-                            with os.scandir(os.path.join(e.path, "subagents")) as sit:
-                                for se in sit:
-                                    if not (
-                                        se.name.startswith("agent-")
-                                        and se.name.endswith(".jsonl")
-                                    ):
-                                        continue
-                                    try:
-                                        st = se.stat()
-                                    except OSError:
-                                        continue
-                                    parts.append(f"{se.path}|{st.st_mtime_ns}|{st.st_size}")
-                                    files[se.path] = (st.st_mtime_ns, st.st_size)
-                        except OSError:
-                            continue
-        except OSError:
-            continue
     # Fold in dir-level mtimes of sibling engine transcript stores so adds /
     # removes / renames there also bust the cache. stat() only — cheap. These
     # are transcript corpora (not live state), so they are safe to gate on.
@@ -18098,10 +18176,8 @@ def _archive_corpus_signature_parts():
             mt = os.stat(extra).st_mtime_ns
         except OSError:
             continue
-        parts.append(f"{extra}|{mt}")
         extras_map[str(extra)] = mt
     capture_signature = _codex_capture_corpus_signature()
-    parts.append(f"ccc-codex-captures|{capture_signature}")
     extras_map["ccc-codex-captures"] = capture_signature
     # VS Code Copilot Chat stores: one chatSessions dir per workspace plus
     # each app's empty-window store. Dir mtimes flip on session add/remove,
@@ -18111,15 +18187,163 @@ def _archive_corpus_signature_parts():
             mt = os.stat(chat_dir).st_mtime_ns
         except OSError:
             continue
-        parts.append(f"{chat_dir}|{mt}")
         extras_map[str(chat_dir)] = mt
-    parts.sort()
-    h = hashlib.sha1()
-    for p in parts:
-        h.update(p.encode("utf-8", "replace"))
-        h.update(b"\n")
-    h.update(str(len(parts)).encode())
-    return h.hexdigest(), files, extras_map
+    return extras_map
+
+
+_archive_corpus_watch = None
+_archive_snapshot_lock = threading.Lock()
+# Set when inotify cannot arm. Later refreshes then keep the worker walk
+# instead of paying a second full scan on the dashboard build lock.
+_archive_corpus_watch_unavailable = False
+
+
+def _archive_corpus_unwatched():
+    return {"sig": "", "files": [], "extras": {}, "incremental": False}
+
+
+def _get_archive_corpus_watch():
+    global _archive_corpus_watch
+    if _archive_corpus_watch is None:
+        from ccc_server.archive_corpus_watch import ArchiveCorpusWatch
+        _archive_corpus_watch = ArchiveCorpusWatch()
+    return _archive_corpus_watch
+
+
+def _archive_watch_directories(files, projects_root):
+    """Project dirs plus session and subagent dirs that hold watched files."""
+    directories = {str(projects_root)}
+    for path in files:
+        parent = os.path.dirname(path)
+        directories.add(parent)
+        if os.path.basename(parent) == "subagents":
+            directories.add(os.path.dirname(parent))
+    return directories
+
+
+def _apply_claude_transcript_delta(files, dirty, rescan, projects_root):
+    """Stat only the transcripts the watch reported, plus new directories."""
+    files = dict(files)
+    root = os.fspath(projects_root)
+    covered = set()
+    for directory in rescan:
+        directory = os.fspath(directory)
+        if directory == root:
+            continue
+        covered.add(directory)
+        prefix = directory + os.sep
+        for path in list(files):
+            if path == directory or path.startswith(prefix):
+                files.pop(path, None)
+        if not os.path.isdir(directory) or os.path.islink(directory):
+            continue
+        project = Path(directory)
+        if _is_scratch_project_dir(project):
+            continue
+        # A session directory uses the same one-level scan as a project.
+        # Scanning a subagents directory itself must not admit other JSONL.
+        scanned = _scan_claude_project_dir(project)
+        if os.path.basename(directory) == "subagents":
+            scanned = {
+                path: values for path, values in scanned.items()
+                if os.path.basename(path).startswith("agent-")
+            }
+        files.update(scanned)
+    for path in dirty:
+        parent = os.path.dirname(path)
+        if parent in covered or any(parent.startswith(item + os.sep) for item in covered):
+            continue
+        name = os.path.basename(path)
+        if not name.endswith(".jsonl"):
+            continue
+        if os.path.basename(parent) == "subagents" and not name.startswith("agent-"):
+            continue
+        try:
+            st = os.stat(path)
+        except OSError:
+            files.pop(path, None)
+        else:
+            files[path] = (st.st_mtime_ns, st.st_size)
+    return files
+
+
+def _archive_corpus_publish(files, extras, incremental):
+    return {
+        "sig": _archive_signature_digest(files, extras),
+        "files": [[path, mtime, size] for path, (mtime, size) in files.items()],
+        "extras": extras,
+        "incremental": incremental,
+    }
+
+
+def _archive_corpus_snapshot():
+    """Signature for one detached refresh.
+
+    incremental is false when this call walked the corpus, or when inotify
+    is down. The worker then walks again and the registered check still times
+    that cost. After the dashboard watch is armed, a one-file refresh only
+    stats the changed path.
+    """
+    global _archive_corpus_watch_unavailable
+    with _archive_snapshot_lock:
+        if _archive_corpus_watch_unavailable:
+            return _archive_corpus_unwatched()
+        watch = _get_archive_corpus_watch()
+        projects_root = Path.home() / ".claude" / "projects"
+        if not watch.armed():
+            if not watch.ensure_dirs([*_archive_canonical_project_dirs(projects_root), projects_root]):
+                watch.reset()
+                _archive_corpus_watch_unavailable = True
+                return _archive_corpus_unwatched()
+            files = _archive_claude_transcript_files(projects_root)
+            if not watch.ensure_dirs(_archive_watch_directories(files, projects_root)):
+                watch.reset()
+                _archive_corpus_watch_unavailable = True
+                return _archive_corpus_unwatched()
+            overflow, dirty, rescan = watch.consume()
+            if overflow:
+                files = _archive_claude_transcript_files(projects_root)
+            else:
+                files = _apply_claude_transcript_delta(files, dirty, rescan, projects_root)
+            watch.adopt(files)
+            incremental = False
+        else:
+            overflow, dirty, rescan = watch.consume()
+            if overflow:
+                watch.reset()
+                return _archive_corpus_snapshot_unlocked(watch, projects_root)
+            files = _apply_claude_transcript_delta(watch.files, dirty, rescan, projects_root)
+            if not watch.ensure_dirs(_archive_watch_directories(files, projects_root)):
+                watch.reset()
+                return _archive_corpus_snapshot_unlocked(watch, projects_root)
+            watch.adopt(files)
+            incremental = True
+        return _archive_corpus_publish(files, _archive_corpus_extras(), incremental)
+
+
+def _archive_corpus_snapshot_unlocked(watch, projects_root):
+    """One full walk after the watch overflows. Caller holds the snapshot lock."""
+    global _archive_corpus_watch_unavailable
+    if not watch.ensure_dirs([*_archive_canonical_project_dirs(projects_root), projects_root]):
+        watch.reset()
+        _archive_corpus_watch_unavailable = True
+        return _archive_corpus_unwatched()
+    files = _archive_claude_transcript_files(projects_root)
+    if not watch.ensure_dirs(_archive_watch_directories(files, projects_root)):
+        watch.reset()
+        _archive_corpus_watch_unavailable = True
+        return _archive_corpus_unwatched()
+    watch.consume()
+    watch.adopt(files)
+    return _archive_corpus_publish(files, _archive_corpus_extras(), False)
+
+
+def _prime_archive_corpus_watch():
+    """Arm the transcript watch off the one-file refresh path."""
+    try:
+        _archive_corpus_snapshot()
+    except Exception as exc:
+        print(f"  [archive-cache] corpus watch prime failed: {exc}")
 
 
 # Short-TTL coalescing cache for the fully-rehydrated ?all=1 payload. The
@@ -23892,6 +24116,9 @@ def _archive_refresh_worker_main(encoded_options, output_path):
             if isinstance(inputs, dict):
                 basis = set(inputs["rows"])
                 holder_sample = inputs.get("codex_holders")
+                # Before the compute timer. A full walk stays inside the
+                # worker; only a watch-maintained snapshot is seeded.
+                _install_corpus_snapshot(inputs.get("corpus"))
                 if "hot_reuse" in inputs and _ARCHIVE_SERVE_TTL <= 0:
                     reuse = _ArchiveHotReuse(inputs["hot_reuse"], basis)
             else:
@@ -24186,10 +24413,17 @@ def _archive_compute_rows_detached(key, cache_options, serve_generation):
         _rphase["basis_proofs"] = len((hot_reuse or {}).get("rows", {}))
         basis_fd = os.open(basis_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         from ccc_server.codex import _codex_archive_holder_sample
+        payload = {"rows": list(basis), "codex_holders": _codex_archive_holder_sample(),
+                   "hot_reuse": hot_reuse}
+        try:
+            corpus = _archive_corpus_snapshot()
+        except Exception as exc:
+            print(f"  [archive-cache] corpus snapshot unavailable: {exc}", file=sys.stderr)
+            corpus = None
+        if isinstance(corpus, dict) and corpus.get("incremental") is True:
+            payload["corpus"] = corpus
         with os.fdopen(basis_fd, "w", encoding="ascii") as handle:
-            json.dump({"rows": list(basis), "codex_holders": _codex_archive_holder_sample(),
-                       "hot_reuse": hot_reuse},
-                      handle, separators=(",", ":"))
+            json.dump(payload, handle, separators=(",", ":"))
         completed = subprocess.run(
             command,
             cwd=str(CCC_ROOT),
@@ -24898,14 +25132,24 @@ def _rehydrate_archive_hot_rows(rows, *, inputs=None, checkpoint=None):
                 )
             row["pinned"] = sid in inputs.pinned_rank
             row["pin_rank"] = inputs.pinned_rank.get(sid)
-            spawn_parent_id = str(
-                (inputs.spawn_registry_by_sid.get(sid) or {}).get("parent_session_id") or ""
-            ).strip()
+            registry_entry = inputs.spawn_registry_by_sid.get(sid) or {}
+            # Native Codex thread rows already store both lineage fields from
+            # the rollout's first prompt. Re-reading every hot thread head
+            # was most of a one-file refresh once the signature walk was paid
+            # (CCC-897). A real CCC spawn is not marked codex_thread_registry,
+            # so an empty stored parent still recovers a legacy return address.
+            codex_thread = bool(registry_entry.get("codex_thread_registry"))
+            spawn_parent_id = str(registry_entry.get("parent_session_id") or "").strip()
             if not spawn_parent_id:
                 spawn_parent_id = _parent_session_id_from_return_address_text(
                     row.get("first_message")
                 )
-            if not spawn_parent_id and sid in inputs.spawn_registry_by_sid and row.get("jsonl_path"):
+            if (
+                not spawn_parent_id
+                and sid in inputs.spawn_registry_by_sid
+                and row.get("jsonl_path")
+                and not (codex_thread and "parent_session_id" in row)
+            ):
                 spawn_parent_id = _parent_session_id_from_transcript_return_address(
                     row.get("jsonl_path")
                 )
@@ -24930,8 +25174,9 @@ def _rehydrate_archive_hot_rows(rows, *, inputs=None, checkpoint=None):
             )
             if (
                 not continued_from
-                and (sid in inputs.spawn_registry_by_sid or (row.get("engine") == "codex" and spawn_parent_id))
                 and row.get("jsonl_path")
+                and not (codex_thread and "continued_from_session_id" in row)
+                and (sid in inputs.spawn_registry_by_sid or (row.get("engine") == "codex" and spawn_parent_id))
             ):
                 continued_from = _continued_from_session_id_from_transcript(
                     row.get("jsonl_path")
@@ -55714,6 +55959,12 @@ def main():
         _load_saved_live_activity()
         _install_gc_pause_diag()
         _start_gc_freeze_thread()
+        if os.environ.get("CCC_WORKER_PROCESS") != "1" and not test_isolation_active():
+            threading.Thread(
+                target=_prime_archive_corpus_watch,
+                name="ccc-archive-corpus-watch",
+                daemon=True,
+            ).start()
         # Before-readings for detail.cgroup on gc_pause/list_server (CCC-713).
         _cgroup_pressure.start_sampler()
     # CCC-142: the ACP registry load (counts every ACP transcript's lines,
