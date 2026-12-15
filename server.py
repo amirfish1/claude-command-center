@@ -12204,22 +12204,27 @@ def _acp_attached_session_ids():
     return sids
 
 
-def _discover_live_session_ids():
+def _discover_live_session_ids(*, include_foreign_engines=True):
     """Session ids that may have live-work indicators right now.
 
     Cheap set union: Claude registry, engine CLI resume args, and any
     sidecar marker files on disk. Used by /api/sessions/live-activity so the
     sidebar can refresh WIP chips without re-scanning every JSONL.
+
+    Claude-only incremental archive parses pass include_foreign_engines=False.
+    A changed Claude transcript is not a Codex, Gemini, Cursor, or Grok
+    process, and that scan is a fresh `ps -A` in every one-shot refresh worker.
     """
     sids = set()
     try:
         sids.update(_load_session_registry().keys())
     except Exception:
         pass
-    try:
-        sids.update(_live_engine_session_ids())
-    except Exception:
-        pass
+    if include_foreign_engines:
+        try:
+            sids.update(_live_engine_session_ids())
+        except Exception:
+            pass
     try:
         sids.update(_hermes_active_session_ids())
     except Exception:
@@ -16340,14 +16345,14 @@ def find_all_conversations(
         session_overrides = {}
 
     # Liveness gate, built once. The cheap "could be live right now" set —
-    # Claude registry (one cached `ps`), engine resume-arg scan, sidecar marker
-    # files — instead of running _archive_session_is_live (which scans every
-    # Gemini/Codex file to classify the engine) for all ~1000 archive rows.
-    # Below, only sessions in this set or written within _LIVE_MTIME_WINDOW get
-    # the precise probe; the vast majority of rows are old and untouched and
-    # resolve to not-live for free. This is the dominant cost of the build.
+    # Claude registry, sidecar marker files, and (on a full scan) other
+    # engines' process lists — instead of running _archive_session_is_live
+    # for all ~1000 archive rows. Below, only sessions in this set or written
+    # within _LIVE_MTIME_WINDOW get the precise probe; the vast majority of
+    # rows are old and untouched and resolve to not-live for free.
     try:
-        live_candidates = _discover_live_session_ids()
+        live_candidates = _discover_live_session_ids(
+            include_foreign_engines=only_jsonl_paths is None)
     except Exception:
         live_candidates = set()
 

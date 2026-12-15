@@ -30,7 +30,6 @@ from .sqlite_batch import fetch_rows as _sqlite_fetch_rows
 HOT_SECONDS = 7 * 86400
 _SIGNATURE_MAP_COMPRESS_MIN_BYTES = 64 << 10
 _SIGNATURE_MAP_MAX_BYTES = 64 << 20
-_POINT_WAL_CHECKPOINT_BYTES = 32 << 20
 _HISTORY_INVENTORY_PROBE_ROWS = 1024
 _HISTORY_INVENTORY_MIN_STALL = 0.008
 _HISTORY_BODY_BATCH_MAX_ROWS = 512
@@ -147,7 +146,7 @@ def database_path(cache_file):
     return Path(cache_file).with_suffix('.sqlite3')
 
 
-def _connect(cache_file, *, write=False, shared_reader=False):
+def _connect(cache_file, *, write=False, shared_reader=False, wal_autocheckpoint=None):
     target = database_path(cache_file)
     if write:
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -155,6 +154,12 @@ def _connect(cache_file, *, write=False, shared_reader=False):
         os.close(fd)
         os.chmod(target, 0o600)
         con = sqlite3.connect(target, timeout=0.5)
+        # Apply this before journal_mode or schema work. Those statements
+        # commit, and a commit past the default 1000-page threshold copies
+        # the whole existing WAL. A held reader then keeps the WAL in place,
+        # so every later one-file publish pays that copy again.
+        if wal_autocheckpoint is not None:
+            con.execute(f'PRAGMA wal_autocheckpoint={int(wal_autocheckpoint)}')
         con.execute('PRAGMA journal_mode=WAL')
         con.executescript('''
             CREATE TABLE IF NOT EXISTS variants (
@@ -291,16 +296,8 @@ def save(cache_file, snapshot, *, complete=False, sidebar_key=None, sidebar_page
         raise ValueError("point updates require a complete base generation")
     changed = 0
     changed_sessions = set()
-    con = _connect(cache_file, write=True)
+    con = _connect(cache_file, write=True, wal_autocheckpoint=0 if point_update else None)
     try:
-        if point_update:
-            # Batch checkpoint work across small publications. A point write
-            # can otherwise pay for megabytes left in the WAL by a prior
-            # generation. The connection retains SQLite's durability mode.
-            page_size, = con.execute('PRAGMA page_size').fetchone()
-            default_pages, = con.execute('PRAGMA wal_autocheckpoint').fetchone()
-            checkpoint_pages = max(default_pages, _POINT_WAL_CHECKPOINT_BYTES // page_size)
-            con.execute(f'PRAGMA wal_autocheckpoint={checkpoint_pages}')
         from ccc_server import archive_preview, archive_sidebar_pages
         if sidebar_key is not None:
             archive_preview.setup(con)

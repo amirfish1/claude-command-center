@@ -3841,7 +3841,7 @@ def test_archive_point_refresh_only_repacks_changed_preview_pages(tmp_path, monk
         assert list(archive_preview._ordered_rows(con, key)) == expected
 
 
-def test_archive_point_update_batches_wal_checkpoint(tmp_path):
+def test_archive_point_update_skips_wal_checkpoint(tmp_path, monkeypatch):
     from contextlib import closing
 
     from ccc_server import archive_store
@@ -3870,19 +3870,80 @@ def test_archive_point_update_batches_wal_checkpoint(tmp_path):
             writer.execute("INSERT INTO checkpoint_probe VALUES (zeroblob(?))", (5 << 20,))
         before = database.stat().st_size
 
+        checkpoints = []
+        connect = archive_store._connect
+
+        def traced(*args, **kwargs):
+            checkpoints.append(kwargs.get("wal_autocheckpoint"))
+            return connect(*args, **kwargs)
+
+        monkeypatch.setattr(archive_store, "_connect", traced)
         replacement = dict(original, mtime=2)
         assert archive_store.save(
             cache, snapshot(2, replacement), complete=True,
             base_entry={"cached_at": 1}, point_update=True,
         )
+        assert checkpoints == [0]
         assert database.stat().st_size == before
         entry = archive_store.load(cache, key=key)["entries"][key]
         assert entry["cached_at"] == 2
         assert entry["conversations"] == [replacement]
 
         # General publications still use SQLite's ordinary threshold.
+        monkeypatch.setattr(archive_store, "_connect", connect)
         archive_store.save(cache, snapshot(3, dict(original, mtime=3)), complete=True)
         assert database.stat().st_size >= before + (5 << 20)
+
+
+def test_incremental_live_candidates_skip_foreign_engine_process_scan(monkeypatch):
+    calls = []
+    monkeypatch.setattr(server, "_load_session_registry", lambda: {})
+    monkeypatch.setattr(server, "_hermes_active_session_ids", lambda: set())
+    monkeypatch.setattr(server, "_acp_attached_session_ids", lambda: set())
+    monkeypatch.setattr(
+        "ccc_server.antigravity_stream.acp_session_ids", lambda: set(),
+    )
+    monkeypatch.setattr(
+        server, "_live_engine_session_ids",
+        lambda: calls.append("ps") or {"codex-sid"},
+    )
+
+    skipped = server._discover_live_session_ids(include_foreign_engines=False)
+    assert calls == []
+    assert "codex-sid" not in skipped
+
+    included = server._discover_live_session_ids()
+    assert calls == ["ps"]
+    assert "codex-sid" in included
+
+
+def test_one_file_archive_parse_skips_foreign_engine_process_scan(monkeypatch, tmp_path):
+    seen = []
+
+    def discover(*, include_foreign_engines=True):
+        seen.append(include_foreign_engines)
+        return set()
+
+    monkeypatch.setattr(server, "_discover_live_session_ids", discover)
+    monkeypatch.setattr(server, "_load_recent_repos", lambda: [])
+    monkeypatch.setattr(server, "_load_custom_repos", lambda: [])
+    monkeypatch.setattr(server, "_load_session_name_overrides", lambda: {})
+    monkeypatch.setattr(server, "_load_conversation_lifecycle_sets", lambda: (set(), set()))
+    monkeypatch.setattr(server, "_load_pinned_conversations", lambda: [])
+    monkeypatch.setattr(server, "_load_repo_pins", lambda: {})
+    monkeypatch.setattr(server, "_spawn_registry_entries_by_session", lambda **_kwargs: {})
+    monkeypatch.setattr(server, "_load_spawn_markers", lambda *_args, **_kwargs: {})
+    monkeypatch.setattr(server, "_load_session_overrides", lambda: {})
+    path = tmp_path / "one.jsonl"
+    path.write_text('{"type":"user","message":{"content":"hi"}}\n', encoding="utf-8")
+
+    server.find_all_conversations(
+        only_jsonl_paths=[str(path)],
+        resolve_pr_states=False,
+        resolve_effective=False,
+        resolve_worktree_dirty=False,
+    )
+    assert seen == [False]
 
 
 def test_archive_signature_dedupes_symlinked_project_dirs(big_projects, tmp_path):
