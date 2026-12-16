@@ -1494,8 +1494,9 @@ def _backfill_unchanged_tail_cursors(min_bytes=1_000_000):
     The archive worker only reparses a file after it changes. A large session
     cached before cursors existed otherwise pays a full reread on its first
     append. Unchanged files can record the cursor from the size already
-    reflected in their totals. Runs once per worker process, before the
-    measured refresh.
+    reflected in their totals. Runs once per cache schema, before the
+    measured refresh: the parser stamps every later row, and the scan reads
+    the whole metadata cache, so a marker file keeps later workers out of it.
     """
     global _tail_resume_backfill_done
     if _tail_resume_backfill_done:
@@ -1504,6 +1505,12 @@ def _backfill_unchanged_tail_cursors(min_bytes=1_000_000):
     cache = _core._conv_meta_cache
     if not isinstance(cache, _DetachedConvMetaCache):
         return 0
+    marker = _core._CONV_META_CACHE_FILE.with_suffix(".tail-cursors")
+    try:
+        if marker.read_text() == str(_CONV_META_SCHEMA_VERSION):
+            return 0
+    except (OSError, ValueError):
+        pass
     try:
         rows = list(cache.connection.execute(
             """
@@ -1542,6 +1549,12 @@ def _backfill_unchanged_tail_cursors(min_bytes=1_000_000):
         stamped += 1
     if stamped:
         _save_conv_meta_cache()
+    # A failed save leaves the cache dirty; scan again next time.
+    if not _core._conv_meta_cache_dirty:
+        try:
+            marker.write_text(str(_CONV_META_SCHEMA_VERSION))
+        except OSError:
+            pass
     return stamped
 
 

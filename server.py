@@ -24159,6 +24159,8 @@ def _archive_refresh_worker_main(encoded_options, output_path):
             )
         }
         key = _archive_response_cache_key(**cache_options)
+        from ccc_server import wait_probe
+        _waits0 = wait_probe.snapshot()
         _wt0 = time.perf_counter()
         _cpu0 = time.thread_time()
         scores_file = _ARCHIVE_RESPONSE_CACHE_FILE.with_name("archive-question-scores.json")
@@ -24186,6 +24188,8 @@ def _archive_refresh_worker_main(encoded_options, output_path):
             phases["hot_reused"] = sum(isinstance(row, _ArchiveReusedRow) for row in rows)
         phases["compute_ms"] = round((time.perf_counter() - _wt0) * 1000.0, 1)
         phases["compute_thread_cpu_ms"] = round((time.thread_time() - _cpu0) * 1000.0, 1)
+        # A compute far above its CPU time is waiting: record on what.
+        phases["waits"] = wait_probe.since(_waits0)
         result = {
             "ok": True,
             "key": key,
