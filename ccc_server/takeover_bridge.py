@@ -246,7 +246,7 @@ def publish_candidates(*, enabled=True):
         members = ticket.get("sessions") or []
         leads = [sid for sid in members if (data["sessions"].get(sid) or {}).get("kind") != "child"
                  and (data["sessions"].get(sid) or {}).get("ref") == ref
-                 and not (data["sessions"].get(sid) or {}).get("explicitly_archived")]
+                 and not tickets.session_explicitly_archived(data, sid)]
         if not leads:
             continue
         sid = leads[-1]

@@ -17,7 +17,8 @@ State lives in ``~/.claude/command-center/idea-tickets.json``::
     {"schema": 2, "sessions": {root_sid: {"ref", "at"} | {"skip": reason}},
      "session_state": {sid: {"at", ...}},
      "tickets":  {ref: {"queue", "closed": bool}},
-     "pending":  {sid: {"at"}}}
+     "pending":  {sid: {"at"}},
+     "archived_before_ticket": {sid: true}}
 
 Schema one remains readable until an explicit migration, after all graph
 writers have adopted the new schema. Migration is never a dashboard boot effect.
@@ -341,6 +342,11 @@ def ticket_for_session(sid):
     }
 
 
+def session_explicitly_archived(data, sid):
+    return bool((data["sessions"].get(sid) or {}).get("explicitly_archived")
+                or (data.get("archived_before_ticket") or {}).get(sid))
+
+
 def idea_ticket_rows_map(*, data=None, moved_since=None):
     """Project ticket rows, optionally limited to moves on or after a cutoff."""
     if not _enabled():
@@ -359,7 +365,7 @@ def idea_ticket_rows_map(*, data=None, moved_since=None):
             "queue": ticket.get("queue") or "",
             "sessions": len(ticket.get("sessions") or []),
             "closed": bool(ticket.get("closed")),
-            "explicitly_archived": bool(entry.get("explicitly_archived")),
+            "explicitly_archived": session_explicitly_archived(data, sid),
             "moved_at": entry.get("moved_at", 0),
             # A review applies only to this session's existing transcript.
             # The UI invalidates it when newer activity arrives.
@@ -377,7 +383,8 @@ def idea_ticket_rows_map(*, data=None, moved_since=None):
         for sid in (data.get("pending") or {}):
             if sid not in out:
                 out[sid] = {"ref": "", "queue": "IDEAS", "sessions": 1,
-                            "closed": False, "pending": True}
+                            "closed": False, "pending": True,
+                            "explicitly_archived": session_explicitly_archived(data, sid)}
     return out
 
 
@@ -1078,19 +1085,21 @@ def note_explicit_archive(session_ids, archived):
     """Keep the owner's put-away action separate from automatic completion."""
     if not _enabled():
         return
-    # Most sessions have no ticket; skip the full-state rewrite for them.
-    try:
-        known = load_state().get("sessions") or {}
-        if not any(isinstance(known.get(sid), dict) and known[sid].get("ref")
-                   for sid in session_ids):
-            return
-    except Exception:
-        pass
+
     def record(data):
+        # Filing and graph inheritance can both happen after the archive.
+        # Keep the marker outside the ticket entry until there is a ticket.
+        before_ticket = data.setdefault("archived_before_ticket", {})
         for sid in session_ids:
-            entry = data["sessions"].get(sid)
-            if isinstance(entry, dict) and entry.get("ref"):
+            entry = data["sessions"].get(sid) or {}
+            if entry.get("ref"):
                 entry["explicitly_archived"] = bool(archived)
+                before_ticket.pop(sid, None)
+            elif archived:
+                before_ticket[sid] = True
+            else:
+                before_ticket.pop(sid, None)
+
     _mutate(record)
 
 

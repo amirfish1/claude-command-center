@@ -137,6 +137,27 @@ class IdeaTicketsTest(unittest.TestCase):
         it.note_explicit_archive(["s1"], False)
         self.assertFalse(it.idea_ticket_rows_map()["s1"]["explicitly_archived"])
 
+    def test_manual_archive_survives_ticket_filing(self):
+        self._ui_session("s1")
+        it.note_explicit_archive(["s1"], True)
+        self.assertTrue(it.idea_ticket_rows_map()["s1"]["explicitly_archived"])
+        ref = it.attach_or_file("s1", classify_fn=lambda text: "idea")["ref"]
+
+        row = it.idea_ticket_rows_map()["s1"]
+        self.assertEqual(row["ref"], ref)
+        self.assertTrue(row["explicitly_archived"])
+        self.assertFalse(row["closed"])
+
+        it.note_explicit_archive(["s1"], False)
+        self.assertFalse(it.idea_ticket_rows_map()["s1"]["explicitly_archived"])
+
+    def test_restore_before_filing_clears_manual_archive(self):
+        self._ui_session("s1")
+        it.note_explicit_archive(["s1"], True)
+        it.note_explicit_archive(["s1"], False)
+        it.attach_or_file("s1", classify_fn=lambda text: "idea")
+        self.assertFalse(it.idea_ticket_rows_map()["s1"]["explicitly_archived"])
+
     def test_owner_input_reopens_closed_ticket_without_archive_flag(self):
         self._ui_session("s1")
         it.attach_or_file("s1", classify_fn=lambda text: "idea")
