@@ -30,6 +30,14 @@ class HealthRowsTest(unittest.TestCase):
         self.assertIn("CCC", names)
         self.assertNotIn("OLD", names)
 
+    def test_queue_group_reaches_health_rows(self):
+        cfg = dict(CFG, CCC=dict(CFG["CCC"], queue_group="Ops"))
+        with mock.patch.object(server, "_wt_read_config", return_value=cfg):
+            rows = qe.compute_queues_health(
+                health=[{"project": "CCC", "depth": 1}],
+                wt_workers=[], items=[])
+        self.assertEqual(rows[0]["group"], "Ops")
+
 
 class ConfigOptionsTest(unittest.TestCase):
     def test_config_options_skips_archived(self):

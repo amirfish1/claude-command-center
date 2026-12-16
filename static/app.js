@@ -34463,6 +34463,8 @@
         githubLinked: String((q && q.backend) || '') === 'github' || !!(q && q.github_repo) || ghByQ.has(name),
         githubRepo: String((q && q.github_repo) || ''),
         autoDrainOn: !!(q && q.auto_drain),
+        group: String((q && q.group) || '').trim(),
+        stuck: !!(q && (q.stuck || q.staffing_alarm)),
       });
     }
     return out;
@@ -34505,11 +34507,67 @@
     // One entry per queue, newest recorded activity first. Keep sub-queues
     // flat so an older parent cannot pull a recently touched child downward.
     const allSorted = all.sort(_uxqPickerActDesc);
+    const allRow = _uxqPickerAllRow(rollup);
+    // WatchTower queue groups are opt-in metadata. When none are configured
+    // (including older WatchTower installs), preserve the original single
+    // latest-touched list exactly.
+    if (!allSorted.some(q => q.group)) {
+      const groups = [{
+        label: 'LATEST TOUCHED', tint: '#6e7681', count: allSorted.length,
+        rows: [allRow].concat(
+          allSorted.map(q => _uxqPickerQueueRow(q, { flat: true, allItems: items }))),
+      }];
+      _uxqPicker.flat = groups.reduce((acc, g) => acc.concat(g.rows), []);
+      return groups;
+    }
+    const buckets = new Map();
+    allSorted.forEach(q => {
+      const label = q.group || 'Ungrouped';
+      if (!buckets.has(label)) buckets.set(label, []);
+      buckets.get(label).push(q);
+    });
+    const semantic = Array.from(buckets.entries()).map(([label, rows]) => {
+      const open = rows.reduce((n, q) => n + (q.openCount || 0), 0);
+      const needs = rows.reduce((n, q) => n + (q.needsInputCount || 0), 0);
+      const live = rows.reduce((n, q) => n + (q.hasRunningAgent ? 1 : 0), 0);
+      const stuck = rows.some(q => q.stuck);
+      const expanded = _uxqPickerGroupExpanded(label, rows);
+      const activeRows = [];
+      const clearRows = [];
+      rows.forEach(q => {
+        const clear = !q.openCount && !q.needsInputCount && !q.hasRunningAgent && !q.stuck;
+        (clear ? clearRows : activeRows).push(q);
+      });
+      // A group consisting only of clear queues should show them when the
+      // user deliberately expands it. Mixed groups default their clear
+      // inventory into one compact bin row, mirroring WatchTower's dashboard.
+      const clearExpanded = _uxqPickerClearExpanded(label, activeRows.length === 0);
+      let visibleRows = [];
+      if (expanded) {
+        visibleRows = activeRows.map(q => _uxqPickerQueueRow(q, { flat: true, allItems: items }));
+        if (clearRows.length) {
+          if (clearExpanded) {
+            visibleRows = visibleRows.concat(
+              clearRows.map(q => _uxqPickerQueueRow(q, { flat: true, allItems: items })));
+          }
+          visibleRows.push(_uxqPickerClearRow(label, clearRows, clearExpanded));
+        }
+      }
+      return {
+        label, tint: '#6e7681', count: rows.length,
+        open, needs, live, stuck, collapsible: true, expanded,
+        rows: visibleRows,
+      };
+    });
+    const urgency = g => (g.needs ? 4 : 0) + (g.stuck ? 2 : 0) + (g.live ? 1 : 0);
+    semantic.sort((a, b) => (urgency(b) - urgency(a))
+      || ((b.open > 0) - (a.open > 0))
+      || (b.open - a.open)
+      || a.label.localeCompare(b.label));
     const groups = [{
-      label: 'LATEST TOUCHED', tint: '#6e7681', count: allSorted.length,
-      rows: [_uxqPickerAllRow(rollup)].concat(
-        allSorted.map(q => _uxqPickerQueueRow(q, { flat: true, allItems: items }))),
-    }];
+      label: '', tint: '#6e7681', count: 0, headerless: true, expanded: true,
+      rows: [allRow],
+    }].concat(semantic);
     _uxqPicker.flat = groups.reduce((acc, g) => acc.concat(g.rows), []);
     return groups;
   }
@@ -34546,6 +34604,85 @@
     };
     // Smaller age is newer. Unknown ages go last; names break equal-age ties.
     return (age(a) - age(b)) || a.name.localeCompare(b.name);
+  }
+  function _uxqPickerGroupOverrides() {
+    if (_uxqPicker.groupOverrides) return _uxqPicker.groupOverrides;
+    let stored = {};
+    try {
+      const parsed = JSON.parse((typeof localStorage !== 'undefined'
+        && localStorage.getItem('ccc-queue-picker-group-expanded')) || '{}');
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) stored = parsed;
+    } catch (_) {}
+    _uxqPicker.groupOverrides = stored;
+    return stored;
+  }
+  function _uxqPickerGroupDefaultExpanded(rows) {
+    return (rows || []).some(q => q.needsInputCount > 0 || q.hasRunningAgent || q.stuck);
+  }
+  function _uxqPickerGroupExpanded(label, rows) {
+    const overrides = _uxqPickerGroupOverrides();
+    if (Object.prototype.hasOwnProperty.call(overrides, label)) return !!overrides[label];
+    return _uxqPickerGroupDefaultExpanded(rows);
+  }
+  function _uxqPickerClearOverrides() {
+    if (_uxqPicker.clearOverrides) return _uxqPicker.clearOverrides;
+    let stored = {};
+    try {
+      const parsed = JSON.parse((typeof localStorage !== 'undefined'
+        && localStorage.getItem('ccc-queue-picker-clear-expanded')) || '{}');
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) stored = parsed;
+    } catch (_) {}
+    _uxqPicker.clearOverrides = stored;
+    return stored;
+  }
+  function _uxqPickerClearExpanded(label, defaultExpanded) {
+    const overrides = _uxqPickerClearOverrides();
+    if (Object.prototype.hasOwnProperty.call(overrides, label)) return !!overrides[label];
+    return !!defaultExpanded;
+  }
+  function _uxqPickerSetClearExpanded(label, expanded) {
+    const overrides = _uxqPickerClearOverrides();
+    overrides[label] = !!expanded;
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('ccc-queue-picker-clear-expanded', JSON.stringify(overrides));
+      }
+    } catch (_) {}
+  }
+  function _uxqPickerClearRow(label, rows, expanded) {
+    const count = (rows || []).length;
+    return {
+      kind: 'clearbin',
+      name: (expanded ? 'Hide ' : 'Show ') + count + ' clear queue' + (count === 1 ? '' : 's'),
+      child: false,
+      live: false,
+      subs: false,
+      subsLabel: '',
+      gh: false,
+      hasRepo: false,
+      repo: '',
+      hasNeeds: false,
+      needs: '',
+      openLabel: '',
+      last: '',
+      drainOn: false,
+      drainOff: false,
+      meta: expanded ? 'hide quiet inventory' : 'quiet inventory hidden',
+      pick: () => {
+        _uxqPickerSetClearExpanded(label, !expanded);
+        _uxqPicker.highlight = 0;
+        _uxqRenderPicker();
+      },
+    };
+  }
+  function _uxqPickerSetGroupExpanded(label, expanded) {
+    const overrides = _uxqPickerGroupOverrides();
+    overrides[label] = !!expanded;
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('ccc-queue-picker-group-expanded', JSON.stringify(overrides));
+      }
+    } catch (_) {}
   }
   // One queue row as a render-ready object. `flat` = no └ glyph / sub chip
   // (latest-touch / filtered list). `allItems` for the meta line on mobile.
@@ -35903,9 +36040,25 @@
     // Clamp highlight into range.
     if (_uxqPicker.highlight >= _uxqPicker.flat.length) _uxqPicker.highlight = Math.max(0, _uxqPicker.flat.length - 1);
     const groupsHtml = groups.map(g => {
-      const header = '<div class="fq-qp-group-head">'
+      const metaBits = [];
+      if (g.needs) metaBits.push(g.needs + ' need you');
+      if (g.live) metaBits.push(g.live + ' live');
+      if (g.open) metaBits.push(g.open + ' open');
+      const chev = g.collapsible
+        ? '<span class="fq-qp-group-chev" aria-hidden="true">' + (g.expanded ? '▾' : '▸') + '</span>'
+        : '';
+      const header = g.headerless ? '' : '<div class="fq-qp-group-head'
+        + (g.collapsible ? ' is-collapsible' : '') + '"'
+        + (g.collapsible
+          ? ' data-uxq-qp-group="' + escapeAttr(g.label) + '" role="button" tabindex="0"'
+            + ' aria-expanded="' + (g.expanded ? 'true' : 'false') + '"'
+            + ' title="' + escapeAttr((g.expanded ? 'Collapse ' : 'Expand ') + g.label) + '"'
+          : '')
+        + '>'
+        + chev
         + '<span class="fq-qp-group-label" style="color:' + g.tint + '">' + escapeHtml(g.label) + '</span>'
         + '<span class="fq-qp-group-count">' + escapeHtml(String(g.count)) + '</span>'
+        + (metaBits.length ? '<span class="fq-qp-group-meta">' + escapeHtml(metaBits.join(' · ')) + '</span>' : '')
         + '</div>';
       const rowsHtml = g.rows.map((r, i) => {
         const flatIdx = _uxqPicker.flat.indexOf(r);
@@ -35919,7 +36072,7 @@
   // One picker row's HTML. Mirrors the design's left→right layout for desktop
   // and the two-line mobile layout (selected via .fq-mobile on the panel).
   function _uxqPickerRowHtml(r, highlighted, flatIdx) {
-    const cls = 'fq-qp-row' + (highlighted ? ' is-hl' : '') + (r.kind === 'ticket' ? ' is-ticket' : '');
+    const cls = 'fq-qp-row' + (highlighted ? ' is-hl' : '') + (r.kind === 'ticket' ? ' is-ticket' : '') + (r.kind === 'clearbin' ? ' is-clearbin' : '');
     const childGlyph = r.child ? '<span class="fq-qp-tree">└</span>' : '';
     const liveDot = r.live ? '<span class="fq-qp-row-live"></span>' : '';
     const ghChip = r.gh ? '<span class="fq-gh-chip" title="Linked to GitHub">' + _UXQ_GH_MARK + '</span>' : '';
@@ -37318,12 +37471,35 @@
         _uxqRenderPicker();
       });
       $card.addEventListener('click', (ev) => {
+        const $group = ev.target.closest && ev.target.closest('.fq-qp-group-head[data-uxq-qp-group]');
+        if ($group) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          const label = $group.getAttribute('data-uxq-qp-group') || '';
+          const expanded = $group.getAttribute('aria-expanded') === 'true';
+          _uxqPickerSetGroupExpanded(label, !expanded);
+          _uxqPicker.highlight = 0;
+          _uxqRenderPicker();
+          return;
+        }
         const $row = ev.target.closest && ev.target.closest('.fq-qp-row[data-uxq-qp-idx]');
         if (!$row) return;
         const idx = Number($row.getAttribute('data-uxq-qp-idx'));
         if (!isFinite(idx)) return;
         const row = _uxqPicker.flat[idx];
         if (row && typeof row.pick === 'function') row.pick();
+      });
+      $card.addEventListener('keydown', (ev) => {
+        if (isImeKey(ev) || (ev.key !== 'Enter' && ev.key !== ' ')) return;
+        const $group = ev.target.closest && ev.target.closest('.fq-qp-group-head[data-uxq-qp-group]');
+        if (!$group) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        const label = $group.getAttribute('data-uxq-qp-group') || '';
+        const expanded = $group.getAttribute('aria-expanded') === 'true';
+        _uxqPickerSetGroupExpanded(label, !expanded);
+        _uxqPicker.highlight = 0;
+        _uxqRenderPicker();
       });
       // Backdrop / Esc handled by the global keydown; click on the backdrop
       // element itself closes (not clicks inside the card).

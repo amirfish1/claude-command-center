@@ -757,6 +757,7 @@ def compute_queues_health(health=None, wt_workers=None, items=None):
     cfg_workers = {}
     cfg_backend = {}
     cfg_github_repo = {}
+    cfg_group = {}
     cfg_raw = {}
     cfg_names = set()
     # Queues retired via `wt queue archive` carry archived:true in their
@@ -781,6 +782,7 @@ def compute_queues_health(health=None, wt_workers=None, items=None):
                 cfg_workers[qn] = 1
             cfg_backend[qn] = str((conf or {}).get("backend") or "").strip()
             cfg_github_repo[qn] = str((conf or {}).get("github_repo") or "").strip()
+            cfg_group[qn] = str((conf or {}).get("queue_group") or "").strip()
     except Exception:
         cfg_drain = {}
         cfg_repo = {}
@@ -788,6 +790,7 @@ def compute_queues_health(health=None, wt_workers=None, items=None):
         cfg_workers = {}
         cfg_backend = {}
         cfg_github_repo = {}
+        cfg_group = {}
         cfg_raw = {}
         cfg_names = set()
         cfg_archived = set()
@@ -1020,6 +1023,7 @@ def compute_queues_health(health=None, wt_workers=None, items=None):
             "desired_workers": cfg_workers.get(q, 1),
             "backend": cfg_backend.get(q, ""),
             "github_repo": cfg_github_repo.get(q, ""),
+            "group": cfg_group.get(q, ""),
             "configured": q in cfg_names,
             # Session that created this queue for itself, and whether it still
             # owes the human a "start N workers?" prompt (CCC-1225).

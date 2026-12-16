@@ -5,9 +5,9 @@ const vm = require('node:vm');
 const app = require('./legacy-dashboard-source.cjs');
 const start = app.indexOf('  function _uxqPickerGroups(');
 const end = app.indexOf('  function _uxqPickerQueueRow(', start);
-function groups(queues, filter = '', items = []) {
+function groups(queues, filter = '', items = [], groupOverrides) {
   const context = {
-    queues, filter, items, _uxqPicker: {},
+    queues, filter, items, _uxqPicker: {groupOverrides},
     _uxqPickerQueueRow: q => ({kind:'queue', name:q.name}),
     _uxqPickerTicketRow: t => ({kind:'ticket', name:t.ref}),
     _uxqItemRef: t => t.ref,
@@ -39,6 +39,42 @@ test('a refreshed touch moves that queue first on the next render', () => {
   assert.deepEqual(groups(queues).flat.map(q=>q.name),['ALL QUEUES','FIRST','SECOND']);
   queues[1].lastActivitySeconds=0;
   assert.deepEqual(groups(queues).flat.map(q=>q.name),['ALL QUEUES','SECOND','FIRST']);
+});
+
+test('configured queue groups collapse quiet lanes and preserve latest-touch rows inside attention lanes', () => {
+  const queues = [
+    queue('OPS-OLD',20,{group:'Ops',needsInputCount:2}),
+    queue('OPS-NEW',5,{group:'Ops',openCount:1}),
+    queue('OPS-CLEAR',3,{group:'Ops'}),
+    queue('PLAN-A',1,{group:'Planning'}),
+    queue('LOOSE',3),
+  ];
+  const out = groups(queues);
+  assert.deepEqual(out.groups.map(g=>g.label),['', 'Ops', 'Planning', 'Ungrouped']);
+  assert.equal(out.groups[0].headerless,true);
+  assert.equal(out.groups[1].expanded,true);
+  assert.equal(out.groups[2].expanded,false);
+  assert.deepEqual(out.groups[1].rows.map(q=>q.name),['OPS-NEW','OPS-OLD','Show 1 clear queue']);
+  assert.deepEqual(out.flat.map(q=>q.name),['ALL QUEUES','OPS-NEW','OPS-OLD','Show 1 clear queue']);
+});
+
+test('remembered group expansion overrides attention defaults', () => {
+  const queues = [
+    queue('OPS',5,{group:'Ops',needsInputCount:1}),
+    queue('PLAN-A',1,{group:'Planning'}),
+  ];
+  const out = groups(queues,'',[],{Planning:true,Ops:false});
+  assert.equal(out.groups.find(g=>g.label==='Ops').expanded,false);
+  assert.equal(out.groups.find(g=>g.label==='Planning').expanded,true);
+  assert.deepEqual(out.flat.map(q=>q.name),['ALL QUEUES','PLAN-A','Hide 1 clear queue']);
+});
+
+test('search ignores group collapse so every matching queue stays reachable', () => {
+  const out = groups([
+    queue('OPS',5,{group:'Ops',needsInputCount:1}),
+    queue('PLAN-MATCH',1,{group:'Planning'}),
+  ],'plan');
+  assert.deepEqual(out.flat.map(q=>q.name),['PLAN-MATCH']);
 });
 
 test('GitHub rows use distinct searchable issue titles even with identical notes', () => {

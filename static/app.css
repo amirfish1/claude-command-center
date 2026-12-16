@@ -17800,6 +17800,20 @@
   .fq-qp-group-head {
     display: flex; align-items: baseline; gap: 7px; padding: 9px 13px 5px;
   }
+  .fq-qp-group-head.is-collapsible {
+    cursor: pointer; user-select: none; border-left: 2px solid transparent;
+  }
+  .fq-qp-group-head.is-collapsible:hover, .fq-qp-group-head.is-collapsible:focus-visible {
+    background: #161b22; border-left-color: #3f4854; outline: none;
+  }
+  .fq-qp-group-chev {
+    width: 10px; flex: 0 0 10px; color: #565e68; font-size: 9px;
+  }
+  .fq-qp-group-meta {
+    margin-left: auto; font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 10px; color: #6e7681; white-space: nowrap;
+    min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  }
   .fq-qp-group-label {
     font-family: 'JetBrains Mono', ui-monospace, monospace;
     font-size: 10px; font-weight: 600; letter-spacing: 0.09em;
@@ -17862,6 +17876,12 @@
   .fq-qp-row-drain.is-on { color: #3fb950; }
   .fq-qp-row-drain.is-off { color: #3f4854; }
   .fq-qp-row.is-ticket .fq-qp-row-name { color: #d5dde5; }
+  .fq-qp-row.is-clearbin {
+    color: #565e68; border-left-style: dashed; padding-top: 4px; padding-bottom: 4px;
+  }
+  .fq-qp-row.is-clearbin .fq-qp-row-name {
+    color: #6e7681; font-size: 11px; font-weight: 400; font-style: italic;
+  }
   .fq-qp-footer {
     flex: 0 0 auto; display: flex; align-items: center; gap: 14px;
     padding: 8px 13px; border-top: 1px solid #21262d; background: #0d1117;
