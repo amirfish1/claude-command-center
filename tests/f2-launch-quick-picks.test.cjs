@@ -59,8 +59,19 @@ test('continuation launch picker offers usage-ranked chips except the current se
     ]);
     await page.click('[data-engine="codex"][data-f2-launch-pick]');
     assert.deepEqual(await page.evaluate(() => ({ launch: f2PaneState.get('p1').launch, renderCalls })), {
-      launch: { engine: 'codex', model: 'gpt-5.3-codex', effort: 'medium' },
+      launch: { engine: 'codex', model: 'gpt-5.3-codex', effort: 'medium', account: 'inherit' },
       renderCalls: 1,
+    });
+
+    await page.evaluate(() => {
+      f2PaneState.get('p1').launch = {
+        engine: 'antigravity', model: 'gemini-3-pro', effort: '', account: 'secondary',
+      };
+    });
+    await page.click('[data-engine="codex"][data-f2-launch-pick]');
+    assert.deepEqual(await page.evaluate(() => ({ launch: f2PaneState.get('p1').launch, renderCalls })), {
+      launch: { engine: 'codex', model: 'gpt-5.3-codex', effort: 'medium', account: 'secondary' },
+      renderCalls: 2,
     });
   } finally {
     await page.close();
