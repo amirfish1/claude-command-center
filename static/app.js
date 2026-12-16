@@ -28085,6 +28085,9 @@
       };
       const sectionHtml = (key, label, hint) => {
         const rows = key === 'active' ? groups['needs-you'].concat(groups.active) : groups[key];
+        // An empty Finished section adds a heading and empty-state message
+        // without offering any work to browse.
+        if (key === 'finished' && !rows.length) return '';
         const storageKey = 'ccc-session-section-' + _allTabView + '-' + key + '-collapsed';
         let collapsed = key === 'archived';
         try {
