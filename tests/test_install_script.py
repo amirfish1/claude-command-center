@@ -682,6 +682,11 @@ class InstallSmokeRegistryTests(unittest.TestCase):
             "from GET request to https://auth.docker.io/token?scope=repository:library/debian:pull "
             "401 Unauthorized: incorrect username or password"
         )
+        locked_login = (
+            "ERROR: failed to build: failed to fetch oauth token: unexpected status "
+            "from POST request to https://auth.docker.io/token: "
+            "429 Too Many Requests: too many failed login attempts for username or IP address"
+        )
         docker_stub = r"""
 docker() {
     if [[ "$1" == --config ]]; then
@@ -701,6 +706,12 @@ exec bash "$1"
             ("github-hosted", "", 0, False, 0),
             ("github-hosted", rejected_token, 0, True, 0),
             ("github-hosted", rejected_token, 7, True, 7),
+            ("github-hosted", locked_login, 0, True, 0),
+            (
+                "github-hosted",
+                locked_login.replace("too many failed login attempts", "retry later"),
+                0, False, 1,
+            ),
             ("github-hosted", "ERROR: failed to build: installer exited 1", 0, False, 1),
             ("self-hosted", rejected_token, 0, False, 1),
         )

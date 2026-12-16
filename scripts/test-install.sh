@@ -54,8 +54,11 @@ if [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hoste
 
   if ! docker "${build_args[@]}" 2>&1 | tee "$smoke_tmp/build.log"; then
     # GitHub-hosted runners supply a Docker Hub credential. If Docker Hub
-    # rejects it, retry the same public build with an isolated config.
-    if ! grep -Eq '^ERROR: failed to build:.*failed to fetch oauth token:.*https://auth\.docker\.io/token\?.*401 Unauthorized' "$smoke_tmp/build.log"; then
+    # rejects the credential or locks out the login, retry the public build
+    # with an isolated config.
+    token_error='^ERROR: failed to build:.*failed to fetch oauth token:.*https://auth\.docker\.io/token(\?[^[:space:]]*)?:?[[:space:]]+'
+    rejected_login='401 Unauthorized|429 Too Many Requests: too many failed login attempts'
+    if ! grep -Eq "${token_error}(${rejected_login})" "$smoke_tmp/build.log"; then
       exit 1
     fi
 
