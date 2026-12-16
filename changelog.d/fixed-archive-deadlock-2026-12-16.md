@@ -1,0 +1,1 @@
+- Archiving or messaging a session could freeze the dashboard until it was restarted, when a background archive check ran at the same moment.

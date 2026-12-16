@@ -29,6 +29,9 @@ POLL_S = 20.0
 # A backgrounded idle session that never wakes stays archived; forget it.
 MAX_AGE_S = 7 * 24 * 3600
 
+# Innermost lock: it guards only the sidecar file and _thread. The archive
+# endpoint calls record()/clear() while holding the conversation lifecycle
+# lock, so nothing here may call into session or archive state under _lock.
 _lock = threading.RLock()
 _thread = None
 
@@ -98,9 +101,10 @@ def is_busy(sid):
 def record(sid, mode):
     if not sid or mode not in MODES:
         return
+    entry = {"mode": mode, "at": time.time(), "mtime": _transcript_mtime(sid)}
     with _lock:
         entries = _load()
-        entries[sid] = {"mode": mode, "at": time.time(), "mtime": _transcript_mtime(sid)}
+        entries[sid] = entry
         _save(entries)
     ensure_running()
 
@@ -130,41 +134,54 @@ def _wake(sid):
         pass
 
 
-def sweep_once(now=None):
-    """Resolve every deferred entry whose turn has ended. Returns actions."""
-    now = now if now is not None else time.time()
-    actions = []
+def _claim(sid, entry):
+    """Drop `entry` if it is still the pending one. False: it was replaced."""
     with _lock:
         entries = _load()
-        if not entries:
-            return actions
-        archived = set(_core._load_archived_conversations(sweep=False))
-        archived -= set(_core._load_trashed_conversations(sweep=False))
-        changed = False
-        for sid, entry in list(entries.items()):
-            # Moved back to Active, or trashed, by the user: nothing to do.
-            if sid not in archived or now - float(entry.get("at") or 0) > MAX_AGE_S:
-                entries.pop(sid)
-                changed = True
+        if entries.get(sid) != entry:
+            return False
+        entries.pop(sid)
+        _save(entries)
+        return True
+
+
+def _is_archived(sid):
+    return (sid in _core._load_archived_conversations(sweep=False)
+            and sid not in _core._load_trashed_conversations(sweep=False))
+
+
+def sweep_once(now=None):
+    """Resolve every deferred entry whose turn has ended. Returns actions."""
+    from ccc_server import log_parse
+
+    now = now if now is not None else time.time()
+    actions = []
+    for sid, entry in _load().items():
+        # Moved back to Active, or trashed, by the user: nothing to do.
+        if not _is_archived(sid) or now - float(entry.get("at") or 0) > MAX_AGE_S:
+            _claim(sid, entry)
+            continue
+        live, busy, needs_user = _turn_state(sid)
+        if entry["mode"] == "stop":
+            if busy and not needs_user:
                 continue
-            live, busy, needs_user = _turn_state(sid)
+        else:
+            moved = _transcript_mtime(sid) > float(entry.get("mtime") or 0) + 0.5
+            if not (needs_user or (moved and not busy)):
+                continue
+        # Same order as the archive endpoint: lifecycle lock, then _lock. A
+        # concurrent Move to Active runs wholly before or after this action.
+        with log_parse._conversation_lifecycle_lock:
+            if not _claim(sid, entry) or not _is_archived(sid):
+                continue
             if entry["mode"] == "stop":
-                if busy and not needs_user:
-                    continue
                 if live:
                     _core._log_archive_event("deferred-stop", sid, "turn ended")
                     _core._kill_session_by_id(sid)
                 actions.append((sid, "stopped" if live else "gone"))
             else:
-                moved = _transcript_mtime(sid) > float(entry.get("mtime") or 0) + 0.5
-                if not (needs_user or (moved and not busy)):
-                    continue
                 _wake(sid)
                 actions.append((sid, "woke"))
-            entries.pop(sid)
-            changed = True
-        if changed:
-            _save(entries)
     return actions
 
 

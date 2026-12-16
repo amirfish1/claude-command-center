@@ -2,10 +2,12 @@
 when it next needs the user; Done on a mid-turn session stops it only after
 the turn ends."""
 
+import threading
+
 import pytest
 
 import server
-from ccc_server import archive_deferred
+from ccc_server import archive_deferred, log_parse
 from tests.test_conversation_lifecycle import _post_json
 
 
@@ -91,3 +93,52 @@ def test_moving_back_to_active_cancels_deferred(lifecycle):
     _archive({"keep_running": True})
     _archive({"archived": False})
     assert archive_deferred.pending("sid-a") is None
+
+
+def _finishes_while_lifecycle_lock_is_held(target, then):
+    """Run `target` in a thread while this thread holds the lifecycle lock,
+    call `then` (which needs the target's inner lock), and report whether
+    it got through."""
+    worker = threading.Thread(target=target, daemon=True)
+    with log_parse._conversation_lifecycle_lock:
+        worker.start()
+        worker.join(0.3)  # let it reach the lifecycle lock and block there
+        free = then()
+    worker.join(5)
+    return free and not worker.is_alive()
+
+
+def test_sweep_does_not_hold_its_lock_while_waiting_for_lifecycle(lifecycle):
+    _archive({"keep_running": True})
+
+    def lock_is_free():
+        got = archive_deferred._lock.acquire(timeout=1)
+        if got:
+            archive_deferred._lock.release()
+        return got
+
+    assert _finishes_while_lifecycle_lock_is_held(archive_deferred.sweep_once, lock_is_free)
+
+
+def test_restamp_does_not_hold_serve_lock_while_waiting_for_lifecycle(lifecycle):
+    def lock_is_free():
+        got = server._archive_serve_lock.acquire(timeout=1)
+        if got:
+            server._archive_serve_lock.release()
+        return got
+
+    assert _finishes_while_lifecycle_lock_is_held(
+        server._restamp_archive_serve_cache_local, lock_is_free)
+
+
+def test_sweep_leaves_an_entry_replaced_during_its_check(lifecycle, monkeypatch):
+    _archive({})
+
+    def replaced_mid_check(sid):
+        archive_deferred.record(sid, "background")
+        return True, False, False
+
+    monkeypatch.setattr(archive_deferred, "_turn_state", replaced_mid_check)
+    assert archive_deferred.sweep_once() == []
+    assert lifecycle["kills"] == []
+    assert archive_deferred.pending("sid-a") == "background"

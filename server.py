@@ -19618,7 +19618,9 @@ def _restamp_archive_serve_cache_local(archived_set=None, trashed_set=None, muta
     intentionally discarded by creating fresh snapshot entries.
     """
     global _archive_serve_generation, _archive_serve_version
-    with _archive_serve_lock:
+    # Lifecycle lock first: archiving a ticketed card restamps while already
+    # holding it, so taking it inside the serve lock below can deadlock.
+    with _conversation_lifecycle_lock, _archive_serve_lock:
         _archive_serve_generation += 1
         _archive_serve_version += 1
         if mutated_sids is not None:
