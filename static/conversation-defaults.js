@@ -2616,6 +2616,7 @@
       { id: 'kimi-k3',         label: 'Kimi K3' },
       { id: 'swe-1.7',         label: 'SWE-1.7' },
       { id: 'swe-2',           label: 'SWE-2' },
+      { id: 'swe-2.1',         label: 'SWE-2.1' },
     ],
     grok: [
       { id: 'grok-4.7', label: 'Grok 4.7' },
