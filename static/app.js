@@ -1566,6 +1566,9 @@
       set currentConversation(value) { window.currentConversation = value; },
       get f2ManualPanes() { return f2ManualPanes; },
       get f2PaneKey() { return f2PaneKey; },
+      get _archiveNextConversationId() { return _archiveNextConversationId; },
+      get _leaveArchivedConversation() { return _leaveArchivedConversation; },
+      get archiveGroupSessionIdsForRow() { return archiveGroupSessionIdsForRow; },
       get f2RenderComposer() { return f2RenderComposer; },
       get f2PaneState() { return f2PaneState; },
       get f2FitSheet() { return f2FitSheet; },
@@ -10808,6 +10811,36 @@
 
   // The row for the conversation open in the main pane (loaded or archived).
   // Shared conversation-core.js: _openConversationRow.
+
+  function _visibleConversationNeighborId(convId, sourceItem = null, excludedIds = new Set()) {
+    const target = sourceItem && sourceItem.isConnected
+      ? sourceItem
+      : Array.from($convList.querySelectorAll('.conv-item[data-id]')).find(row =>
+          row.dataset.id === convId && row.offsetParent !== null
+        );
+    if (!target) return null;
+    const targetIsTrash = !!target.closest('.conv-trash-section');
+    const rows = Array.from($convList.querySelectorAll('.conv-item[data-id]')).filter(row =>
+      row.offsetParent !== null
+      && !!row.closest('.conv-trash-section') === targetIsTrash
+      && (row === target || !excludedIds.has(row.dataset.sessionId || row.dataset.id))
+    );
+    const index = rows.indexOf(target);
+    if (index < 0) return null;
+    const neighbor = rows[index + 1] || rows[index - 1];
+    return neighbor ? neighbor.dataset.id : null;
+  }
+
+  // CCC-911: archiving the session you're reading leaves it at once. A phone
+  // goes back to the list (null); desktop moves to the next visible row.
+  function _archiveNextConversationId(convId, sourceItem, excludedIds) {
+    return isMobile() ? null : _visibleConversationNeighborId(convId, sourceItem, excludedIds);
+  }
+
+  function _leaveArchivedConversation(nextId) {
+    if (nextId) selectConversation(nextId);
+    else returnToConversationList();
+  }
 
   // Shared conversation-interactions.js: returnToConversationList.
   // Archive / unarchive / untrash the open session. Same endpoints and row
@@ -30865,24 +30898,6 @@
         }
       });
     });
-    const _visibleConversationNeighborId = (convId, sourceItem = null, excludedIds = new Set()) => {
-      const target = sourceItem && sourceItem.isConnected
-        ? sourceItem
-        : Array.from($convList.querySelectorAll('.conv-item[data-id]')).find(row =>
-            row.dataset.id === convId && row.offsetParent !== null
-          );
-      if (!target) return null;
-      const targetIsTrash = !!target.closest('.conv-trash-section');
-      const rows = Array.from($convList.querySelectorAll('.conv-item[data-id]')).filter(row =>
-        row.offsetParent !== null
-        && !!row.closest('.conv-trash-section') === targetIsTrash
-        && (row === target || !excludedIds.has(row.dataset.sessionId || row.dataset.id))
-      );
-      const index = rows.indexOf(target);
-      if (index < 0) return null;
-      const neighbor = rows[index + 1] || rows[index - 1];
-      return neighbor ? neighbor.dataset.id : null;
-    };
     $convList.querySelectorAll('.conv-archive-btn').forEach(btn => {
       btn.addEventListener('click', async (ev) => {
         ev.stopPropagation();
@@ -30912,9 +30927,8 @@
         const phoneListShowing = typeof isMobile === 'function' && isMobile()
           && !document.body.classList.contains('mobile-show-main')
           && !document.body.classList.contains('mobile-conv-open');
-        const nextSelectId = nextArchived && currentConversation === convId && !phoneListShowing
-          ? _visibleConversationNeighborId(convId, item, knownGroup)
-          : null;
+        const leavingOpen = nextArchived && currentConversation === convId && !phoneListShowing;
+        const nextSelectId = leavingOpen ? _archiveNextConversationId(convId, item, knownGroup) : null;
         btn.disabled = true;
         btn.classList.add('is-pending');
         btn.setAttribute('aria-busy', 'true');
@@ -30931,7 +30945,7 @@
           patchArchivedNow(archiveData, true);
           patchArchivedNow(currentRepoBacklogData, true);
           for (const member of knownGroup) setOptimisticOverride(member, { archived: true, explicitly_archived: true });
-          if (nextSelectId) selectConversation(nextSelectId);
+          if (leavingOpen) _leaveArchivedConversation(nextSelectId);
           // Collapse the row in place so the rows below slide up, then repaint.
           collapseConvRowThen(item, () => {
             renderSidebar(filterConversations($convSearch.value), { force: true });
@@ -30974,9 +30988,6 @@
             _persistArchivedBacklog();
           }
           renderSidebar(filterConversations($convSearch.value));
-          if (data.archived && nextSelectId) {
-            selectConversation(nextSelectId);
-          }
           if (!data.archived) showOpToast('Restored to Active');
           else if (c && !(convId || '').startsWith('xrepo-issue-') && !(convId || '').startsWith('backlog-issue-')) {
             _showArchivedUndoToast(c);

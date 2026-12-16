@@ -155,6 +155,10 @@ test('real Simple cards archive running tasks, restore history and recover faile
       function _simpleMemoryLine(){return ''}
       function isSimpleMode(){return true}
       function setOptimisticOverride(){}
+      function archiveGroupSessionIdsForRow(row,sid){return new Set([sid])}
+      function _archiveNextConversationId(){return null}
+      function _leaveArchivedConversation(){}
+      function selectConversation(){}
       function updateInputBar(){}
       function filterConversations(){return []}
       function renderSidebar(){}
