@@ -2029,14 +2029,8 @@
             <!-- Engine/model/effort sit inline right under the selection line; the
                  ranked list floats above as a popover. -->
             <div class="ns-model-override-selects" id="nsModelOverrideSelects"></div>
-            <!-- "Optimize usage" opens this floating popup: ranked models with their allowance. -->
-            <div class="ns-model-panel" id="nsModelPanel" role="dialog" aria-label="Optimize usage">
-            <div class="ns-usage-title"><strong>Optimize usage</strong><button type="button" class="ns-usage-close" id="nsUsageCloseBtn" aria-label="Close">&times;</button></div>
-            <div class="ns-model-panel-head" id="nsModelPanelHead"></div>
-            <div class="conv-model-picker-inner">
-              <span class="conv-model-picker-label">Model</span>
-              <div class="conv-model-picker-chips" id="nsModelPickerPills"></div>
-            </div>
+            <!-- Account choice belongs to the detailed Change controls, not the
+                 Optimize usage popup. -->
             <div class="ns-model-account-options">
                 <span id="codexAccountRow" class="codex-account-row" hidden>
                   <label for="codexAccountSelect">Codex account</label>
@@ -2048,10 +2042,18 @@
                 <span id="antigravityAccountRow" class="codex-account-row" hidden>
                   <label for="antigravityAccountSelect">Antigravity account</label>
                   <select id="antigravityAccountSelect" aria-label="Antigravity account for new session" title="This account stays attached to the new session and its replies">
-                    <option value="primary">Antigravity (Primary) · Google Cloud</option>
-                    <option value="secondary">Antigravity (Secondary) · Google OAuth</option>
+                    <option value="primary">Primary · Google Cloud (GCP)</option>
+                    <option value="secondary">Secondary · Personal Google AI (OAuth)</option>
                   </select>
                 </span>
+            </div>
+            <!-- "Optimize usage" opens this floating popup: ranked models with their allowance. -->
+            <div class="ns-model-panel" id="nsModelPanel" role="dialog" aria-label="Optimize usage">
+            <div class="ns-usage-title"><strong>Optimize usage</strong><button type="button" class="ns-usage-close" id="nsUsageCloseBtn" aria-label="Close">&times;</button></div>
+            <div class="ns-model-panel-head" id="nsModelPanelHead"></div>
+            <div class="conv-model-picker-inner">
+              <span class="conv-model-picker-label">Model</span>
+              <div class="conv-model-picker-chips" id="nsModelPickerPills"></div>
             </div>
             </div>
           </details>
@@ -3443,8 +3445,8 @@
                       <div class="settings-row-desc">Stays attached to the session and its replies.</div>
                     </div>
                     <div class="settings-row-control"><select id="spawnDefaultsAntigravityAccount" class="bug-input">
-                      <option value="primary">Primary · Google Cloud</option>
-                      <option value="secondary">Secondary · Google OAuth</option>
+                      <option value="primary">Primary · Google Cloud (GCP)</option>
+                      <option value="secondary">Secondary · Personal Google AI (OAuth)</option>
                     </select></div>
                   </div>
                   <div class="settings-row" data-keywords="spawn defaults model new session">
@@ -3525,8 +3527,8 @@
                       <div class="settings-row-desc">Used for new Antigravity queue workers. Running workers keep their account.</div>
                     </div>
                     <div class="settings-row-control"><select id="spawnDefaultsWorkerAntigravityAccount" class="bug-input">
-                      <option value="primary">Primary · Google Cloud</option>
-                      <option value="secondary">Secondary · Google OAuth</option>
+                      <option value="primary">Primary · Google Cloud (GCP)</option>
+                      <option value="secondary">Secondary · Personal Google AI (OAuth)</option>
                     </select></div>
                   </div>
                   <div class="settings-row" id="spawnDefaultsWorkerModelField" data-keywords="worker model watchtower spawn defaults">

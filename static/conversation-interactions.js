@@ -96,7 +96,7 @@ document.addEventListener('click', (ev) => {
           && (0, sharedState.f2ModelsForEngine)(engine).some(option => option.id === model)
           && (!effort || (0, sharedState.f2EffortsForEngine)(engine).some(option => option.id === effort))) {
         ev.preventDefault();
-        quickSt.launch = { engine, model, effort };
+        quickSt.launch = { engine, model, effort, account: quickSt.launch.account || 'inherit' };
         try { (0, sharedState.f2RenderComposer)(quickPaneId, { force: true }); } catch (_) {}
       }
       return;

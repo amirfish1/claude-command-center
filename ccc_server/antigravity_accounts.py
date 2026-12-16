@@ -41,8 +41,8 @@ def _db():
 
 
 def configured():
-    return [dict(id='primary', label='Primary · Google Cloud', current=True),
-            dict(id='secondary', label='Secondary · Google OAuth', current=False)]
+    return [dict(id='primary', label='Primary · Google Cloud (GCP)', current=True),
+            dict(id='secondary', label='Secondary · Personal Google AI (OAuth)', current=False)]
 
 
 def bind(sid, account_id):

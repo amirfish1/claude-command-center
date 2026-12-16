@@ -20,7 +20,7 @@ def _account_fields(defaults, engine, worker=False):
         return {}
     key = 'worker_antigravity_account_id' if worker and not defaults.get('worker_inherit_session') else 'antigravity_account_id'
     account = defaults.get(key) or 'primary'
-    label = {'primary': 'Primary · Google Cloud', 'secondary': 'Secondary · Google OAuth'}.get(account, 'Unavailable account')
+    label = {'primary': 'Primary · Google Cloud (GCP)', 'secondary': 'Secondary · Personal Google AI (OAuth)'}.get(account, 'Unavailable account')
     return {'account': _field(label, 'worker_default' if key.startswith('worker_') else 'session_default',
                               'The account stays attached to the conversation. Authentication is checked at launch; this preview does not test provider access.', False)}
 

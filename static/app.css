@@ -37462,8 +37462,8 @@ body.mobile-home-measuring .mobile-home-quick { transition: none !important; }
 #nsComposerAdvisor .ns-advisor-why.is-inline .ns-advisor-explanation { position: static; width: auto; max-width: 460px; box-shadow: none; padding: 6px 10px; margin: 0; }
 /* z-index must beat the new-session folder row (.conv-input-context.is-new-session,
    z-index 80) the panel floats over, or the folder chips paint through the
-   engine/model/effort selects (CCC-734). Flex column: only the ranked list
-   scrolls, so the selects and account row stay visible at the bottom. */
+   popup (CCC-734). Flex column: only the ranked list scrolls inside the
+   popup. */
 #nsModelOverrides:not(.is-legacy) > .ns-model-panel {
   position: absolute; left: 14px; bottom: calc(100% + 44px); z-index: 90;
   display: flex; flex-direction: column;
@@ -37489,7 +37489,7 @@ body.mobile-home-measuring .mobile-home-quick { transition: none !important; }
 #nsModelPanel .ns-rank-top .ns-advisor-depth button { border: 0; border-radius: 0; padding: 3px 12px; font-size: 12px; color: var(--text-muted); }
 #nsModelPanel .ns-rank-top .ns-advisor-depth button[aria-pressed="true"] { color: var(--accent, #58a6ff); background: color-mix(in srgb, var(--accent, #58a6ff) 15%, var(--bg)); }
 #nsModelPanel .ns-advisor-error:empty { display: none; }
-#nsModelOverrides #nsModelPanel.is-ordering > :is(.conv-model-picker-inner, .ns-model-account-options) { display: none; }
+#nsModelOverrides #nsModelPanel.is-ordering > .conv-model-picker-inner { display: none; }
 #nsModelOverrides:not(.is-legacy) .conv-model-picker-inner { display: block; margin: 0; padding: 0; border: 0; }
 #nsModelOverrides:not(.is-legacy) > .ns-model-panel > * { flex: 0 0 auto; }
 #nsModelOverrides:not(.is-legacy) > .ns-model-panel > .conv-model-picker-inner { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
@@ -37762,7 +37762,6 @@ select.ccc-slider-source {
 }
 /* New-session panel order: picks row first, then suggested shortcuts under a rule. */
 #nsModelPanel > .ns-model-panel-head { order: 0; }
-#nsModelPanel > .ns-model-account-options { order: 2; }
 #nsModelPanel > .conv-model-picker-inner { order: 3; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
 #nsModelPanel > .conv-model-picker-inner > .conv-model-picker-label { text-transform: none; letter-spacing: 0; font-size: 12px; color: var(--text-muted); }
 #nsModelPanel > .conv-model-picker-inner { border-left: 0; padding-left: 0; }

@@ -7,9 +7,13 @@ CCC offers two Antigravity authentication routes:
 | Primary | Your existing Google Cloud configuration, environment and native login. An explicitly configured Gemini API key provider is also preserved. |
 | Secondary | A separate personal Google OAuth login, for a Google AI subscription. |
 
-Choose the account in the new-session composer, or save defaults in Settings
-for new sessions and queue workers. Launch policy supports staged account
-changes; its preview shows the account separately from the engine and model.
+Choose Antigravity in the new-session composer, open **Change**, and pick the
+account there; the collapsed model line names the selected Primary or Secondary
+account. The **Continue in a new session** sheet offers the same choice and
+inherits the origin session's account unless you override it. You can also save
+defaults in Settings for new sessions and queue workers. Launch policy supports
+staged account changes; its preview shows the account separately from the
+engine and model.
 Workers can follow session defaults or keep an independent account choice.
 Changing defaults affects future launches. Existing conversations, replies,
 continuations and workers keep their original account.

@@ -20,12 +20,12 @@ def test_antigravity_preview_distinguishes_session_worker_and_linked_accounts():
     state = defaults()
     state.update(engine='antigravity', worker_engine='antigravity',
                  antigravity_account_id='primary', worker_antigravity_account_id='secondary')
-    assert preview.session_plan(state)['fields']['account']['value'] == 'Primary · Google Cloud'
+    assert preview.session_plan(state)['fields']['account']['value'] == 'Primary · Google Cloud (GCP)'
     worker = preview.worker_plan(state)
-    assert worker['fields']['account']['value'] == 'Secondary · Google OAuth'
+    assert worker['fields']['account']['value'] == 'Secondary · Personal Google AI (OAuth)'
     assert worker['fields']['account']['certainty'] == 'configured'
     state['worker_inherit_session'] = True
-    assert preview.worker_plan(state)['fields']['account']['value'] == 'Primary · Google Cloud'
+    assert preview.worker_plan(state)['fields']['account']['value'] == 'Primary · Google Cloud (GCP)'
     assert 'account' not in preview.worker_plan(state, {'engine': 'claude'})['fields']
 
 

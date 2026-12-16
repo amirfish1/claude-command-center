@@ -85,6 +85,7 @@
         engine: launch.engine,
         model: launch.model,
         effort: launch.effort,
+        antigravityAccountId: launch.account,
         prompt: f2RetrievalPrompt(ctx, st.gate),
         name: subject,
         cwd,
@@ -1434,8 +1435,14 @@ document.addEventListener('keydown', (e) => {
     const accountSelect = document.getElementById("codexAccountSelect");
     if (engine === "codex" && accountSelect && accountSelect.value) body.codex_account_id = accountSelect.value;
     if (engine === 'antigravity') {
-      const selected = document.getElementById('antigravityAccountSelect');
-      body.antigravity_account_id = selected?.value || sharedState.spawnDefaultsState.antigravity_account_id || 'primary';
+      const explicitAccount = String(o.antigravityAccountId || '').trim();
+      // Continuations use an internal "inherit" choice: omitting the field lets
+      // the server bind the child to the parent session's account. Every other
+      // surface still sends the visible/default account explicitly.
+      if (explicitAccount !== 'inherit') {
+        const selected = document.getElementById('antigravityAccountSelect');
+        body.antigravity_account_id = explicitAccount || selected?.value || sharedState.spawnDefaultsState.antigravity_account_id || 'primary';
+      }
     }
     if (o.name) body.name = o.name;
     if (o.cwd) body.cwd = o.cwd;

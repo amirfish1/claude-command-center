@@ -4848,8 +4848,8 @@
       if (!data.ok) throw new Error('Account unavailable');
       if (sharedState._antigravityAccountSession !== sid) return;
       const labels = new Map([
-        ['primary', 'agy - primary (cloud)'],
-        ['secondary', 'agy - secondary (oauth)'],
+        ['primary', 'agy · Primary · GCP'],
+        ['secondary', 'agy · Secondary · Personal AI'],
       ]);
       badge.textContent = labels.get(data.account_id) || 'Account: ' + data.session_account;
     }).catch(() => {

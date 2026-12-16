@@ -23,6 +23,8 @@ test('every spawn surface sends the selected Antigravity account without leaking
     engineSupportsEffort: () => false, spawnSupportsWorktree: () => true,
   });
   assert.equal(ctx.buildSpawnBody({engine: 'antigravity', prompt: 'test'}).antigravity_account_id, 'secondary');
+  assert.equal(ctx.buildSpawnBody({engine: 'antigravity', antigravityAccountId: 'primary'}).antigravity_account_id, 'primary');
+  assert.equal('antigravity_account_id' in ctx.buildSpawnBody({engine: 'antigravity', antigravityAccountId: 'inherit'}), false);
   select.value = '';
   ctx.spawnDefaultsState.antigravity_account_id = 'secondary';
   assert.equal(ctx.buildSpawnBody({engine: 'antigravity'}).antigravity_account_id, 'secondary');
@@ -79,4 +81,23 @@ test('a late account response cannot relabel another conversation', async () => 
   assert.equal(nodes.antigravitySessionAccount.hidden, true);
   assert.notEqual(nodes.antigravitySessionAccount.textContent, 'Account: Primary');
   assert.equal(nodes.antigravityAccountSelect.value, 'secondary');
+});
+
+test('new-session Change exposes the account choice outside Optimize usage and the summary names it', () => {
+  const html = fs.readFileSync(require.resolve('../static/index.html'), 'utf8');
+  const overrideSelects = html.indexOf('id="nsModelOverrideSelects"');
+  const accountOptions = html.indexOf('class="ns-model-account-options"');
+  const usagePanel = html.indexOf('id="nsModelPanel"');
+  assert.ok(overrideSelects >= 0 && accountOptions > overrideSelects && usagePanel > accountOptions,
+    'account options must follow the inline Change controls and precede the usage popup');
+  assert.match(html, /Primary · Google Cloud \(GCP\)/);
+  assert.match(html, /Secondary · Personal Google AI \(OAuth\)/);
+
+  const core = fs.readFileSync(require.resolve('../static/conversation-core.js'), 'utf8');
+  assert.match(core, /const label = c => spawnEngineLabelWithAccount\(c\.engine\)/);
+  assert.match(core, /Same as origin \(default\)/);
+  assert.match(core, /f2AntigravityAccountSelectHtml\(launch\.account\)/);
+
+  const controls = fs.readFileSync(require.resolve('../static/conversation-controls.js'), 'utf8');
+  assert.match(controls, /antigravityAccountId: launch\.account/);
 });
