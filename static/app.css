@@ -37830,18 +37830,24 @@ body.has-start-view #popoutSidePanelBtn { display: none; }
   .conv-pane .conversations-view .assistant-text > :last-child { margin-bottom: 0; }
 }
 
-/* Secondary destinations open above the list, outside the scrolling tab strip. */
+/* My work, Workers and More stay on one row. The menu still opens over the
+   list, so this bar stays overflow:visible instead of scrolling the tab off. */
 .sidebar #convList > .conv-tab-bar:has(.sidebar-destinations) {
   overflow: visible;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   mask-image: none;
   padding-inline: 6px;
   z-index: 15;
 }
-.sidebar-destinations { display: block; flex: 1; }
+.sidebar-destinations {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+}
 .sidebar-destinations > summary.is-current { color: var(--accent); border-bottom-color: var(--accent); }
 .sidebar-destinations:has([data-conv-tab="jobs"] .conv-tab-count) > summary::after {
   content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--orange, #e99b28);
+  flex: 0 0 auto;
 }
 .sidebar-client-row {
   display: flex;
@@ -37873,7 +37879,13 @@ body.has-start-view #popoutSidePanelBtn { display: none; }
   border-radius: 16px;
   cursor: pointer;
 }
-.sidebar-destinations > summary { box-sizing: border-box; width: 100%; list-style: none; }
+.sidebar-destinations > summary {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  list-style: none;
+}
 .sidebar-destinations > summary::-webkit-details-marker { display: none; }
 .sidebar-destination-list {
   position: absolute;
