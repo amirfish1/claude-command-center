@@ -165,7 +165,8 @@ def test_reader_uses_dashboard_renderer_version_for_all_app_documents(tmp_path, 
         result = {'body': body, 'encoding': head['encoding']}
         if options.get('asset_hints'):
             url = server._static_asset_url(SCRIPT_NAME)
-            assert f'<{url}>; rel=preload; as=script' in head['asset_hints']
+            from ccc_server.app_asset_hints import format_hint
+            assert format_hint(url, "script", SCRIPT_NAME) in head['asset_hints']
             result['asset_hints'] = head['asset_hints']
         return result
 

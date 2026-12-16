@@ -66,7 +66,7 @@ def test_embed_preserves_all_shared_controls_and_conversation_extensions():
 def test_embed_boot_precedes_renderer_and_keeps_icon_markup_intact():
     html = conversation_page(SOURCE)
     assert html.index('/static/app-embed-boot.js') < html.index('/static/conversation-app.js')
-    assert '<link rel="preload" as="script" href="/static/conversation-app.js">' in html
+    assert '<link rel="preload" as="script" fetchpriority="high" href="/static/conversation-app.js">' in html
     icon = next(line for line in SOURCE.splitlines() if 'rel="icon"' in line)
     assert icon in html
     assert Assets(html).body_classes == Assets(SOURCE).body_classes | {

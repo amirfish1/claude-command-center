@@ -63,7 +63,7 @@ def test_fixed_asset_urls_cannot_inject_headers_and_http10_is_unchanged(apps):
 def test_hints_match_current_canonical_bundles_and_validate_all_before_writing(apps):
     from pathlib import Path
     from ccc_server.app_embed import conversation_page
-    from ccc_server.app_asset_hints import _ASSETS
+    from ccc_server.app_asset_hints import _ASSETS, format_hint
     from ccc_server.conversation_assets import ConversationScript
     static = Path(__file__).resolve().parents[1] / 'static'
     html = conversation_page((static / 'index.html').read_text())
@@ -77,8 +77,7 @@ def test_hints_match_current_canonical_bundles_and_validate_all_before_writing(a
     assert handler.wfile.getvalue() == b""
     final = handler._ccc_final_asset_hints
     for name, kind in _ASSETS:
-        link = f'<{current_url(name)}>; rel=preload; as={kind}'
-        assert link in final
+        assert format_hint(current_url(name), kind, name) in final
         assert f'/{name}"' in html
     # A bad last URL must not leave a partial informational response behind.
     handler.wfile = io.BytesIO()
@@ -115,8 +114,8 @@ def test_reader_preparation_and_local_fallback_emit_the_same_links(apps, monkeyp
     monkeypatch.setattr(server, '_static_asset_url', asset_url)
     path, query = '/', 'ccc_app=example'
     head, body = wire_page(server, path, query, 'identity', asset_hints=True, http_port=8090)
-    from ccc_server.app_asset_hints import _ASSETS
-    assert head['asset_hints'] == [f'<{asset_url(name)}>; rel=preload; as={kind}'
+    from ccc_server.app_asset_hints import _ASSETS, format_hint
+    assert head['asset_hints'] == [format_hint(asset_url(name), kind, name)
                                    for name, kind in _ASSETS]
     with monkeypatch.context() as context:
         context.setattr(server._conv_reader, 'forward_page', lambda *_args, **_options: None)
@@ -161,12 +160,10 @@ def test_real_connection_sees_hints_before_page_and_reuses_final_framing(apps):
             final = []
             while (line := stream.readline()) != b'\r\n':
                 final.append(line)
-            assert b'Link: </static/conversation-app.js?v=current>; rel=preload; as=script\r\n' in final
-            assert b'Link: </static/conversation-base.css?v=current>; rel=preload; as=style\r\n' in final
-            from ccc_server.app_asset_hints import _ASSETS
+            from ccc_server.app_asset_hints import _ASSETS, format_hint
             assert sum(line.startswith(b'Link:') for line in final) == len(_ASSETS)
             for name, kind in _ASSETS:
-                assert f'Link: <{asset_url(name)}>; rel=preload; as={kind}\r\n'.encode() in final
+                assert f'Link: {format_hint(asset_url(name), kind, name)}\r\n'.encode() in final
             assert stream.read(5) == b'page!'
             connection.sendall(b'GET /static/next.js HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n')
             assert stream.readline() == b'HTTP/1.0 200 OK\r\n'

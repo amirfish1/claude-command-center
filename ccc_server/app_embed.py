@@ -93,7 +93,7 @@ def conversation_page(html):
     # Start the bounded read and renderer download ahead of optional assets.
     html = html.replace('<meta charset="utf-8">', '<meta charset="utf-8">\n'
                         '<script src="/static/app-embed-boot.js"></script>\n'
-                        f'<link rel="preload" as="script" href="/static/{SCRIPT_NAME}">', 1)
+                        f'<link rel="preload" as="script" fetchpriority="high" href="/static/{SCRIPT_NAME}">', 1)
     # Unknown script types retain the stamped dependency URL without loading
     # it. The app host loads the canonical details controller on an action.
     for name in ("details", "issues"):
@@ -104,7 +104,7 @@ def conversation_page(html):
     # their delivery so a cold app does not queue twenty separate requests.
     html = _SCRIPT.sub(lambda match: "" if match[1] in SCRIPTS else match[0], html)
     html = html.replace('<script src="/static/app.js"></script>',
-                        f'<script src="/static/{SCRIPT_NAME}"></script>')
+                        f'<script src="/static/{SCRIPT_NAME}" fetchpriority="high"></script>')
     # Coalesce the remaining controls without changing their execution phase
     # or CSS cascade. Keep the early recovery transport and popup helper early.
     def bundled_assets(pattern, names, bundle, tag):
