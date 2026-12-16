@@ -675,5 +675,57 @@ class ServiceInstallWaitTests(unittest.TestCase):
         self.assertIn("explicit_host", result.stdout)
 
 
+class InstallSmokeRegistryTests(unittest.TestCase):
+    def test_retries_only_hosted_runner_docker_hub_token_rejection(self):
+        rejected_token = (
+            "ERROR: failed to build: failed to fetch oauth token: unexpected status "
+            "from GET request to https://auth.docker.io/token?scope=repository:library/debian:pull "
+            "401 Unauthorized: incorrect username or password"
+        )
+        docker_stub = r"""
+docker() {
+    if [[ "$1" == --config ]]; then
+        cat "$2/config.json" || return 2
+        shift 2
+        printf 'retry: %s\n' "$*"
+        return "$RETRY_STATUS"
+    fi
+    printf 'first: %s\n' "$*"
+    printf '%s\n' "$BUILD_ERROR" >&2
+    [[ -z "$BUILD_ERROR" ]]
+}
+export -f docker
+exec bash "$1"
+"""
+        cases = (
+            ("github-hosted", "", 0, False, 0),
+            ("github-hosted", rejected_token, 0, True, 0),
+            ("github-hosted", rejected_token, 7, True, 7),
+            ("github-hosted", "ERROR: failed to build: installer exited 1", 0, False, 1),
+            ("self-hosted", rejected_token, 0, False, 1),
+        )
+        script = Path(PROJECT_ROOT) / "scripts" / "test-install.sh"
+        for runner, error, retry_status, expect_retry, expected_status in cases:
+            with self.subTest(runner=runner, error=error, retry_status=retry_status):
+                result = subprocess.run(
+                    ["bash", "-c", docker_stub, "bash", str(script)],
+                    capture_output=True,
+                    text=True,
+                    env=dict(
+                        os.environ,
+                        GITHUB_ACTIONS="true",
+                        RUNNER_ENVIRONMENT=runner,
+                        BUILD_ERROR=error,
+                        RETRY_STATUS=str(retry_status),
+                    ),
+                )
+                self.assertEqual(result.returncode, expected_status, result.stdout + result.stderr)
+                self.assertEqual("retry: " in result.stdout, expect_retry, result.stdout)
+                if expect_retry:
+                    first = next(line for line in result.stdout.splitlines() if line.startswith("first: "))
+                    self.assertIn(first.replace("first: ", "retry: ", 1), result.stdout)
+                    self.assertIn('{"auths":{"https://index.docker.io/v1/":{}}}', result.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

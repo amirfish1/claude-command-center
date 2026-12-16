@@ -44,14 +44,29 @@ fi
 echo "test-install: building $IMAGE_TAG from $REPO_ROOT"
 echo "test-install: dockerfile = $DOCKERFILE"
 
-# Build context is the repo root so the Dockerfile's `COPY . /repo` picks
-# up the current working tree (filtered by .dockerignore). --pull keeps the
-# base image fresh; --no-cache would be slower with no real benefit since
-# the test layer always re-runs (it bundles install + probe in one RUN).
-docker build \
-  --pull \
-  -f "$DOCKERFILE" \
-  -t "$IMAGE_TAG" \
-  "$REPO_ROOT"
+# Build from the current working tree, filtered by .dockerignore. --pull
+# keeps the public Debian base image fresh.
+build_args=(build --pull -f "$DOCKERFILE" -t "$IMAGE_TAG" "$REPO_ROOT")
+
+if [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]; then
+  smoke_tmp=$(mktemp -d)
+  trap 'rm -rf -- "$smoke_tmp"' EXIT
+
+  if ! docker "${build_args[@]}" 2>&1 | tee "$smoke_tmp/build.log"; then
+    # GitHub-hosted runners supply a Docker Hub credential. If Docker Hub
+    # rejects it, retry the same public build with an isolated config.
+    if ! grep -Eq '^ERROR: failed to build:.*failed to fetch oauth token:.*https://auth\.docker\.io/token\?.*401 Unauthorized' "$smoke_tmp/build.log"; then
+      exit 1
+    fi
+
+    echo "test-install: Docker Hub rejected the runner credential; retrying anonymously"
+    mkdir "$smoke_tmp/docker"
+    # An explicit empty Docker Hub entry prevents default credential helper discovery.
+    printf '%s\n' '{"auths":{"https://index.docker.io/v1/":{}}}' > "$smoke_tmp/docker/config.json"
+    docker --config "$smoke_tmp/docker" "${build_args[@]}"
+  fi
+else
+  docker "${build_args[@]}"
+fi
 
 echo "test-install: OK (image: $IMAGE_TAG)"
