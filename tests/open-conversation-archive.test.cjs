@@ -52,6 +52,13 @@ function fixture(response) {
     isSimpleMode: () => false,
     setOptimisticOverride: () => {},
     returnToConversationList: () => calls.push('list'),
+    archiveGroupSessionIdsForRow: (_, sid) => new Set([sid]),
+    _archiveNextConversationId: () => null,
+    _leaveArchivedConversation: next => {
+      context.currentConversation = next;
+      calls.push(next ? 'open ' + next : 'list');
+    },
+    selectConversation: id => { context.currentConversation = id; calls.push('open ' + id); },
     updateInputBar: () => {}, renderSidebar: () => {}, filterConversations: () => [],
     $convSearch: { value: '' },
     showOpToast: (text, kind, action) => { calls.push(text); toasts.push({ text, action }); },
@@ -62,18 +69,24 @@ function fixture(response) {
   return { context, calls, posts, toasts, row, run: kind => context._setOpenSessionLifecycle(kind) };
 }
 
-test('archive returns to the list only after successful persistence', async () => {
+test('archive leaves the open session at once, without waiting for the server', async () => {
   let resolve;
-  const pending = new Promise(r => { resolve = r; });
-  const f = fixture(pending);
+  const f = fixture(new Promise(r => { resolve = r; }));
   const done = f.run('archive');
-  // af8451a1: the row moves optimistically with a progress toast, but the
-  // reader stays open until the archive is persisted.
-  assert.deepEqual(f.calls, ['Archiving…']);
+  // CCC-911: the POST can queue for seconds; the reader does not wait for it.
+  assert.deepEqual(f.calls, ['list', 'Archiving…']);
   resolve({ ok: true, archived: true });
   await done;
   assert.equal(f.row.archived, true);
-  assert.equal(f.calls[1], 'list');
+  assert.equal(f.calls.filter(c => c === 'list').length, 1);
+});
+
+test('archive on desktop opens the next session', async () => {
+  const f = fixture({ ok: true, archived: true });
+  f.context._archiveNextConversationId = () => 'next-conversation';
+  await f.run('archive');
+  assert.equal(f.context.currentConversation, 'next-conversation');
+  assert.equal(f.calls[0], 'open next-conversation');
 });
 
 test('archive offers an 8 second Undo that restores the whole group', async () => {
@@ -111,23 +124,32 @@ test('the sidebar Archive button offers the same Undo, except on issue cards', (
   assert.match(branch, /backlog-issue-/);
 });
 
-test('archive failure preserves the open conversation', async () => {
-  const f = fixture({ ok: false, error: 'Network failed' });
-  await f.run('archive');
-  assert.equal(f.context.currentConversation, 'conversation-test');
-  assert.equal(f.calls.includes('list'), false);
-  assert.equal(f.row.archived, false, 'the optimistic archive is rolled back');
-  assert.match(f.calls.at(-1), /Archive failed/);
+test('a failed archive reopens the conversation', async () => {
+  for (const next of [null, 'next-conversation']) {
+    const f = fixture({ ok: false, error: 'Network failed' });
+    f.context._archiveNextConversationId = () => next;
+    await f.run('archive');
+    assert.equal(f.context.currentConversation, 'conversation-test');
+    assert.equal(f.row.archived, false, 'the optimistic archive is rolled back');
+    assert.match(f.calls.at(-1), /Archive failed/);
+  }
 });
 
-test('a delayed archive does not navigate away from another conversation', async () => {
+test('a late failure does not pull the reader off another conversation', async () => {
   let resolve;
   const f = fixture(new Promise(r => { resolve = r; }));
   const done = f.run('archive');
   f.context.currentConversation = 'another-conversation';
-  resolve({ ok: true, archived: true });
+  resolve({ ok: false, error: 'Network failed' });
   await done;
-  assert.equal(f.row.archived, true);
+  assert.equal(f.context.currentConversation, 'another-conversation');
+});
+
+test('archiving a session you are not reading leaves the reader alone', async () => {
+  const f = fixture({ ok: true, archived: true });
+  f.context.currentConversation = 'another-conversation';
+  await f.run('archive');
+  assert.equal(f.context.currentConversation, 'another-conversation');
   assert.equal(f.calls.includes('list'), false);
 });
 

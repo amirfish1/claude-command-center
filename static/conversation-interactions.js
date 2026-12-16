@@ -3625,7 +3625,13 @@ document.addEventListener('keydown', (ev) => {
     const prior = { archived: !!row.archived, trashed: !!row.trashed, explicitly_archived: !!(row.explicitly_archived ?? row.idea_ticket?.explicitly_archived) };
     const optimistic = kind === 'untrash' ? { archived: true, trashed: false }
       : (kind === 'archive' ? { archived: true, explicitly_archived: true } : { archived: false, explicitly_archived: false, trashed: false });
+    const leavingOpen = kind === 'archive'
+      && (sharedState.currentConversation === convId || sharedState.currentConversation === sessionId);
+    // Pick the neighbour while the row is still on screen.
+    const nextId = leavingOpen ? (0, sharedState._archiveNextConversationId)(
+      convId, null, (0, sharedState.archiveGroupSessionIdsForRow)(row, sessionId)) : null;
     applyPatch(new Set([sessionId]), optimistic);
+    if (leavingOpen) (0, sharedState._leaveArchivedConversation)(nextId);
     (0, sharedState.showOpToast)(kind === 'untrash' ? 'Untrashing…' : (kind === 'archive' ? 'Archiving…' : 'Unarchiving…'));
     try {
       const data = kind === 'untrash'
@@ -3639,16 +3645,13 @@ document.addEventListener('keydown', (ev) => {
         ? { archived: !!data.archived, trashed: false }
         : { archived: !!data.archived, explicitly_archived: !!data.archived, ...(!data.archived ? { trashed: false } : {}) };
       applyPatch(new Set(data.session_ids || [sessionId]), patch);
-      // A slow archive must not navigate away from another conversation.
-      if (kind === 'archive' && data.archived
-          && (sharedState.currentConversation === convId || sharedState.currentConversation === sessionId)) {
-        returnToConversationList();
-      }
       if (kind === 'archive' && data.archived) _showArchivedUndoToast(row);
       else (0, sharedState.showOpToast)(kind === 'untrash' ? 'Untrashed to Archived'
         : (data.archived ? 'Archived' : 'Restored to Active'));
     } catch (err) {
       applyPatch(new Set([sessionId]), prior);
+      // Reopen it, unless the reader has since gone somewhere else.
+      if (leavingOpen && sharedState.currentConversation === nextId) (0, sharedState.selectConversation)(convId);
       const label = kind === 'untrash' ? 'Untrash' : (kind === 'archive' ? 'Archive' : 'Unarchive');
       (0, sharedState.showOpToast)(label + ' failed (' + err.message + ')', 'error');
     }

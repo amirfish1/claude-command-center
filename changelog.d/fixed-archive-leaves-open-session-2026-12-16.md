@@ -1,0 +1,1 @@
+- Archiving the session you are reading now leaves it right away: phones go back to the list, desktop opens the next session. A failed archive reopens it (CCC-911).
