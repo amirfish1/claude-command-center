@@ -1,1 +1,0 @@
-- Keep Save queue and Cancel visible while scrolling through queue settings.

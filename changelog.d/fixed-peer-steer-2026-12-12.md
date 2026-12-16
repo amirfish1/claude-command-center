@@ -1,1 +1,0 @@
-- Direct API messages between sessions now steer active turns by default, matching `ccc send`. Explicit queue requests still wait.

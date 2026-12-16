@@ -1,1 +1,0 @@
-- Spawning an Astra model no longer adds the long Astra guardrail text to the prompt. `ccc doctor` now flags an Astra model set as the Codex default in `config.toml`.

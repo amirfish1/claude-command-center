@@ -1,1 +1,0 @@
-- Clicking a link to a source file (for example `server.ts:83`) now shows the file in the side viewer at that line, instead of opening a window with no preview.

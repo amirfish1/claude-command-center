@@ -1,1 +1,0 @@
-Set `CCC_GROK_UNATTENDED_MODELS` to a comma-separated list of exact model IDs to skip ordinary tool prompts when attaching Grok sessions without a saved CCC approval mode. The default remains interactive for imported sessions.

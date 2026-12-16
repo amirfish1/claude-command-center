@@ -1,1 +1,0 @@
-- Ticket submissions use the installed WatchTower worker launcher after an update.

@@ -1,1 +1,0 @@
-- Client conversation detail can now show the agent and WatchTower activity behind a conversation (reads, notes, filed tickets, closes, replies and silence) through `GET /api/client-conversations/activity`.

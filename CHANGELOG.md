@@ -7,6 +7,109 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [7.6.0] - 2026-12-16
+
+### Added
+- Every app can open an agent on the side: apps without a docked agent pane, built-in pages such as Queues and Savings, and external-app frames now have an **Agent** button.
+- Client conversations can read an optional contacts directory: each conversation is matched to a contact by normalized address, the payload carries each contact's stage, next step, check date and an optional billing snapshot, contacts with a stage but no conversation are still listed, and `POST /api/client-conversations/contact` edits the status through the configured contacts CLI.
+- Client conversation detail can now show the agent and WatchTower activity behind a conversation (reads, notes, filed tickets, closes, replies and silence) through `GET /api/client-conversations/activity`.
+- `/api/client-conversations` rows now include `chat`, the source chat id, so other local views can match a conversation to its client.
+- Client Conversations can group messages and replies from a locally configured, read-only history snapshot by route address.
+- Drag the Vault credential request panel by its header to move it out of the way.
+- Web previews open hosts listed in `~/.claude/command-center/frameable-hosts` (or `CCC_FRAMEABLE_HOSTS`) in a plain iframe instead of the remote browser, for sites that allow the dashboard to frame them.
+- Set `CCC_GROK_UNATTENDED_MODELS` to a comma-separated list of exact model IDs to skip ordinary tool prompts when attaching Grok sessions without a saved CCC approval mode. The default remains interactive for imported sessions.
+- Sort Launchpad apps by saved order, newest first, or most opened in this browser.
+- Worker sessions you open now also appear in **My work**, on every device. They stay in Workers too.
+- Choose a project from Quick task, launch it with an optional macOS global shortcut, and preview snapshots from booted iOS simulators in Artifacts. See the [session workspace guide](docs/session-workspace.md).
+- Move directly from Files and previews to Editor, resume drafts across tools, preview and version session artifacts, and include files or linked PRs in chat and task drafts.
+- Open Artifacts & workspace from the conversation actions menu to preview Claude artifacts, save local versions, ask a separate agent, inspect PR blockers, edit tracked text files, keep project notes and discover extensions. Use Ctrl/Cmd + semicolon for side chat or Ctrl/Cmd + Shift + period for a quick task.
+- The Devin model picker now offers SWE-2.1; the curated list previously stopped at SWE-2 even though the installed Devin CLI already exposes the swe-2.1 family (including a free tier).
+- Blocked ticket details can prepare a decision brief from the original request, recent activity and last recorded answer. Review the excerpts before generating it, then revisit the cached brief while the evidence stays the same.
+- Swipe right on a transcript message to draft a reply with its question number or a short quote.
+- Web Preview now shows a copyable, editable address. Paste a URL and press Enter or Go to open it in the preview.
+- Workers tab: each ticket row now leads with the icon of the engine that worked it (CCC-883).
+
+### Changed
+- Remove lifetime input, output, and thinking token totals from the Antigravity session footer.
+- Spawning an Astra model no longer adds the long Astra guardrail text to the prompt. `ccc doctor` now flags an Astra model set as the Codex default in `config.toml`.
+- Compact conversations group skill loads and tool calls behind an action count. Expand it for commands and details. Live Codex progress now shows elapsed time in the same row, and token breakdowns stay available on hover.
+- Session and Workers icons keep the engine glyph and take a shade for the model family, so Sol and Astra, and Sonnet, Opus and Fable, are no longer the same color (CCC-892).
+- Open session tools directly from the right-hand tabs. The repository editor is labeled Editor to distinguish it from session Files.
+- Shortened the queue badge for paused automatic work to “Manual”.
+- Put Copy session ID first in the Metadata tab and make it available from the keyboard.
+- My work puts the ticket filter below the navigation. More groups scheduled jobs, task queues, apps and other sessions. View keeps engine filters and list settings collapsed until needed.
+- The time selector now says 8h instead of Now. The separate time reset only appears when the selector is hidden.
+- The All tab now filters tickets by Features or Small bugs on desktop and mobile. Use the controls on each row to change its category.
+- Waiting on ticket rows show the ticket chip and two words until you choose Show titles. Hover a row for the full title.
+- `ccc where` is now `ccc where-were-we` (the old name still works). It summarizes only an exact session id or unique id prefix; other text lists possible matches instead.
+- Workers now include a decision brief when asking for owner input. Ticket details show it immediately and retain on-demand generation for older questions.
+- Open Artifacts, Side chat, PRs, the editor, Project, Extensions and Quick task in the resizable Workspace tab beside the conversation. Narrow layouts retain the full-screen viewer.
+
+### Removed
+- Simplified the session list with muted folder labels and a single layout. Removed the tracked sessions table and the GitHub issue and separate tab switches. Sessions linked to issues remain visible.
+
+### Fixed
+- Keep large All history archives cached so reloading can reuse them without downloading the full list again.
+- Refresh the saved All archive projection after substantial history changes, reducing repeated rebuilds on cold loads.
+- Keep the All sidebar archive cached when a shorter window refreshes, so reopening All can reuse its saved history.
+- Conversation annotations insert a space where needed to stay separate from the surrounding draft text.
+- Keep the app kit bundled with eligible local app pages so startup avoids a separate script request.
+- Added a top-left Back to CCC link to app views opened in the dashboard.
+- Returning to Sessions from an app reuses the saved archive after checking for updates, reducing list downloads.
+- Reuse unchanged archive rows on the first incremental refresh after a full rebuild.
+- Keep unchanged archive rows reusable across sidebar cache updates so single-session refreshes can send smaller results.
+- Session costs for GPT-6.3 Astra and other recent GPT models now use OpenAI's list price instead of GPT-5.6 Terra's, and newly released models pick up the published price automatically.
+- Keep the Web Browser preview streaming when a second conversation link replaces an open preview.
+- Client conversations no longer counts an emoji reaction in an eve chat as a client message.
+- Codex messages and new Codex sessions no longer stall when one conversation grows very long: the busy check now reads only the thread status and latest turn, not the whole history.
+- Codex follow-ups queued during commit compaction now reach the next turn in order, even if compaction fails. Steer reports that compaction is in progress and keeps queued input intact.
+- Completed Codex commands no longer reappear as running or stopped waits when their tool results arrive after command completion.
+- Detect slow Codex app-server connections across threads, show the shared delay, and recycle the affected connection once it is idle.
+- The "Continue in a new session" sheet now stays inside the composer in narrow desktop windows and split panes.
+- Fixed file descriptor growth from dashboard productivity and cloud relay SQLite operations.
+- Show WatchTower Accept and Retry commands for blocked GitHub plan gates in the Decision Inbox and prevent generic replies from clearing the owner wait.
+- Show shell commands once when expanding a transcript tool group, while keeping the command preview when it is collapsed.
+- Restore the embedded conversation layout and keep the dashboard startup bundle working with the session artifacts panel.
+- The conversation Files pane now picks up referenced local TXT files and previews them in the dashboard.
+- Ticket submissions use the installed WatchTower worker launcher after an update.
+- GitHub PDF links now open in the desktop preview pane when a matching local checkout has the linked branch, including for private repositories.
+- Session costs for GPT-5.6 Terra, Luna and GPT-5.4 models use OpenAI's current list prices, and later price changes are picked up from the daily price check.
+- Show Grok session activity and explain when no messages were saved, so usage-only sessions no longer open to a blank transcript.
+- For models listed in `CCC_GROK_UNATTENDED_MODELS`, CCC also answers repeated standard Bash approvals one command at a time in unattended sessions. Explicit interactive and auto-review modes keep their own approval policy.
+- Launchpad's Newest first sort keeps older apps in their original age order after their files are updated.
+- Ticket filters now follow tickets into Workers when Ticket view is enabled. Short date filters can be cleared from the list, and Other sessions stays selected when its last row disappears.
+- Keep session search results visible and scrollable on phones while the keyboard is open.
+- Rename a session on a phone from the ⋮ menu or by pressing and holding its title in the session list.
+- Narrow desktop sidebars give session titles more room by hiding the inline report button and session history triangle.
+- New session remembers a model and effort after two successful manual launches in the same browser and task depth. Use auto clears that preference. On phones, the model controls collapse while typing and scroll above the draft.
+- Open transcript file links from known sessions in folders outside the repository picker.
+- Owner-wait polls reuse the queue list version while the cached tickets stay the same, including when rows show worker engines.
+- Direct API messages between sessions now steer active turns by default, matching `ccc send`. Explicit queue requests still wait.
+- Dashboard queue rows and searches now use GitHub issue titles even when several descriptions start with the same heading.
+- Keep Save queue and Cancel visible while scrolling through queue settings.
+- The session-list refresh no longer rereads the whole metadata cache (about 1 GB on a large install) every time, and slow refreshes now record what they were waiting on.
+- Project sorting in the session sidebar groups active and finished work from the same project together.
+- Keep sidebar widths and pane order steady when switching sessions with web or file previews open.
+- Keep the session sidebar’s View options menu open while the session list refreshes.
+- Ship Graph verifies the remote default branch before reporting freshness and backs off when a refresh fails.
+- Reduce the time to show recent conversations when opening the All sidebar window on a busy server.
+- Keep the session sidebar's completion text and Archive button steady as status badges refresh.
+- Sidebar performance alerts now show the startup sample that triggered them. Archive load timings exclude the time spent in an app that covers the sidebar.
+- The desktop session list keeps the width you drag it to and adapts again when the window gets smaller.
+- Keep sidebar startup responsive when a new headless session appears during a WatchTower ticket refresh.
+- Recover faster when a conversation sidebar refresh is waiting for the reader to respond.
+- Recover a stalled sidebar refresh by retrying once when the sidebar already has a validated session list.
+- Filter by type now narrows the current list without switching destinations. Session searches from tools such as Scheduled jobs let you choose a list without retyping. A visible control clears the local-machine filter.
+- Keep sidebar refreshes incremental when saved conversation titles and continuation records outgrow the sidebar's session limit.
+- Clicking a link to a source file (for example `server.ts:83`) now shows the file in the side viewer at that line, instead of opening a window with no preview.
+- The split button now works on the New session view: your draft stays put and the session you last viewed opens beside it.
+- Keep “Waiting on” cards with their own session when split transcripts update in the background.
+- Recognize complete Claude transcript records before their final newline so the dashboard shows the latest request or reply.
+- Keep archived sessions without tickets in the Archived section after the sidebar refreshes.
+- Workers shows outstanding owner decisions across paired machines, including old tickets and tickets whose workers have exited, alongside current session questions.
+- Show a live worker’s current ticket once in the Workers tab, where its title also opens the worker’s session. Workers standing by and claims still loading remain visible.
+- The latest Working tool preview shows its elapsed timer beside the preview text and animates its trailing dots while the turn is unfinished.
+
 ## [7.5.0] - 2026-12-09
 
 ### Added
@@ -6241,7 +6344,8 @@ Initial public release.
 - `/api/repo/switch` validates targets against the picker allow-list.
 - See [`SECURITY.md`](SECURITY.md) for the full threat model.
 
-[Unreleased]: https://github.com/amirfish1/claude-command-center/compare/v7.5.0...HEAD
+[Unreleased]: https://github.com/amirfish1/claude-command-center/compare/v7.6.0...HEAD
+[7.6.0]: https://github.com/amirfish1/claude-command-center/releases/tag/v7.6.0
 [7.5.0]: https://github.com/amirfish1/claude-command-center/releases/tag/v7.5.0
 [7.4.0]: https://github.com/amirfish1/claude-command-center/releases/tag/v7.4.0
 [7.3.0]: https://github.com/amirfish1/claude-command-center/releases/tag/v7.3.0

@@ -1,1 +1,0 @@
-For models listed in `CCC_GROK_UNATTENDED_MODELS`, CCC also answers repeated standard Bash approvals one command at a time in unattended sessions. Explicit interactive and auto-review modes keep their own approval policy.

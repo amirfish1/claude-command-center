@@ -1,1 +1,0 @@
-- The session-list refresh no longer rereads the whole metadata cache (about 1 GB on a large install) every time, and slow refreshes now record what they were waiting on.

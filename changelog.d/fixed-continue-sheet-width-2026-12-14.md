@@ -1,1 +1,0 @@
-- The "Continue in a new session" sheet now stays inside the composer in narrow desktop windows and split panes.

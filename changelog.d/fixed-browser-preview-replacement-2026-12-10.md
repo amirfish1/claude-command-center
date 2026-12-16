@@ -1,1 +1,0 @@
-- Keep the Web Browser preview streaming when a second conversation link replaces an open preview.
