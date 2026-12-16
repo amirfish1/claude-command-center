@@ -35,7 +35,7 @@
   function eveMessage(view, content) {
     const labels = {
       received: 'Received in chat', sent: 'Sent to chat', note: 'Private note',
-      private: 'Private reply', unconfirmed: 'Chat reply · send unconfirmed',
+      held: 'Held for approval before sending', unsent: 'Not sent', private: 'Private reply', unconfirmed: 'Chat reply · send unconfirmed',
       silent: 'No reply', internal: 'Internal'
     };
     const kind = view.kind;
@@ -44,7 +44,7 @@
     if (!Object.hasOwn(labels, kind)) return content;
     const note = view.guidance
       ? '<details class="eve-guidance"><summary>'
-        + (kind === 'sent' || kind === 'unconfirmed' ? 'Private reply' : 'Internal guidance')
+        + (['sent', 'unconfirmed', 'held', 'unsent'].includes(kind) ? 'Private reply' : 'Internal guidance')
         + '</summary><div dir="auto">' + escapeHtml(view.guidance) + '</div></details>' : '';
     if (kind === 'internal' && note) return note;
     return '<div class="eve-message eve-' + kind + '"><div class="eve-direction">'
