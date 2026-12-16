@@ -6279,7 +6279,12 @@ class TestServerImports(unittest.TestCase):
         self.assertIn("for (const b of assistantBlocks)", app_js)
         self.assertIn("function whatsappBridgeSenderHtml(ev)", app_js)
         self.assertIn("ev.sender_name || ev.pushName || ev.sender_id", app_js)
-        self.assertIn("(peerReportHtml || bridgeSenderHtml + (_codexPane ? renderCodexUserText(cleanedText) : linkifyPastedImages(escapeHtml(cleanedText))))", app_js)
+        self.assertIn(
+            "const messageBodyHtml = _codexPane ? renderCodexUserText(cleanedText)"
+            " : linkifyPastedImages(escapeHtml(cleanedText));",
+            app_js,
+        )
+        self.assertIn("(noticeHtml || peerReportHtml || bridgeSenderHtml + messageBodyHtml)", app_js)
         self.assertIn(".assistant-message-actions", app_css)
         self.assertIn(".assistant-message-action", app_css)
         self.assertIn(".conversations-view .whatsapp-bridge-sender", app_css)
