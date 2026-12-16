@@ -21700,7 +21700,8 @@ button.subagent-row.wf-agent:hover { border-color: rgba(139, 87, 215, 0.45); }
   width: 18px;
   cursor: col-resize;
   touch-action: none;
-  z-index: 4;
+  /* Above the queue picker card (52), which covers the handle's inner half. */
+  z-index: 53;
   background: transparent;
 }
 .status-rail-resizer::before {
