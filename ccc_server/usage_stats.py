@@ -711,6 +711,10 @@ def _throughput_dedupe_turns(turns):
     deduped = []
     by_message = {}
     for turn in turns:
+        # Drop synthetic API-error turns here as well as at extraction:
+        # turn caches written before the extraction filter still carry them.
+        if turn.get("model") in _STATS_MODEL_BLOCKLIST:
+            continue
         message_id = turn.get("message_id") or ""
         if not message_id or not _throughput_is_claude_turn(turn):
             deduped.append(turn)
@@ -783,6 +787,13 @@ def _throughput_turns_from_events(
     turns = []
     for i, ev in enumerate(events):
         if ev.get("type") != "assistant":
+            continue
+        # Claude Code writes a synthetic assistant turn (model `<synthetic>`,
+        # zero usage) when a call fails client-side — rate limit, auth error.
+        # No model call happened, so it is not throughput: error storms like
+        # title-generation retries would otherwise crowd real sessions out of
+        # the burn drilldown with zero-token ghosts.
+        if ev.get("model") in _STATS_MODEL_BLOCKLIST:
             continue
         trigger_ev = None
         for prev in reversed(events[:i]):
