@@ -42343,33 +42343,46 @@
     if (saved >= 240 && saved <= sidebarMax()) {
       $sidebar.style.width = saved + 'px';
     }
-    let startX = 0, startWidth = 0;
-    $resizer.addEventListener('mousedown', (e) => {
-      e.preventDefault();
-      startX = e.clientX;
-      startWidth = $sidebar.getBoundingClientRect().width;
-      $resizer.classList.add('dragging');
-      document.body.classList.add('resizing');
-      document.addEventListener('mousemove', onMove);
-      document.addEventListener('mouseup', onUp);
-    });
-    function onMove(e) {
-      // Allow sidebar to grow until conv-pane has only 200px left, so the
-      // user can squeeze the conversation pane down to a narrow column.
-      const w = Math.max(240, Math.min(sidebarMax(), startWidth + (e.clientX - startX)));
-      preserveConvReadersAcross(() => { $sidebar.style.width = w + 'px'; });
-    }
-    function onUp() {
+    let startX = 0, startWidth = 0, pointerId = null;
+    // The conversation column is often an embedded app iframe (Back to CCC).
+    // A document mouseup listener never hears the release over that iframe, so
+    // the old mousemove handler kept resizing on later moves with the button
+    // up (CCC-900). Capture the pointer, and ignore any move once buttons is 0.
+    function endSidebarDrag(e) {
+      if (pointerId === null) return;
+      if (e && e.pointerId !== undefined && e.pointerId !== pointerId) return;
+      const id = e && e.pointerId !== undefined ? e.pointerId : pointerId;
+      pointerId = null;
       $resizer.classList.remove('dragging');
       document.body.classList.remove('resizing');
-      document.removeEventListener('mousemove', onMove);
-      document.removeEventListener('mouseup', onUp);
+      try { $resizer.releasePointerCapture(id); } catch (_) {}
       const w = parseInt($sidebar.style.width, 10);
       if (w && Math.abs($sidebar.getBoundingClientRect().width - startWidth) >= 1) {
         localStorage.setItem('ccc-sidebar-width', String(w));
         localStorage.setItem('ccc-sidebar-width-viewport', String(window.innerWidth));
       }
     }
+    $resizer.addEventListener('pointerdown', (e) => {
+      if (!e.isPrimary || e.button !== 0 || pointerId !== null) return;
+      e.preventDefault();
+      pointerId = e.pointerId;
+      startX = e.clientX;
+      startWidth = $sidebar.getBoundingClientRect().width;
+      $resizer.classList.add('dragging');
+      document.body.classList.add('resizing');
+      try { $resizer.setPointerCapture(e.pointerId); } catch (_) {}
+    });
+    $resizer.addEventListener('pointermove', (e) => {
+      if (pointerId !== e.pointerId) return;
+      if (!e.buttons) { endSidebarDrag(e); return; }
+      // Allow sidebar to grow until conv-pane has only 200px left, so the
+      // user can squeeze the conversation pane down to a narrow column.
+      const w = Math.max(240, Math.min(sidebarMax(), startWidth + (e.clientX - startX)));
+      preserveConvReadersAcross(() => { $sidebar.style.width = w + 'px'; });
+    });
+    $resizer.addEventListener('pointerup', endSidebarDrag);
+    $resizer.addEventListener('pointercancel', endSidebarDrag);
+    window.addEventListener('blur', () => endSidebarDrag());
   }
 
   // ── Split resizer ──

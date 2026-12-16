@@ -2465,8 +2465,17 @@ onDashboardDocumentReady(() => {
       // Refit the right rail after a drag has saved the requested left width.
       const $sidebarResizer = document.getElementById('sidebarResizer');
       if ($sidebarResizer) {
-        $sidebarResizer.addEventListener('mousedown', () => {
-          document.addEventListener('mouseup', () => setTimeout(scheduleFit, 0), { once: true });
+        // pointerdown, not mousedown: the drag calls preventDefault on
+        // pointerdown, which suppresses the compatibility mouse events, and
+        // the release is delivered through pointer capture (CCC-900).
+        $sidebarResizer.addEventListener('pointerdown', () => {
+          const fitOnce = () => {
+            document.removeEventListener('pointerup', fitOnce);
+            document.removeEventListener('pointercancel', fitOnce);
+            setTimeout(scheduleFit, 0);
+          };
+          document.addEventListener('pointerup', fitOnce);
+          document.addEventListener('pointercancel', fitOnce);
         });
       }
       scheduleFit();
