@@ -1,4 +1,4 @@
-// Collapse WatchTower reconciler log bursts into single summary rows.
+// Shared WatchTower log presentation for the dashboard and queue views.
 //
 // The reconciler writes one "thought" per idle evaluation as a burst of
 // IDLE_CANDIDATE + IDLE_SIGNAL×N + IDLE_DECISION lines sharing an
@@ -134,6 +134,31 @@
     return { verb: 'IDLE', worker: worker, text: parts.join(' · ') };
   }
 
+  function eligibilityHtml(entry, escapeHtml) {
+    if (entry.verb !== 'ELIGIBILITY') return '';
+
+    // Session-initiated reconciles can append an attribution suffix.
+    var json = entry.detail.replace(/ \[sid:[^\]\s]+\]$/, '');
+    var observation;
+    try { observation = JSON.parse(json); } catch (_) { /* show the raw event below */ }
+    var reason = observation && typeof observation.reason === 'string' && observation.reason.trim();
+    if (reason === 'depth=0') {
+      reason = 'Queue drained';
+    } else if (reason === 'eligible_work') {
+      reason = Number.isInteger(observation.counted_claimable)
+        ? observation.counted_claimable + ' claimable for auto-drain'
+        : 'Work is eligible for auto-drain';
+    } else if (reason && reason.startsWith('depth_lookup_failed:')) {
+      reason = 'Could not count claimable tickets (' + reason.slice('depth_lookup_failed:'.length) + ')';
+    }
+    var headline = reason || 'Eligibility details unavailable';
+    if (observation && Number.isInteger(observation.live) && Number.isInteger(observation.desired)) {
+      headline += ' · ' + observation.live + ' of ' + observation.desired + ' workers';
+    }
+    return '<details class="wt-log-eligibility"><summary>' + escapeHtml(headline) + '</summary>'
+      + '<pre aria-label="Raw event">' + escapeHtml(entry.detail) + '</pre></details>';
+  }
+
   // Replace-in-place a log list's children so unchanged rows keep their DOM
   // nodes — and any text selection inside them — across poll re-renders.
   // Each item {key, sig, html} maps to one child div carrying data-lb=key;
@@ -199,6 +224,7 @@
     burstKey: burstKey,
     collapse: collapse,
     summary: summary,
+    eligibilityHtml: eligibilityHtml,
     patchList: patchList,
     kv: kv,
     fmtSecs: fmtSecs,

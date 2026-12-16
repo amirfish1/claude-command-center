@@ -919,6 +919,7 @@ body.q2-resizing-v .q2-col { pointer-events: none; }
 .q2-log-verb.is-reap,
 .q2-log-verb.is-release { color: var(--red); }
 .q2-log-verb.is-idle        { color: var(--orange); }
+.q2-log-verb.is-eligibility { flex-basis: auto; color: var(--orange); }
 .q2-log-verb.is-gc_released { color: var(--red); }
 .q2-log-rest {
   flex: 1 1 auto;
@@ -928,6 +929,8 @@ body.q2-resizing-v .q2-col { pointer-events: none; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.wt-log-eligibility > summary { cursor: pointer; color: var(--text); white-space: normal; }
+.wt-log-eligibility > pre { margin: 4px 0 4px 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* Collapsed reconciler burst: summary row's toggle chip stays a flex item of
    its own so it survives the .q2-log-rest ellipsis clip; expanded raw member
    rows indent under the summary, dimmed. */

@@ -33134,7 +33134,7 @@
 
   function _wtLogVerbClass(verb) {
     if (['CLAIM','CLOSE','BLOCK','DISCUSS','UNBLOCK'].includes(verb)) return 'wl-worker';
-    if (['DISPATCH','NUDGE','SPAWN','STOP','REAP','RECONC','GC_RELEASED'].includes(verb)
+    if (['DISPATCH','NUDGE','SPAWN','STOP','REAP','RECONC','GC_RELEASED','ELIGIBILITY'].includes(verb)
         || verb.startsWith('IDLE')) return 'wl-reconciler';
     if (['ENQUEUE','REOPEN'].includes(verb)) return 'wl-queue-action';
     return '';
@@ -33187,7 +33187,7 @@
     const { worker, rest: restDetail } = _wtLogExtractWorker(p.verb, restDetailWithRef);
     const refHtml = ref ? '<span class="wl-ref">' + escapeHtml(ref) + '</span>' : '';
     const workerHtml = worker ? '<span class="wl-worker-id" title="' + escapeAttr(worker) + '">' + escapeHtml(worker) + '</span>' : '';
-    const detailHtml = _wtLogDetailHtml(restDetail);
+    const detailHtml = WtLogBursts.eligibilityHtml(p, escapeHtml) || _wtLogDetailHtml(restDetail);
     return {
       utcMs,
       ref,
@@ -33201,7 +33201,7 @@
         + '<span class="wl-verb">' + escapeHtml(p.verb) + '</span>'
         + '</span>'
         + '<span class="wl-worker-col">' + workerHtml + '</span>'
-        + '<span class="wl-detail">' + detailHtml + '</span>'
+        + '<div class="wl-detail">' + detailHtml + '</div>'
         + '</div>',
     };
   }

@@ -1330,10 +1330,11 @@
   // {key, members} items (see renderLogBar).
   function q2LogRowHtml(e, clusterStart) {
     if (e.raw !== undefined) return '<div class="q2-log-row"><span class="q2-log-rest">' + esc(e.raw) + '</span></div>';
+    var detail = WtLogBursts.eligibilityHtml(e, esc) || esc(e.detail);
     return '<div class="q2-log-row' + (clusterStart ? ' is-cluster-start' : '') + '">'
       + '<span class="q2-log-time" title="' + esc(e.date + ' ' + e.time + ' UTC') + '">' + esc(e.time) + '</span>'
       + '<span class="q2-log-verb is-' + esc(e.verb.toLowerCase()) + '">' + esc(e.verb) + '</span>'
-      + '<span class="q2-log-rest">' + esc(e.detail) + '</span>'
+      + '<div class="q2-log-rest">' + detail + '</div>'
       + '</div>';
   }
 

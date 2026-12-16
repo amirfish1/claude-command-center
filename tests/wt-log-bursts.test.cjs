@@ -62,6 +62,28 @@ test('non-idle lines interleaved between bursts are untouched', () => {
   assert.equal(items[1].entry.verb, 'CLAIM');
 });
 
+test('eligibility events show the drain decision with raw details collapsed', () => {
+  const detail = JSON.stringify({
+    reason: '0 claimable (1 open: 1 opted out of auto-drain)',
+    desired: 3, live: 1, cache: { open: { numbers: [38] } },
+  });
+  const entry = bursts.parseLine('2026-09-21 15:11:52 UTC  EXAMPLE  ELIGIBILITY ' + detail);
+  const html = bursts.eligibilityHtml(entry, value => value);
+  assert.match(html, /^<details class="wt-log-eligibility"><summary>0 claimable \(1 open: 1 opted out of auto-drain\) · 1 of 3 workers<\/summary>/);
+  assert.ok(html.endsWith('<pre aria-label="Raw event">' + detail + '</pre></details>'));
+});
+
+test('eligibility uses readable source reasons and preserves incomplete records', () => {
+  const render = detail => bursts.eligibilityHtml({ verb: 'ELIGIBILITY', detail },
+    value => value.replace(/</g, '&lt;'));
+  assert.match(render('{"reason":"eligible_work","counted_claimable":2}'), /2 claimable for auto-drain<\/summary>/);
+  assert.match(render('{"reason":"depth=0"}'), /Queue drained<\/summary>/);
+  assert.match(render('{"reason":"depth=0"} [sid:12345678]'), /Queue drained<\/summary>.*\[sid:12345678\]<\/pre>/);
+  assert.match(render('{"reason":"depth_lookup_failed:TimeoutError"}'), /Could not count claimable tickets \(TimeoutError\)/);
+  assert.match(render('{<'), /Eligibility details unavailable<\/summary><pre aria-label="Raw event">\{&lt;<\/pre>/);
+  assert.equal(bursts.eligibilityHtml({ verb: 'CLAIM', detail: 'EXAMPLE-1' }), '');
+});
+
 test('a GC sweep burst collapses and summarizes each action', () => {
   const gc = [
     '2026-09-21 15:00:00 UTC  OPS             GC_RELEASED worker ops-a pid 11 sigterm (released 7200s ago, TTL 3600s)',
