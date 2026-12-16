@@ -13748,11 +13748,9 @@
     const category = context.category ? '<span class="workers-block-category" title="' + (0, sharedState.escapeAttr)(context.categorySource + ': ' + context.category) + '">' + (0, sharedState.escapeHtml)(context.category) + '</span>' : '';
     const choices = _workersTicketChoices(item, card);
     const buttons = choices.map((choice, index) => '<button type="button" class="workers-block-choice" data-workers-choice="' + index + '" data-workers-ref="' + (0, sharedState.escapeAttr)(ref) + '" title="' + (0, sharedState.escapeAttr)('Send answer: ' + choice.reply) + '">' + (0, sharedState.escapeHtml)(choice.label) + '</button>').join('');
-    const review = (context.owner || item._workerOwnerWait) && !item._ownerNode
-      ? '<button type="button" class="workers-block-choice" data-workers-review="' + (0, sharedState.escapeAttr)(ref) + '">Answer…</button>' : '';
     return '<div class="workers-ticket-context" data-workers-ticket-row="' + (0, sharedState.escapeAttr)(ref) + '">'
       + '<div class="workers-ticket-update" title="' + (0, sharedState.escapeAttr)(context.full || context.text) + '">' + category + (0, sharedState.escapeHtml)(context.text) + '</div>'
-      + (buttons || review ? '<div class="workers-block-choices">' + buttons + review + '</div>' : '') + '</div>';
+      + (buttons ? '<div class="workers-block-choices">' + buttons + '</div>' : '') + '</div>';
   }
 
   function _workersPaintTicketUpdate(sid) {

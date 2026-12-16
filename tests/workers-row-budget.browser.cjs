@@ -105,7 +105,7 @@ for (const touch of [false, true]) {
       assert.deepEqual(errors, []);
       assert.equal(result.rows.length, ITEMS.length);
       // The fixture must exercise the expensive shapes, or the budget proves nothing.
-      assert.ok(result.rows.some(row => row.buttons >= 3), 'a row with quick answers plus Answer…');
+      assert.ok(result.rows.some(row => row.buttons >= 2), 'a row with inline quick answers');
       assert.ok(result.rows.some(row => !row.context), 'a row with no context line');
       for (const row of result.rows) {
         const limit = row.context ? (touch ? BUDGET.withContextTouch : BUDGET.withContext) : BUDGET.identityOnly;

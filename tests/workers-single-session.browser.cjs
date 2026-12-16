@@ -10,7 +10,7 @@ const slice = (from, to) => {
   return app.slice(start, end);
 };
 
-test('a ticket name always opens its session; the count button discloses larger groups', async () => {
+test('a ticket row opens one confident session and discloses larger groups', async () => {
   const browser = await puppeteer.launch({executablePath:findChromePath(), args:['--no-sandbox']});
   try {
     const page = await browser.newPage();
@@ -78,38 +78,44 @@ test('a ticket name always opens its session; the count button discloses larger 
     assert.deepEqual(await page.evaluate(()=>tickets),['EXAMPLE-1']);
     assert.equal(await page.$eval(single+' .workers-ticket-title',el=>el.hasAttribute('aria-expanded')),false);
     const multi = '[data-workers-ticket="EXAMPLE-2"]';
+    const picksBeforeMulti = await page.evaluate(()=>picked.length);
     await page.click(multi+' .workers-ticket-title');
-    assert.equal(await page.evaluate(()=>picked.at(-1)),'many','the name opens the topic, not the disclosure');
-    assert.equal(await page.$eval(multi+' .workers-ticket-session-body',el=>el.hidden),true);
+    assert.equal(await page.evaluate(()=>picked.length),picksBeforeMulti,'the name does not choose among multiple sessions');
+    assert.equal(await page.$eval(multi+' .workers-ticket-session-body',el=>el.hidden),false,'the title discloses multiple sessions');
     await page.click(multi+' .workers-ticket-toggle');
-    assert.equal(await page.$eval(multi+' .workers-ticket-session-body',el=>el.hidden),false);
+    assert.equal(await page.$eval(multi+' .workers-ticket-session-body',el=>el.hidden),true);
     await page.focus(multi+' .workers-ticket-toggle');
     await page.keyboard.press('Enter');
-    assert.equal(await page.$eval(multi+' .workers-ticket-session-body',el=>el.hidden),true);
+    assert.equal(await page.$eval(multi+' .workers-ticket-session-body',el=>el.hidden),false);
     await page.click(multi+' .fq-recent-resolved');
-    assert.equal(await page.$eval(multi+' .workers-ticket-session-body',el=>el.hidden),false,'the rest of the row still discloses');
+    assert.equal(await page.$eval(multi+' .workers-ticket-session-body',el=>el.hidden),true,'the rest of the row matches the title disclosure');
+    await page.focus(multi+' .workers-ticket-title');
+    await page.keyboard.press('Enter');
+    assert.equal(await page.$eval(multi+' .workers-ticket-session-body',el=>el.hidden),false,'keyboard title activation also discloses');
     await page.click('[data-workers-ticket="EXAMPLE-5"] .workers-ticket-title');
-    assert.equal(await page.evaluate(()=>picked.at(-1)),'devincli-claimer','a ticket with no listed session opens its claimer');
+    assert.equal(await page.evaluate(()=>picked.at(-1)),'devincli-claimer','a ticket with no listed session opens its explicit claimer');
     const unlisted = '[data-workers-ticket="EXAMPLE-3"]';
+    const picksBeforeUnlisted = await page.evaluate(()=>picked.length);
+    const ticketsBeforeUnlisted = await page.evaluate(()=>tickets.length);
+    assert.equal(await page.$eval(unlisted+' .workers-ticket-title',el=>el.tagName),'SPAN','an unknown session is not a button');
+    assert.equal(await page.$eval(unlisted+' .workers-ticket-title',el=>getComputedStyle(el).cursor),'default','an unknown session does not look clickable');
     await page.click(unlisted+' .fq-recent-resolved');
-    assert.equal(await page.evaluate(()=>tickets.at(-1)),'EXAMPLE-3','an unlisted-session row opens ticket details instead of doing nothing');
     await page.click(unlisted+' .workers-ticket-title');
     await page.click(unlisted+' .workers-ticket-context');
-    await page.focus(unlisted+' .workers-ticket-title');
-    await page.keyboard.press('Enter');
-    await page.keyboard.press('Space');
-    assert.deepEqual(await page.evaluate(()=>tickets.slice(-5)),Array(5).fill('EXAMPLE-3'),'title, context and keyboard activation reach the same ticket');
+    assert.equal(await page.evaluate(()=>picked.length),picksBeforeUnlisted,'an unknown session opens nothing');
+    assert.equal(await page.evaluate(()=>tickets.length),ticketsBeforeUnlisted,'an unknown session does not fall back to ticket details');
     await page.click('[data-workers-ticket="EXAMPLE-5"] .fq-recent-resolved');
     assert.equal(await page.evaluate(()=>picked.at(-1)),'devincli-claimer','row metadata also opens a known claimer outside the rendered groups');
     await page.click('[data-workers-ticket="EXAMPLE-4"] .workers-ticket-title');
     assert.equal(await page.evaluate(()=>picked.at(-1)),'solo');
     await page.click('[data-workers-ticket="EXAMPLE-3"] .workers-ticket-link');
-    assert.equal(await page.evaluate(()=>tickets.at(-1)),'EXAMPLE-3');
+    assert.equal(await page.evaluate(()=>tickets.at(-1)),'EXAMPLE-3','the ref remains the ticket-details target');
     await page.evaluate(()=>_uxqRenderRecentWork());
     assert.equal(await page.$$eval(single+' .workers-ticket-toggle',es=>es.length),0,'poll cannot restore old disclosure');
     await page.setViewport({width:390,height:760});
+    const ticketsBeforeMobileUnlisted = await page.evaluate(()=>tickets.length);
     await page.click(unlisted+' .fq-recent-resolved');
-    assert.equal(await page.evaluate(()=>tickets.at(-1)),'EXAMPLE-3');
+    assert.equal(await page.evaluate(()=>tickets.length),ticketsBeforeMobileUnlisted,'mobile unknown-session rows also open nothing');
     await page.click(single+' .workers-ticket-title');
     assert.equal(await page.evaluate(()=>picked.at(-1)),'owner');
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true);

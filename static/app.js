@@ -34948,18 +34948,15 @@
     const card = sessions.cards[0];
     return String(card.id || card.session_id || '');
   }
-  // The session a ticket's name opens: its only session, else the topic that
-  // is working, waiting on the owner, or most recent. A ticket whose session
-  // is not in the list still opens the one that claimed it, when known.
+  // The session a ticket row may open only when the mapping is unambiguous:
+  // its only listed session, a direct session row, or one explicit live claim.
+  // Multiple sessions disclose instead; history never guesses a destination.
   function _workersTicketOpenSession(item, sessions) {
     if (item?._ownerNode) return '';
-    if (item?._sessionId) return item._sessionId;
     const single = _workersSingleTicketSession(sessions);
     if (single) return single;
-    if (sessions && sessions.cards.length) {
-      const lead = _workersLatestTicketCard({cards: sessions.roots && sessions.roots.length ? sessions.roots : sessions.cards});
-      return String((lead && (lead.id || lead.session_id)) || '');
-    }
+    if (sessions && sessions.cards.length) return '';
+    if (item?._sessionId) return item._sessionId;
     const known = _workersKnownSessions();
     const claimedSession = item && item.claimed_session_id;
     const current = claimedSession && (known.get(String(claimedSession)) || known.get('devincli-' + claimedSession));
@@ -34967,22 +34964,12 @@
     if (item && item.status === 'in_progress' && !item.closed_at) {
       const health = (typeof _uxqHealthCache === 'undefined' ? null : _uxqHealthCache) || {};
       const ref = _uxqItemRef(item);
-      const worker = (health.wt_workers || []).find(w => w && w.alive === true && !w.released_at
+      const workers = (health.wt_workers || []).filter(w => w && w.alive === true && !w.released_at
         && (item.claimed_by ? w.worker_id === item.claimed_by || w.session_id === item.claimed_by
           : (claimedSession && w.session_id === claimedSession) || w.claimed_tickets?.some(claim => claim.ref === ref)));
+      const worker = workers.length === 1 ? workers[0] : null;
       const sid = worker && (worker.session_id || health.worker_session_map?.[worker.worker_id]);
       if (sid) return known.get(sid) || known.get('devincli-' + sid) || sid;
-    }
-    const events = [...(Array.isArray(item && item.timeline) ? item.timeline : []),
-      ...(Array.isArray(item && item.history) ? item.history : [])];
-    const ids = [];
-    for (let i = events.length - 1; i >= 0; i--) {
-      const ev = events[i] || {};
-      ids.push((ev.by && ev.by.session_id) || ev.session_id);
-    }
-    for (const id of ids) {
-      const sid = id && (known.get(String(id)) || known.get('devincli-' + id));
-      if (sid) return sid;
     }
     return '';
   }
@@ -35245,7 +35232,7 @@
   // Rebuilding the list here would discard expanded lanes and keyboard focus.
 
   // Shared conversation-core.js: _workersPaintTicketUpdate.
-  // Compact history rows: ticket numbers open details; the row toggles sessions.
+  // Compact history rows: ticket numbers open details; the row opens one session or discloses many.
   const WORKERS_RECENT_DETAILED = 0;
   // Rendered into EVERY mounted host rather than one id. The block lives in the
   // Workers lane now, whose list renderConversationList rebuilds wholesale — so
@@ -35351,18 +35338,20 @@
         + (row.summary ? '\n\n' + row.summary : '');
       const expanded = _workersTicketExpanded.has(ref);
       const singleSession = _workersSingleTicketSession(sessions);
-      // Open the session when known, otherwise the ticket's full context.
+      // Title and row share one target: disclose multiple sessions, open one
+      // confident session, and do nothing when no session is known.
       const openSession = _workersTicketOpenSession(item, sessions);
+      const disclosesSessions = !!(sessions && !singleSession);
       const remoteUrl = item._ownerNode && _workersRemoteTicketUrl(item);
+      const titleAction = disclosesSessions ? 'Show sessions for ' + title : openSession ? 'Open session: ' + title : '';
       const titleHtml = item._ownerNode
         ? (remoteUrl ? '<a class="workers-ticket-title" href="' + escapeAttr(remoteUrl)
           + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(title) + '</a>'
           : '<span class="workers-ticket-title">' + escapeHtml(title) + '</span>')
-        : openSession
-        ? '<button type="button" class="workers-ticket-title" data-workers-ticket-open="' + escapeAttr(openSession)
-          + '" aria-label="' + escapeAttr('Open session: ' + title) + '">' + escapeHtml(title) + '</button>'
-        : '<button type="button" class="workers-ticket-title" data-uxq-recent-ref="' + escapeAttr(ref)
-          + '" aria-label="' + escapeAttr('Open ' + ref + ' details: ' + title) + '">' + escapeHtml(title) + '</button>';
+        : titleAction
+        ? '<button type="button" class="workers-ticket-title" data-workers-ticket-action="' + escapeAttr(ref)
+          + '" aria-label="' + escapeAttr(titleAction) + '">' + escapeHtml(title) + '</button>'
+        : '<span class="workers-ticket-title">' + escapeHtml(title) + '</span>';
       const ticketButton = '<div class="fq-recent-row' + (brief ? ' is-brief' : ' is-detailed') + '"'
         + (item._ownerNode ? '' : ' data-workers-ticket-row="' + escapeAttr(ref) + '"')
         + (brief ? ' title="' + escapeAttr(briefTitle) + '"' : '')
@@ -35446,25 +35435,18 @@
           selectConversation(pendingSession.dataset.workersPendingSession);
           return;
         }
-        const choice = ev.target.closest && ev.target.closest('[data-workers-choice], [data-workers-review]');
+        const choice = ev.target.closest && ev.target.closest('[data-workers-choice]');
         if (choice) {
           ev.preventDefault(); ev.stopPropagation();
-          if (choice.dataset.workersReview) _uxqOpenItemDetail(choice.dataset.workersReview);
-          else _workersReviewChoice(choice.dataset.workersRef, Number(choice.dataset.workersChoice));
+          _workersReviewChoice(choice.dataset.workersRef, Number(choice.dataset.workersChoice));
           return;
         }
         const ticketLink = ev.target.closest && ev.target.closest('[data-uxq-recent-ref]');
-        const openTitle = !ticketLink && ev.target.closest && ev.target.closest('[data-workers-ticket-open]');
-        if (openTitle) {
-          ev.preventDefault(); ev.stopPropagation();
-          selectConversation(openTitle.dataset.workersTicketOpen);
-          return;
-        }
-        const toggle = !ticketLink && ev.target.closest && ev.target.closest('[data-workers-ticket-toggle], [data-workers-ticket-row]');
+        const toggle = !ticketLink && ev.target.closest && ev.target.closest('[data-workers-ticket-toggle], [data-workers-ticket-row], [data-workers-ticket-action]');
         if (toggle) {
           ev.preventDefault();
           ev.stopPropagation();
-          const ref = toggle.dataset.workersTicketToggle || toggle.dataset.workersTicketRow;
+          const ref = toggle.dataset.workersTicketToggle || toggle.dataset.workersTicketRow || toggle.dataset.workersTicketAction;
           const singleSession = _workersSingleTicketSession(_workersTicketSessions.get(ref));
           if (singleSession) { selectConversation(singleSession); return; }
           const entry = toggle.closest('.workers-ticket-entry');
@@ -35473,7 +35455,6 @@
             const item = _workersActivityRows().find(row => !row.item._ownerNode && _uxqItemRef(row.item) === ref)?.item;
             const sid = _workersTicketOpenSession(item, _workersTicketSessions.get(ref));
             if (sid) selectConversation(sid);
-            else _uxqOpenItemDetail(ref);
             return;
           }
           const expanded = body.hidden;

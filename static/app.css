@@ -36886,10 +36886,14 @@ a.local-ci-job:hover { color: var(--accent); }
 
 .conv-workers-activity .fq-recent-row.is-brief .fq-recent-meta > .conv-working-age { display: inline-flex; }
 
-/* Ticket details and session expansion have separate native controls. */
+/* Ticket refs open details; title buttons mirror the row's session action. */
 .workers-ticket-link, .workers-ticket-title {
   appearance: none; border: 0; border-radius: 0; padding: 0;
   background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+span.workers-ticket-title,
+.workers-ticket-entry:not(:has(.workers-ticket-title[data-workers-ticket-action])) [data-workers-ticket-row] {
+  cursor: default;
 }
 .workers-ticket-link { flex: 0 0 auto; font-family: 'JetBrains Mono', ui-monospace, monospace; }
 .workers-ticket-link:hover { text-decoration: underline; }

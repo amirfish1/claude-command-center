@@ -1,0 +1,1 @@
+Made Workers ticket rows use one predictable click target: the title and row open the only confident session, expand or collapse multiple sessions, and do nothing when no session is known; the redundant **Answer…** button was removed while ticket refs still open ticket details.
