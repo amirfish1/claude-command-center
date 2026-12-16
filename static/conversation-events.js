@@ -194,6 +194,23 @@
         + (mode ? '<span class="peer-sender-mode">' + escapeHtml(mode) + '</span>' : '')
         + '</span>';
     }
+    // WatchTower close and needs-input notices arrive as long peer cards.
+    // Keep two rows visible and put the bullets behind +, so a subscribed
+    // session can be read without scrolling through every delivery.
+    function watchtowerNoticeHtml(ev, cleanedText, senderHtml, bodyHtml) {
+      const author = ev.attribution && ev.attribution.author;
+      const name = (author && (author.name_at_send || author.id))
+        || (ev.peer && ev.peer.name) || '';
+      const text = String(cleanedText || '');
+      if (name !== 'wt:notify' && !/^\s*\[watchtower\]/i.test(text)) return '';
+      const rows = text.split(/\n/).filter(line => line.trim()).length;
+      if (rows <= 2 && text.trim().length <= 220) return '';
+      return senderHtml
+        + '<div class="wt-notice" data-collapsed="1">'
+        + '<div class="wt-notice-clip"><div class="wt-notice-text">' + bodyHtml + '</div></div>'
+        + '<button type="button" class="wt-notice-toggle" aria-expanded="false" aria-label="Show the rest of this notice">+</button>'
+        + '</div>';
+    }
     function eventModelMetaHtml(ev, role) {
       if (!ev || !ev.model) return '';
       const bits = [];
@@ -1165,9 +1182,13 @@
               + '</div>';
           } else {
             const peerReportHtml = ev.peer ? formatPeerMessageHtml(cleanedText, bridgeSenderHtml, imagesHtml) : '';
+            const messageBodyHtml = _codexPane ? renderCodexUserText(cleanedText) : linkifyPastedImages(escapeHtml(cleanedText));
+            const noticeHtml = !peerReportHtml && ev.peer
+              ? watchtowerNoticeHtml(ev, cleanedText, bridgeSenderHtml, messageBodyHtml) : '';
             if (peerReportHtml) trailingImagesHtml = '';
+            if (noticeHtml) div.classList.add('wt-notice-event');
             textHtml = '<div class="user-msg" dir="auto" data-raw-text="' + escapeAttr(cleanedText) + '">'
-              + (peerReportHtml || bridgeSenderHtml + (_codexPane ? renderCodexUserText(cleanedText) : linkifyPastedImages(escapeHtml(cleanedText)))) + '</div>';
+              + (noticeHtml || peerReportHtml || bridgeSenderHtml + messageBodyHtml) + '</div>';
           }
         } else {
           textHtml = bridgeSenderHtml ? '<div class="user-msg" dir="auto" data-raw-text="">' + bridgeSenderHtml + '</div>' : '';
@@ -2247,4 +2268,20 @@
     return { renderConversationEvents };
   }
   root.CCCConversationEvents = Object.freeze({ createRenderer, peelCompactSenderHeader });
+  const noticeDoc = typeof document === 'undefined' ? null : document;
+  if (noticeDoc && !noticeDoc.documentElement.dataset.wtNoticeToggle) {
+    noticeDoc.documentElement.dataset.wtNoticeToggle = '1';
+    noticeDoc.addEventListener('click', (ev) => {
+      const btn = ev.target && ev.target.closest && ev.target.closest('.wt-notice-toggle');
+      const card = btn && btn.closest('.wt-notice');
+      if (!card) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const expand = card.getAttribute('data-collapsed') !== '0';
+      card.setAttribute('data-collapsed', expand ? '0' : '1');
+      btn.setAttribute('aria-expanded', expand ? 'true' : 'false');
+      btn.setAttribute('aria-label', expand ? 'Collapse this notice' : 'Show the rest of this notice');
+      btn.textContent = expand ? '\u2212' : '+';
+    });
+  }
 })(typeof window === 'undefined' ? globalThis : window);

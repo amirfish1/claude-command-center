@@ -4724,6 +4724,51 @@
   .event.user_text.peer-message .peer-sender { margin-bottom: 8px; }
   .event.user_text.peer-message.has-user-steer .peer-sender { max-width: calc(100% - 44px); }
   .event.user_text.peer-message .peer-sender-mode { white-space: normal; overflow-wrap: anywhere; }
+  /* WatchTower notices start at two rows. The + is the only control that
+     opens the rest, so the subscribed session stays readable. */
+  .conversations-view .event.user_text.peer-message.wt-notice-event,
+  .conv-pane.has-conv-bg .conversations-view .event.user_text.peer-message.wt-notice-event {
+    width: min(85%, 76ch);
+    max-width: min(85%, 76ch);
+  }
+  .event.user_text.peer-message .wt-notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    white-space: normal;
+  }
+  .event.user_text.peer-message .wt-notice-clip { flex: 1 1 auto; min-width: 0; }
+  .event.user_text.peer-message .wt-notice-text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .event.user_text.peer-message .wt-notice[data-collapsed="1"] .wt-notice-text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+  .event.user_text.peer-message .wt-notice-toggle {
+    flex: none;
+    box-sizing: border-box;
+    width: 28px;
+    height: 28px;
+    margin-top: 2px;
+    padding: 0;
+    border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--green, #3fb950) 45%, transparent);
+    background: color-mix(in srgb, var(--green, #3fb950) 14%, transparent);
+    color: inherit;
+    font: 600 16px/1 system-ui, sans-serif;
+    cursor: pointer;
+  }
+  .event.user_text.peer-message .wt-notice-toggle:focus-visible {
+    outline: 2px solid var(--accent, #4c8bf5);
+    outline-offset: 2px;
+  }
+  @media (pointer: coarse) {
+    .event.user_text.peer-message .wt-notice-toggle { width: 44px; height: 44px; }
+  }
   /* Structured reports share one reading layout across conversation engines. */
   .event.user_text.peer-message .peer-structured { white-space: normal; line-height: 1.65; max-width: 72ch; font-style: normal; font-weight: 400; }
   /* The disclosure owns the padding so the green row is one hit target,
