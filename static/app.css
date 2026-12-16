@@ -17798,29 +17798,38 @@
   }
   .fq-qp-group { }
   .fq-qp-group-head {
-    display: flex; align-items: baseline; gap: 7px; padding: 9px 13px 5px;
+    display: flex; align-items: center; gap: 7px; margin-top: 6px;
+    padding: 7px 13px 6px; background: #12181f;
+    border-top: 1px solid #30363d; border-bottom: 1px solid #21262d;
+  }
+  .fq-qp-group:first-child .fq-qp-group-head {
+    margin-top: 0; border-top-color: #21262d;
   }
   .fq-qp-group-head.is-collapsible {
-    cursor: pointer; user-select: none; border-left: 2px solid transparent;
+    cursor: pointer; user-select: none; border-left: 2px solid #3f4854;
   }
+  .fq-qp-group-head.is-collapsible.is-attention { border-left-color: #f0a79c; }
+  .fq-qp-group-head.is-collapsible.is-live { border-left-color: #39d2c0; }
   .fq-qp-group-head.is-collapsible:hover, .fq-qp-group-head.is-collapsible:focus-visible {
-    background: #161b22; border-left-color: #3f4854; outline: none;
+    background: #1a222c; outline: none;
   }
   .fq-qp-group-chev {
-    width: 10px; flex: 0 0 10px; color: #565e68; font-size: 9px;
+    width: 11px; flex: 0 0 11px; color: #8b949e; font-size: 10px;
   }
   .fq-qp-group-meta {
     margin-left: auto; font-family: 'JetBrains Mono', ui-monospace, monospace;
-    font-size: 10px; color: #6e7681; white-space: nowrap;
+    font-size: 10px; color: #7d8590; white-space: nowrap;
     min-width: 0; overflow: hidden; text-overflow: ellipsis;
   }
   .fq-qp-group-label {
     font-family: 'JetBrains Mono', ui-monospace, monospace;
-    font-size: 10px; font-weight: 600; letter-spacing: 0.09em;
+    font-size: 11px; font-weight: 700; letter-spacing: 0.12em;
+    text-transform: uppercase;
   }
   .fq-qp-group-count {
     font-family: 'JetBrains Mono', ui-monospace, monospace;
-    font-size: 10px; color: #4b535d;
+    font-size: 10px; color: #9da7b1; background: #262e38;
+    border-radius: 999px; padding: 1px 6px;
   }
   .fq-qp-row {
     display: flex; align-items: center; gap: 8px; padding: 5px 13px;

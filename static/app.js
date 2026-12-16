@@ -34535,7 +34535,9 @@
       const activeRows = [];
       const clearRows = [];
       rows.forEach(q => {
-        const clear = !q.openCount && !q.needsInputCount && !q.hasRunningAgent && !q.stuck;
+        const age = q.lastActivitySeconds == null ? NaN : Number(q.lastActivitySeconds);
+        const recentlyTouched = Number.isFinite(age) && age >= 0 && age <= 24 * 3600;
+        const clear = !q.openCount && !q.needsInputCount && !q.hasRunningAgent && !q.stuck && !recentlyTouched;
         (clear ? clearRows : activeRows).push(q);
       });
       // A group consisting only of clear queues should show them when the
@@ -34554,7 +34556,7 @@
         }
       }
       return {
-        label, tint: '#6e7681', count: rows.length,
+        label, tint: '#c9d1d9', count: rows.length,
         open, needs, live, stuck, collapsible: true, expanded,
         rows: visibleRows,
       };
@@ -34667,7 +34669,7 @@
       last: '',
       drainOn: false,
       drainOff: false,
-      meta: expanded ? 'hide quiet inventory' : 'quiet inventory hidden',
+      meta: expanded ? 'hide quiet inventory' : 'untouched for 24h+',
       pick: () => {
         _uxqPickerSetClearExpanded(label, !expanded);
         _uxqPicker.highlight = 0;
@@ -36048,7 +36050,8 @@
         ? '<span class="fq-qp-group-chev" aria-hidden="true">' + (g.expanded ? '▾' : '▸') + '</span>'
         : '';
       const header = g.headerless ? '' : '<div class="fq-qp-group-head'
-        + (g.collapsible ? ' is-collapsible' : '') + '"'
+        + (g.collapsible ? ' is-collapsible' : '')
+        + ((g.needs || g.stuck) ? ' is-attention' : (g.live ? ' is-live' : '')) + '"'
         + (g.collapsible
           ? ' data-uxq-qp-group="' + escapeAttr(g.label) + '" role="button" tabindex="0"'
             + ' aria-expanded="' + (g.expanded ? 'true' : 'false') + '"'

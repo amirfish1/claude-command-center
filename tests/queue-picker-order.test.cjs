@@ -45,7 +45,7 @@ test('configured queue groups collapse quiet lanes and preserve latest-touch row
   const queues = [
     queue('OPS-OLD',20,{group:'Ops',needsInputCount:2}),
     queue('OPS-NEW',5,{group:'Ops',openCount:1}),
-    queue('OPS-CLEAR',3,{group:'Ops'}),
+    queue('OPS-CLEAR',90000,{group:'Ops'}),
     queue('PLAN-A',1,{group:'Planning'}),
     queue('LOOSE',3),
   ];
@@ -61,13 +61,27 @@ test('configured queue groups collapse quiet lanes and preserve latest-touch row
 test('remembered group expansion overrides attention defaults', () => {
   const queues = [
     queue('OPS',5,{group:'Ops',needsInputCount:1}),
-    queue('PLAN-A',1,{group:'Planning'}),
+    queue('PLAN-A',90000,{group:'Planning'}),
   ];
   const out = groups(queues,'',[],{Planning:true,Ops:false});
   assert.equal(out.groups.find(g=>g.label==='Ops').expanded,false);
   assert.equal(out.groups.find(g=>g.label==='Planning').expanded,true);
   assert.deepEqual(out.flat.map(q=>q.name),['ALL QUEUES','PLAN-A','Hide 1 clear queue']);
 });
+
+test('clear queues touched within 24 hours stay visible outside the clear bin', () => {
+  const queues = [
+    queue('OPS-NEVER',null,{group:'Ops'}),
+    queue('OPS-STALE',86401,{group:'Ops'}),
+    queue('OPS-BOUNDARY',86400,{group:'Ops'}),
+    queue('OPS-RECENT',3600,{group:'Ops'}),
+  ];
+  const out = groups(queues,'',[],{Ops:true});
+  assert.deepEqual(out.groups.find(g=>g.label==='Ops').rows.map(q=>q.name),[
+    'OPS-RECENT','OPS-BOUNDARY','Show 2 clear queues'
+  ]);
+});
+
 
 test('search ignores group collapse so every matching queue stays reachable', () => {
   const out = groups([

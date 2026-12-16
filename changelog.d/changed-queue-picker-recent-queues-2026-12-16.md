@@ -1,0 +1,1 @@
+**Queue picker grouping refinement.** Group headers are now stronger visual sections, and recently touched clear queues stay visible for 24 hours instead of folding into the hidden clear-queue inventory.
