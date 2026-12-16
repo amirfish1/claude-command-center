@@ -230,6 +230,19 @@ def test_conv_tab_bar_height_is_measured_after_the_render_settles():
     assert "_convTabBarHeightLast" in source
 
 
+def test_archive_scroll_restore_runs_before_paint_when_the_rebuild_is_in_an_animation_frame():
+    # A list rebuild often already runs inside requestAnimationFrame. Restoring
+    # scroll in another animation frame paints one frame at scrollTop 0 first.
+    # On the phone that frame shows the type filter and the window chip and
+    # jumps the session list (CCC-903). The restore has to be queued before
+    # paint even in that case. A pristine boot capture still returns first and
+    # never touches layout.
+    restore = _function("function _restoreArchiveListScroll", "const ARCHIVE_SIDEBAR_CACHE_KEY")
+    assert "queueMicrotask(beforePaint)" in restore
+    assert "requestAnimationFrame(beforePaint)" not in restore
+    assert restore.index("_archiveScrollStateIsPristine(state)") < restore.index("queueMicrotask(beforePaint)")
+
+
 def test_archive_scroll_restore_skips_layout_reads_for_a_pristine_capture():
     # _restoreArchiveListScroll ran restore() synchronously right after the
     # innerHTML swap. restore() reads scrollHeight/clientHeight (and sets

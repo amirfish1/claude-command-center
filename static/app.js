@@ -43762,7 +43762,14 @@
       restore();
     };
     _pendingArchiveScrollRestore = beforePaint;
-    requestAnimationFrame(beforePaint);
+    // Sidebar rebuilds already run inside requestAnimationFrame
+    // (_scheduleSidebarRender, the window toggle). A nested animation frame
+    // restores scroll on the NEXT frame, so the browser first paints the
+    // innerHTML reset at scrollTop 0. On the phone that one frame reveals
+    // the type filter and "Last 8 hours" chip and shoves the session list
+    // down (CCC-903). A microtask still runs after this turn's DOM writes
+    // and before paint, including when the caller is itself an animation frame.
+    queueMicrotask(beforePaint);
   }
 
   // A single origin-scoped, versioned snapshot makes reloads useful before
