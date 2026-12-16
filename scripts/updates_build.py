@@ -417,6 +417,11 @@ def site_footer() -> str:
 </footer>"""
 
 
+def json_ld(data: dict) -> str:
+    body = json.dumps({"@context": "https://schema.org", **data}, ensure_ascii=False)
+    return '<script type="application/ld+json">%s</script>' % body.replace("<", "\\u003c")
+
+
 # ── Per-update page ──────────────────────────────────────────────────────────
 def render_page(u: dict) -> str:
     slug = u["slug"]
@@ -476,6 +481,7 @@ def render_page(u: dict) -> str:
 <meta name="twitter:title" content="{attr(u['title'])}">
 <meta name="twitter:description" content="{attr(u['summary'])}">
 <meta name="twitter:image" content="{attr(og_image)}">
+{json_ld({"@type": "Article", "headline": u["title"], "description": u["summary"], "url": canonical, "datePublished": rfc3339(dt), "image": og_image, "author": {"@type": "Person", "name": "Amir Fish"}})}
 
 <link rel="alternate" type="application/atom+xml" title="CCC Updates" href="feed.xml">
 {head_links()}
@@ -557,6 +563,7 @@ def render_index(updates: list) -> str:
 <meta property="og:image" content="{attr(og_image)}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="{attr(og_image)}">
+{json_ld({"@type": "WebPage", "name": "Updates · " + SITE_NAME, "description": "Product updates for CCC: each release told as the pain it removed, with proof and how to try it.", "url": canonical})}
 
 <link rel="alternate" type="application/atom+xml" title="CCC Updates" href="feed.xml">
 {head_links()}

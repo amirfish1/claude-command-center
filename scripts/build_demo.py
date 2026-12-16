@@ -40,6 +40,17 @@ DEMO_HEAD = """<meta charset="utf-8">
 """
 
 
+DEMO_TITLE = """<title>Try Claude Command Center in your browser (demo, invented data)</title>
+<meta name="description" content="Try Claude Command Center in your browser: the real interface running on invented sample data, with nothing to install.">
+<link rel="canonical" href="https://ccc.amirfish.ai/demo/">
+<meta property="og:title" content="Try Claude Command Center in your browser (demo, invented data)">
+<meta property="og:description" content="Try Claude Command Center in your browser: the real interface running on invented sample data, with nothing to install.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://ccc.amirfish.ai/demo/">
+<meta property="og:image" content="https://ccc.amirfish.ai/images/social-preview.png">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebPage", "name": "Try Claude Command Center in your browser (demo, invented data)", "description": "Try Claude Command Center in your browser: the real interface running on invented sample data, with nothing to install.", "url": "https://ccc.amirfish.ai/demo/"}</script>"""
+
+
 def tracked_static_files():
     out = subprocess.check_output(["git", "ls-files", "-z", "static"], cwd=ROOT)
     return [p for p in out.decode().split("\0") if p]
@@ -89,7 +100,7 @@ def build(out_dir):
     index = GOOGLE_FONTS.sub("", index)
     index = index.replace('href="/manifest.webmanifest"', 'href="static/manifest.webmanifest"')
     index = index.replace("<title>Command Center for Claude, Codex, Cursor, and Anti-Gravity</title>",
-                          "<title>Try Claude Command Center in your browser (demo, invented data)</title>")
+                          DEMO_TITLE)
     (out_dir / "index.html").write_text(index, encoding="utf-8")
     (out_dir / "static" / "index.html").unlink()
 

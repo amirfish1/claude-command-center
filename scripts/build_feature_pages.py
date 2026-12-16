@@ -158,6 +158,19 @@ def title_html(title: list[str]) -> str:
     return f'{esc(first)}<br><span class="orange">{esc(second)}</span>'
 
 
+def json_ld(title: str, description: str, url: str) -> str:
+    data = {
+        "@context": "https://schema.org",
+        "@type": "WebPage",
+        "name": title,
+        "description": description,
+        "url": url,
+        "isPartOf": {"@type": "WebSite", "name": "Claude Command Center", "url": f"{SITE}/"},
+    }
+    body = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
+    return f'<script type="application/ld+json">{body}</script>'
+
+
 def head(title: str, description: str, path: str, image: str) -> str:
     url = f"{SITE}{path}"
     return f"""<!doctype html>
@@ -176,6 +189,7 @@ def head(title: str, description: str, path: str, image: str) -> str:
 <meta property="og:image" content="{SITE}{image}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="{SITE}{image}">
+{json_ld(title, description, url)}
 <style>{CSS}</style>
 <script src="/analytics.js" defer></script>
 </head>
