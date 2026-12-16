@@ -12,6 +12,8 @@ Verifies that:
 
 import json
 import os
+from pathlib import Path
+import re
 import shutil
 import socket
 import socketserver
@@ -20,11 +22,88 @@ import tempfile
 import threading
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
 import urllib.error
 import urllib.request
 
 import server
+
+
+DOCKER_HUB_TOKEN_REJECTION = re.compile(
+    r"https://auth\.docker\.io/token(?:\?\S+)?:?\s+(?:401 Unauthorized|429 Too Many Requests)\b"
+)
+
+
+def ensure_docker_image(image):
+    cached = subprocess.run(["docker", "image", "inspect", image], capture_output=True)
+    if cached.returncode == 0:
+        return
+
+    pull = ["pull", image]
+    result = subprocess.run(["docker", *pull], capture_output=True, text=True)
+    if (
+        result.returncode
+        and os.environ.get("GITHUB_ACTIONS") == "true"
+        and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
+        and DOCKER_HUB_TOKEN_REJECTION.search(result.stderr)
+    ):
+        print(f"Docker Hub rejected the token request for {image}; retrying anonymously")
+        with tempfile.TemporaryDirectory() as config_dir:
+            # An empty Docker Hub entry prevents default credential helper discovery.
+            Path(config_dir, "config.json").write_text(
+                '{"auths":{"https://index.docker.io/v1/":{}}}', encoding="utf-8"
+            )
+            result = subprocess.run(
+                ["docker", "--config", config_dir, *pull], capture_output=True, text=True
+            )
+
+    if result.returncode:
+        raise RuntimeError(f"Could not pull {image}: {result.stderr.strip()}")
+
+
+class TestDockerImageSetup(unittest.TestCase):
+    def test_only_hosted_runner_docker_hub_token_errors_retry_anonymously(self):
+        image = "alpine:latest"
+        inspect = ["docker", "image", "inspect", image]
+        pull = ["docker", "pull", image]
+        token_url = "https://auth.docker.io/token"
+        cases = (
+            ("github-hosted", 0, "", False, 0),
+            ("github-hosted", 1, "", False, 0),
+            ("github-hosted", 1, f"{token_url}: 429 Too Many Requests", True, 0),
+            ("github-hosted", 1, f"{token_url}?scope=public: 401 Unauthorized", True, 1),
+            ("github-hosted", 1, "registry-1.docker.io: 429 Too Many Requests", False, 1),
+            ("self-hosted", 1, f"{token_url}: 429 Too Many Requests", False, 1),
+        )
+        for runner, inspect_status, error, retry, final_status in cases:
+            with self.subTest(runner=runner, cached=not inspect_status, error=error):
+                def docker(args, **kwargs):
+                    if args == inspect:
+                        return subprocess.CompletedProcess(args, inspect_status)
+                    if args == pull:
+                        return subprocess.CompletedProcess(args, int(bool(error)), stderr=error)
+                    self.assertEqual(args[:2], ["docker", "--config"])
+                    self.assertEqual(args[3:], pull[1:])
+                    self.assertEqual(
+                        json.loads(Path(args[2], "config.json").read_text(encoding="utf-8")),
+                        {"auths": {"https://index.docker.io/v1/": {}}},
+                    )
+                    return subprocess.CompletedProcess(args, final_status, stderr="retry failed")
+
+                with patch.dict(os.environ, GITHUB_ACTIONS="true", RUNNER_ENVIRONMENT=runner):
+                    with patch("subprocess.run", side_effect=docker) as run:
+                        if final_status:
+                            with self.assertRaisesRegex(RuntimeError, "retry failed" if retry else error):
+                                ensure_docker_image(image)
+                        else:
+                            ensure_docker_image(image)
+                expected = [call(inspect, capture_output=True)]
+                if inspect_status:
+                    expected.append(call(pull, capture_output=True, text=True))
+                self.assertEqual(run.call_args_list[:len(expected)], expected)
+                self.assertEqual(run.call_count, len(expected) + int(retry))
+                if retry:
+                    self.assertFalse(Path(run.call_args.args[0][2]).exists())
 
 
 def wait_for_listener(host, port, timeout=15):
@@ -212,6 +291,8 @@ class TestLinuxDockerBridgeIsolation(unittest.TestCase):
         res = subprocess.run(["docker", "info"], capture_output=True)
         if res.returncode != 0:
             raise unittest.SkipTest("docker daemon not accessible")
+        for image in ("alpine:latest", "caddy:2", "curlimages/curl:latest", "python:3.12-slim"):
+            ensure_docker_image(image)
 
     def test_native_linux_bridge_direct_bypass_rejected(self):
         net_name = f"test-ccc-net-{int(time.time())}"
