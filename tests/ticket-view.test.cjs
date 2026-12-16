@@ -254,7 +254,7 @@ test('an idea ticket takes its state from its sessions, in the sections the old 
   assert.match(ctx._workersTicketContext({ ...question, _workerOwnerWait: true }, asking).text, /narrow or wide/, 'a recorded question still leads');
 });
 
-test('a ticket name opens a session: the only one, else the lead topic, else its claimer', () => {
+test('a ticket name opens its only listed session or its known claimer', () => {
   const ctx = workersList({
     conversationsData: [{ id: 'devincli-claimer', session_id: 'devincli-claimer' }, { id: 'closer', session_id: 'closer' }],
   });
@@ -263,11 +263,13 @@ test('a ticket name opens a session: the only one, else the lead topic, else its
   const topics = { count: 2, lanes: 3,
     cards: [{ id: 'old', modified: 1 }, { id: 'old-lane', modified: 99, bucket: 'working' }, { id: 'new', modified: 5 }],
     roots: [{ id: 'old', modified: 1 }, { id: 'new', modified: 5 }] };
-  assert.equal(open({ ref: 'CCC-2' }, topics), 'new', 'a child lane never becomes the destination');
+  assert.equal(open({ ref: 'CCC-2' }, topics), '', 'multiple topics are disclosed without choosing a session');
   topics.roots[0].bucket = 'needs-you';
-  assert.equal(open({ ref: 'CCC-2' }, topics), 'old', 'the topic waiting on the owner leads');
+  assert.equal(open({ ref: 'CCC-2', claimed_session_id: 'claimer' }, topics), '',
+    'a pending decision and a known claimer still leave multiple topics to disclose');
   assert.equal(open({ ref: 'CCC-3', claimed_session_id: 'claimer' }, undefined), 'devincli-claimer');
-  assert.equal(open({ ref: 'CCC-4', timeline: [{ event: 'claim', by: { session_id: 'gone' } }, { event: 'close', by: { session_id: 'closer' } }] }, undefined), 'closer');
+  assert.equal(open({ ref: 'CCC-4', timeline: [{ event: 'claim', by: { session_id: 'gone' } }, { event: 'close', by: { session_id: 'closer' } }] }, undefined), '',
+    'a known session in ticket history does not become the click target');
   assert.equal(open({ ref: 'CCC-5', claimed_session_id: 'unknown' }, undefined), '', 'no dead link for a session the list never loaded');
 });
 
