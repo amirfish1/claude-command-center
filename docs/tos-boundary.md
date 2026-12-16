@@ -19,7 +19,7 @@ What CCC does with it:
 - **Shows who is signed in.** CCC reads the account email and organization ID
   that Claude Code keeps in `~/.claude.json`.
 - **Reads your own plan usage.** About every 5 minutes, CCC reads Claude Code's
-  login token on this computer and asks the claude.ai usage endpoint for your
+  login token on this computer and asks Anthropic's OAuth usage endpoint for your
   plan's usage numbers. That request goes only to Anthropic, and only to read
   your quota for the limit and headroom meters. On macOS, CCC can use the
   claude.ai cookie that CodexBar caches instead. See
@@ -48,7 +48,7 @@ What CCC never does with it:
 
 ## How the usage reading works
 
-The claude.ai usage endpoint is the one behind Claude Code's own usage view.
+The OAuth usage endpoint is the one behind Claude Code's own usage view.
 Anthropic does not document it as a public API. The only documented quota
 data is the `rate_limits` object that Claude Code passes to a
 [status line](https://code.claude.com/docs/en/statusline) script, and that
@@ -59,9 +59,11 @@ How CCC makes the request:
 
 - **It says it is CCC.** The request uses a `claude-command-center/<version>`
   User-Agent. It does not pretend to be a web browser.
-- **It goes only to `claude.ai`.** The organization ID must be a valid UUID.
-  CCC does not follow redirects, so your token or cookie is never sent to
-  another address. A response that comes from anywhere else is ignored.
+- **It goes only to the pinned Anthropic host for its credential.** OAuth
+  tokens go only to `api.anthropic.com`; a claude.ai session cookie goes only
+  to `claude.ai`. CCC does not follow redirects, so your token or cookie is
+  never sent to another address. A response that comes from anywhere else is
+  ignored.
 - **It never spends anything.** CCC does not send a model request, start a
   session, or refresh your login to get a reading.
 - **A refusal means "unavailable".** CCC does not try to get around a

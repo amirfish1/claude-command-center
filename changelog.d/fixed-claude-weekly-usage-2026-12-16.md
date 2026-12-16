@@ -1,0 +1,1 @@
+Restored the Claude weekly usage percentage: Anthropic now serves the organization usage endpoint behind a Cloudflare challenge, so plan usage is read from the OAuth usage endpoint (`api.anthropic.com/api/oauth/usage`) with the existing Claude Code credential, keeping the honest-identity, back-off-on-denial policy.

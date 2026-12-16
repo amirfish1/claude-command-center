@@ -210,7 +210,7 @@ def _get_claude_org_id():
     return cli_org_id
 
 
-# The claude.ai usage endpoint is what Claude Code's own `/usage` view reads;
+# The OAuth usage endpoint is what Claude Code's own `/usage` view reads;
 # Anthropic does not document it as a public API. The only documented quota
 # surface today is the `rate_limits` object Claude Code passes to a status-line
 # script (code.claude.com/docs/en/statusline), which exists only inside a
@@ -219,7 +219,8 @@ def _get_claude_org_id():
 # 429, anti-bot challenge, any non-JSON body) is an unavailable reading that
 # backs off instead of being retried around. Never send a model request or
 # refresh a token to obtain a reading.
-_PLAN_USAGE_HOST = "claude.ai"
+_PLAN_USAGE_OAUTH_HOST = "api.anthropic.com"
+_PLAN_USAGE_SESSION_HOST = "claude.ai"
 _PLAN_USAGE_TIMEOUT_SECS = 5
 _PLAN_USAGE_DENIED_HOLD_SECS = 30 * 60
 _PLAN_USAGE_MAX_RETRY_AFTER_SECS = 6 * 3600
@@ -293,28 +294,32 @@ def _fetch_plan_usage():
     if not creds:
         return {"ok": False, "error": "No credentials found. Please run `claude auth login` in your terminal."}
 
-    org_id = _valid_claude_org_id(_get_claude_org_id())
-    if not org_id:
-        diagnostic = _claude_org_id_diagnostic()
-        error = "Could not determine organization ID. Ensure `claude` is logged in."
-        return {"ok": False, "error": f"{error} {diagnostic}" if diagnostic else error}
+    session_key = creds.get("session_key")
+    oauth_token = creds.get("oauth_token")
+    if session_key:
+        host = _PLAN_USAGE_SESSION_HOST
+    elif oauth_token:
+        host = _PLAN_USAGE_OAUTH_HOST
+    else:
+        return {"ok": False, "error": "No usable Claude login found. Please run `claude auth login` in your terminal."}
 
-    url = f"https://{_PLAN_USAGE_HOST}/api/organizations/{org_id}/usage"
+    url = f"https://{host}/api/oauth/usage"
     req = urllib.request.Request(url)
     req.add_header("User-Agent", _plan_usage_user_agent())
     req.add_header("Accept", "application/json")
 
-    if "session_key" in creds:
-        req.add_header("Cookie", f"sessionKey={creds['session_key']}")
-    elif "oauth_token" in creds:
-        req.add_header("Authorization", f"Bearer {creds['oauth_token']}")
+    if session_key:
+        req.add_header("Cookie", f"sessionKey={session_key}")
+    else:
+        req.add_header("Authorization", f"Bearer {oauth_token}")
+        req.add_header("anthropic-beta", "oauth-2025-04-20")
 
     try:
         with _plan_usage_open(req, _PLAN_USAGE_TIMEOUT_SECS) as response:
             final_url = response.geturl() if hasattr(response, "geturl") else url
-            if urllib.parse.urlsplit(final_url).hostname != _PLAN_USAGE_HOST:
+            if urllib.parse.urlsplit(final_url).hostname != host:
                 return _plan_usage_unavailable(
-                    "redirected", "Anthropic usage request left claude.ai; reading refused.",
+                    "redirected", "Anthropic usage request left its pinned host; reading refused.",
                     hold_secs=_PLAN_USAGE_DENIED_HOLD_SECS,
                 )
             ctype = str(response.headers.get("Content-Type") or "").lower()

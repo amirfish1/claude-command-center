@@ -21,7 +21,8 @@ PROJECT_ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
 FAKE_TOKEN = "sk-ant-test-XXXX-oauth-token"
-ORG_ID = "11111111-2222-4333-8444-555555555555"
+OAUTH_USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
+SESSION_USAGE_URL = "https://claude.ai/api/oauth/usage"
 
 
 class _FakeResponse(io.BytesIO):
@@ -30,7 +31,7 @@ class _FakeResponse(io.BytesIO):
         self.headers = Message()
         if content_type:
             self.headers["Content-Type"] = content_type
-        self._url = url or f"https://claude.ai/api/organizations/{ORG_ID}/usage"
+        self._url = url or OAUTH_USAGE_URL
         self.status = status
 
     def geturl(self):
@@ -42,7 +43,7 @@ def _http_error(code, retry_after=None):
     if retry_after is not None:
         headers["Retry-After"] = str(retry_after)
     return urllib.error.HTTPError(
-        f"https://claude.ai/api/organizations/{ORG_ID}/usage", code, "err", headers, io.BytesIO(b""),
+        OAUTH_USAGE_URL, code, "err", headers, io.BytesIO(b""),
     )
 
 
@@ -54,7 +55,6 @@ class PlanUsageRequestTests(unittest.TestCase):
         self.mod._plan_usage_denied_error = None
         self.patches = [
             mock.patch.object(self.mod, "_get_claude_credentials", return_value={"oauth_token": FAKE_TOKEN}),
-            mock.patch.object(self.mod, "_get_claude_org_id", return_value=ORG_ID),
         ]
         for p in self.patches:
             p.start()
@@ -74,27 +74,30 @@ class PlanUsageRequestTests(unittest.TestCase):
         res, opener = self._fetch_with(lambda req, timeout: _FakeResponse(b'{"five_hour": {}}'))
         self.assertTrue(res["ok"])
         req = opener.call_args.args[0]
-        self.assertEqual(req.full_url, f"https://claude.ai/api/organizations/{ORG_ID}/usage")
+        self.assertEqual(req.full_url, OAUTH_USAGE_URL)
         ua = req.get_header("User-agent")
         self.assertTrue(ua.startswith("claude-command-center/"), ua)
         for browser_marker in ("Mozilla", "AppleWebKit", "Chrome", "Safari", "Gecko"):
             self.assertNotIn(browser_marker, ua)
         self.assertEqual(req.get_header("Authorization"), f"Bearer {FAKE_TOKEN}")
+        self.assertEqual(req.get_header("Anthropic-beta"), "oauth-2025-04-20")
         self.assertEqual(req.get_header("Accept"), "application/json")
         self.assertEqual(opener.call_args.args[1], 5)
 
     def test_session_key_goes_only_in_cookie(self):
         with mock.patch.object(self.mod, "_get_claude_credentials", return_value={"session_key": "sk-ant-test-XXXX-sess"}):
-            _res, opener = self._fetch_with(lambda req, timeout: _FakeResponse(b"{}"))
+            res, opener = self._fetch_with(lambda req, timeout: _FakeResponse(b"{}", url=SESSION_USAGE_URL))
+        self.assertTrue(res["ok"])
         req = opener.call_args.args[0]
+        self.assertEqual(req.full_url, SESSION_USAGE_URL)
         self.assertEqual(req.get_header("Cookie"), "sessionKey=sk-ant-test-XXXX-sess")
         self.assertIsNone(req.get_header("Authorization"))
 
-    def test_invalid_org_id_never_builds_a_request(self):
-        with mock.patch.object(self.mod, "_get_claude_org_id", return_value="../evil.example/x"):
-            res, opener = self._fetch_with(lambda req, timeout: _FakeResponse(b"{}"))
-        self.assertFalse(res["ok"])
-        opener.assert_not_called()
+    def test_org_lookup_is_not_needed(self):
+        with mock.patch.object(self.mod, "_get_claude_org_id", side_effect=AssertionError("org lookup called")) as org_lookup:
+            res, _opener = self._fetch_with(lambda req, timeout: _FakeResponse(b"{}"))
+        self.assertTrue(res["ok"])
+        org_lookup.assert_not_called()
 
     def test_403_is_unavailable_and_backs_off_without_retrying(self):
         res, opener = self._fetch_with(_http_error(403))
