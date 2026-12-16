@@ -51,6 +51,51 @@
       + labels[kind] + '</div>' + (kind === 'silent' ? '' : content) + note + '</div>';
   }
 
+  // One row per model call; the prompt itself loads when the row is opened.
+  function modelCallHtml(ev, conversationId, { escapeAttr, escapeHtml }) {
+    const model = String(ev.model || 'model').split('/').pop();
+    const count = n => Number(n).toLocaleString();
+    return ev.calls.map(call => {
+      const facts = [];
+      if (call.input_tokens != null) facts.push(count(call.input_tokens) + ' tokens in'
+        + (call.cached_tokens ? ' (' + count(call.cached_tokens) + ' cached)' : ''));
+      if (call.output_tokens != null) facts.push(count(call.output_tokens) + ' out');
+      if (call.ms != null) facts.push((call.ms / 1000).toFixed(1) + 's');
+      if (call.finish === 'failed') facts.push('failed');
+      return '<details class="model-call" data-conversation-id="' + escapeAttr(conversationId)
+        + '" data-call="' + escapeAttr(call.id) + '"><summary><span class="model-call-title">Prompt sent to '
+        + escapeHtml(model) + '</span> <span class="model-call-facts">' + escapeHtml(facts.join(' · '))
+        + '</span></summary><div class="model-call-body">Loading…</div></details>';
+    }).join('');
+  }
+
+  function modelCallBodyHtml(data, { escapeHtml }) {
+    const part = (label, text, open) => '<details class="model-call-part"' + (open ? ' open' : '')
+      + '><summary>' + escapeHtml(label) + '</summary><pre dir="auto">' + escapeHtml(text) + '</pre></details>';
+    const tools = data.tools || [];
+    return (data.prompt || []).map(p => part(p.role, p.text, true)).join('')
+      + (tools.length ? '<details class="model-call-part"><summary>tools available (' + tools.length
+        + ')</summary>' + tools.map(t => part(t.name, t.text, false)).join('') + '</details>' : '')
+      + '<div class="model-call-reply">Model response</div>'
+      + ((data.response || []).map(p => part(p.role, p.text, true)).join('') || '<p>No response was saved.</p>');
+  }
+
+  async function loadModelCall(details, text) {
+    if (!details.open || details.dataset.loaded) return;
+    details.dataset.loaded = '1';
+    const body = details.querySelector('.model-call-body');
+    try {
+      const res = await fetch('/api/conversations/' + encodeURIComponent(details.dataset.conversationId)
+        + '/model-call?call=' + encodeURIComponent(details.dataset.call), { cache: 'no-store', cccPriority: 'user' });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error);
+      body.innerHTML = modelCallBodyHtml(data, text);
+    } catch (_) {
+      delete details.dataset.loaded; // reopening retries
+      body.textContent = 'This prompt is unavailable. Saved prompts expire.';
+    }
+  }
+
   function addResultOverflowToggles(outputs) {
     // ResizeObserver delivers after layout. Keep all reads ahead of the writes.
     const overflowing = outputs.filter(output => output.isConnected
@@ -1882,6 +1927,11 @@
         // `.ask-user-option-pick`/`.acp-perm-opt` handlers).
         div.classList.add('codex-request-event');
         div.innerHTML = _codexRequestCardHtml(ev, renderedConversationId);
+      } else if (ev.type === 'model_call') {
+        div.innerHTML = modelCallHtml(ev, renderedConversationId, text);
+        div.querySelectorAll('details.model-call').forEach(details => {
+          details.addEventListener('toggle', () => loadModelCall(details, text));
+        });
       } else if (ev.type === 'attachment') {
         const badge = ev.hook_name || ev.hook_event || 'hook';
         const rawText = String(ev.text || ev.stdout || ev.content || ev.stderr || '').trim();

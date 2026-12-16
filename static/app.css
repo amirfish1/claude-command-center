@@ -38077,6 +38077,31 @@ body:not(.ccc-hide-other-machines) .sidebar-machine-chip { display: none; }
   padding: 8px 12px;
 }
 
+.model-call { font: 13px/1.5 system-ui, sans-serif; color: var(--text); min-width: 0; }
+.model-call summary { cursor: pointer; color: var(--text-muted); }
+.model-call > summary:hover, .model-call[open] > summary { color: var(--text); }
+.model-call-title { font-weight: 600; }
+.model-call-body {
+  margin: 6px 0 12px;
+  padding: 8px 12px;
+  border-inline-start: 3px solid var(--border);
+}
+.model-call-part { margin-bottom: 8px; }
+.model-call-part > summary, .model-call-reply { font-weight: 600; }
+.model-call-part .model-call-part { margin: 6px 0 0 14px; }
+.model-call-part pre {
+  margin: 4px 0 0;
+  padding: 8px 10px;
+  max-height: 26rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--surface-2);
+  border-radius: 4px;
+  font: 12px/1.5 ui-monospace, monospace;
+}
+.model-call-reply { margin: 12px 0 6px; padding-top: 8px; border-top: 1px solid var(--border); }
+
 .client-route-icon {
   display: inline-flex;
   vertical-align: -2px;

@@ -39955,6 +39955,14 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                 self.send_json({"ok": False, "error": "Tool input not found"}, 404)
             else:
                 self.send_json({"ok": True, "input": payload})
+        elif re.match(r"^/api/conversations/[^/]+/model-call$", path):
+            conv_id = urllib.parse.unquote(path.split("/")[-2])
+            call_id = urllib.parse.parse_qs(parsed.query).get("call", [""])[0]
+            payload = _eve_model_call(conv_id, call_id) if _is_eve_session(conv_id) else None
+            if payload is None:
+                self.send_json({"ok": False, "error": "Model call not found"}, 404)
+            else:
+                self.send_json({"ok": True, **payload})
         elif re.match(r"^/api/conversations/[^/]+/tool-output$", path):
             conv_id = urllib.parse.unquote(path.split("/")[-2])
             qs = urllib.parse.parse_qs(parsed.query)

@@ -21,6 +21,11 @@ secret (read at send time, never logged) in ``x-pilot-gateway-secret``. Only
 loopback URLs are accepted, and redirects are not followed. What the
 deployment does with the message (for example a private note to the agent) is
 up to it; it rewrites the export afterwards, and CCC shows the result.
+An export may also show what each model call was sent. A ``model_call`` record
+marks the call's place in the transcript and lists its saved calls (id, tokens,
+duration); the header's ``model_calls_dir`` names the private folder holding
+``<id>.in.json`` (``sections`` of role and text, plus ``tools``) and
+``<id>.out.json`` (``sections``). CCC reads one call when its row is opened.
 Rows are cached by each file's (mtime, size), so a scan only re-reads files
 that changed.
 """
@@ -322,6 +327,52 @@ def _eve_tool_input(session_id, tool_use_id):
     return _core._tool_input_payload(inputs[tool_use_id])
 
 
+_EVE_CALL_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,200}$")
+
+
+def _eve_call_parts(raw, label):
+    """``[{label, text}]`` from a saved call, with secret-looking text redacted."""
+    parts = []
+    for item in raw if isinstance(raw, list) else []:
+        if isinstance(item, dict) and isinstance(item.get("text"), str):
+            parts.append({label: str(item.get(label) or ""), "text": _core._tool_input_payload(item["text"])})
+    return parts
+
+
+def _eve_model_call(session_id, call_id):
+    """The prompt and response of one saved model call, or None."""
+    path = _eve_session_path(session_id)
+    if path is None or not _EVE_CALL_ID_RE.match(str(call_id or "")):
+        return None
+    folder = _eve_metadata(_eve_read_records(path)).get("model_calls_dir")
+    if not isinstance(folder, str) or not Path(folder).is_absolute():
+        return None
+
+    def load(kind):
+        try:
+            value = json.loads((Path(folder) / f"{call_id}.{kind}.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        return value if isinstance(value, dict) else None
+
+    sent = load("in")
+    if sent is None:
+        return None
+    return {"prompt": _eve_call_parts(sent.get("sections"), "role"),
+            "tools": _eve_call_parts(sent.get("tools"), "name"),
+            "response": _eve_call_parts((load("out") or {}).get("sections"), "role")}
+
+
+def _eve_model_call_event(record, line):
+    info = record.get("model_call")
+    calls = info.get("calls") if isinstance(info, dict) else None
+    calls = [c for c in calls if isinstance(c, dict) and _EVE_CALL_ID_RE.match(str(c.get("id") or ""))] if isinstance(calls, list) else []
+    if not calls:
+        return None
+    return {"type": "model_call", "line": line, "ts": record.get("timestamp") or "",
+            "model": str(info.get("model") or ""), "calls": calls}
+
+
 def _eve_display_record(record):
     """Use the exporter's display copy without changing the source transcript."""
     view = record.get("eve")
@@ -345,6 +396,11 @@ def _eve_events(records, after_line=0):
         if record.get("type") == "eve_session_meta":
             continue
         line += 1
+        if record.get("type") == "model_call":
+            event = _eve_model_call_event(record, line)
+            if event:
+                events.append(event)
+            continue
         parsed = _core._parse_conversation_event(_eve_display_record(record), line)
         if parsed:
             view = record.get("eve")

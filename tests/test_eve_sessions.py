@@ -396,3 +396,36 @@ def test_eve_directory_keeps_quiet_chats_without_listing_previous_runs(tmp_path,
     assert server._parse_eve_conversation(SID)["events"]
     assert server._archive_list_window_allows_row({"engine": "eve", "modified": 1}, 500)
     assert not server._archive_list_window_allows_row({"engine": "codex", "modified": 1}, 500)
+
+
+def test_eve_model_calls_open_the_saved_prompt(tmp_path, monkeypatch):
+    server = _fresh_server()
+    folder = tmp_path / "eve-sessions"
+    monkeypatch.setattr(server, "EVE_SESSIONS_DIR", folder)
+    path = _write_session(folder)
+    calls = tmp_path / "calls"
+    calls.mkdir()
+    secret = "sk-ant-test-" + "X" * 20
+    (calls / "run_0-0-aa.in.json").write_text(json.dumps({
+        "sections": [{"role": "system", "text": "Be kind. " + secret}, {"role": "user", "text": "Hi"}],
+        "tools": [{"name": "check_domains", "text": "Looks up a domain"}]}))
+    (calls / "run_0-0-aa.out.json").write_text(json.dumps({"sections": [{"role": "assistant", "text": "Hello"}]}))
+    (tmp_path / "outside.in.json").write_text(json.dumps({"sections": []}))
+    records = [json.loads(line) for line in path.read_text().splitlines()]
+    records[0]["model_calls_dir"] = str(calls)
+    records.insert(2, {"type": "model_call", "timestamp": "2026-12-03T20:48:02Z",
+                       "model_call": {"model": "gpt-test", "calls": [{"id": "run_0-0-aa", "input_tokens": 12}]}})
+    records.append({"type": "model_call", "model_call": {"model": "gpt-test", "calls": []}})
+    path.write_text("".join(json.dumps(r) + "\n" for r in records))
+
+    parsed = server._parse_eve_conversation(SID)
+    events = [e for e in parsed["events"] if e["type"] == "model_call"]
+    assert [(e["line"], e["calls"][0]["id"]) for e in events] == [(2, "run_0-0-aa")]
+    assert parsed["last_line"] == len(records) - 1, "a call with nothing saved still holds its line"
+
+    call = server._eve_model_call(SID, "run_0-0-aa")
+    assert call["prompt"] == [{"role": "system", "text": "Be kind. [redacted]"}, {"role": "user", "text": "Hi"}]
+    assert call["tools"] == [{"name": "check_domains", "text": "Looks up a domain"}]
+    assert call["response"] == [{"role": "assistant", "text": "Hello"}]
+    assert server._eve_model_call(SID, "missing") is None
+    assert server._eve_model_call(SID, "../outside") is None

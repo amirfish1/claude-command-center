@@ -1,0 +1,1 @@
+- eve chats can show the exact prompt, tools and response for each model call, when the eve export saves them.
