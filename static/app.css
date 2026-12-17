@@ -2520,7 +2520,7 @@
     display: block; margin: 6px 0; padding: 0 10px;
   }
   body:not([data-conv-view="verbose"]) .conversations-view .activity-run-source:not(.activity-run-open) { display: none !important; }
-  body:not([data-conv-view="verbose"]) .event.assistant:has(> .activity-run-source):not(:has(> .activity-run, > .activity-run-open, > .thinking-run, > .assistant-text:not(.activity-run-source))) { display: none !important; }
+  body:not([data-conv-view="verbose"]) .event.assistant:has(> .activity-run-source):not(:has(> .activity-run, > .activity-run-open, > .thinking-run:not(.activity-run-source), > .assistant-text:not(.activity-run-source))) { display: none !important; }
   body:not([data-conv-view="verbose"]) .event.assistant.thinking-run-event:not(:has(> .thinking-run)):has(> .activity-run) { display: block !important; }
   body:not([data-conv-view="verbose"]) .event.assistant.thinking-run-event > .activity-run { display: block !important; }
   .activity-run-orchestration { display: none; }
@@ -2558,6 +2558,12 @@
     color: var(--text); margin-bottom: 2px;
   }
   .activity-run-dots { white-space: nowrap; }
+  .activity-run-thought {
+    display: flex; min-width: 0; line-height: 1.5; font-style: italic; color: var(--text-muted);
+  }
+  .activity-run-thought-text { min-width: 0; overflow: hidden; white-space: nowrap; }
+  .activity-run-message:has(> .activity-run-thought:empty),
+  .activity-run.is-expanded > .activity-run-message:has(> .activity-run-thought) { display: none; }
   @media (prefers-reduced-motion: no-preference) {
     .activity-run.is-current .activity-run-dots > span {
       animation: activity-run-dot 1.2s ease-in-out infinite;

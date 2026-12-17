@@ -249,7 +249,19 @@ test('real renderers replace consecutive thoughts in a steady slot, then preserv
           const overflow = view.scrollWidth > view.clientWidth + 1;
           const oneHeading = !view.querySelector('.cc-run-chip, .cc-run-preview')
             && [...view.querySelectorAll('.tool-call-group-header, .kimi-tool-group-head')].every(el=>!el.checkVisibility())
-            && [...view.querySelectorAll('.thinking-run')].every(el=>el.checkVisibility());
+            && [...view.querySelectorAll('.thinking-run')].every(el=>!el.checkVisibility());
+          // Compact shows the latest thought on one line, updated in place.
+          const thoughtLine = slot.querySelector('.activity-run-thought');
+          const lineHeight = thoughtLine.getBoundingClientRect().height;
+          render({kind:'thinking', text:'An older paragraph.\n\nNow verify ' + 'the newest entries '.repeat(30)});
+          const liveThought = thoughtLine === slot.querySelector('.activity-run-thought') && thoughtLine.checkVisibility()
+            && thoughtLine.textContent.startsWith('Now verify') && thoughtLine.textContent.endsWith('...')
+            && Math.abs(lineHeight - thoughtLine.getBoundingClientRect().height) < 1;
+          h.setConvViewMode('compact');
+          h.setConvViewMode('normal');
+          const fullInNormal = [...view.querySelectorAll('.thinking-run')].every(el=>el.querySelector('.t-body').checkVisibility());
+          h.setConvViewMode('compact');
+          const foldedAgain = [...view.querySelectorAll('.thinking-run')].every(el=>!el.checkVisibility());
           slot.querySelector('button').click();
           const expanded = !latest.checkVisibility() && !note.checkVisibility()
             && [...view.querySelectorAll('.tool-call-group-header, .kimi-tool-group-head, .thinking-run')].every(row=>row.checkVisibility());
@@ -261,11 +273,13 @@ test('real renderers replace consecutive thoughts in a steady slot, then preserv
           const normalNote = noteReadable();
           document.body.classList.add('conv-compact');
           document.body.dataset.convView = 'compact';
-          return {first,thought,second,stable,description,newestOnly,oneHeading,overflow,expanded,collapsed,normal,compactNote,normalNote};
+          return {first,thought,second,stable,description,newestOnly,oneHeading,overflow,expanded,collapsed,normal,compactNote,normalNote,
+            liveThought,fullInNormal,foldedAgain};
         }, {merged, narration});
         assert.deepEqual(result,{first:'Read the report...',thought:'Read the report...',
           second:'Look up the OAuth project owner...',stable:true,description:true,newestOnly:true,
-          oneHeading:true,overflow:false,expanded:true,collapsed:true,normal:true,compactNote:true,normalNote:true},
+          oneHeading:true,overflow:false,expanded:true,collapsed:true,normal:true,compactNote:true,normalNote:true,
+          liveThought:true,fullInNormal:true,foldedAgain:true},
           JSON.stringify({width,merged,narration}));
         if (process.env.CCC_THINKING_SCREENSHOTS && narration) {
           await page.screenshot({path:process.env.CCC_THINKING_SCREENSHOTS + '/compact-activity-' + width + '-' + merged + '.png'});

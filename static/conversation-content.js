@@ -1911,6 +1911,7 @@
           + '<span class="activity-run-timer" role="timer" aria-label="Time since opening update" hidden></span></div>'
           + '<div class="activity-run-message"><div class="activity-run-note" dir="auto"></div>'
           + '<span class="activity-run-timer" role="timer" aria-label="Time since status update" hidden></span></div>'
+          + '<div class="activity-run-message"><div class="activity-run-thought" dir="auto"></div></div>'
           + '<div class="activity-run-message"><div class="activity-run-preview" dir="auto"></div>'
           + '<span class="activity-run-timer" role="timer" aria-label="Time since tool update" hidden></span></div>';
         slot.querySelector('button').addEventListener('click', () => {
@@ -1937,9 +1938,11 @@
       slot._activityMembers = members;
       for (const member of members) {
         sources.delete(member);
-        if (member.matches('.thinking-run')) {
-          // Thinking stays visible (in full) even while Working is collapsed;
-          // only tool calls fold away.
+        // Compact folds thinking with the tools and shows one live line for
+        // the latest thought instead.
+        if (member.matches('.thinking-run') && !compact) {
+          // Outside Compact, thinking stays visible (in full) even while
+          // Working is collapsed; only tool calls fold away.
           member.classList.remove('activity-run-source', 'activity-run-open');
           if (!member._thinkingAutoOpened) {
             member._thinkingAutoOpened = true;
@@ -1972,7 +1975,25 @@
       const [opening, note] = slot.querySelectorAll('.activity-run-note');
       if (opening.textContent !== openingText) opening.textContent = openingText;
       if (note.textContent !== noteText) note.textContent = noteText;
-      // Thinking is shown on its own; the preview line tracks the latest tool.
+      const lastThought = compact ? activity.filter(member => member.matches('.thinking-run')).pop() : null;
+      const thought = lastThought?.querySelector('.thinking-run-preview')?.textContent.replace(/\s+/g, ' ').trim()
+        .replace(/[.…]+$/u, '') || '';
+      const thoughtLine = slot.querySelector('.activity-run-thought');
+      if (thoughtLine.dataset.thought !== thought) {
+        thoughtLine.dataset.thought = thought;
+        thoughtLine.textContent = '';
+        if (thought) {
+          const words = document.createElement('span');
+          words.className = 'activity-run-thought-text';
+          words.textContent = thought;
+          const dots = document.createElement('span');
+          dots.className = 'activity-run-dots';
+          dots.setAttribute('aria-hidden', 'true');
+          dots.innerHTML = '<span>.</span><span>.</span><span>.</span>';
+          thoughtLine.append(words, dots);
+        }
+      }
+      // The preview line tracks the latest tool.
       const lastCall = toolCalls[toolCalls.length - 1];
       const detail = lastCall?.querySelector('.tool-detail, .kimi-tool-arg');
       const preview = slot.querySelector('.activity-run-preview');
