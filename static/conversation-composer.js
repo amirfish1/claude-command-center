@@ -75,20 +75,33 @@
         return;
       }
       if (held.dataset.approving) return;
+      if (held.querySelector('.eve-review textarea')) {
+        showOpToast('Save or cancel the edit before approving.', 'error');
+        return;
+      }
+      const snapshot = held.querySelector('.eve-review')?.reviewSnapshot;
+      if (held.dataset.replyChanged && !snapshot) {
+        showOpToast('Wait for the latest draft before approving.', 'error');
+        return;
+      }
       const request = {
+        ...snapshot,
         session_id: state.currentSession.id, line: Number(held.closest('[data-jsonl-line]')?.dataset.jsonlLine),
         timestamp: held.dataset.heldAt, text: held.dataset.heldText
       };
       const label = held.querySelector('.eve-direction');
-      let sentAt;
+      held.querySelector('.eve-review')?.remove();
+      let sentAt, sentText;
       const submit = async action => {
         const res = await fetch('/proxy/eve-approvals/api/held-reply', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...request, action })
+          body: JSON.stringify(action === 'status' ? { session_id: request.session_id, line: request.line,
+            timestamp: request.timestamp, text: request.text, action: 'preview' } : { ...request, action })
         });
         if (!res.ok) return res.status === 400 ? 'review_required' : 'unconfirmed';
         const result = await res.json();
         sentAt = result.sent_at;
+        sentText = result.sent_text;
         return result.status;
       };
       held.dataset.approving = '1';
@@ -113,7 +126,7 @@
           : 'Delivery unconfirmed · check the inbox before retrying';
         label.textContent = message;
         if (status === 'sent' && sentAt) {
-          root.CCCConversationEvents.showEveReceipt(held, { sent_at: sentAt });
+          root.CCCConversationEvents.showEveReceipt(held, { sent_at: sentAt, sent_text: sentText });
           root.CCCConversationEvents.refreshEveReceipts(_paneEl, request.session_id);
         }
         if (draftConversation === state.currentConversation)

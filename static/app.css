@@ -38116,3 +38116,12 @@ body:not(.ccc-hide-other-machines) .sidebar-machine-chip { display: none; }
   color: var(--text-muted);
 }
 #convList .client-preview .conv-outcome-step::before { content: none !important; }
+
+.eve-review { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.eve-review button, .eve-review textarea {
+  color: var(--text); background: var(--bg); border: 1px solid var(--border);
+  border-radius: 8px; padding: 8px 12px; font: inherit;
+}
+.eve-review button { cursor: pointer; min-height: 42px; }
+.eve-review button:first-child { color: var(--accent); border-color: currentColor; }
+.eve-review textarea { width: 100%; min-width: 0; box-sizing: border-box; resize: vertical; }

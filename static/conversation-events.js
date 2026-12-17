@@ -28,6 +28,102 @@
     if (!event.peer) event.peer = { name: name, from: '', from_mode: '', msg_id: id };
     return event;
   }
+  function displayReply(turn, body) {
+    const content = turn.querySelector('.eve-reply-body');
+    if (content && body && content.textContent !== body) {
+      content.textContent = body;
+      content.style.whiteSpace = 'pre-wrap';
+      turn.dataset.replyChanged = '1';
+    }
+  }
+
+  async function reviewHeldReply(view, sessionId, turn, action = 'preview', snapshot, replacement) {
+    const latest = () => turn.isConnected && turn.classList.contains('eve-held')
+      && Array.from(view.querySelectorAll('.eve-message')).pop() === turn;
+    if (!latest() || turn.dataset.approving || (action === 'preview' && turn.querySelector('textarea'))) return;
+    const label = turn.querySelector('.eve-direction');
+    const panel = turn.querySelector('.eve-review') || document.createElement('div');
+    panel.className = 'eve-review';
+    const button = (title, run) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = title;
+      b.onclick = event => { event.stopPropagation(); run(); };
+      panel.append(b);
+    };
+    const refresh = () => reviewHeldReply(view, sessionId, turn);
+    if (action !== 'preview') {
+      turn.dataset.approving = '1';
+      panel.replaceChildren();
+      label.textContent = action === 'approve' ? 'Verifying before sending…' : 'Saving decision…';
+    }
+    const seq = turn.dataset.reviewSeq = String(Number(turn.dataset.reviewSeq || 0) + 1);
+    try {
+      const res = await fetch('/proxy/eve-approvals/api/held-reply', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ session_id: sessionId, action, replacement, ...snapshot,
+          line: Number(turn.closest('[data-jsonl-line]')?.dataset.jsonlLine),
+          timestamp: turn.dataset.heldAt, text: turn.dataset.heldText })
+      });
+      const result = res.ok ? await res.json() : {};
+      if (!latest() || turn.dataset.reviewSeq !== seq || (action === 'preview' &&
+          (turn.dataset.approving || panel.querySelector('textarea')))) return;
+      const { status, id, revision, reviewed_text, review } = result;
+      if (status === 'matched' && reviewed_text && panel.dataset.version === id + '/' + revision) return;
+      panel.replaceChildren();
+      delete panel.dataset.version;
+      delete panel.reviewSnapshot;
+      if (status === 'sent' && result.sent_at) return showEveReceipt(turn, result);
+      if (status === 'rejected') {
+        panel.remove();
+        label.textContent = 'Rejected · not sent';
+        turn.classList.replace('eve-held', 'eve-unsent');
+        return;
+      }
+      if (status !== 'matched' || !reviewed_text) {
+        const hadControls = panel.isConnected;
+        panel.remove();
+        if (status === 'queued') label.textContent = 'Approved · delivery pending';
+        else if (status === 'saved') label.textContent = 'Saved · checking relevance';
+        else if (action !== 'preview' || hadControls) label.textContent = 'Review the latest draft in the inbox';
+        return;
+      }
+      const bound = { id, revision, reviewed_text };
+      panel.reviewSnapshot = bound;
+      const decide = (choice, body) => reviewHeldReply(view, sessionId, turn, choice, bound, body);
+      displayReply(turn, reviewed_text);
+      label.textContent = review === 'current' ? 'Held for approval before sending'
+        : ['queued', 'checking'].includes(review) ? 'Checking relevance · not sent' : 'Needs review in the inbox';
+      panel.dataset.version = id + '/' + revision;
+      if (review === 'current') button('Approve and send', () => decide('approve'));
+      button('Edit', () => {
+        const area = document.createElement('textarea');
+        area.setAttribute('aria-label', 'Edit held reply');
+        area.value = reviewed_text;
+        area.rows = 5;
+        panel.replaceChildren(area);
+        delete panel.dataset.version;
+        button('Save and recheck', () => {
+          if (area.value.trim()) decide('edit', area.value);
+          else area.focus();
+        });
+        button('Cancel', () => { panel.replaceChildren(); refresh(); });
+        area.focus();
+      });
+      button('Reject', () => {
+        if (root.confirm('Reject this draft without sending it?')) decide('reject');
+      });
+      turn.append(panel);
+    } catch (_) {
+      if (action !== 'preview' && latest()) label.textContent = 'Action unconfirmed · check the inbox';
+    } finally {
+      if (action !== 'preview') {
+        delete turn.dataset.approving;
+        if (latest()) refresh();
+      }
+    }
+  }
+
   function showEveReceipt(turn, receipt) {
     if (!Number.isFinite(receipt.sent_at) || receipt.sent_at <= 0) return;
     const stamp = new Date(receipt.sent_at * 1000);
@@ -36,6 +132,8 @@
       second: '2-digit', timeZoneName: 'short'
     });
     const label = turn.querySelector('.eve-direction');
+    turn.querySelector('.eve-review')?.remove();
+    displayReply(turn, receipt.sent_text);
     turn.classList.remove('eve-held');
     turn.classList.add(receipt.earlier ? 'eve-internal' : 'eve-sent');
     label.textContent = (receipt.earlier ? 'Earlier copy · sent later at ' : 'Sent to chat · ') + formatted;
@@ -50,6 +148,8 @@
     clearTimeout(receiptTimers.get(view));
     const turns = Array.from(view.querySelectorAll('.eve-held[data-held-at]'));
     if (!turns.length || !sessionId) return;
+    const last = turns[turns.length - 1];
+    if (last.dataset.inlineReview && !root.document?.hidden) reviewHeldReply(view, sessionId, last);
     try {
       if (!root.document?.hidden) {
         const res = await fetch('/proxy/eve-approvals/api/held-receipts?session_id='
@@ -94,7 +194,7 @@
     const held = kind === 'held' && event && raw
       ? ' data-held-at="' + escapeAttr(event.ts || '') + '" data-held-text="' + escapeAttr(raw) + '"' : '';
     return '<div class="eve-message eve-' + kind + '"' + held + '><div class="eve-direction">'
-      + labels[kind] + '</div>' + (kind === 'silent' ? '' : content) + note + '</div>';
+      + labels[kind] + '</div>' + (held ? '<div class="eve-reply-body">' + content + '</div>' : kind === 'silent' ? '' : content) + note + '</div>';
   }
 
   // One row per model call; the prompt itself loads when the row is opened.
@@ -2097,7 +2197,18 @@
     } finally {
       if (_ownsRegroupBatch) _kimiFlushRegroups();
     }
-    if (events.some(ev => ev.eve?.kind === 'held')) refreshEveReceipts($view, renderedConversationId);
+    if (events.some(ev => ev.eve)) {
+      const latest = Array.from($view.querySelectorAll('.eve-message')).pop();
+      for (const old of $view.querySelectorAll('[data-inline-review]')) {
+        if (old !== latest) {
+          delete old.dataset.inlineReview;
+          old.querySelector('.eve-review')?.remove();
+        }
+      }
+      if (latest?.dataset.heldText && state.currentSession?.eve_writable
+          && state.currentSession.id === renderedConversationId) latest.dataset.inlineReview = '1';
+      if (events.some(ev => ev.eve?.kind === 'held')) refreshEveReceipts($view, renderedConversationId);
+    }
     // Older browsers retain the original synchronous expansion check.
     if (_overflowChecks.length && typeof ResizeObserver !== 'function') addResultOverflowToggles(_overflowChecks);
     // Defensive sweep: a tool group whose body has no events renders as a
