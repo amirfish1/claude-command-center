@@ -42,20 +42,34 @@
     label.title = stamp.toISOString();
   }
 
+  // A held reply can be delivered from the inbox while this view stays open,
+  // and nothing in the transcript changes when it does: keep asking while one
+  // is still shown as unsent.
+  const receiptTimers = new WeakMap();
   async function refreshEveReceipts(view, sessionId) {
+    clearTimeout(receiptTimers.get(view));
     const turns = Array.from(view.querySelectorAll('.eve-held[data-held-at]'));
     if (!turns.length || !sessionId) return;
     try {
-      const res = await fetch('/proxy/eve-approvals/api/held-receipts?session_id='
-        + encodeURIComponent(sessionId), { cache: 'no-store' });
-      if (!res.ok) return;
-      const byLine = new Map((await res.json()).receipts.map(r => [r.line, r]));
-      for (const turn of turns) {
-        const receipt = byLine.get(Number(turn.closest('[data-jsonl-line]')?.dataset.jsonlLine));
-        if (receipt && turn.dataset.heldAt === receipt.timestamp && !turn.dataset.approving)
-          showEveReceipt(turn, receipt);
+      if (!root.document?.hidden) {
+        const res = await fetch('/proxy/eve-approvals/api/held-receipts?session_id='
+          + encodeURIComponent(sessionId), { cache: 'no-store' });
+        // No approval service on this install: nothing to wait for.
+        if (res.status === 404) return;
+        if (res.ok) {
+          const byLine = new Map((await res.json()).receipts.map(r => [r.line, r]));
+          for (const turn of turns) {
+            const receipt = byLine.get(Number(turn.closest('[data-jsonl-line]')?.dataset.jsonlLine));
+            if (receipt && turn.dataset.heldAt === receipt.timestamp && !turn.dataset.approving)
+              showEveReceipt(turn, receipt);
+          }
+        }
       }
     } catch (_) { /* Keep the export label when the optional receipt service is offline. */ }
+    if (turns.some(turn => turn.isConnected && turn.classList.contains('eve-held'))) {
+      clearTimeout(receiptTimers.get(view));
+      receiptTimers.set(view, setTimeout(() => refreshEveReceipts(view, sessionId), 10000));
+    }
   }
 
   function createRenderer({ state, text, helpers }) {

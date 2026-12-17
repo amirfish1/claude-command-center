@@ -51,7 +51,7 @@ test('a stale confirmation stays private and leaves input intact',async()=>{
 });
 test('reload restores the receipt timestamp only on matching held turns', async()=>{
   const mock = {ok:true,json:async()=>({receipts:[{line:17,timestamp:'a',sent_at:1735689600}]})};
-  const ctx = {fetch:async()=>mock};
+  const ctx = {fetch:async()=>mock, clearTimeout:()=>{}};
   vm.runInNewContext(fs.readFileSync(require.resolve('../static/conversation-events.js'),'utf8'),ctx);
   const label={};
   const turn={dataset:{heldAt:'b'},closest:()=>({dataset:{jsonlLine:'17'}}),
@@ -63,4 +63,21 @@ test('reload restores the receipt timestamp only on matching held turns', async(
   await refresh();
   assert.match(label.textContent,/Sent to chat · /);
   assert.equal(label.title,'2025-01-01T00:00:00.000Z');
+});
+test('an open view keeps checking until the held reply is delivered', async()=>{
+  let receipts=[], timers=[], fetches=0;
+  const ctx = {fetch:async()=>{fetches++;return {ok:true,json:async()=>({receipts})};},
+    setTimeout:fn=>timers.push(fn), clearTimeout:()=>{}};
+  vm.runInNewContext(fs.readFileSync(require.resolve('../static/conversation-events.js'),'utf8'),ctx);
+  const label={}, classes=new Set(['eve-held']);
+  const turn={isConnected:true, dataset:{heldAt:'a'}, closest:()=>({dataset:{jsonlLine:'17'}}), querySelector:()=>label,
+    classList:{contains:k=>classes.has(k),remove:k=>classes.delete(k),add:k=>classes.add(k)}};
+  const view={querySelectorAll:()=>classes.has('eve-held')?[turn]:[]};
+  await ctx.CCCConversationEvents.refreshEveReceipts(view,'demo');
+  assert.equal(timers.length,1);
+  receipts=[{line:17,timestamp:'a',sent_at:1735689600}];
+  await timers.shift()();
+  assert.match(label.textContent,/Sent to chat · /);
+  assert.equal(timers.length,0);
+  assert.equal(fetches,2);
 });
