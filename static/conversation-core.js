@@ -1783,6 +1783,9 @@
   function rowRawTitle(c) {
     const local = rowLocalTitle(c);
     if (!c) return local;
+    // A typed "Topic: task" name is already the whole title. Composing it
+    // would swap the text after the colon for the generated task.
+    if (local.titleSource === 'user' && /:\s/.test(c.display_name)) return local;
     let origin = c;
     let named = null;
     const seen = new Set([String(c.session_id || c.id || '')]);

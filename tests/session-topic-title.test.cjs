@@ -52,6 +52,17 @@ test('a manual name leads the AI title in the same session', () => {
   const row = { session_id: 'root', display_name: 'My project', name_overridden: true, ai_title: 'Fix sorting' };
   assert.equal(load([row])(row).rawTitle, 'My project: Fix sorting');
 });
+test('a typed name with its own colon is shown as typed', () => {
+  const root = { session_id: 'root', display_name: 'Workspace design', name_overridden: true };
+  const row = { session_id: 'leg', display_name: 'Client inbox: missed messages', name_overridden: true,
+    ai_title: 'Improve inbox homepage', task_title: 'Gate outgoing messages' };
+  const title = load([root, row]);
+  assert.equal(title(row).rawTitle, 'Client inbox: missed messages');
+  assert.equal(title(row).titleSource, 'user');
+  row.continued_from_session_id = 'root';
+  row.continuation_topic_title = 'Workspace design';
+  assert.equal(title(row).rawTitle, 'Client inbox: missed messages');
+});
 test('a regenerated automatic title replaces its stale cached display name', () => {
   const c = { session_id: 'root', display_name: 'Pick up and continue pending work',
     auto_titled: true, task_title: 'Review inbox and booking fixes' };

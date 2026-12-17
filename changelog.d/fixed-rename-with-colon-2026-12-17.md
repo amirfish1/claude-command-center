@@ -1,0 +1,1 @@
+- A session name you type with a colon ("Topic: task") now shows as typed in the sidebar, instead of having the part after the colon replaced by the generated task title.
