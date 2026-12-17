@@ -25406,16 +25406,27 @@
     // Same chain the rows themselves title by, so a group header can never
     // disagree with the rows it collapses.
     const _repeatGroupRawTitle = (c) => (c ? rowRawTitle(c).rawTitle : '');
-    // Batch CLI tasks can have a different generated title for every input.
+    // A batch run can give every copy its own numbered scratch folder
+    // (ux-watcher/r01 ... r10). Those folders are one place for grouping.
+    const _repeatBatchFolder = (c) => {
+      const path = String((c && c.folder_path) || '').trim();
+      const m = path.match(/^(.+\/[a-z]{0,8}[-_]?)\d+\/?$/i);
+      return m ? m[1].toLowerCase() + '#' : '';
+    };
+    // Batch tasks can have a different generated title for every input.
     // Their shared opening paragraph describes the task; later paragraphs
     // carry the individual input. Keep profiles and transports separate.
     const _repeatTaskTitle = (c) => {
-      if (!c || c.engine !== 'hermes' || c.hermes_source !== 'cli' || c.name_overridden) return '';
+      if (!c || c.name_overridden) return '';
+      const batch = !!_repeatBatchFolder(c);
+      if (!batch && (c.engine !== 'hermes' || c.hermes_source !== 'cli')) return '';
       const prompt = String(c.first_message || '').trim();
       // Sidebar API previews remove empty lines. Match the opening line in
       // both raw prompts and normalized previews rather than requiring a
       // paragraph separator that no longer exists in the live response.
-      const split = prompt.search(/\r?\n/);
+      // A long batch prompt can fill the whole preview with no line break.
+      let split = prompt.search(/\r?\n/);
+      if (split < 0) split = batch && prompt.length >= 120 ? prompt.length : -1;
       if (split < 0) return '';
       const opening = prompt.slice(0, split).replace(/\s+/g, ' ').trim();
       if (opening.length < 40 || opening.split(/\s+/).length < 6) return '';
@@ -25456,7 +25467,8 @@
       if (!title || title === '(untitled)') return '';
       const engine = String(c.engine || c.source || '').trim().toLowerCase();
       const model = String(c.model || '').trim().toLowerCase();
-      const folder = String(c.folder_path || c.folder_label_chip || '').trim().toLowerCase();
+      const folder = (task && _repeatBatchFolder(c))
+        || String(c.folder_path || c.folder_label_chip || '').trim().toLowerCase();
       const profile = String(c.hermes_profile || c.repeat_group_profile || '').trim();
       const transport = String(c.hermes_source || '').trim();
       return [title, engine, model, folder, profile, transport].join('\n');
