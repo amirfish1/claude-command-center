@@ -2000,7 +2000,8 @@ def _spawn_restart_runner(base, due):
                                 start_new_session=True, close_fds=True).pid
 
 
-def _queue_restart(state, base, target, due, why, dashboard_started_at=0):
+def _queue_restart(state, base, target, due, why, dashboard_started_at=0,
+                   worker_retry_at=0):
     """Merge and start the runner while holding the restart-state lock."""
     pending = state.get("pending") or {}
     state["pending"] = {
@@ -2010,6 +2011,9 @@ def _queue_restart(state, base, target, due, why, dashboard_started_at=0):
         "failure_retries": int(pending.get("failure_retries") or 0),
         "why": why,
     }
+    worker_retry_at = worker_retry_at or pending.get("worker_retry_at")
+    if worker_retry_at:
+        state["pending"]["worker_retry_at"] = worker_retry_at
     runner = state.get("runner_pid")
     if runner and _pid_alive(runner):
         # The existing runner owns its original URL, which may be a peer.
@@ -2027,9 +2031,10 @@ def _print_pending_restart(pending):
     return 0
 
 
-def _defer_restart(base, target, due, why, dashboard_started_at):
+def _defer_restart(base, target, due, why, dashboard_started_at, worker_retry_at=0):
     pending = _restart_state_update(
-        lambda state: _queue_restart(state, base, target, due, why, dashboard_started_at))
+        lambda state: _queue_restart(state, base, target, due, why, dashboard_started_at,
+                                     worker_retry_at))
     return _print_pending_restart(pending)
 
 
@@ -2085,6 +2090,7 @@ def _reserve_restart(base, target=None, force=False, runner=False):
                    float(state.get("last_dashboard_back") or 0))
         pending = state.get("pending")
         selected = target
+        worker_retry = False
         if runner:
             if state.get("runner_pid") != os.getpid():
                 return {"stop": True}
@@ -2094,10 +2100,16 @@ def _reserve_restart(base, target=None, force=False, runner=False):
             if started:
                 pending["dashboard_started_at"] = started
             due = max(float(pending.get("due") or 0), last + RESTART_DEBOUNCE_S)
-            if due > stamp:
-                pending["due"] = due
-                return {"pending": dict(pending)}
             selected = pending.get("target") or "all"
+            if due > stamp:
+                # A worker restart the server refused as unsafe still owns
+                # its slot: retry it alone, without waiting out a window the
+                # dashboard opened, or it gets one try per window (OPS-1916).
+                retry_at = float(pending.get("worker_retry_at") or 0)
+                if not (retry_at and retry_at <= stamp and selected in ("worker", "all")):
+                    pending["due"] = due
+                    return {"pending": dict(pending)}
+                selected, worker_retry = "worker", True
             hold_until = _restart_observation_until(base, selected, started)
             if hold_until > stamp:
                 return {"hold_until": hold_until}
@@ -2114,11 +2126,14 @@ def _reserve_restart(base, target=None, force=False, runner=False):
         reservation = {"at": stamp, "pid": os.getpid(),
                        "previous": last, "previous_target": state.get("last_target"),
                        "dashboard_started_at": started}
-        if force and pending and selected != "all" and pending.get("target") != selected:
+        if ((force or worker_retry) and pending and selected != "all"
+                and pending.get("target") != selected):
             # Keep uncovered work queued; --now dashboard must not broaden
             # the human's request into an immediate worker restart.
             if pending.get("target") == "all":
                 pending["target"] = "worker" if selected == "dashboard" else "dashboard"
+            if selected != "dashboard":
+                pending.pop("worker_retry_at", None)
         else:
             state.pop("pending", None)
         state["last_restart"] = stamp
@@ -2259,8 +2274,10 @@ def _restart_now(base, target, wait=True, routine=False, reservation=None):
         if worker_deferred:
             import time
             before = (payload.get("before") or {}).get("started_at") or 0
-            _defer_restart(base, "worker", time.time() + _RESTART_RETRY_S,
-                           f"worker still pending ({worker_deferred})", before)
+            retry_at = time.time() + _RESTART_RETRY_S
+            _defer_restart(base, "worker", retry_at,
+                           f"worker still pending ({worker_deferred})", before,
+                           worker_retry_at=retry_at)
         if target != "worker" and wait:
             b = payload.get("before") or {}
             back = _wait_dashboard_back(base, b.get("pid"), before_started_at=b.get("started_at"))
@@ -2297,9 +2314,11 @@ def cmd_restart(args):
         return 0
     if status == 409:
         why = payload.get("error") or payload.get("reason") or "server says unsafe now"
-        return _defer_restart(base, target, time.time() + _RESTART_RETRY_S,
-                              f"not safe yet ({why})",
-                              slot["reservation"]["dashboard_started_at"])
+        retry_at = time.time() + _RESTART_RETRY_S
+        return _defer_restart(
+            base, target, retry_at, f"not safe yet ({why})",
+            slot["reservation"]["dashboard_started_at"],
+            worker_retry_at=retry_at if payload.get("code") in _WORKER_RESTART_REFUSALS else 0)
     print(f"ccc restart: failed (HTTP {status}): {payload.get('error') or payload}", file=sys.stderr)
     return 1
 
@@ -2320,7 +2339,10 @@ def _run_pending_restart(base, due):
             if _retire_restart_runner(base):
                 return 0
             continue
-        wait_s = float(pending.get("due") or due or 0) - time.time()
+        wake = float(pending.get("due") or due or 0)
+        if pending.get("worker_retry_at"):
+            wake = min(wake, float(pending["worker_retry_at"]))
+        wait_s = wake - time.time()
         if wait_s > 0:
             time.sleep(min(wait_s, 5))
             continue
@@ -2370,6 +2392,11 @@ def _run_pending_restart(base, due):
                             "retries": retries, "failure_retries": failures,
                             "why": f"retry after HTTP {status}: "
                                    f"{payload.get('error') or payload.get('reason') or 'restart not completed'}"}
+            refused = status == 409 and payload.get("code") in _WORKER_RESTART_REFUSALS
+            retry_at = (s["pending"]["due"] if refused and target != "dashboard"
+                        else cur.get("worker_retry_at"))
+            if retry_at:
+                s["pending"]["worker_retry_at"] = retry_at
         _restart_state_update(requeue)
     _retire_restart_runner(base, replace=True)
     return 0

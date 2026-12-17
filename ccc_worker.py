@@ -139,6 +139,7 @@ class WorkerRuntime:
                     token=params.get("token"),
                     commit=params.get("commit") is True,
                     owner_pid=params.get("owner_pid"),
+                    drain=params.get("drain") is True,
                 )
             except Exception as exc:
                 return {"ok": False, "code": "codex_state_unavailable",

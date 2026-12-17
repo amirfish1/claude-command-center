@@ -1421,3 +1421,35 @@ def test_run_sh_service_kills_are_bounded_and_reported():
                 continue
             assert "ccc_bounded" in stripped, stripped
     assert src.count("codex_restart_report_kill killed") >= 4
+
+
+def test_refused_drain_holds_new_work_only_until_live_turns_end(native, monkeypatch):
+    """OPS-1916: without a hold, new turns keep arriving and no retry ever
+    finds Codex idle. The hold is bounded and never extends itself."""
+    clock = [1000.0]
+    monkeypatch.setattr(gate, "_now", lambda: clock[0])
+    monkeypatch.setattr(gate, "_drain_until", 0.0)
+    monkeypatch.setattr(gate, "_drain_ready_at", 0.0)
+
+    def send(method):
+        return server._codex_app_server_request_to_transport(
+            native, method, {"threadId": "t1", "turnId": "u1"}, timeout=0.5)
+
+    server._CODEX_APP_SERVER_THREAD_STATE["t1"] = {"active_turn_id": "u1"}
+    assert gate.acquire("test", drain=True)["draining_s"] == gate.DRAIN_TTL_S
+    for method in ("turn/start", "thread/start", "thread/resume", "thread/fork"):
+        assert send(method)["code"] == "codex_restart_pending", method
+    for method in ("turn/steer", "turn/interrupt", "thread/read"):
+        assert "code" not in send(method), method
+    # The turn outlasts the hold: a retry neither extends nor renews it.
+    clock[0] += gate.DRAIN_TTL_S - 1
+    assert gate.acquire("test", drain=True)["draining_s"] == 1
+    clock[0] += 2
+    assert gate.acquire("test", drain=True)["draining_s"] == 0
+    assert "code" not in send("thread/start")
+    # After the cooldown it can hold again, and an idle retry gets through.
+    clock[0] += gate.DRAIN_COOLDOWN_S
+    assert gate.acquire("test", drain=True)["draining_s"] == gate.DRAIN_TTL_S
+    server._CODEX_APP_SERVER_THREAD_STATE.clear()
+    native.loaded.clear()
+    assert gate.acquire("test", drain=True)["frozen"] is True

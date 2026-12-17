@@ -327,6 +327,22 @@ class RestartReservationTests(unittest.TestCase):
         post.assert_called_once_with("base", "all", routine=True)
         assert self.state()["pending"]["target"] == "worker"
 
+    def test_refused_worker_restart_retries_inside_the_dashboard_window(self):
+        # OPS-1916: each dashboard restart pushed the next worker attempt a
+        # full window out. The refused worker retries alone; the dashboard
+        # half stays queued for its window.
+        with mock.patch("time.time", return_value=10000) as clock:
+            self.m._reserve_restart("base", "dashboard")
+            self.m._defer_restart("base", "worker", 10060, "refused", 0, worker_retry_at=10060)
+            self.m._reserve_restart("base", "dashboard")
+            self.assertEqual(self.state()["pending"]["target"], "all")
+            clock.return_value = 10061
+            self.m._restart_state_update(lambda s: s.update(runner_pid=os.getpid()))
+            slot = self.m._reserve_restart("base", runner=True)
+            self.assertEqual(slot["target"], "worker")
+            self.assertEqual(self.state()["pending"]["target"], "dashboard")
+            self.assertNotIn("worker_retry_at", self.state()["pending"])
+
     def test_merging_request_preserves_failure_budget(self):
         with mock.patch("time.time", return_value=10000):
             self.m._reserve_restart("base", "worker")

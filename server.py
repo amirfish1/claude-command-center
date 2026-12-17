@@ -25949,8 +25949,8 @@ def _restart_worker_process_kill(target, pid, systemd_scope, pid_in_unit, *,
 # counted and freeze set in one critical section under the app-server lock),
 # then rechecks just before the kill. Unknown state never counts as safe;
 # only an explicit allow_codex_interrupt from a human skips the gate.
-def _restart_body_allows_codex_interrupt(handler):
-    """True only for an explicit {"allow_codex_interrupt": true} body."""
+def _restart_request_body(handler):
+    """The restart POST body as a dict; {} when absent or unreadable."""
     try:
         length = int(handler.headers.get("Content-Length", "0") or 0)
         if length > 64 * 1024:
@@ -25958,8 +25958,8 @@ def _restart_body_allows_codex_interrupt(handler):
         body = handler.rfile.read(length) if length > 0 else b""
         payload = json.loads(body) if body else {}
     except (ValueError, OSError):
-        return False
-    return isinstance(payload, dict) and payload.get("allow_codex_interrupt") is True
+        return {}
+    return payload if isinstance(payload, dict) else {}
 
 
 # The worker's freeze is a lease with one owner token (codex_restart_gate).
@@ -25974,10 +25974,11 @@ def _codex_restart_lease_token():
     return getattr(_CODEX_RESTART_LEASE, "token", "") or ""
 
 
-def _codex_restart_freeze(reason, *, allow_codex_interrupt=False):
+def _codex_restart_freeze(reason, *, allow_codex_interrupt=False, drain=False):
     """(ok, error_or_None). ok=True means Codex admissions are frozen (or
     the caller explicitly accepted interrupting turns) under a lease this
-    thread now owns."""
+    thread now owns. drain=True: the caller retries, so the worker may hold
+    new Codex turns for a while after refusing (OPS-1916)."""
     _CODEX_RESTART_LEASE.token = ""
     _CODEX_RESTART_LEASE.committed = False
     if allow_codex_interrupt:
@@ -25989,6 +25990,7 @@ def _codex_restart_freeze(reason, *, allow_codex_interrupt=False):
     try:
         resp = _control_plane_request("codex.restart_freeze", {
             "enabled": True, "reason": str(reason or "")[:200],
+            **({"drain": True} if drain else {}),
         })
     except Exception as e:
         resp = {"ok": False, "available": False, "error": str(e)}
@@ -25997,7 +25999,10 @@ def _codex_restart_freeze(reason, *, allow_codex_interrupt=False):
     if resp.get("ok") and resp.get("frozen") and resp.get("token"):
         _CODEX_RESTART_LEASE.token = str(resp["token"])
         return True, None
-    hint = (" Pass allow_codex_interrupt=true to restart anyway and "
+    held = int(resp.get("draining_s") or 0)
+    hint = (f" New Codex turns are held for up to {held}s so live ones can finish."
+            if held else "")
+    hint += (" Pass allow_codex_interrupt=true to restart anyway and "
             "interrupt any running Codex turns.")
     if resp.get("ok") and resp.get("reason") == "restart_in_progress":
         return False, {
@@ -26134,7 +26139,7 @@ def _codex_restart_final_check(health=None):
 
 
 def _safe_worker_restart_precheck(reason_prefix="worker-restart", restarts_worker=True,
-                                  allow_codex_interrupt=False):
+                                  allow_codex_interrupt=False, drain_codex=False):
     """Shared safety gate before killing the worker process.
 
     Originally lived only inline in the /api/restart/all handler, which is
@@ -26170,6 +26175,7 @@ def _safe_worker_restart_precheck(reason_prefix="worker-restart", restarts_worke
     if restarts_worker:
         ok, err = _codex_restart_freeze(
             reason_prefix, allow_codex_interrupt=allow_codex_interrupt,
+            drain=drain_codex,
         )
         if not ok:
             return False, err, None, None
@@ -44043,9 +44049,12 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
             # again and auto-runs reconcile, so a queue item that needed
             # "needs reconciliation" fixed doesn't wait on a human to
             # remember the button in Settings -> Maintenance.
-            allow_codex_interrupt = _restart_body_allows_codex_interrupt(self)
+            body = _restart_request_body(self)
+            allow_codex_interrupt = body.get("allow_codex_interrupt") is True
             ok, precheck_err, adopted, protected = _safe_worker_restart_precheck(
                 allow_codex_interrupt=allow_codex_interrupt,
+                # `ccc restart` marks requests it will retry until accepted.
+                drain_codex=body.get("routine") is True,
             )
             if not ok:
                 self.send_json(precheck_err, 409)
@@ -44111,6 +44120,7 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                 reason_prefix="dashboard-restart",
                 restarts_worker=restart_all,
                 allow_codex_interrupt=allow_codex_interrupt,
+                drain_codex=isinstance(_rbody, dict) and _rbody.get("routine") is True,
             )
             if not ok:
                 self.send_json(precheck_err, 409)

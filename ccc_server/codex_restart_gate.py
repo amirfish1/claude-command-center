@@ -66,6 +66,14 @@ fallback) while restarts keep working. Recovery, by case:
     operator who has confirmed no restart is running removes the file.
 recover() runs these checks; the worker calls it on a timer while committed.
 
+A refused freeze lifts at once, so on a busy fleet new turns keep arriving
+and no retry ever finds Codex idle (OPS-1916). A caller that retries until
+it gets through passes drain=True: a refusal then holds only the methods
+that start new work (BLOCKED_WHILE_DRAINING) for DRAIN_TTL_S, while live
+turns run on and can be steered, answered and interrupted. The hold is
+never extended, and DRAIN_COOLDOWN_S must pass before the next one, so a
+long turn cannot keep Codex closed.
+
 Stdlib-only and free of server imports so the worker can freeze before it
 ever loaded the Codex stack (no transport then means no turns to protect).
 """
@@ -84,10 +92,19 @@ import time
 ALLOWED_WHILE_FROZEN = frozenset({
     "turn/interrupt", "thread/loaded/list", "thread/list", "initialize",
 })
+BLOCKED_WHILE_DRAINING = frozenset({
+    "turn/start", "thread/start", "thread/resume", "thread/fork",
+    "thread/compact/start", "thread/goal/set", "thread/queue/add",
+    "review/start",
+})
+DRAIN_TTL_S = 600.0
+DRAIN_COOLDOWN_S = 1800.0
 DEFAULT_TTL_S = 300.0
 MAX_TTL_S = 900.0
 
 _state_lock = threading.Lock()
+_drain_until = 0.0
+_drain_ready_at = 0.0       # no new hold before this
 _frozen_until = 0.0
 _frozen_reason = ""
 _owner = ""
@@ -130,7 +147,21 @@ def frozen(now=None):
 def blocks(method, now=None):
     """True if `method` must not be sent right now. Callers hold the
     app-server condition, which acquire() sets the freeze under."""
+    now = _now() if now is None else now
+    if method in BLOCKED_WHILE_DRAINING and _drain_until > now:
+        return True
     return method not in ALLOWED_WHILE_FROZEN and frozen(now)
+
+
+def _arm_drain():
+    """Seconds left on the new-work hold, starting one if the cooldown
+    allows. Caller holds _state_lock."""
+    global _drain_until, _drain_ready_at
+    now = _now()
+    if now >= _drain_ready_at:
+        _drain_until = now + DRAIN_TTL_S
+        _drain_ready_at = _drain_until + DRAIN_COOLDOWN_S
+    return max(0.0, _drain_until - now)
 
 
 def refusal():
@@ -190,7 +221,7 @@ def _take_lease_unlocked(token, ttl_s, reason, now):
 
 
 def acquire(reason="", ttl_s=DEFAULT_TTL_S, now=None, token=None, commit=False,
-            owner_pid=None):
+            owner_pid=None, drain=False):
     """Freeze native admissions, then prove no Codex turn can run.
 
     Returns {"ok": True, "frozen": bool, "live_turns": n, "threads": [...],
@@ -203,6 +234,8 @@ def acquire(reason="", ttl_s=DEFAULT_TTL_S, now=None, token=None, commit=False,
     commit=True (with a token) commits the lease when the proof holds:
     the reply then has committed=True, and the fence holds until recover()
     proves this authority (owner_pid: the process issuing the kill) ended.
+    drain=True (the caller will retry): a refused proof starts the bounded
+    new-work hold, and the reply carries its draining_s.
     """
     try:
         ttl_s = min(max(float(ttl_s), 1.0), MAX_TTL_S)
@@ -234,8 +267,13 @@ def acquire(reason="", ttl_s=DEFAULT_TTL_S, now=None, token=None, commit=False,
         release(owned)
         if not token and proof.get("reason") == "threads_loaded":
             sys.modules["server"]._schedule_codex_restart_idle_cleanup(proof["threads"])
-        return _refused(str(proof.get("reason") or "unknown"),
-                        threads=proof.get("threads"))
+        refusal = _refused(str(proof.get("reason") or "unknown"),
+                           threads=proof.get("threads"))
+        if drain:
+            # Same lock order as the send path, which checks blocks().
+            with lock, _state_lock:
+                refusal["draining_s"] = _arm_drain()
+        return refusal
     with _state_lock:
         remaining = _frozen_until - _now()
         still = _owner == owned and (_committed or remaining > 0)
@@ -418,5 +456,6 @@ def release(token=None):
 def status(now=None):
     now = _now() if now is None else now
     return {"frozen": frozen(now), "remaining_s": max(0.0, _frozen_until - now),
+            "draining_s": max(0.0, _drain_until - now),
             "reason": _frozen_reason, "owned": bool(_owner) and frozen(now),
             "committed": _committed, "authorities": len(_authorities)}

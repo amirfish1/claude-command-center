@@ -1020,7 +1020,8 @@ class RestartMergedBodyTests(unittest.TestCase):
                    "audit_caller": {"source": "fixture"}}
         handler, precheck, kick, schedule, caller, protected = self._request("/api/restart/all", payload)
         precheck.assert_called_once_with(reason_prefix="dashboard-restart",
-                                         restarts_worker=True, allow_codex_interrupt=True)
+                                         restarts_worker=True, allow_codex_interrupt=True,
+                                         drain_codex=True)
         kick.assert_called_once_with(codex_final_check=False)
         caller.assert_called_once_with(handler, payload)
         self.assertEqual(schedule.call_args.kwargs["protected"], protected)
