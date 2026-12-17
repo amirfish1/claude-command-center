@@ -1,0 +1,1 @@
+- Code chips and coloured accents are readable again in sessions with a light custom background while the app uses the dark theme.

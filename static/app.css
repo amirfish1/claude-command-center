@@ -358,6 +358,14 @@
   }
   .conv-pane.has-conv-bg.conv-bg-light {
     --orch-chip-text: #6639a6;
+    /* Light custom background on a dark app theme: the dark theme's bright
+       accents (cyan code chips, green, orange) wash out, so use the light
+       theme's darker shades inside this pane. */
+    --green: #1a7f37;
+    --orange: #9a6700;
+    --purple: #8250df;
+    --red: #cf222e;
+    --cyan: #0e7490;
     --conv-user-bubble-bg: #dceaff;
     --conv-peer-bg: #e0f2e5;
   }
