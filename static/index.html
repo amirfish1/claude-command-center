@@ -300,8 +300,8 @@
 </script>
   <!-- Shared mobile bottom nav. Same element for Simple and Advanced:
        Simple (data-nav-chrome="simple") drives Home/Tasks/Helpers/More;
-       Advanced (data-nav-chrome="advanced") is ☰ (All / Other / Jobs /
-       Queues / Ask) / Coding / Workers.
+       Advanced (data-nav-chrome="advanced") is Coding / Workers /
+       conditional Clients / ☰ (All / Other / Jobs / Queues / Ask).
        Hidden everywhere else via inline style. -->
   <nav id="mobileBottomNav" class="mobile-bottom-nav" style="display:none;" aria-label="Main">
     <button type="button" class="mobile-nav-btn" data-mobile-nav="launchpad" aria-label="Apps launchpad" style="display:none">
@@ -335,6 +335,10 @@
     <button type="button" class="mobile-nav-btn" data-mobile-nav="workers" data-nav-chrome="advanced" aria-label="Workers">
       <span class="mobile-nav-icon" aria-hidden="true">&#9881;</span>
       <span class="mobile-nav-label">Workers</span>
+    </button>
+    <button type="button" class="mobile-nav-btn" data-mobile-nav="clients" data-nav-chrome="advanced" aria-label="Client sessions" style="display:none">
+      <span class="mobile-nav-icon" aria-hidden="true">&#128172;</span>
+      <span class="mobile-nav-label">Clients</span>
     </button>
     <div class="mobile-nav-menu" role="menu" hidden>
     <button type="button" class="mobile-nav-btn" data-mobile-nav="archived" data-nav-chrome="advanced" role="menuitem" aria-label="Other sessions">

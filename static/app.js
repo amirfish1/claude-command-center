@@ -10426,10 +10426,12 @@
 
   // ── Mobile bottom nav ──
   // One #mobileBottomNav for both Simple and Advanced. Simple drives
-  // Home/Tasks/Helpers/More. Advanced is Coding / Workers / Queues / Ask.
+  // Home/Tasks/Helpers/More. Advanced is Coding / Workers / conditional
+  // Clients / Queues / Ask.
   // The nav destinations reuse the sidebar tab bar (data-conv-tab);
   // Ask shares the existing rail pane, preserving its draft and history.
   var _coreApp = 'sessions';
+  var _clientSessionsPresent = false;
   const _sessionsDocumentTitle = document.title;
   // Shared conversation-views.js: _setMobileAskOpen.
 
@@ -10455,11 +10457,19 @@
     // button is missing from the bar (a tab that
     // only renders when non-empty) — same localStorage + host + render
     // sequence the tab bar uses.
+    const clientDestination = targetTab === 'clients';
     const existingTabBtn = document.querySelector('[data-conv-tab="' + targetTab + '"]');
     if (existingTabBtn) {
       existingTabBtn.click();
       return;
     }
+    try {
+      if (clientDestination) localStorage.setItem(ARCHIVE_ENGINE_FILTER_KEY, 'eve');
+      else if (targetTab === 'archived' && localStorage.getItem(ARCHIVE_ENGINE_FILTER_KEY) === 'eve') {
+        localStorage.removeItem(ARCHIVE_ENGINE_FILTER_KEY);
+      }
+    } catch (_) {}
+    if (clientDestination) targetTab = 'archived';
     try { window.CCCNavigation.setTab(targetTab); } catch (_) {}
     if (typeof _setSharedQueuePanelHost === 'function') {
       _setSharedQueuePanelHost(targetTab === 'queues' ? 'sidebar' : 'rail');
@@ -10510,9 +10520,11 @@
       // The in-list tab bar is visible on phones, so every sidebar tab is
       // reachable — no remapping of stored tabs the bottom nav doesn't
       // cover (All / Other / Active).
+      const clientSelected = tab === 'archived' && _clientSessionsPresent && _archiveEngineFilter() === 'eve';
+      const navTab = clientSelected ? 'clients' : tab;
       activeNavKey = _coreApp === 'queues' ? 'q2'
-        : ({ launchpad: 'launchpad', workers: 'workers', queues: 'queues', jobs: 'jobs', decisions: 'decisions', decisions2: 'decisions', smallbugs: 'alltickets',
-            alltickets: 'alltickets', archived: 'archived', ideas: 'alltickets', coding: 'coding' })[tab] || '';
+        : ({ launchpad: 'launchpad', workers: 'workers', clients: 'clients', queues: 'queues', jobs: 'jobs', decisions: 'decisions', decisions2: 'decisions', smallbugs: 'alltickets',
+            alltickets: 'alltickets', archived: 'archived', ideas: 'alltickets', coding: 'coding' })[navTab] || '';
     }
     if (!isSimpleMode() && document.body.classList.contains('mobile-ask-open')) activeNavKey = 'ask';
     // All owns both ticket filters on phones too.
@@ -10536,6 +10548,9 @@
     }
     const _codingNavBtn = nav.querySelector('[data-mobile-nav="coding"]');
     if (_codingNavBtn) _codingNavBtn.style.display = _ideasNav ? 'none' : '';
+    nav.querySelectorAll('[data-mobile-nav="clients"]').forEach(btn => {
+      btn.style.display = _clientSessionsPresent ? '' : 'none';
+    });
     const _menuBtn = nav.querySelector('[data-mobile-nav-menu]');
     if (_menuBtn) _menuBtn.classList.toggle('is-active',
       activeNavKey === 'jobs' || activeNavKey === 'queues' || activeNavKey === 'ask' || activeNavKey === 'decisions'
@@ -10598,7 +10613,7 @@
         return;
       }
       _setMobileAskOpen(false);
-      if (dest === 'coding' || dest === 'workers' || dest === 'queues' || dest === 'jobs'
+      if (dest === 'coding' || dest === 'workers' || dest === 'clients' || dest === 'queues' || dest === 'jobs'
           || dest === 'alltickets' || dest === 'archived') {
         if (typeof cccSwitchCoreApp === 'function') cccSwitchCoreApp('sessions');
         _activateSidebarTabFromMobileNav(dest);
@@ -23489,6 +23504,10 @@
     _refreshSidebarWorkerState();
     const localParents = f2LocalParents();
     const _sidebarLanes = _sidebarLaneModel(opts?.searchUniverse || convs, localParents);
+    if (_sidebarLanes.hasClients !== _clientSessionsPresent) {
+      _clientSessionsPresent = _sidebarLanes.hasClients;
+      try { if (typeof _syncMobileBottomNav === 'function') _syncMobileBottomNav(); } catch (_) {}
+    }
     if (_ipSearchActive) convs = convs.filter(row => _sidebarLanes.matches(row, _sidebarTab, true));
     const _sidebarFullRows = convs;
     const _sidebarMembership = {
@@ -28447,6 +28466,11 @@
     // Progressive disclosure (Settings > Experimental flags, all off by
     // default): the Jobs and Decisions tabs stay hidden until their flags
     // are enabled for this machine.
+    if (_sidebarLanes.hasClients) {
+      const _clientsAfterWorkers = _tabDefs.findIndex(tab => tab[0] === 'workers');
+      _tabDefs.splice(_clientsAfterWorkers >= 0 ? _clientsAfterWorkers + 1 : _tabDefs.length, 0,
+        ['clients', 'Client sessions', 0]);
+    }
     // Session-independent right-rail tabs (Queues, Log, Ask) are sidebar tabs too.
     const _railTabsAt = Math.max(0, _tabDefs.findIndex(tab => tab[0] === 'archived'));
     const _railTabDefs = [];
@@ -28481,7 +28505,7 @@
     // Keep the same tab targets for keyboard shortcuts, deep links and badges.
     // Only session lists belong in the primary switcher.
     const _destinationNames = {
-      alltickets: 'My work', jobs: 'Scheduled jobs', queues: 'Task queues',
+      alltickets: 'My work', clients: 'Clients', jobs: 'Scheduled jobs', queues: 'Task queues',
       archived: 'Other sessions', launchpad: 'Apps', log: 'Activity log',
     };
     const _destinationHints = {
@@ -28491,10 +28515,9 @@
       clients: 'Open client chats and send private notes',
       archived: 'Find chats and sessions outside your tickets', launchpad: 'Open an app',
     };
-    const _primaryKeys = ['alltickets', 'workers', 'inprogress', 'coding', 'issues', 'decisions', 'decisions2'];
+    const _primaryKeys = ['alltickets', 'workers', 'clients', 'inprogress', 'coding', 'issues', 'decisions', 'decisions2'];
     const _mainTabs = _tabDefs.filter(([key]) => _primaryKeys.includes(key));
     const _moreTabs = _tabDefs.filter(([key]) => !_primaryKeys.includes(key));
-    if (_sidebarLanes.hasClients) _moreTabs.unshift(['clients', 'Client sessions']);
     const _currentMore = _moreTabs.find(([key]) => key === _activeTab);
     const _navButton = ([k, label, n], secondary) => {
       const hint = _destinationHints[k];

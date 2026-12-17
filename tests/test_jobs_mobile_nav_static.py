@@ -17,8 +17,20 @@ class JobsMobileNavTest(unittest.TestCase):
 
     def test_nav_handler_and_active_state_know_jobs(self):
         self.assertIn(
-            "dest === 'coding' || dest === 'workers' || dest === 'queues' || dest === 'jobs'", JS)
+            "dest === 'coding' || dest === 'workers' || dest === 'clients' || dest === 'queues' || dest === 'jobs'", JS)
         self.assertIn("queues: 'queues', jobs: 'jobs'", JS)
+
+    def test_clients_button_is_after_workers_and_conditional(self):
+        workers_at = HTML.index('data-mobile-nav="workers"')
+        clients_at = HTML.index('data-mobile-nav="clients"')
+        menu_at = HTML.index('class="mobile-nav-menu"')
+        self.assertLess(workers_at, clients_at)
+        self.assertLess(clients_at, menu_at)
+        self.assertRegex(
+            HTML, r'data-mobile-nav="clients"[^>]*style="display:none"')
+        self.assertIn("_clientSessionsPresent ? '' : 'none'", JS)
+        self.assertIn("clients: 'clients'", JS)
+        self.assertIn("targetTab = 'archived'", JS)
 
     def test_mobile_css_tap_targets_and_dialog(self):
         for sel in (".jobs-seg-btn", ".jobs-sort-toggle .grouping-opt", ".job-live",

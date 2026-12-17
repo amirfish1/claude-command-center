@@ -303,7 +303,7 @@ test('the ticket filter follows its destination, including merged Workers', () =
   }
 });
 
-test('client sessions appear directly in More and identify the filtered destination', () => {
+test('client sessions become a primary tab directly after Workers only when present', () => {
   const render = slice('  function _ticketViewRetiredTab(', '  function setTicketView(')
     + slice('    const _tabDefs = _ticketView', '    const _tabEmpty =') + '\n_tabBarHtml';
   for (const hasClients of [true, false]) {
@@ -314,7 +314,15 @@ test('client sessions appear directly in More and identify the filtered destinat
       ff: () => false, window: {}, escapeHtml: String, simpleLabel: String,
     });
     assert.equal(bar.includes('data-conv-tab="clients"'), hasClients);
-    assert.equal(bar.includes('is-current">Client sessions'), hasClients);
+    if (hasClients) {
+      const workersAt = bar.indexOf('data-conv-tab="workers"');
+      const clientsAt = bar.indexOf('data-conv-tab="clients"');
+      const moreAt = bar.indexOf('class="sidebar-destinations"');
+      assert.ok(workersAt >= 0 && clientsAt > workersAt, 'Clients follows Workers');
+      assert.ok(moreAt === -1 || clientsAt < moreAt, 'Clients is not inside More');
+      assert.match(bar, /data-conv-tab="clients"[^>]*aria-current="page"/);
+      assert.match(bar, /data-conv-tab="clients"[\s\S]*?>Clients/);
+    }
     assert.match(bar, /data-conv-tab="archived"/);
   }
 });
