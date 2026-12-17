@@ -149,6 +149,7 @@ from ccc_server import media_preview as _media_preview
 from ccc_server import cpu_accounting as _cpu_accounting
 from ccc_server import spawn_phases as _spawn_phases
 from ccc_server import conv_reader as _conv_reader
+from ccc_server import ephemeral_idle as _ephemeral_idle
 from ccc_server import swr_cache as _swr
 from ccc_server import memory_release as _memory_release
 from ccc_server import cgroup_pressure as _cgroup_pressure
@@ -53273,6 +53274,8 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
         # restart can let it finish (CCC-282). Idle keep-alive waits never
         # reach this point and are not counted.
         ok = super().parse_request()
+        if ok:
+            _ephemeral_idle.note_request()
         if ok and not _inflight_begin(self):
             # A connection accepted before the fence can finish parsing
             # afterwards. Refuse before dispatch: even a POST is safe to
@@ -53315,6 +53318,9 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
         self.path = ""
         try:
             super().handle_one_request()
+            # The idle clock restarts when a long request finishes too.
+            if self.path:
+                _ephemeral_idle.note_request()
         except (BrokenPipeError, ConnectionResetError):
             self.close_connection = True
         except Exception as exc:
@@ -56213,6 +56219,8 @@ def main():
     # Keep the canonical census warm between CLI calls, sharing one build
     # with requests. Only actual completion establishes sessions readiness.
     _SESSION_CENSUS_CACHE.start_warmup(build_session_census)
+    # Ephemeral verification servers stop themselves once abandoned (CCC-914).
+    _ephemeral_idle.start(reader_idle=_conv_reader.http_idle_s)
     _serve_http(server)
 
 

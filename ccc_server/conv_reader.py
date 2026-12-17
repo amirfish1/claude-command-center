@@ -343,6 +343,12 @@ def call(op, timeout=None, **fields):
     return reply
 
 
+def http_idle_s():
+    """Seconds since the reader last served HTTP, or None when unknown."""
+    reply = call("http_idle", timeout=5.0)
+    return reply.get("idle") if reply else None
+
+
 def status():
     with _lock:
         proc = _state.get("proc")
@@ -414,6 +420,9 @@ def _handle_op(req):
     switch interval each (71 ms alone, 0.5-2.5 s live on a busy host)."""
     op = str(req.get("op") or "")
     try:
+        if op == "http_idle":
+            from ccc_server import ephemeral_idle
+            return {"ok": True, "idle": ephemeral_idle.seconds_since_request()}
         if op == "memory_recall":
             from ccc_server import memory_api
             return {"ok": True, "result": memory_api.recall_in_process(

@@ -41,6 +41,9 @@ PORT=18190 CCC_EPHEMERAL=1 CCC_BIND_HOST=127.0.0.1 python3 server.py \
 - `CCC_EPHEMERAL=1` bypasses the same-repo duplicate guard and skips claiming the
   shared `port.txt`. It also forces loopback binding. The same guard recognizes
   worktrees by their shared git common directory.
+- Ephemeral servers exit after 30 minutes with no HTTP request. For a longer
+  unattended proof set `CCC_EPHEMERAL_IDLE_TIMEOUT_S` (seconds, `0` disables).
+  Still stop the server yourself when you are done.
 - `CCC_ALLOW_DUPLICATE_REPO=1` also bypasses the guard, but does **not** by itself
   protect the shared discovery file. Prefer ephemeral mode for verification.
 - Ephemeral mode is not full data isolation: the server can still access the
