@@ -809,6 +809,7 @@ _AUTOMATED_LAUNCHES = {
     "ui-automated", "worker", "watchtower", "watchtower-model",
     "routine", "scheduled", "verifier", "reviewer", "subagent",
 }
+_WORKER_LAUNCHES = {"worker", "watchtower", "watchtower-model", "routine", "scheduled"}
 _AUTOMATED_CODEX_ORIGINATORS = {"watchtower_app_worker", "codex_exec"}
 
 
@@ -1104,8 +1105,15 @@ def note_explicit_archive(session_ids, archived):
 
 
 def resume_after_owner_input(sid):
-    """Accepted human input reopens completed work, including a closed ticket."""
+    """Accepted human input reopens completed work, including a closed ticket.
+
+    A spawned session is new work, not the closed topic that launched it, and
+    a WatchTower-supervised ticket is never reopened from here. Both get their
+    own ticket, or My work keeps hiding them under the closed one (CCC-915).
+    """
     ticket = ticket_for_session(sid)
+    if ticket and ticket.get("closed") and _start_own_ticket(sid, ticket):
+        ticket = None
     archived = sid in _core._load_archived_conversations(sweep=False)
     if not archived and not (ticket and ticket.get("closed")):
         return
@@ -1113,6 +1121,36 @@ def resume_after_owner_input(sid):
     if sid not in changed:
         on_archive(sid, False)
     _restamp_rows()
+
+
+def _start_own_ticket(sid, ticket):
+    """Move ``sid`` off a closed ticket it cannot reopen. True when it applies."""
+    entry = load_state()["sessions"].get(sid) or {}
+    if entry.get("kind") != "child" and not _watchtower_owned(ticket["ref"]):
+        return False
+    _via, _parent, cwd, tags = _spawn_meta(sid)
+    origins = getattr(_core, "_wt_read_session_origins", None)
+    if (tags & _WORKER_LAUNCHES or (origins and sid in origins())
+            or _plugin_side_call(cwd=cwd)):
+        return False  # a queue worker or routine stays in its own lane
+    with _lock:
+        if sid in _inflight:
+            return True
+        _inflight.add(sid)
+
+    def _run():
+        try:
+            text = _opening_text(sid, _session_transcript_path(sid))
+            _file_new(sid, ticket.get("queue") or "IDEAS", text, cwd,
+                      label=f"owner input after {ticket['ref']} closed")
+        except Exception as exc:
+            _core._log_activity("idea", "IDEA_TICKET_ERR", f"own ticket {sid} {exc}")
+        finally:
+            with _lock:
+                _inflight.discard(sid)
+
+    threading.Thread(target=_run, daemon=True).start()
+    return True
 
 
 def on_archive(session_id, archived):

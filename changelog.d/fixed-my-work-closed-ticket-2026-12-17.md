@@ -1,0 +1,1 @@
+- A session you type into no longer stays hidden from My work under an old closed ticket: if it was launched from that topic, or WatchTower had supervised the ticket, it now gets its own ticket.

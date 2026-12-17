@@ -169,6 +169,25 @@ class IdeaTicketsTest(unittest.TestCase):
         self.assertFalse(it.idea_ticket_rows_map()["s1"]["closed"])
         self.assertTrue(any(c[:2] == ["reopen", ref] for c in self.calls))
 
+    def test_owner_input_gives_session_its_own_ticket_when_old_one_stays_closed(self):
+        self.core._load_archived_conversations = lambda **kw: []
+        self.core._set_conversations_archived = lambda *a, **kw: ([], [], [], set())
+        for sid, kind, handoff in (("p1", "child", {}), ("p2", "", {"owner": "watchtower"})):
+            self._ui_session(sid)
+            it.attach_or_file(sid, classify_fn=lambda text: "idea")
+            old = it.idea_ticket_rows_map()[sid]["ref"]
+            target = sid
+            if kind:
+                target = "kid"
+                it._attach(target, old, kind, sid)
+            it._mutate(lambda d: d["tickets"][old].update(closed=True, handoff=handoff))
+            it.resume_after_owner_input(target)
+            row = it.idea_ticket_rows_map()[target]
+            self.assertNotEqual(row["ref"], old)
+            self.assertFalse(row["closed"])
+            self.assertFalse(any(c[:2] == ["reopen", old] for c in self.calls))
+            self.assertTrue(it.load_state()["tickets"][old]["closed"])
+
     def test_owner_input_restores_archived_group_and_clears_explicit_marker(self):
         self._ui_session("s1")
         it.attach_or_file("s1", classify_fn=lambda text: "idea")
