@@ -64,6 +64,61 @@
       if ($input) $input.focus();
       return;
     }
+    // Only an explicit send instruction about the last displayed held reply.
+    // Never feed a failed confirmation back to the agent as a new writing task.
+    if (state.currentSession.source === 'eve' && state.currentSession.eve_writable
+        && /^(?:(?:yes|ok(?:ay)?|approved?)[,!. ]+)?(?:(?:that['’]?s good|looks good|perfect)[,!. ]+)?(?:please )?(?:send (?:it|this|that)|approve and send)(?: now| please)?[.!]*$/i.test(text)) {
+      const turns = _paneEl?.querySelectorAll('.eve-message');
+      const held = turns?.[turns.length - 1];
+      if (!held?.classList.contains('eve-held') || !held.dataset.heldText || mode !== 'send') {
+        showOpToast('Open the latest held reply before confirming a send.', 'error');
+        return;
+      }
+      if (held.dataset.approving) return;
+      const request = {
+        session_id: state.currentSession.id, line: Number(held.closest('[data-jsonl-line]')?.dataset.jsonlLine),
+        timestamp: held.dataset.heldAt, text: held.dataset.heldText
+      };
+      const label = held.querySelector('.eve-direction');
+      const submit = async action => {
+        const res = await fetch('/proxy/eve-approvals/api/held-reply', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...request, action })
+        });
+        if (!res.ok) return res.status === 400 ? 'review_required' : 'unconfirmed';
+        return (await res.json()).status;
+      };
+      held.dataset.approving = '1';
+      label.textContent = 'Checking held reply…';
+      try {
+        let status = await submit('approve');
+        if (status === 'queued' || status === 'sent') {
+          if (draftConversation === state.currentConversation && $input.value.trim() === text) {
+            $input.value = '';
+            _autosizeTextareaLike($input, $input.closest('.conv-input-bar'));
+            clearInputDraftForConversation(draftConversation);
+          }
+          label.textContent = 'Approved · waiting for delivery confirmation';
+          for (let i = 0; i < 8 && status === 'queued' && held.isConnected; i++) {
+            await new Promise(resolve => setTimeout(resolve, 1500));
+            status = await submit('status');
+          }
+        }
+        const message = status === 'sent' ? 'Sent to chat'
+          : status === 'queued' ? 'Approved · delivery pending'
+          : status === 'review_required' ? 'Approval unavailable · review the latest draft in the inbox'
+          : 'Delivery unconfirmed · check the inbox before retrying';
+        label.textContent = message;
+        if (draftConversation === state.currentConversation)
+          showOpToast(message, status === 'sent' ? 'success' : status === 'queued' ? 'info' : 'error');
+      } catch (_) {
+        label.textContent = 'Delivery unconfirmed · check the inbox before retrying';
+        if (draftConversation === state.currentConversation) showOpToast(label.textContent, 'error');
+      } finally {
+        delete held.dataset.approving;
+      }
+      return;
+    }
     if (state.currentSession.source === 'antigravity' && /^\/autocompact$/i.test(text)) {
       rememberComposerCommand(text);
       $input.value = '';

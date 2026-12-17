@@ -32,7 +32,7 @@
     const { escapeAttr, escapeHtml, linkifyPastedImages, truncate, parseTaskNotificationBlock, renderTaskNotificationBlock, renderMarkdown, renderDevinSummaryBlock, _linkifyEscapedUrls } = text;
     const { activePaneId, paneByPaneId, _ultraFreshFeed, getConvViewForPane, _refreshTokenEconomizerAnnotation, _viewIsWebUiPane, isConversationAtBottom, resetTtsOnNewTurn, formatModelEffort, rowReasoningEffort, _freeServedText, _kimiRegroupTools, isRoutineCodexCoordination, _confirmedResultForTurn, _removeStaleProvisionalsForTurn, queuedRowDeliveryId, _turnOrdinalBefore, eventStamp, nowStamp, _isOriginalAskText, convRowForPane, cleanIssuePrompt, originalAskTextForEvent, syncMobileOriginalAsk, _uxFixesHandledTicketsForRow, _uxFixesQueueProgressForRow, splitFirstSentence, renderImageDescriptors, breadcrumbSpawnedByChipHtml, pastedImageThumbsHtml, _applyStatusRailLayout, _dynAskSchedule, _updateStickyAskSlots, renderSessionTimelineIntoSticky, renderSessionWorkspaceIntoSticky, renderIssueInConvPane, repoPathForIssueNumber, tsSpan, _formatCompactDuration, _formatTokens, _compactEngineLabel, clearSessionSending, syncPendingSendsMapForConv, _stripKimiControlXml, syncPaneLastUserMessage, renderCompactResumeCard, completeCompactRun, _compactRunAnchorTo, userMessageSteerHtml, renderSkillLoadedCard, renderDevinHandoffCard, renderCodexUserText, formatPeerMessageHtml, debugModeEnabled, _convPaneSeedTaskInfo, _kimiToolRowHtml, _kimiThinkingHtml, renderCodexSkillLoadedCard, _planEntriesHtml, _turnDiffBlockHtml, _imageGenerationBlockHtml, assistantMessageActionsHtml, _formatAntigravityTokenChips, _cacheAdjustedInlineHtml, _kimiAppendAssistantEvent, attachPresentationArtifactToAssistant, toolDisplayName, toolBlockSource, formatToolCallDetail, renderToolInputDisclosure, renderToolCommandDisclosure, renderEditDisclosure, _ccOrchScan, isFileToolName, inlineToolImageHtml, _compactRunAdoptDevinSummary, _cacheMissCallout, _recordCacheMissLog, _isNoopAckText, loadToolInputDisclosure, _resultOutcomeInfo, _convPaneMarkTaskCompleted, eventTextString, _ccOrchResultLabels, _kimiUpdateToolGroupHead, _loadCompleteToolOutput, _kimiToolPeekHtml, _toolResultImageKey, _toolResultImagesCardHtml, toolCallForResult, isSuccessfulCommandToolResult, isRoutineSuccessfulToolResult, stampCurrentToolGroup, updateToolGroupLabel, renderToolCodePreview, toolResultOutputLabel, _codexRequestCardHtml, convVerboseOn, _lastRealTranscriptChild, toolGroupCarriesConversationContext, toolCallLooksLikeCodeRead, _upsertProvisionalNode, _findMatchingProvisionalNode, _convLiveRevealNewText, _kimiFlushRegroups, _convPaneSyncJsonlTaskTabs, updateLiveToolStrip, updateCodexStateBadge, clearOptimisticAgentIndicator, clearLiveGeneratingIndicator, fetchSessionUsage, _compactRunClaimSummary, _compactRunMount, _compactRunAdoptBoundary, _foldCompactRecords, _reanchorToTailUnlessOnlyTransientBetween, syncQueuedSteerTray, takeQueuedSendAcknowledgement, _anchorWakeBreakdown, updateSessionOutcomeBanner, _syncThinkingRuns, _ccMarkRuns, anchorCodexStateBadge, updateConversationEndAffordance, scrollConversationToEnd, ffcRefreshForCurrent, _firePhoneModeReadIfDone, _ensureFirstUserPinned, _syncLiveQuestionDuplicateHide, syncUserMessageSteerButtons, _convReplaySweepNewItems, refreshPresentationForPane, _reconcileAnnotationsForPane, markSpawnAssistantPaint, convPaneElById } = helpers;
   let resultOverflowObserver;
-  function eveMessage(view, content) {
+  function eveMessage(view, content, event, raw) {
     const labels = {
       received: 'Received in chat', sent: 'Sent to chat', note: 'Private note',
       held: 'Held for approval before sending', unsent: 'Not sent', private: 'Private reply', unconfirmed: 'Chat reply · send unconfirmed',
@@ -47,7 +47,9 @@
         + (['sent', 'unconfirmed', 'held', 'unsent'].includes(kind) ? 'Private reply' : 'Internal guidance')
         + '</summary><div dir="auto">' + escapeHtml(view.guidance) + '</div></details>' : '';
     if (kind === 'internal' && note) return note;
-    return '<div class="eve-message eve-' + kind + '"><div class="eve-direction">'
+    const held = kind === 'held' && event && raw
+      ? ' data-held-at="' + escapeAttr(event.ts || '') + '" data-held-text="' + escapeAttr(raw) + '"' : '';
+    return '<div class="eve-message eve-' + kind + '"' + held + '><div class="eve-direction">'
       + labels[kind] + '</div>' + (kind === 'silent' ? '' : content) + note + '</div>';
   }
 
@@ -1301,7 +1303,7 @@
               const t = document.createElement('div');
               t.className = 'assistant-text';
               t.dir = 'auto';
-              t.innerHTML = ev.eve ? eveMessage(ev.eve, renderMarkdown(txt)) : renderMarkdown(txt);
+              t.innerHTML = ev.eve ? eveMessage(ev.eve, renderMarkdown(txt), ev, txt) : renderMarkdown(txt);
               kimiBlockEls.push(t);
             } else if (b.kind === 'thinking') {
               if (b.signature_only || !b.text) continue;
@@ -1529,7 +1531,7 @@
             }
             const replyHtml = renderMarkdown(b.text);
             blockParts.push('<div class="assistant-text" dir="auto">'
-              + (ev.eve ? eveMessage(ev.eve, replyHtml) : replyHtml) + '</div>');
+              + (ev.eve ? eveMessage(ev.eve, replyHtml, ev, b.text) : replyHtml) + '</div>');
             hasNonTool = true;
           } else if (b.kind === 'devin_summary') {
             // CCC-1174: Devin's compactor drops a "Request and Intent / …
