@@ -53,6 +53,28 @@ def test_explicit_recovery_proceeds_after_timeout_but_routine_cancels(monkeypatc
         assert server._RESTART_OUTCOME == {'state': 'cancelled', 'reason': 'requests are still running'}
 
 
+@pytest.mark.parametrize('method,age,proceeds', [
+    ('POST', 'stuck', True), ('POST', 'fresh', False), ('GET', 'stuck', False),
+])
+def test_routine_restart_is_not_held_forever_by_a_wedged_write(monkeypatch, method, age, proceeds):
+    for name in ('_INFLIGHT_REQUESTS', '_INFLIGHT_READ_SOCKETS', '_INFLIGHT_STARTED'):
+        monkeypatch.setattr(server, name, {})
+    monkeypatch.setattr(server, '_ACCEPT_PAUSED', server.threading.Event())
+    monkeypatch.setattr(server, '_HTTPD_SERVER', SimpleNamespace(socket=None))
+    conn, peer = socket.socketpair()
+    try:
+        h = SimpleNamespace(path='/archive', command=method, connection=conn)
+        assert server._inflight_begin(h)
+        if age == 'stuck':
+            server._INFLIGHT_STARTED[id(h)] -= server._STUCK_WRITE_S + 1
+        assert server._quiesce_http_for_restart(0) is proceeds
+        server._inflight_end(h)
+        assert not server._INFLIGHT_STARTED
+    finally:
+        peer.close()
+        conn.close()
+
+
 @pytest.mark.parametrize('outcome,status', [('cancelled', 503), ('failed', 503), (None, 504)])
 def test_cli_never_reports_cancelled_or_unverified_restart_as_success(monkeypatch, capsys, outcome, status):
     cli = _load_ccc_cli()

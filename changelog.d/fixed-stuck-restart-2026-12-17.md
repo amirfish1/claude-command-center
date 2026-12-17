@@ -1,0 +1,1 @@
+- A routine restart now goes ahead when a write request has been stuck for over 20 minutes, so a wedged dashboard can recover instead of cancelling every restart.

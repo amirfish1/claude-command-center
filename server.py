@@ -28509,6 +28509,10 @@ _ACCEPT_PAUSED = ReadAdmission(_BACKGROUND_API_READ_LIMIT, _BG_ROUTE_MAX_KEYS)
 _INFLIGHT_LOCK = threading.Lock()
 _INFLIGHT_REQUESTS = {}  # id(handler) -> path; long-lived streams excluded
 _INFLIGHT_READ_SOCKETS = {}
+_INFLIGHT_STARTED = {}
+# A write still running after this long is wedged (e.g. a lock-order deadlock),
+# not slow: the longest legitimate one, a credential prompt, waits 900 s.
+_STUCK_WRITE_S = 20 * 60.0
 _RESTART_OUTCOME = {}
 
 
@@ -28517,6 +28521,7 @@ def _inflight_begin(handler):
         if _ACCEPT_PAUSED.is_set():
             return False
         _INFLIGHT_REQUESTS[id(handler)] = str(getattr(handler, "path", "") or "")
+        _INFLIGHT_STARTED[id(handler)] = time.monotonic()
         if getattr(handler, "command", "") in ("GET", "HEAD"):
             _INFLIGHT_READ_SOCKETS[id(handler)] = getattr(handler, "connection", None)
         return True
@@ -28526,6 +28531,16 @@ def _inflight_end(handler):
     with _INFLIGHT_LOCK:
         _INFLIGHT_REQUESTS.pop(id(handler), None)
         _INFLIGHT_READ_SOCKETS.pop(id(handler), None)
+        _INFLIGHT_STARTED.pop(id(handler), None)
+
+
+def _stuck_writes():
+    """Paths of in-flight writes old enough that they will never finish."""
+    cutoff = time.monotonic() - _STUCK_WRITE_S
+    with _INFLIGHT_LOCK:
+        return [path for key, path in _INFLIGHT_REQUESTS.items()
+                if key not in _INFLIGHT_READ_SOCKETS
+                and _INFLIGHT_STARTED.get(key, cutoff + 1) <= cutoff]
 
 
 def _inflight_snapshot():
@@ -28640,14 +28655,18 @@ def _quiesce_http_for_stop(timeout=_RESTART_DRAIN_TIMEOUT_S):
 
 
 def _quiesce_http_for_restart(timeout=_RESTART_DRAIN_TIMEOUT_S, *, force=False):
-    """Drain before restart; explicit recovery may outlive stuck requests."""
+    """Drain before restart; stuck writes or explicit recovery may outlive it."""
     server = _HTTPD_SERVER
     if server is None:
         return True
     if _quiesce_http_for_stop(timeout) and not force:
-        _ACCEPT_PAUSED.clear()
-        print("[restart] cancelled: requests are still running", flush=True)
-        return False
+        stuck = _stuck_writes()
+        if not stuck:
+            _ACCEPT_PAUSED.clear()
+            print("[restart] cancelled: requests are still running", flush=True)
+            return False
+        print(f"[restart] proceeding: {len(stuck)} write(s) stuck for over "
+              f"{_STUCK_WRITE_S / 60:.0f} min", flush=True)
     _prepare_listen_socket_handoff(getattr(server, "socket", None))
     return True
 
