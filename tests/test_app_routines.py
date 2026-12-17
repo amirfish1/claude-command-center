@@ -130,6 +130,29 @@ class RoutineTests(unittest.TestCase):
         self.assertEqual(ar.parse_script_output("a\nb\n"), ("b", False, None))
         self.assertEqual(ar.parse_script_output(""), ("Done", False, None))
 
+    def test_repeated_unchanged_alert_notifies_once_until_it_clears(self):
+        folder = make_app(self.base, [SCRIPT])
+        routine = {"id": "hello", "name": "Hello"}
+        note = {"title": "3 replies need approval", "body": "Oldest has waited 6m."}
+        with patch.object(ar, "_notify") as notify:
+            ar._finish(folder, "demo", routine, "ok", "3 replies need approval", True, dict(note), 0, 100)
+            note["body"] = "Oldest has waited 11m."
+            ar._finish(folder, "demo", routine, "ok", "3 replies need approval · older", True, dict(note), 0, 200)
+            self.assertEqual(notify.call_count, 1)
+            ar._finish(folder, "demo", routine, "ok", "No replies waiting", False, None, 0, 300)
+            ar._finish(folder, "demo", routine, "ok", "3 replies need approval", True, dict(note), 0, 400)
+            self.assertEqual(notify.call_count, 2)
+
+    def test_changed_alert_title_notifies_again(self):
+        folder = make_app(self.base, [SCRIPT])
+        routine = {"id": "hello", "name": "Hello"}
+        with patch.object(ar, "_notify") as notify:
+            ar._finish(folder, "demo", routine, "ok", "3 replies", True,
+                       {"title": "3 replies need approval", "body": "Open the app."}, 0, 100)
+            ar._finish(folder, "demo", routine, "ok", "4 replies", True,
+                       {"title": "4 replies need approval", "body": "Open the app."}, 0, 200)
+            self.assertEqual(notify.call_count, 2)
+
     def test_toggle_and_tick(self):
         d = make_app(self.base, [dict(SCRIPT, schedule="every 1h")])
         (d / "hello.py").write_text('print("ran")')

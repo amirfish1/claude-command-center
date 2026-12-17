@@ -523,17 +523,30 @@ def parse_script_output(stdout):
     return last[:_SUMMARY_LIMIT], False, None
 
 
+def _notice_key(status, summary, alert, note, routine):
+    if status == "failed":
+        return "failed:" + str(summary or "")
+    title = str((note or {}).get("title") or routine["name"])
+    if alert:
+        return "alert:" + title
+    return "note:" + title + "\n" + str((note or {}).get("body") or "")
+
+
 def _finish(folder, app_id, routine, status, summary, alert, note, port, started, session_id=None):
+    previous = load_state(folder).get("routines", {}).get(routine["id"], {})
+    if status == "failed" and not note:
+        note = {"title": f"{routine['name']} failed", "body": summary}
+    elif (alert or status == "failed") and not note:
+        note = {"title": routine["name"], "body": summary}
+    should_notify = bool(note or alert or status == "failed")
+    key = _notice_key(status, summary, bool(alert), note, routine) if should_notify else ""
     fields = {"status": status, "summary": summary, "alert": bool(alert), "last_run": started,
+              "notify_key": key,
               "_history": {"at": started, "status": status, "summary": summary, "alert": bool(alert)}}
     if session_id is not None:
         fields["session_id"] = session_id
     _update_routine_state(folder, routine["id"], **fields)
-    if note or alert or status == "failed":
-        if status == "failed" and not note:
-            note = {"title": f"{routine['name']} failed", "body": summary}
-        elif not note:
-            note = {"title": routine["name"], "body": summary}
+    if should_notify and key != previous.get("notify_key"):
         _notify(port, app_id, routine, note, alert or status == "failed")
 
 
