@@ -683,6 +683,16 @@
 
   function jsonToMarkdown(obj) {
     const out = [];
+    // A single record with a title (one issue, one ticket) reads best as a
+    // heading with chips and labelled bullets, like an item in a list.
+    const titleKey = JSON_TITLE_KEYS.find(k => typeof obj[k] === 'string' && obj[k].trim()
+      && obj[k].length <= 160);
+    if (titleKey && Object.values(obj).every(v => jsonScalar(v) || jsonIsChip(v)
+        || (Array.isArray(v) && v.every(jsonScalar)))) {
+      out.push('#### ' + jsonText(obj[titleKey]));
+      jsonObjectBody(obj, 4, out, titleKey);
+      return out.join('\n');
+    }
     const entries = Object.entries(obj);
     // Prose fields first (who / what went well), then the structured lists.
     const prose = entries.filter(([, v]) => jsonScalar(v) || (Array.isArray(v) && v.every(jsonScalar)));
@@ -703,8 +713,7 @@
   function renderJsonMessage(obj) {
     return '<div class="md-json-view">' + renderMarkdown(jsonToMarkdown(obj)) + '</div>'
       + '<details class="ctx-usage-details"><summary>Raw JSON</summary>'
-      + '<pre style="white-space:pre-wrap;word-break:break-word">'
-      + escapeHtml(JSON.stringify(obj, null, 2)) + '</pre></details>';
+      + renderCodeBlock(JSON.stringify(obj, null, 2), 'json') + '</details>';
   }
 
   function renderMarkdown(text) {
@@ -801,7 +810,10 @@
         while (i < lines.length && !/^\s*```\s*$/.test(lines[i])) i++;
         const code = lines.slice(start, i).join('\n');
         if (i < lines.length) i++;  // skip closing fence
-        out.push(renderCodeBlock(code, lang));
+        // A ```json block holding an object gets the same structured view
+        // as a whole-message JSON reply; the exact JSON stays in the toggle.
+        const jsonBlock = (!lang || /^json$/i.test(lang)) && parseJsonMessage(code);
+        out.push(jsonBlock ? renderJsonMessage(jsonBlock) : renderCodeBlock(code, lang));
         continue;
       }
       // Detect a table: header | sep | rows

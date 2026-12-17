@@ -1,0 +1,1 @@
+- A ```json block holding an object inside a longer reply now shows as a structured view too; a single titled record reads as a heading with chips and labelled bullets, and the Raw JSON toggle keeps a Copy button.

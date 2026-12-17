@@ -126,3 +126,15 @@ test('ordinary text, invalid JSON and tiny objects keep the markdown path', () =
   assert.doesNotMatch(r.renderMarkdown('Result: {"a":1,"b":2}'), /md-json-view/);
   assert.doesNotMatch(r.renderMarkdown('```js\nconst a = {"a":1,"b":2}\n```'), /md-json-view/);
 });
+
+test('a json fence inside prose renders a titled record as heading, chips and bullets', () => {
+  const r = createRenderer({});
+  const rec = JSON.stringify({ title: 'Blob covers rows', trying_to: 'Join the waitlist for three classes in a row', frames: ['F11', 'F12'], severity: 'annoys', confidence: 0.85 });
+  const html = r.renderMarkdown('Add this entry:\n\n```json\n' + rec + '\n```\n\nThanks.');
+  assert.match(html, /<h4[^>]*>Blob covers rows<\/h4>/);
+  assert.match(html, /confidence: 0\.85/);
+  assert.match(html, /Trying to:/);
+  assert.match(html, /<summary>Raw JSON<\/summary>[\s\S]*cb-copy/);
+  assert.match(html, /Thanks\./);
+  assert.doesNotMatch(r.renderMarkdown('```json\n[1, 2]\n```'), /md-json-view/);
+});
