@@ -921,12 +921,25 @@ def cmd_recall(args):
         print("ccc recall: missing query (pass it as an argument or pipe it on stdin)",
               file=sys.stderr)
         return 2
-    qs = urllib.parse.urlencode({"q": text, "limit": args.limit, "scope": getattr(args, "scope", "all")})
+    ranker = None
+    limit = args.limit
+    if os.path.isfile(BRAIN_CONFIG_FILE) and not getattr(args, "server", None) and not os.environ.get("CCC_SERVER"):
+        try:
+            with open(BRAIN_CONFIG_FILE) as config:
+                if json.load(config).get("rank_recall") is True and limit > 0:
+                    from ccc_server.brain_hook import rank_recall
+                    ranker = rank_recall
+                    limit = max(limit, 50)
+        except (ImportError, OSError, ValueError, AttributeError):
+            pass
+    qs = urllib.parse.urlencode({"q": text, "limit": limit, "scope": getattr(args, "scope", "all")})
     try:
         payload = _get_json(base, f"/api/memory/recall?{qs}", timeout=15)
     except OSError as e:  # URLError, plus raw TimeoutError from mid-read stalls
         print(f"ccc: cannot reach CCC at {base} ({e}) — is CCC running?", file=sys.stderr)
         return 1
+    if ranker and payload.get("results"):
+        payload["results"] = ranker(text, payload["results"])[:args.limit]
     if args.json:
         print(json.dumps(payload, indent=2))
         return 0
@@ -972,6 +985,11 @@ def cmd_recall(args):
                                         "cached" if r.get("stale") else "") if x)
         pad = " " * len(head)
         print(pad + dim(meta))
+        if ranker and r.get("cited_source"):
+            ref = r["cited_source"]
+            print(pad + f"Source message {ref['message_id']} · {ref['timestamp']}")
+            print()
+            continue
         m = r.get("match") or {}
         snip = _clean(m.get("snippet") if m.get("snippet") else r.get("snippet"))
         if snip and not title.startswith(snip[:40]):

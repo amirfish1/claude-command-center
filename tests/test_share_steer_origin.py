@@ -349,3 +349,18 @@ def test_a_path_first_peer_message_gets_a_header():
 @pytest.mark.parametrize("text", ["/compact", "/plugin:skill now", "  /review this"])
 def test_a_real_command_still_goes_out_bare(text):
     assert attribution.carry(text, peer_attr(), app="ccc") == text
+
+
+def test_typed_resume_checks_original_spawn(env, monkeypatch, tmp_path):
+    from ccc_server import brain_hook
+    monkeypatch.setattr(brain_hook, "BRAIN_CONFIG_FILE", tmp_path / "plugin.json")
+    row = dict(session_id=SID, spawned_via="ui", engine="codex", cwd="/example")
+    monkeypatch.setattr(server, "_load_spawn_registry", lambda: [])
+    monkeypatch.setattr(server, "_load_spawn_history", lambda: [row])
+    monkeypatch.setattr(brain_hook, "_load_config", lambda: {"composer_repos": ["/example"]})
+    monkeypatch.setattr(brain_hook, "_private_query", lambda *_: "a" * 32)
+    assert click(text="topic", mode="send")["ok"]
+    assert "ccc brain read " in env[-1]
+    row["spawned_via"] = "cli"
+    assert click(text="other", mode="send", idempotency_key="other")["ok"]
+    assert "ccc brain read " not in env[-1]

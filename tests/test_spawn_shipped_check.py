@@ -29,12 +29,12 @@ def spawn_request(monkeypatch):
     monkeypatch.setattr(server, '_log_activity', activity)
     monkeypatch.setattr(shipped_check, 'check_shipped_for_spawn', warning)
 
-    def submit(prompt, name='', **options):
+    def submit(prompt, name='', *, route='/api/sessions/spawn', headers=None, **options):
         request = object.__new__(server.CommandCenterHandler)
-        request.path = '/api/sessions/spawn'
+        request.path = route
         request.command = 'POST'
         body = json.dumps({'prompt': prompt, 'name': name, 'engine': 'claude', **options}).encode()
-        request.headers = {'Content-Length': str(len(body))}
+        request.headers = {'Content-Length': str(len(body)), **(headers or {})}
         request.rfile = io.BytesIO(body)
         request._check_proxy_secret = lambda: True
         request._check_same_origin = lambda: True
@@ -85,3 +85,19 @@ def test_concrete_goal_still_checks_and_warns(spawn_request, prompt, name, goal)
     assert spawn.call_args.args[0].startswith('Heads-up: this may already be shipped:')
     assert spawn.call_args.args[0].endswith(prompt)
     assert any(call.args[:2] == ('spawn', 'SHIPPED_WARNING') for call in activity.call_args_list)
+
+
+@pytest.mark.parametrize('engine', ['claude', 'codex'])
+def test_typed_prompt_uses_repo_when_cwd_absent(spawn_request, monkeypatch, engine):
+    codex = Mock(return_value={'ok': True, 'session_id': 'test-child'})
+    monkeypatch.setattr(server, 'spawn_session_codex', codex)
+    monkeypatch.setattr(server, '_validate_codex_model', lambda *a, **kw: ('model', None))
+    monkeypatch.setattr(brain_hook, 'composer_turn', lambda text, cwd: text + ' ' + cwd)
+    for automated in ('false', 'true'):
+        spawn, _, _, _ = spawn_request(
+            'topic', engine=engine, repo_path='/example', composer_form='ccc-composer-v1',
+            headers={'Origin': 'http://localhost', 'X-CCC-Automated': automated},
+            route='/api/sessions/spawn' + ('-codex' if engine == 'codex' else ''),
+        )
+        prompt = (codex if engine == 'codex' else spawn).call_args.args[0]
+        assert ('topic /example' in prompt) == (automated == 'false')

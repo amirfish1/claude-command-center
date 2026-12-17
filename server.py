@@ -42717,10 +42717,22 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                 and bool(self.headers.get("Origin"))
                 and (self.headers.get("X-CCC-Automated") or "").strip().lower() != "true")
 
+    def _composer_prompt(self, payload, prompt, cwd, via):
+        if (via != "ui" or not self._is_dashboard_composer(payload)
+                or any(payload.get(k) for k in ("parent_session_id", "report_to",
+                                                "task_key", "remote", "runtime"))):
+            return prompt
+        from ccc_server import brain_hook
+        self._composer_repo = cwd or payload.get("repo_path")
+        return brain_hook.composer_turn(prompt, cwd=self._composer_repo)
+
     def _note_typed_spawn(self, payload, result):
         """Record a first prompt typed in the dashboard, so Share can prove it."""
         sid = result.get("session_id")
         if sid and self._is_dashboard_composer(payload):
+            if getattr(self, "_composer_repo", None):
+                from ccc_server import brain_hook
+                brain_hook.remember_composer(sid, self._composer_repo)
             typed = _decode_over_url_encoded_text(payload.get("prompt") or "").strip()
             _attribution.journal(_attribution.dashboard_human(sid, typed), app="ccc", event="spawn")
 
@@ -42744,6 +42756,7 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
 
     @serialize_queue_settings
     def do_POST(self):
+        self._composer_repo = None
         if not self._check_proxy_secret():
             return
         if not self._check_same_origin():
@@ -47538,6 +47551,8 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                     # is opted in via brain-plugin.json -- see brain_hook.py.
                     from ccc_server import brain_hook as _brain_hook
                     try:
+                        if engine in ("claude", "codex") and not (parent_session_id or report_to or task_key):
+                            prompt = self._composer_prompt(payload, prompt, cwd_resolved, spawned_via)
                         prompt = _brain_hook.session_start_prefix(cwd_resolved) + prompt
                     except Exception:
                         pass
@@ -47960,6 +47975,7 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                 try:
                     _set_control_plane_action_id(payload.get("idempotency_key"))
                     spawned_via = self._extract_spawned_via()
+                    prompt = self._composer_prompt(payload, prompt, cwd_resolved, spawned_via)
                     result = spawn_session_codex(
                         prompt,
                         **({"codex_account_id": payload["codex_account_id"]} if payload.get("codex_account_id") else {}),
@@ -51080,6 +51096,19 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                         or _stop_holds.is_stop_steer_text(_attribution.strip_header(str(queued_text)))
                     ):
                         held_queued = _hold_queued_inputs_for_stop(sid, "stop-steer")
+                    if (browser_composer and not peer_sender_sid and not announced_from
+                            and not inject_options["wt_origin"] and not replace_queued
+                            and not payload.get("stop") and not payload.get("attr") and text == queued_text
+                            and inject_options["attr"]["author"]["kind"] == "human"):
+                        from ccc_server import brain_hook as _brain_hook
+
+                        def original_spawn():
+                            for rows in (_load_spawn_registry, _load_spawn_history):
+                                for row in reversed(rows()):
+                                    if row.get("session_id") == sid and row.get("spawned_via"):
+                                        return row
+
+                        text = _brain_hook.composer_turn(text, previous=original_spawn, sid=sid)
                     result = _inject_text_into_session(
                         sid, text, mode=verb_mode,
                         requested_verb=verb,
