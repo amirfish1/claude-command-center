@@ -16,3 +16,6 @@
 #settingsSection-oncall .settings-row-control .settings-text-input { min-width: 0; width: 190px; }
 #settingsSection-oncall .settings-row-control input[type="time"] { width: 120px; }
 #settingsSection-oncall[hidden], #settingsDestination-oncall[hidden] { display: none !important; }
+
+/* Viewed from another device: only the read-only switch applies. */
+#settingsSection-oncall.is-remote > :not(.settings-section-eyebrow):not(.oncall-master-row) { display: none; }

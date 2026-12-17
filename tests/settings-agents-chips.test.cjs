@@ -12,6 +12,7 @@ function between(start, end) {
   assert.ok(from >= 0 && to > from, 'missing source block: ' + start);
   return source.slice(from, to);
 }
+const queueChips = between('  function aoQueueChipsHtml(q) {', '  async function aoApplyQueueChip(chip) {');
 const chips = between('  function aoChipsHtml(which) {', '  // Changes only this queue\'s engine pin');
 
 function sandbox(overrides = {}) {
@@ -45,7 +46,7 @@ function sandbox(overrides = {}) {
     ...overrides.context,
   };
   vm.createContext(context);
-  vm.runInContext(chips + '\nthis.api = { aoChipsHtml, aoApplyChip, aoApplyWorkerToAllQueues, aoApplyQueuePolicy };', context);
+  vm.runInContext(queueChips + chips + '\nthis.api = { aoQueueChipsHtml, aoChipsHtml, aoApplyChip, aoApplyWorkerToAllQueues, aoApplyQueuePolicy };', context);
   return context;
 }
 
@@ -86,35 +87,34 @@ test('clicking a chip saves engine, model and effort for the right role', () => 
   ]);
 });
 
-test('apply to all queues clears pins only on pinned queues, via read, preview, apply', async () => {
-  const context = sandbox();
-  context._agentsOverviewQueues = { queues: [
-    { queue: 'ALPHA', pins: { engine: 'codex' } }, { queue: 'BETA', pins: {} }, { queue: 'GAMMA', pins: { effort: 'low' } },
-  ] };
+test('apply to all queues is one server-side save of the reviewed revision', async () => {
+  const context = sandbox({ context: {
+    fetch: async () => ({ ok: true, json: async () => ({ revision: 'r1', defaults_revision: 'd1' }) }),
+  } });
+  context.aoPost = async (url, body) => { context.calls.posts.push({ url, body }); return { ok: true, changed: ['ALPHA', 'GAMMA'] }; };
   const button = { disabled: false };
   await context.api.aoApplyWorkerToAllQueues(button);
-  const posts = JSON.parse(JSON.stringify(context.calls.posts));
-  assert.deepEqual(posts.map(post => post.queue + ':' + post.policy_action), ['ALPHA:read', 'ALPHA:preview', 'ALPHA:apply', 'GAMMA:read', 'GAMMA:preview', 'GAMMA:apply']);
-  assert.deepEqual(posts[2], { queue: 'ALPHA', policy_action: 'apply', expected_revision: 'rev-ALPHA', changes: { engine: null, model: null, effort: null }, preview_token: 'tok-ALPHA' });
+  assert.deepEqual(JSON.parse(JSON.stringify(context.calls.posts)), [{ url: '/api/settings/queue-engines/apply', body: { scope: 'all', revision: 'r1', defaults_revision: 'd1' } }]);
   assert.equal(button.disabled, false);
   assert.deepEqual(JSON.parse(JSON.stringify(context.calls.toasts)), [{ message: '2 queues now use this setup.', kind: 'ok' }]);
 });
 
-test('apply to all queues writes nothing when no queue is pinned and reports failures', async () => {
-  const idle = sandbox();
-  idle._agentsOverviewQueues = { queues: [{ queue: 'ALPHA', pins: {} }] };
-  await idle.api.aoApplyWorkerToAllQueues({ disabled: false });
-  assert.equal(idle.calls.posts.length, 0);
-  assert.equal(idle.calls.toasts[0].message, 'All queues already use this setup.');
-  const failing = sandbox({ fail: 'ALPHA' });
-  failing._agentsOverviewQueues = { queues: [{ queue: 'ALPHA', pins: { model: 'm' } }] };
-  await failing.api.aoApplyWorkerToAllQueues({ disabled: false });
-  assert.equal(failing.calls.toasts[0].message, 'Could not change: ALPHA');
-  assert.equal(failing.calls.toasts[0].kind, 'err');
+test('apply to all queues reports a refused save', async () => {
+  const context = sandbox({ context: { fetch: async () => ({ ok: false, status: 409, json: async () => ({ error: 'refused' }) }) } });
+  await context.api.aoApplyWorkerToAllQueues({ disabled: false });
+  assert.equal(context.calls.posts.length, 0);
+  assert.deepEqual(JSON.parse(JSON.stringify(context.calls.toasts)), [{ message: 'Could not change queues: refused', kind: 'err' }]);
 });
 
 test('a queue policy preview with no changes is not applied', async () => {
   const context = sandbox({ noChange: true });
   await context.api.aoApplyQueuePolicy('ALPHA', { effort: 'low' });
   assert.deepEqual(context.calls.posts.map(post => post.policy_action), ['read', 'preview']);
+});
+
+test('a queue row offers worker favorites and lights the one it runs on', () => {
+  const html = sandbox().api.aoQueueChipsHtml({ queue: 'ALPHA', engine: 'codex', model: 'gpt-test', effort: 'high' });
+  assert.equal((html.match(/data-ao-queue-chip="ALPHA"/g) || []).length, 2);
+  assert.equal((html.match(/is-selected/g) || []).length, 1);
+  assert.match(html, /aria-checked="true"[^>]*data-engine="codex" data-model="gpt-test" data-effort="high"/);
 });

@@ -94,7 +94,8 @@
     sync();refresh();
   }
   window.cccSettingsCapabilities={mount,refresh,reveal,open,configurationVisible:visible,route(id){
-    const catalog=id==='capabilities'||id==='leftover'||get('settingsSection-'+id)?.dataset.destination==='leftover';
+    const catalog=id==='capabilities';
+    get('settingsSection-capabilities')?.classList.toggle('is-tucked',!catalog);
     if(host)placeConfigurations(catalog);
     if(catalog&&host){refresh();window.cccVoiceSetup?.enter();return;}
     const key=Object.keys(specs).find(key=>specs[key].section===id);if(key)reveal(key);

@@ -89,15 +89,15 @@ async function open(t,width=1440){
  return {page,posts};
 }
 const read=()=>JSON.parse(fs.readFileSync(file,'utf8'));
-async function choose(page,value){await page.select('#routingPolicyContext',value);}
+const chain=name=>'#routingPolicyChain [data-chain='+name+']';
 async function preview(page){await page.click('#routingPolicyPreview');await page.waitForFunction(()=>document.querySelector('#routingPolicyStatus').textContent.startsWith('Validated'));}
 async function apply(page){await preview(page);await page.click('#routingPolicyApply');await page.waitForFunction(()=>document.querySelector('#routingPolicyStatus').textContent.startsWith('Launch policy saved'));}
 for(const width of [1440,390])test(`one staged draft across defaults, fallback and profiles at ${width}px`,async t=>{
  const {page,posts}=await open(t,width);const before=fs.readFileSync(file,'utf8');assert.equal(posts.length,0);
  await page.select('#spawnDefaultsEngine','codex');await page.select('#spawnDefaultsEffort','high');
  assert.equal(fs.readFileSync(file,'utf8'),before);assert.equal(await page.evaluate(()=>spawnDefaultsState.engine),'claude');
- await choose(page,'worker_fallback');await page.$eval('#routingPolicyChain fieldset button',button=>button.nextElementSibling.click());
- await choose(page,'standard');const model=await page.$('#routingPolicyChain fieldset label:nth-of-type(2) select');await model.select('claude-opus-4-6');
+ await page.$eval(chain('worker_fallback')+' fieldset button',button=>button.nextElementSibling.click());
+ const model=await page.$(chain('standard')+' fieldset label:nth-of-type(2) select');await model.select('claude-opus-4-6');
  await preview(page);assert.equal(fs.readFileSync(file,'utf8'),before);assert.equal(posts.length,1);assert.equal(posts[0].body.policy_action,'preview');
  assert.match(await page.$eval('#routingPolicyDiff',node=>node.textContent),/Session engine/);assert.match(await page.$eval('#routingPolicyDiff',node=>node.textContent),/Capability profiles/);
  await page.screenshot({path:path.join(scratch,`policy-review-${width}.png`),fullPage:true});
@@ -106,26 +106,26 @@ for(const width of [1440,390])test(`one staged draft across defaults, fallback a
  assert.deepEqual(saved.worker_fallback.models.map(row=>row.future_row),['second','first']);assert.equal(saved.worker_fallback.future_guard.keep,true);
  assert.equal(saved.model_profiles.standard.models[0].future_profile_row,true);assert.equal(saved.model_profiles.standard.models[0].model,'claude-opus-4-6');assert.equal(saved.model_profiles.standard.future_profile,true);assert.deepEqual(saved.model_profiles.future_capability,{keep:[1,2]});
  assert.equal(await page.evaluate(()=>window.__savedCount),1);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
- await choose(page,'defaults');await page.screenshot({path:path.join(scratch,`policy-defaults-${width}.png`),fullPage:true});
+ await page.screenshot({path:path.join(scratch,`policy-defaults-${width}.png`),fullPage:true});
  await page.$eval('#spawnDefaultsWorkerInheritanceRow',node=>node.scrollIntoView({block:'start'}));
  assert.equal(await page.$eval('#spawnDefaultsWorkerInheritanceRow .settings-row-main',node=>node.scrollWidth<=node.clientWidth+1),true);
  await page.screenshot({path:path.join(scratch,`policy-workers-${width}.png`),fullPage:true});
 });
 test('inheritance opts in atomically, follows staged session tuple and restores exact independent defaults',async t=>{
- const {page}=await open(t,390);const before=read();await page.focus('#spawnDefaultsWorkerInherit');await page.keyboard.press('Space');
+ const {page}=await open(t,390);const before=read();await page.$eval('#spawnDefaultsWorkerInheritanceRow',node=>node.hidden=false);await page.focus('#spawnDefaultsWorkerInherit');await page.keyboard.press('Space');
  assert.equal(read().worker_inherit_session,undefined);assert.equal(await page.$eval('#spawnDefaultsWorkerOverrides',node=>node.hidden),true);
  await page.select('#spawnDefaultsEngine','codex');await page.select('#spawnDefaultsEffort','medium');await apply(page);
  let saved=read();assert.equal(saved.worker_engine,'codex');assert.equal(saved.worker_reasoning_effort,'medium');assert.equal(saved.worker_auto_compact_k,300);assert.equal(saved.worker_overrides.worker_auto_compact_k,600);
  saved.worker_overrides.engine='metadata-only';saved.worker_overrides.future={keep:true};fs.writeFileSync(file,JSON.stringify(saved));
  await page.click('#routingPolicyReload');await page.waitForFunction(()=>document.querySelector('#routingPolicyStatus').textContent.startsWith('Saved policy loaded'));
- await page.focus('#spawnDefaultsWorkerInherit');await page.keyboard.press('Space');await apply(page);saved=read();
+ await page.$eval('#spawnDefaultsWorkerInheritanceRow',node=>node.hidden=false);await page.focus('#spawnDefaultsWorkerInherit');await page.keyboard.press('Space');await apply(page);saved=read();
  assert.equal(saved.engine,'codex');assert.equal(saved.worker_overrides.engine,'metadata-only');assert.deepEqual(saved.worker_overrides.future,{keep:true});
  for(const key of ['worker_engine','worker_model','worker_reasoning_effort','worker_auto_compact_k'])assert.deepEqual(saved[key],before[key]);
 });
 test('invalid shared draft rejects all changes; capability engines remain Claude-only',async t=>{
- const {page}=await open(t);const before=fs.readFileSync(file,'utf8');await page.select('#spawnDefaultsEffort','high');await choose(page,'standard');
- assert.deepEqual(await page.$$eval('#routingPolicyChain fieldset label:first-of-type select option',nodes=>nodes.map(node=>node.value)),['claude']);
- await page.select('#routingPolicyChain fieldset label:nth-of-type(2) select','');await page.click('#routingPolicyPreview');
+ const {page}=await open(t);const before=fs.readFileSync(file,'utf8');await page.select('#spawnDefaultsEffort','high');
+ assert.deepEqual(await page.$$eval(chain('standard')+' fieldset label:first-of-type select option',nodes=>nodes.map(node=>node.value)),['claude']);
+ await page.select(chain('standard')+' fieldset label:nth-of-type(2) select','');await page.click('#routingPolicyPreview');
  await page.waitForFunction(()=>!document.querySelector('#routingPolicyError').hidden);assert.match(await page.$eval('#routingPolicyError',node=>node.textContent),/explicit model/);
  assert.equal(fs.readFileSync(file,'utf8'),before);assert.equal(await page.$eval('#routingPolicyApply',node=>node.disabled),true);
  await page.click('#routingPolicyDiscard');assert.equal(fs.readFileSync(file,'utf8'),before);
@@ -144,18 +144,18 @@ test('stale revision and failed atomic save retain draft without partial writes 
 test('engine default shortcuts stage in the shared editor; old anchors and keyboard navigation resolve',async t=>{
  const {page,posts}=await open(t);const before=fs.readFileSync(file,'utf8');await page.evaluate(()=>window.__hub('codex','default'));
  assert.equal(await page.$eval('#spawnDefaultsEngine',node=>node.value),'codex');assert.equal(posts.length,0);assert.equal(fs.readFileSync(file,'utf8'),before);
- await page.evaluate(()=>{location.hash='workerFallbackSettings';});await page.waitForFunction(()=>document.querySelector('#routingPolicyContext').value==='worker_fallback');
- await page.focus('#routingPolicyContext');await page.keyboard.press('s');await page.keyboard.press('Tab');assert.notEqual(await page.evaluate(()=>document.activeElement.tagName),'BODY');
- await page.evaluate(()=>{location.hash='modelProfilesSettings';});await page.waitForFunction(()=>document.querySelector('#routingPolicyContext').value==='standard');
+ await page.evaluate(()=>{location.hash='workerFallbackSettings';});await page.waitForFunction(()=>document.activeElement.closest('[data-chain]')?.dataset.chain==='worker_fallback');
+ await page.keyboard.press('Tab');assert.notEqual(await page.evaluate(()=>document.activeElement.tagName),'BODY');
+ await page.evaluate(()=>{location.hash='modelProfilesSettings';});await page.waitForFunction(()=>document.activeElement.closest('[data-chain]')?.dataset.chain==='standard');
  await page.evaluate(()=>window.__hub('claude','worker'));assert.equal(await page.$eval('#spawnDefaultsWorkerEngine',node=>node.value),'claude');assert.equal(posts.length,0);
 });
 test('route add, engine edit, reorder and removal retain keyboard focus',async t=>{
- const {page}=await open(t,390);await choose(page,'worker_fallback');
- await page.focus('#routingPolicyChain fieldset:first-of-type button:nth-child(2)');await page.keyboard.press('Enter');
+ const {page}=await open(t,390);
+ await page.focus(chain('worker_fallback')+' fieldset:first-of-type button:nth-child(2)');await page.keyboard.press('Enter');
  assert.equal(await page.evaluate(()=>document.activeElement.tagName),'SELECT');
- await choose(page,'fast');await page.focus('#routingPolicyChain > button');await page.keyboard.press('Enter');
+ await page.focus(chain('fast')+' > button');await page.keyboard.press('Enter');
  assert.equal(await page.evaluate(()=>document.activeElement.closest('label').firstChild.textContent),'Model');
- await page.focus('#routingPolicyChain fieldset button:last-child');await page.keyboard.press('Enter');
+ await page.focus(chain('fast')+' fieldset button:last-child');await page.keyboard.press('Enter');
  assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Add route');
  assert.equal(fs.readFileSync(file,'utf8'),original);
 });
@@ -174,9 +174,9 @@ test('first-run setup uses the same visible editor and can return without saving
 // Replaces the removed autosave fallback helpers: exercise the staged editor
 // and server validation that now own engine/model identity.
 test('profiles retain distinct models on one engine and reject duplicate pairs',async t=>{
- const {page}=await open(t);await choose(page,'standard');
- await page.click('#routingPolicyChain > button');
- const model='#routingPolicyChain fieldset:nth-of-type(2) label:nth-of-type(2) select';
+ const {page}=await open(t);
+ await page.click(chain('standard')+' > button');
+ const model=chain('standard')+' fieldset:nth-of-type(2) label:nth-of-type(2) select';
  await page.select(model,'claude-opus-4-6');await apply(page);
  assert.deepEqual(read().model_profiles.standard.models.map(row=>[row.engine,row.model]),
   [['claude','claude-sonnet-4-6'],['claude','claude-opus-4-6']]);
@@ -188,9 +188,9 @@ test('profiles retain distinct models on one engine and reject duplicate pairs',
  assert.equal(await page.$eval('#routingPolicyApply',n=>n.disabled),true);
 });
 test('worker fallback prefers an unused engine and rejects duplicate engines',async t=>{
- const {page}=await open(t);await choose(page,'worker_fallback');
- await page.click('#routingPolicyChain > button');
- const engine='#routingPolicyChain fieldset:nth-of-type(3) label:first-of-type select';
+ const {page}=await open(t);
+ await page.click(chain('worker_fallback')+' > button');
+ const engine=chain('worker_fallback')+' fieldset:nth-of-type(3) label:first-of-type select';
  assert.equal(await page.$eval(engine,n=>n.value),'kimi');
  await page.select(engine,'claude');
  await page.select('#routingPolicyChain fieldset:nth-of-type(3) label:nth-of-type(2) select','claude-opus-4-6');

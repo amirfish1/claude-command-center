@@ -53569,8 +53569,8 @@
           section.dataset.consolidated='true';
           const heading=section.querySelector('.settings-section-eyebrow');
           if(heading) heading.textContent=titles[id] || heading.textContent;
-          // Sections sit open on their page. Only Free model setup is tucked away.
-          if(id === 'free') {
+          // Sections sit open on their page.
+          if(id === 'free' && pane.closest('.is-first-run')) {
             const disclosure=document.createElement('details');
             disclosure.className='settings-disclosure';
             // A live list of sessions waiting on a limit is never tucked away.
@@ -53671,7 +53671,8 @@
         + '<div class="ao-defaults-bar" id="aoDefaultsBar"></div>'),
       block('queues', 'agentsOverviewQueues', '<div class="ao-defaults-bar" id="aoWorkerDefaultsBar"></div>'
         + head('aoQueueTitle', 'Queues', 'aoQueueSub', 'Loading queues…',
-          '<button type="button" class="settings-action-btn" id="aoQueueAdd" data-ao-queue-add>+ Add</button>')
+          '<select class="settings-select ao-exception-add" id="aoExceptionAdd" aria-label="Add exception" hidden></select>'
+          + '<button type="button" class="settings-action-btn" id="aoQueueAdd" data-ao-queue-add>+ New queue</button>')
         + '<form class="ao-q-add" id="aoQueueAddForm" hidden>'
         + '<input type="text" class="settings-text-input" id="aoQueueAddName" placeholder="Name" aria-label="Queue name" autocomplete="off" spellcheck="false" maxlength="64">'
         + '<select class="settings-select" id="aoQueueAddRepo" aria-label="Repository"></select>'
@@ -53705,6 +53706,10 @@
       if (inherit) { aoSaveDefaults({worker_inherit_session: inherit.dataset.aoInherit === 'on'}, inherit.dataset.aoInherit === 'on' ? 'Queue workers now follow new sessions.' : 'Queue workers now have their own engine.'); return; }
       const chip = event.target.closest('[data-ao-chip]');
       if (chip) { aoApplyChip(chip.dataset.aoChip, chip.dataset.engine, chip.dataset.model, chip.dataset.effort || ''); return; }
+      const queueChip = event.target.closest('[data-ao-queue-chip]');
+      if (queueChip) { aoApplyQueueChip(queueChip); return; }
+      const remove = event.target.closest('[data-ao-exception-remove]');
+      if (remove) { aoRemoveException(remove); return; }
       if (event.target.closest('[data-ao-apply-all]')) { aoApplyWorkerToAllQueues(event.target.closest('[data-ao-apply-all]')); return; }
       if (event.target.closest('[data-ao-queue-add]')) { aoOpenQueueAdd(); return; }
       if (event.target.closest('[data-ao-queue-add-cancel]')) aoCloseQueueAdd();
@@ -53735,6 +53740,13 @@
           'autocompact': {auto_compact_k: Math.max(50, Math.min(1000, parseInt(v, 10) || 250))},
         }[field.dataset.aoField];
         if (body) aoSaveDefaults(body, 'Saved.');
+        return;
+      }
+      if (event.target.id === 'aoExceptionAdd') {
+        if (event.target.value) _aoNewExceptions.add(event.target.value);
+        event.target.blur();
+        _agentsOverviewSig = '';
+        renderAgentsOverview();
         return;
       }
       const q = event.target.closest('[data-ao-queue-engine]');
@@ -53888,18 +53900,20 @@
     aoSaveDefaults(body, 'New sessions now start on ' + label + '.');
   }
   // Clears every queue's own engine, model and effort so all of them run the
-  // queue worker setup above.
+  // queue worker setup above. One server request saves the whole set, so a
+  // reload or a closed tab cannot leave it half applied.
   async function aoApplyWorkerToAllQueues(button) {
-    const queues = ((_agentsOverviewQueues && _agentsOverviewQueues.queues) || []).filter(q => q.pins && (q.pins.engine || q.pins.model || q.pins.effort));
-    if (!queues.length) { showOpToast('All queues already use this setup.', 'ok'); return; }
     button.disabled = true;
-    const failed = [];
-    for (const q of queues) {
-      try { await aoApplyQueuePolicy(q.queue, {engine: null, model: null, effort: null}); }
-      catch (err) { failed.push(q.queue); }
+    try {
+      const res = await fetch('/api/settings/queue-engines', {cache: 'no-store', cccPriority: 'user'});
+      const data = await res.json();
+      if (!res.ok || !data.revision) throw new Error((data && data.error) || ('HTTP ' + res.status));
+      const {changed} = await aoPost('/api/settings/queue-engines/apply', {scope: 'all', revision: data.revision, defaults_revision: data.defaults_revision});
+      showOpToast(changed.length ? changed.length + (changed.length === 1 ? ' queue now uses' : ' queues now use') + ' this setup.' : 'All queues already use this setup.', 'ok');
+    } catch (err) {
+      showOpToast('Could not change queues: ' + ((err && err.message) || 'network'), 'err');
     }
     button.disabled = false;
-    showOpToast(failed.length ? 'Could not change: ' + failed.join(', ') : queues.length + (queues.length === 1 ? ' queue now uses' : ' queues now use') + ' this setup.', failed.length ? 'err' : 'ok');
     _agentsOverviewSig = '';
     refreshAgentsOverview();
   }
@@ -53992,18 +54006,6 @@
     select.dispatchEvent(new Event('change'));
     const title = _aoPopup?.overlay.querySelector('.ao-setup-title');
     if (title) title.textContent = aoEngineLabel(engine) + ' setup';
-  }
-  function openAdvancedRoutingPopup() {
-    if (_aoPopup?.kind === 'routing') return;
-    const section = document.getElementById('settingsSection-routing');
-    if (!section) return;
-    const nodes = [...section.children].filter(node => !node.classList.contains('ao-setup-overlay') && !node.classList.contains('settings-section-eyebrow'));
-    section.querySelectorAll(':scope > details').forEach(d => { d.open = true; });
-    if (!openSectionPopup('routing', 'Worker fallback & model profiles', nodes)) return;
-    _aoPopup.kind = 'routing';
-    // Default routes are the diagram above; open on what only lives here.
-    const ctx = document.getElementById('routingPolicyContext');
-    if (ctx && ctx.value === 'defaults') { ctx.value = 'worker_fallback'; ctx.dispatchEvent(new Event('change', {bubbles: true})); }
   }
   // Deep links and other surfaces still navigate to the folded sections;
   // show those as pop-ups over the overview.
@@ -54147,6 +54149,51 @@
     _agentsOverviewSig = '';
     refreshAgentsOverview();
   }
+  // The favorite chips again, one set per queue: a click pins engine, model and
+  // effort together. Only the engine letter fits on the row, so the full name is
+  // the tooltip; two favorites on one engine also show their model.
+  function aoQueueChipsHtml(q) {
+    const picks = getTopSpawnPicks().filter(p => ENGINE_HUB_WORKER_ENGINES.includes(p.engine)).slice(0, 6);
+    return '<span class="ao-q-chips" role="radiogroup" aria-label="Favorites for ' + escapeAttr(q.queue) + '">' + picks.map(p => {
+      const label = getModelPillLabel(p.engine, p.model, p.effort || '');
+      const on = p.engine === q.engine && _normalizeModelId(p.model) === _normalizeModelId(q.model) && (!p.effort || p.effort === q.effort);
+      const twin = picks.some(other => other !== p && other.engine === p.engine);
+      return '<button type="button" class="ao-q-chip' + (on ? ' is-selected' : '') + (twin ? ' is-twin' : '') + '" role="radio" aria-checked="' + on + '" title="' + escapeAttr(label) + '" aria-label="' + escapeAttr(label) + '"'
+        + ' data-ao-queue-chip="' + escapeAttr(q.queue) + '" data-engine="' + escapeAttr(p.engine) + '" data-model="' + escapeAttr(p.model) + '" data-effort="' + escapeAttr(p.effort || '') + '">'
+        + '<span class="orch-glyph orch-glyph-' + escapeAttr(p.engine) + '">' + escapeHtml(MODEL_PICKER_ENGINE_GLYPHS[p.engine] || '?') + '</span>'
+        + (twin ? '<span>' + escapeHtml(String(label).replace(/^(Claude|GPT)[- ]/i, '')) + '</span>' : '') + '</button>';
+    }).join('') + '</span>';
+  }
+  async function aoApplyQueueChip(chip) {
+    const queue = chip.dataset.aoQueueChip, {engine, model, effort} = chip.dataset;
+    chip.disabled = true;
+    try {
+      await aoApplyQueuePolicy(queue, {engine, model: model || null, effort: effort || null});
+      showOpToast(queue + ' now runs on ' + chip.title + '.', 'ok');
+    } catch (err) {
+      showOpToast('Could not change ' + queue + ': ' + ((err && err.message) || 'network'), 'err');
+    }
+    chip.disabled = false;
+    _agentsOverviewSig = '';
+    refreshAgentsOverview();
+  }
+  const _aoNewExceptions = new Set();   // picked to add, nothing saved yet
+  function aoIsException(q) { return Object.values(q.pins || {}).some(Boolean); }
+  async function aoRemoveException(button) {
+    const queue = button.dataset.aoExceptionRemove;
+    button.disabled = true;
+    _aoNewExceptions.delete(queue);
+    try {
+      await aoApplyQueuePolicy(queue, {engine: null, model: null, effort: null});
+      showOpToast(queue + ' now uses the setup above.', 'ok');
+    } catch (err) {
+      showOpToast('Could not change ' + queue + ': ' + ((err && err.message) || 'network'), 'err');
+    }
+    button.disabled = false;
+    button.blur?.();
+    _agentsOverviewSig = '';
+    refreshAgentsOverview();
+  }
   function aoQueueRow(q, readyEngines) {
     const pinned = !!(q.pins && q.pins.engine);
     const engines = new Set(readyEngines.filter(e => ENGINE_HUB_WORKER_ENGINES.includes(e)));
@@ -54162,8 +54209,11 @@
       + '<button type="button" class="ao-phone-toggle" aria-expanded="false" data-ao-expand="' + escapeHtml(q.queue) + '"><strong>' + escapeHtml(q.queue)
       + '</strong><small>' + escapeHtml(summary) + '</small></button>'
       + '<span class="ao-q-name"' + (q.auto_drain ? '' : ' title="Manual queue: workers start only when you ask"') + '>' + escapeHtml(q.queue) + '</span>'
-      + field('Engine', '<span class="ao-q-route">' + aoMono(q.engine) + select + '</span>')
-      + field('Model', aoQueueFieldSelect(q, 'model')) + field('Effort', aoQueueFieldSelect(q, 'effort')) + '</div>';
+      + field('Favorites', aoQueueChipsHtml(q))
+      + field('Engine', '<span class="ao-q-route">' + select + '</span>')
+      + field('Model', aoQueueFieldSelect(q, 'model')) + field('Effort', aoQueueFieldSelect(q, 'effort'))
+      + (q.worker_routing_locked ? '<span></span>' : '<button type="button" class="ao-q-remove" data-ao-exception-remove="' + escapeHtml(q.queue) + '" title="Use the setup above" aria-label="Remove exception for ' + escapeHtml(q.queue) + '">×</button>')
+      + '</div>';
   }
   function renderAgentsOverview() {
     const groups = document.getElementById('aoEngGroups');
@@ -54221,12 +54271,21 @@
     const list = document.getElementById('aoQueueList');
     if (!qd) return;
     const queues = (qd.queues || []).slice().sort((a, b) => (b.auto_drain - a.auto_drain) || a.queue.localeCompare(b.queue));
-    const own = queues.filter(q => q.pins && q.pins.engine).length;
-    document.getElementById('aoQueueTitle').textContent = queues.length + ' queues';
-    document.getElementById('aoQueueSub').textContent = own
-      ? own + ' with their own engine' : '';
+    // Only the queues that differ from the setup above are listed.
+    const own = queues.filter(aoIsException);
+    const adding = queues.filter(q => !aoIsException(q) && _aoNewExceptions.has(q.queue));
+    const shown = own.concat(adding);
+    const rest = queues.filter(q => !aoIsException(q) && !_aoNewExceptions.has(q.queue));
+    document.getElementById('aoQueueTitle').textContent = 'Exceptions';
+    document.getElementById('aoQueueSub').textContent = own.length
+      ? own.length + ' of ' + queues.length + ' queues have their own setup'
+      : 'All ' + queues.length + ' queues use the setup above';
+    const addException = document.getElementById('aoExceptionAdd');
+    addException.innerHTML = '<option value="">+ Add exception</option>' + rest.map(q => '<option value="' + escapeHtml(q.queue) + '">' + escapeHtml(q.queue) + '</option>').join('');
+    addException.hidden = !rest.length;
     const expanded = new Set(Array.from(list.querySelectorAll('[data-ao-expand][aria-expanded="true"]'), node => node.dataset.aoExpand));
-    list.innerHTML = queues.length ? queues.map(q => aoQueueRow(q, ready.map(r => r.engine))).join('') : '<p class="settings-empty">No queues configured.</p>';
+    list.innerHTML = shown.map(q => aoQueueRow(q, ready.map(r => r.engine))).join('');
+    list.hidden = !shown.length;
     list.querySelectorAll('[data-ao-expand]').forEach(node => {
       if (expanded.has(node.dataset.aoExpand)) node.setAttribute('aria-expanded', 'true');
     });
@@ -54236,13 +54295,18 @@
     if (_spawnDefaultsLoaded) renderAgentsOverview();   // saved defaults show at once; live data follows
     fetchModelPickerPicksFromServer(false).then(() => renderAgentsOverview()).catch(() => {});
     const get = url => fetch(url, {cache: 'no-store'}).then(r => r.ok ? r.json() : null).catch(() => null);
-    const [, queues, allowances] = await Promise.all([
-      (!_engHubData || !_engHubVisible()) ? refreshEnginesHub({fresh: false}) : null,
-      get('/api/settings/queue-engines'), get('/api/allowances'),
+    // Each source draws on arrival: the engine probe is slow and must not hold
+    // back the queue list.
+    await Promise.all([
+      (!_engHubData || !_engHubVisible()) ? Promise.resolve(refreshEnginesHub({fresh: false})).then(() => renderAgentsOverview()).catch(() => {}) : null,
+      get('/api/settings/queue-engines').then(queues => {
+        if (queues && Array.isArray(queues.queues)) { _agentsOverviewQueues = queues; renderAgentsOverview(); }
+        else if (!_agentsOverviewQueues) { const el = document.getElementById('aoQueueSub'); if (el) el.textContent = 'Queue routing is unavailable right now. Retrying on its own.'; }
+      }),
+      get('/api/allowances').then(allowances => {
+        if (allowances && Array.isArray(allowances.rows)) { _agentsOverviewCodex = allowances.rows; renderAgentsOverview(); }
+      }),
     ]);
-    if (queues && Array.isArray(queues.queues)) _agentsOverviewQueues = queues;
-    else if (!_agentsOverviewQueues) { const el = document.getElementById('aoQueueSub'); if (el) el.textContent = 'Queue routing is unavailable right now. Retrying on its own.'; }
-    if (allowances && Array.isArray(allowances.rows)) _agentsOverviewCodex = allowances.rows;
     renderAgentsOverview();
   }
   function scheduleAgentsOverview() {
@@ -54351,12 +54415,6 @@
     _settingsCurrentSection = sectionId;
 
     if (sectionId === 'queues') refreshSettingsQueues();
-    // Queues leads with worker defaults; its shared policy editor opens
-    // on fallback rather than repeating the detailed default routes.
-    if (destination === 'queues') {
-      const ctx = document.getElementById('routingPolicyContext');
-      if (ctx && ctx.value === 'defaults') { ctx.value = 'worker_fallback'; ctx.dispatchEvent(new Event('change', {bubbles: true})); }
-    }
     // Export/Import on Advanced need the preference list loaded.
     if (destination === 'leftover' && !opts.cachedOnly) window.cccSettingsPreferences?.refresh();
     if (destination === 'repositories' && !opts.cachedOnly) void renderRepoSettingsList();

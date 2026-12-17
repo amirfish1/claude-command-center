@@ -150,7 +150,9 @@ test('native browser shortcut remains a visibility control and writes only its e
 });
 for(const failure of [false,true])test('hands-free native Stop preserves keys and reports '+(failure?'failed':'successful')+' requests',async t=>{
  const {page,requests}=await open(t,390,{configured:true});fs.writeFileSync(path.join(scratch,'operator-on'),'1');if(failure)fs.writeFileSync(path.join(scratch,'fail-save'),'1');
- await page.evaluate(()=>window.cccSettingsCapabilities.open('operator'));await page.waitForFunction(()=>document.querySelector('#voiceSetup-operator').getClientRects().length&&!document.querySelector('#carModeStopBtn').disabled);await page.focus('#carModeStopBtn');await page.keyboard.press('Enter');
+ await page.evaluate(()=>window.cccSettingsCapabilities.open('operator'));await page.waitForFunction(()=>document.querySelector('#voiceSetup-operator').getClientRects().length&&!document.querySelector('#carModeStopBtn').disabled);
+ // Opening focuses the operator heading on a later frame, sometimes twice; act once it has settled.
+ await page.waitForNetworkIdle({idleTime:300});await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));await page.focus('#carModeStopBtn');await page.keyboard.press('Enter');
  if(failure){await page.waitForFunction(()=>document.querySelector('#carModeError').textContent.includes('Fixture operator stop failed'));assert.equal(fs.existsSync(path.join(scratch,'operator-on')),true);}else{await page.waitForFunction(()=>document.querySelector('#carModeStopBtn').style.display==='none');assert.equal(fs.existsSync(path.join(scratch,'operator-on')),false);}
  assert.equal(fs.readFileSync(path.join(scratch,'operator-config.json'),'utf8'),'{}');assert.deepEqual(posts(requests).map(r=>new URL(r.url).pathname),['/api/car-mode/stop']);assert.equal(await page.$eval('#carModeAnthropicKey',n=>n.value),'');
 });

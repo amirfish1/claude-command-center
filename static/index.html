@@ -3413,8 +3413,7 @@
 <h2>Launch policy</h2><p class="settings-section-note">This machine · Stage default routes, worker fallback and managed capability profiles in one draft. Preview validates the whole change; Apply saves it together. Queue pins still win. Running sessions and workers are unaffected.</p>
 <div id="routingPolicyEditor" aria-busy="true">
 <button type="button" class="settings-action-btn routing-policy-first-run" data-settings-goto="engines">Back to engine setup</button>
-<div class="routing-policy-toolbar"><label for="routingPolicyContext">Edit</label><select id="routingPolicyContext"><option value="defaults">Default routes</option><option value="worker_fallback">Worker fallback</option><option value="fast">Fast capability profile</option><option value="standard">Standard capability profile</option><option value="deep">Deep capability profile</option></select><button type="button" id="routingPolicyReload" class="settings-action-btn">Reload saved policy</button></div>
-<p id="routingPolicyScope" class="settings-row-desc"></p>
+<div class="routing-policy-toolbar"><button type="button" id="routingPolicyReload" class="settings-action-btn">Reload saved policy</button></div>
 <div data-policy-defaults><div class="eng-defaults">
               <div class="eng-card eng-defaults-card">
                 <div class="eng-card-head">
@@ -3422,6 +3421,7 @@
                   <div class="eng-card-sub">What you get when you spawn without choosing.</div>
                 </div>
 
+                  <div class="eng-tuple">
                   <div class="settings-row" data-keywords="spawn defaults engine new session codex claude kimi">
                     <div class="settings-row-main">
                       <div class="settings-row-label">Engine</div>
@@ -3442,17 +3442,6 @@
                       </select>
                     </div>
                   </div>
-
-                  <div class="settings-row" id="spawnDefaultsAntigravityAccountField" hidden data-keywords="antigravity account primary secondary cloud oauth session">
-                    <div class="settings-row-main">
-                      <label class="settings-row-label" for="spawnDefaultsAntigravityAccount">Antigravity account</label>
-                      <div class="settings-row-desc">Stays attached to the session and its replies.</div>
-                    </div>
-                    <div class="settings-row-control"><select id="spawnDefaultsAntigravityAccount" class="bug-input">
-                      <option value="primary">Primary · Google Cloud (GCP)</option>
-                      <option value="secondary">Secondary · Personal Google AI (OAuth)</option>
-                    </select></div>
-                  </div>
                   <div class="settings-row" data-keywords="spawn defaults model new session">
                     <div class="settings-row-main">
                       <div class="settings-row-label">Model</div>
@@ -3463,7 +3452,6 @@
                       <input id="spawnDefaultsOtherModel" class="bug-input" type="text" style="display:none;width:auto;" placeholder="Model id or Antigravity label">
                     </div>
                   </div>
-
                   <div class="settings-row" id="spawnDefaultsEffortField" style="display:none;" data-keywords="spawn defaults reasoning effort new session">
                     <div class="settings-row-main">
                       <div class="settings-row-label">Effort</div>
@@ -3479,6 +3467,17 @@
                         <option value="max">Max</option>
                       </select>
                     </div>
+                  </div>
+                  </div>
+                  <div class="settings-row" id="spawnDefaultsAntigravityAccountField" hidden data-keywords="antigravity account primary secondary cloud oauth session">
+                    <div class="settings-row-main">
+                      <label class="settings-row-label" for="spawnDefaultsAntigravityAccount">Antigravity account</label>
+                      <div class="settings-row-desc">Stays attached to the session and its replies.</div>
+                    </div>
+                    <div class="settings-row-control"><select id="spawnDefaultsAntigravityAccount" class="bug-input">
+                      <option value="primary">Primary · Google Cloud (GCP)</option>
+                      <option value="secondary">Secondary · Personal Google AI (OAuth)</option>
+                    </select></div>
                   </div>
 
                   <div class="settings-row" data-keywords="spawn defaults autocompact compact new session">
@@ -3501,12 +3500,12 @@
                   <div class="settings-row" data-keywords="worker inherit same new sessions defaults" id="spawnDefaultsWorkerInheritanceRow">
                     <div class="settings-row-main">
                       <label class="settings-row-label" for="spawnDefaultsWorkerInherit">Use the same settings as new sessions</label>
-                      <div class="settings-row-desc">Opt in to follow the session engine, model, effort and autocompact threshold. Turning this off restores your independent worker settings. Queue pins still win; active workers keep their settings. Fallback and model profiles stay independent.</div>
                       <div id="spawnDefaultsWorkerInheritanceStatus" class="settings-row-desc" role="status" aria-live="polite"></div>
                     </div>
                     <div class="settings-row-control"><input type="checkbox" id="spawnDefaultsWorkerInherit" aria-describedby="spawnDefaultsWorkerInheritanceStatus"></div>
                   </div>
                   <div id="spawnDefaultsWorkerOverrides">
+                  <div class="eng-tuple">
                   <div class="settings-row" data-keywords="worker engine watchtower spawn defaults">
                     <div class="settings-row-main">
                       <div class="settings-row-label">Engine</div>
@@ -3524,17 +3523,6 @@
                       </select>
                     </div>
                   </div>
-
-                  <div class="settings-row" id="spawnDefaultsWorkerAntigravityAccountField" hidden data-keywords="antigravity account primary secondary cloud oauth worker">
-                    <div class="settings-row-main">
-                      <label class="settings-row-label" for="spawnDefaultsWorkerAntigravityAccount">Antigravity account</label>
-                      <div class="settings-row-desc">Used for new Antigravity queue workers. Running workers keep their account.</div>
-                    </div>
-                    <div class="settings-row-control"><select id="spawnDefaultsWorkerAntigravityAccount" class="bug-input">
-                      <option value="primary">Primary · Google Cloud (GCP)</option>
-                      <option value="secondary">Secondary · Personal Google AI (OAuth)</option>
-                    </select></div>
-                  </div>
                   <div class="settings-row" id="spawnDefaultsWorkerModelField" data-keywords="worker model watchtower spawn defaults">
                     <div class="settings-row-main">
                       <div class="settings-row-label">Model</div>
@@ -3545,7 +3533,6 @@
                       <input id="spawnDefaultsWorkerOtherModel" class="bug-input" type="text" style="display:none;width:auto;" placeholder="Model id">
                     </div>
                   </div>
-
                   <div class="settings-row" id="spawnDefaultsWorkerEffortField" data-keywords="worker reasoning effort watchtower spawn defaults">
                     <div class="settings-row-main">
                       <div class="settings-row-label">Effort</div>
@@ -3565,6 +3552,17 @@
                       </select>
                     </div>
                   </div>
+                  </div>
+                  <div class="settings-row" id="spawnDefaultsWorkerAntigravityAccountField" hidden data-keywords="antigravity account primary secondary cloud oauth worker">
+                    <div class="settings-row-main">
+                      <label class="settings-row-label" for="spawnDefaultsWorkerAntigravityAccount">Antigravity account</label>
+                      <div class="settings-row-desc">Used for new Antigravity queue workers. Running workers keep their account.</div>
+                    </div>
+                    <div class="settings-row-control"><select id="spawnDefaultsWorkerAntigravityAccount" class="bug-input">
+                      <option value="primary">Primary · Google Cloud (GCP)</option>
+                      <option value="secondary">Secondary · Personal Google AI (OAuth)</option>
+                    </select></div>
+                  </div>
 
                   <div class="settings-row" data-keywords="worker autocompact compact watchtower spawn defaults">
                     <div class="settings-row-main">
@@ -3579,7 +3577,7 @@
                   </div>
               </div>
             </div></div>
-<div id="routingPolicyChain" hidden></div>
+<div id="routingPolicyChain"></div>
 <div class="routing-policy-toolbar"><button type="button" id="routingPolicyPreview" class="settings-action-btn">Preview all changes</button><button type="button" id="routingPolicyApply" class="settings-action-btn" disabled>Apply previewed changes</button><button type="button" id="routingPolicyDiscard" class="settings-action-btn">Discard draft</button></div>
 <p id="routingPolicyStatus" role="status" aria-live="polite">Open this section to read saved policy.</p><p id="routingPolicyError" role="alert" hidden></p><div id="routingPolicyDiff" hidden></div>
 <span id="workerFallbackSettings" tabindex="-1"></span><span id="modelProfilesSettings" tabindex="-1"></span>
@@ -3898,13 +3896,9 @@
               </div>
               <div class="settings-row-control"><button id="ciRunnerStart" class="settings-action-btn" type="button">Set up a runner</button></div>
             </div>
-            <details class="ci-runner-diagnostics">
-              <summary>Runner status</summary>
-              <div class="settings-row" data-keywords="github ci runner check diagnostics installed authenticated idle listening status">
-                <div class="settings-row-main"><div id="ciRunnerSetupStatus" role="status" aria-live="polite">Check GitHub access and runners on this machine.</div></div>
-                <div class="settings-row-control"><button type="button" id="ciRunnerCheck" class="settings-action-btn">Refresh status</button></div>
-              </div>
-            </details>
+            <div class="settings-row" data-keywords="github ci runner check diagnostics installed authenticated idle listening status">
+              <div class="settings-row-main"><div class="settings-row-label">Runner status</div><div id="ciRunnerSetupStatus" role="status" aria-live="polite">Checking GitHub access and local runners…</div></div>
+            </div>
           </section>
 
           <section class="settings-section" id="settingsSection-help" data-section-id="help" role="tabpanel" aria-labelledby="settingsRailTab-help">

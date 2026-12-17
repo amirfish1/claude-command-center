@@ -3,9 +3,8 @@
   'use strict';
   const start = document.getElementById('ciRunnerStart');
   const launchStatus = document.getElementById('ciRunnerLaunchStatus');
-  const check = document.getElementById('ciRunnerCheck');
   const status = document.getElementById('ciRunnerSetupStatus');
-  if (!start || !check || !status) return;
+  if (!start || !status) return;
   let startedSession = '';
   start.addEventListener('click', async () => {
     if (startedSession) {
@@ -52,10 +51,12 @@
       start.disabled = !startedSession && start.textContent === 'Setup session started';
     }
   });
-  check.addEventListener('click', async () => {
-    check.disabled = true;
-    check.textContent = 'Checking…';
-    status.textContent = 'Checking GitHub access and local runners…';
+  // Loads when the status scrolls into view and keeps itself current while shown.
+  let loading = false;
+  let timer = 0;
+  async function load() {
+    if (loading) return;
+    loading = true;
     try {
       const response = await fetch('/api/ci/setup', {cache: 'no-store', cccPriority: 'user', signal: AbortSignal.timeout(15000)});
       if (!response.ok) throw new Error('Setup check failed. Try again.');
@@ -73,8 +74,14 @@
     } catch (error) {
       status.textContent = error.name === 'TimeoutError' ? 'Setup check timed out. Try again.' : 'Setup check unavailable. Try again.';
     } finally {
-      check.disabled = false;
-      check.textContent = 'Refresh status';
+      loading = false;
     }
-  });
+  }
+  if (typeof IntersectionObserver !== 'function') return;
+  new IntersectionObserver(entries => {
+    clearInterval(timer);
+    if (!entries.some(entry => entry.isIntersecting)) return;
+    load();
+    timer = setInterval(() => { if (!document.hidden) load(); }, 20000);
+  }).observe(status);
 })();

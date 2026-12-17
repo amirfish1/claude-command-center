@@ -7,7 +7,8 @@
     spawnDefaultsWorkerEngine:'worker_engine',spawnDefaultsWorkerEffort:'worker_reasoning_effort',spawnDefaultsWorkerAutoCompact:'worker_auto_compact_k',spawnDefaultsWorkerInherit:'worker_inherit_session',
     spawnDefaultsAntigravityAccount:'antigravity_account_id',spawnDefaultsWorkerAntigravityAccount:'worker_antigravity_account_id'};
   const workerKeys = ['worker_engine','worker_model','worker_reasoning_effort','worker_auto_compact_k','worker_codex_account_id','worker_antigravity_account_id'];
-  let api, host, base, draft, chains, initialChains, preview, busy=false, dirty=false, extraDraft={}, context='defaults';
+  let api, host, base, draft, chains, initialChains, preview, busy=false, dirty=false, extraDraft={};
+  const chainTitles={worker_fallback:'Worker fallback',fast:'Fast capability profile',standard:'Standard capability profile',deep:'Deep capability profile'};
   const manual = new Set();
   function el(tag,text,cls) { const node=document.createElement(tag); if(text!=null)node.textContent=text;if(cls)node.className=cls;return node; }
   function option(select,value,label) { const node=el('option',label ?? value);node.value=value;select.append(node);return node; }
@@ -33,7 +34,6 @@
   function reset() {
     draft=copy(base);extraDraft={};manual.clear();const docs=base.policy_documents||{};
     chains={worker_fallback:chainFrom(docs.worker_fallback),fast:chainFrom(docs.model_profiles?.fast),standard:chainFrom(docs.model_profiles?.standard),deep:chainFrom(docs.model_profiles?.deep)};
-    draft.worker_fallback_enabled=docs.worker_fallback?.enabled===true;
     initialChains=copy(chains);preview=null;dirty=false;$('routingPolicyDiff').hidden=true;$('routingPolicyDiff').replaceChildren();error();render();updateButtons();
   }
   function independentValues() { const source=base.policy_documents?.worker_overrides||base;return Object.fromEntries(workerKeys.map(key=>[key,source[key]])); }
@@ -61,6 +61,7 @@
     }
     $('spawnDefaultsEffortField').style.display='';$('spawnDefaultsWorkerEffortField').style.display='';$('spawnDefaultsWorkerModelField').style.display='';
     $('spawnDefaultsWorkerOverrides').hidden=draft.worker_inherit_session===true;
+    $('spawnDefaultsWorkerInheritanceRow').hidden=draft.worker_inherit_session!==true&&base.worker_inherit_session!==true;
     if ($('spawnDefaultsAntigravityAccountField')) $('spawnDefaultsAntigravityAccountField').hidden=draft.engine!=='antigravity';
     if ($('spawnDefaultsWorkerAntigravityAccountField')) $('spawnDefaultsWorkerAntigravityAccountField').hidden=worker.worker_engine!=='antigravity';
     $('spawnDefaultsWorkerInheritanceStatus').textContent=draft.worker_inherit_session
@@ -88,13 +89,14 @@
     changed();if(event.type!=='input')renderDefaults();
   }
   function button(label,fn,disabled=false) { const node=el('button',label,'settings-action-btn');node.type='button';node.disabled=disabled;node.addEventListener('click',fn);return node; }
-  function renderChain() {
-    const container=$('routingPolicyChain');container.replaceChildren();const worker=context==='worker_fallback';
-    if(worker) {
-      const label=el('label',' Enable fallback for workers and managed runs');const box=el('input');box.type='checkbox';box.id='routingPolicyFallbackEnabled';box.checked=draft.worker_fallback_enabled;
-      box.addEventListener('change',()=>{draft.worker_fallback_enabled=box.checked;changed();});label.prepend(box);container.append(label);
-    } else container.append(el('p','Managed profiles use Claude only. The first model is primary; later models are candidates only when the shared worker/managed fallback switch is enabled. Fallback is '+(draft.worker_fallback_enabled?'On':'Off')+'.','settings-row-desc'));
-    const rows=chains[context],engines=worker?base.worker_fallback_engines:base.model_profile_engines;
+  const chainNode = name => $('routingPolicyChain').querySelector('[data-chain="'+name+'"]');
+  function renderChains() { for(const name of Object.keys(chainTitles))renderChain(name); }
+  function renderChain(name) {
+    let container=chainNode(name);
+    if(!container) { container=el('section',null,'routing-policy-chain');container.dataset.chain=name;$('routingPolicyChain').append(container); }
+    const worker=name==='worker_fallback', title=el('h3',chainTitles[name]);title.tabIndex=-1;container.replaceChildren(title);
+    const rows=chains[name],engines=worker?base.worker_fallback_engines:base.model_profile_engines;
+    const redraw=()=>{renderChain(name);updateButtons();return chainNode(name).querySelectorAll('fieldset');};
     rows.forEach((entry,index)=>{
       const row=el('fieldset',null,'routing-policy-route');row.append(el('legend',(index===0&&!worker?'Primary route':'Route '+(index+1))));
       const engine=el('select');for(const id of engines)option(engine,id,api.label(id));if(!engines.includes(entry.engine))option(engine,entry.engine,entry.engine+' · stored, unsupported');engine.value=entry.engine;
@@ -105,25 +107,16 @@
       const routeHint=el('small',null,'routing-engine-hint');engine.after(routeHint);
       window.cccChoiceEligibility?.decorate(engine,{routeHint,kind:'engine',engine:()=>engine.value,context:()=>({engines,disabled:draft.disabled_engines || []})});
       window.cccChoiceEligibility?.decorate(model,{kind:'model',engine:()=>engine.value,context:()=>({engines,disabled:draft.disabled_engines || []})});
-      engine.addEventListener('change',()=>{entry.engine=engine.value;entry.model='';entry.effort='';changed();renderChain();container.querySelectorAll('fieldset')[index]?.querySelectorAll('select')[1]?.focus();});
+      engine.addEventListener('change',()=>{entry.engine=engine.value;entry.model='';entry.effort='';changed();redraw()[index]?.querySelectorAll('select')[1]?.focus();});
       model.addEventListener('change',()=>{entry.model=model.value;changed();});effort.addEventListener('change',()=>{entry.effort=effort.value;changed();});
       const actions=el('div',null,'routing-policy-toolbar');
-      for(const [label,delta] of [['Move up',-1],['Move down',1]])actions.append(button(label,()=>{const other=index+delta;[rows[index],rows[other]]=[rows[other],rows[index]];changed();renderChain();container.querySelectorAll('fieldset')[other]?.querySelector('select')?.focus();},index+delta<0||index+delta>=rows.length));
-      actions.append(button('Remove route',()=>{rows.splice(index,1);changed();renderChain();(container.querySelectorAll('fieldset')[Math.min(index,rows.length-1)]?.querySelector('select')||container.lastElementChild)?.focus();}));row.append(actions);container.append(row);
+      for(const [label,delta] of [['Move up',-1],['Move down',1]])actions.append(button(label,()=>{const other=index+delta;[rows[index],rows[other]]=[rows[other],rows[index]];changed();redraw()[other]?.querySelector('select')?.focus();},index+delta<0||index+delta>=rows.length));
+      actions.append(button('Remove route',()=>{rows.splice(index,1);changed();const left=redraw();(left[Math.min(index,rows.length-1)]?.querySelector('select')||chainNode(name).lastElementChild)?.focus();}));row.append(actions);container.append(row);
     });
     if(!rows.length)container.append(el('p',worker?'No replacement candidates configured.':'No route configured for this capability.'));
-    container.append(button('Add route',()=>{const engine=engines.find(id=>!worker||!rows.some(row=>row.engine===id))||engines[0];rows.push({engine,model:'',effort:'',origin:null});changed();renderChain();container.querySelectorAll('fieldset')[rows.length-1]?.querySelectorAll('select')[1]?.focus();},rows.length>=4));
+    container.append(button('Add route',()=>{const engine=engines.find(id=>!worker||!rows.some(row=>row.engine===id))||engines[0];rows.push({engine,model:'',effort:'',origin:null});changed();redraw()[rows.length-1]?.querySelectorAll('select')[1]?.focus();},rows.length>=4));
   }
-  function render() {
-    if(!draft)return;
-    $('routingPolicyContext').value=context;
-    host.querySelector('[data-policy-defaults]').hidden=context!=='defaults';$('routingPolicyChain').hidden=context==='defaults';
-    $('routingPolicyScope').textContent=context==='defaults'
-      ? 'Default routes · new local sessions and queue workers without pins. Worker inheritance is opt-in; prior overrides are retained. Manual model identifiers are allowed for defaults; provider readiness is not checked.'
-      : context==='worker_fallback'?'Worker fallback · Claude, Codex, Kimi and Grok; at most one route per engine. Queue On/Off and effort pins override this policy. Runtime exhaustion may park work.'
-      : 'Capability profile · '+context+' · WatchTower managed model runs, Claude only, at most four distinct engine/model pairs. This does not route ordinary new sessions.';
-    renderDefaults();if(context!=='defaults')renderChain();
-  }
+  function render() { if(!draft)return;renderDefaults();renderChains(); }
   function payload() {
     const changes={...extraDraft},origins={model_profiles:{}},reference=base.worker_inherit_session&&!draft.worker_inherit_session?(base.policy_documents?.worker_overrides||base):base;
     for(const key of Object.values(fields)) {
@@ -134,8 +127,10 @@
     const models={};for(const engine of base.supported_engines)if(draft.models[engine]!==base.models[engine])models[engine]=draft.models[engine];if(Object.keys(models).length)changes.models=models;
     if(!draft.worker_inherit_session&&draft.worker_model!==reference.worker_model)changes.worker_model=draft.worker_model;
     const rows=name=>chains[name].map(({engine,model,effort})=>({engine,model,effort}));
-    if(!same(chains.worker_fallback,initialChains.worker_fallback)||draft.worker_fallback_enabled!==(base.policy_documents?.worker_fallback?.enabled===true)) {
-      changes.worker_fallback={enabled:draft.worker_fallback_enabled,models:rows('worker_fallback')};origins.worker_fallback=chains.worker_fallback.map(row=>row.origin);
+    // Fallback has no switch here: it is on whenever there is a route.
+    const fallbackOn=chains.worker_fallback.length>0;
+    if(!same(chains.worker_fallback,initialChains.worker_fallback)||fallbackOn!==(base.policy_documents?.worker_fallback?.enabled===true)) {
+      changes.worker_fallback={enabled:fallbackOn,models:rows('worker_fallback')};origins.worker_fallback=chains.worker_fallback.map(row=>row.origin);
     }
     for(const name of ['fast','standard','deep'])if(!same(chains[name],initialChains[name])) {
       (changes.model_profiles||={})[name]={models:rows(name)};origins.model_profiles[name]=chains[name].map(row=>row.origin);
@@ -149,10 +144,10 @@
     $('routingPolicyPreview').disabled=busy||!base||!Object.keys(payload().changes).length;
     $('routingPolicyApply').disabled=busy||!preview?.changes?.length;
     if(base&&draft.worker_inherit_session)$('spawnDefaultsWorkerOverrides').querySelectorAll('input,select,button').forEach(node=>node.disabled=true);
-    if(base&&context!=='defaults') { // Retain per-row boundary controls after the global busy toggle.
-      const rows=$('routingPolicyChain').querySelectorAll('fieldset');rows.forEach((row,index)=>{row.querySelector('.routing-policy-toolbar').querySelectorAll('button')[0].disabled=busy||index===0;row.querySelector('.routing-policy-toolbar').querySelectorAll('button')[1].disabled=busy||index===rows.length-1;});
-      $('routingPolicyChain').lastElementChild.disabled=busy||chains[context].length>=4;
-    }
+    if(base) $('routingPolicyChain').querySelectorAll('[data-chain]').forEach(chain=>{ // Retain per-row boundary controls after the global busy toggle.
+      const rows=chain.querySelectorAll('fieldset');rows.forEach((row,index)=>{row.querySelector('.routing-policy-toolbar').querySelectorAll('button')[0].disabled=busy||index===0;row.querySelector('.routing-policy-toolbar').querySelectorAll('button')[1].disabled=busy||index===rows.length-1;});
+      chain.lastElementChild.disabled=busy||rows.length>=4;
+    });
   }
   async function json(url,body) {
     const response=await fetch(url,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'});
@@ -191,14 +186,16 @@
     finally {busy=false;updateButtons();if(preview?.changes?.length)$('routingPolicyApply').focus({preventScroll:true});}
   }
   async function open(which='defaults',preset) {
-    api?.navigate?.();if(busy){error('Launch policy is busy. Wait for it to finish, then choose this shortcut again.');return;}context=which;if(!base)await load();if(!draft)return;
+    api?.navigate?.();if(busy){error('Launch policy is busy. Wait for it to finish, then choose this shortcut again.');return;}if(!base)await load();if(!draft)return;
     if(preset) {
       if(preset.changes) { Object.assign(draft,preset.changes);if(preset.changes.disabled_engines)extraDraft.disabled_engines=preset.changes.disabled_engines;for(const prefix of ['', 'worker_']) {const key=prefix+'reasoning_effort',engine=draft[prefix+'engine'];if(!levelIds(engine).includes(draft[key]))draft[key]='';} }
       else if(preset.target==='worker') {draft.worker_inherit_session=false;Object.assign(draft,independentValues());draft.worker_engine=preset.engine;draft.worker_model='';if(!levelIds(preset.engine).includes(draft.worker_reasoning_effort))draft.worker_reasoning_effort='';}
       else {draft.engine=preset.engine;if(!levelIds(preset.engine).includes(draft.reasoning_effort))draft.reasoning_effort='';}
       changed();
     }
-    render();updateButtons();$('routingPolicyContext').focus();host.scrollIntoView({block:'nearest'});
+    render();updateButtons();
+    const target=chainNode(which)||host.querySelector('[data-policy-defaults]'), focus=chainNode(which)?target.querySelector('h3'):target;
+    target.scrollIntoView({block:'start'});focus.tabIndex=-1;focus.focus({preventScroll:true});
   }
   function mount(adapter) {
     if(host)return;host=$('routingPolicyEditor');if(!host)return;api=adapter;
@@ -206,7 +203,6 @@
     for(const [id,label] of [['spawnDefaultsModel','New session model'],['spawnDefaultsOtherModel','New session manual model'],['spawnDefaultsWorkerModel','Worker model'],['spawnDefaultsWorkerOtherModel','Worker manual model']])$(id)?.setAttribute('aria-label',label);
     // Capture before old default-control listeners: unsaved choices never alter global spawn state.
     host.addEventListener('change',defaultChange,true);host.addEventListener('input',defaultChange,true);
-    $('routingPolicyContext').addEventListener('change',event=>{context=event.target.value;render();updateButtons();});
     $('routingPolicyReload').addEventListener('click',load);$('routingPolicyDiscard').addEventListener('click',()=>{if(base){reset();status('Draft discarded; saved policy unchanged.');}});
     $('routingPolicyPreview').addEventListener('click',()=>request('preview'));$('routingPolicyApply').addEventListener('click',()=>request('apply'));
     document.addEventListener('click',event=>{const link=event.target.closest('[data-policy-open]');if(link){event.preventDefault();event.stopPropagation();open(link.dataset.policyOpen);}});

@@ -29202,7 +29202,7 @@ body.status-pos-right.status-rail-collapsed .conv-pane.has-status-rail.has-new-s
 .settings-modal {
   position: relative;
   width: min(1180px, calc(100vw - 40px));
-  height: min(820px, calc(100vh - 48px));
+  height: calc(100vh - 48px);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -36343,12 +36343,35 @@ body.has-settings-modal-open #cccNotifyStack { z-index: 9998; }
 .routing-policy-route { border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin: 16px 0; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; min-width: 0; }
 .routing-policy-route label { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .routing-policy-route .routing-policy-toolbar { grid-column: 1 / -1; margin: 4px 0; }
+/* The sliders' widths are flex bases, which a column label turns into height. */
+.routing-policy-route .ccc-slider { flex: 0 0 auto; width: 100%; min-width: 0; flex-wrap: wrap; }
+.ao-exception-add { width: auto; }
+/* The capability catalog repeats Voice, Remote access and Free models. */
+.settings-modal #settingsSection-capabilities.is-tucked { display: none !important; }
+.ao-exception-add[hidden], .ao-q-list[hidden] { display: none; }
+.ao-q-remove { font: inherit; font-size: 15px; line-height: 1; padding: 3px 6px; border: 0; background: none; color: var(--text-muted); cursor: pointer; border-radius: 6px; }
+.ao-q-remove:hover { color: var(--text); background: var(--surface-2); }
+/* Queues already has its own worker setup, and Agents owns new sessions. */
+.settings-modal:not(.is-first-run) #settingsSection-routing[data-destination="queues"] .eng-defaults-card:first-child,
+.settings-modal:not(.is-first-run) #settingsSection-routing[data-destination="queues"] :is(#spawnDefaultsWorkerInheritanceRow, #spawnDefaultsWorkerOverrides .eng-tuple, #spawnDefaultsWorkerAntigravityAccountField) { display: none !important; }
 #routingPolicyDiff { overflow-wrap: anywhere; border-top: 1px solid var(--border); padding-top: 16px; }
 .routing-policy-diff { padding: 10px 0; border-bottom: 1px solid var(--border); }
 .routing-policy-diff p { margin: 5px 0; }
 #routingPolicyError { color: var(--danger, #ef7777); overflow-wrap: anywhere; }
 #routingPolicyEditor .eng-defaults { grid-template-columns: 1fr; }
-#routingPolicyEditor .eng-defaults-card { min-width: 0; }
+#routingPolicyEditor .eng-defaults-card { min-width: 0; padding-inline: 16px; }
+#routingPolicyEditor #spawnDefaultsWorkerInheritanceRow[hidden] { display: none !important; }
+/* Engine, model and effort share one row; labels sit above their controls. */
+#routingPolicyEditor .eng-tuple { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 24px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+#routingPolicyEditor .eng-tuple > .settings-row { flex: 1 1 210px; flex-direction: column; align-items: stretch; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+#routingPolicyEditor .eng-tuple > .settings-row:first-child { flex: 0 1 auto; }
+#routingPolicyEditor .eng-tuple .settings-row-main,
+#routingPolicyEditor .eng-tuple .settings-row-control { flex: 0 0 auto; width: 100%; max-width: 100%; }
+#routingPolicyEditor .eng-tuple .settings-row-control { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 6px; }
+#routingPolicyEditor .eng-tuple .settings-row-desc { display: none; }
+#routingPolicyEditor .eng-tuple .ccc-slider-model { flex: 1 1 100%; min-width: 0; flex-wrap: wrap; }
+.routing-policy-chain { border-top: 1px solid var(--border); margin-top: 20px; padding-top: 4px; }
+.routing-policy-chain h3 { font-size: 15px; }
 @media (max-width: 600px) { .routing-policy-route { grid-template-columns: 1fr; } }
 
 .settings-modal.is-first-run #routingPolicyEditor .eng-defaults { display: block !important; }
@@ -36572,7 +36595,6 @@ body.conv-compact .conversations-view .cc-run-open .cc-run-thumbs { display: non
 .agents-overview select.ao-q-select { width: 100%; }
 .agents-overview input.ao-num { width: 72px; padding-right: 6px; }
 /* The pop-ups show only what the diagram cannot: no repeated defaults. */
-.ao-setup-body #routingPolicyContext option[value="defaults"] { display: none; }
 .ao-setup-body #engineConnectionPanel > section.engine-connection-step:nth-of-type(n+2) { display: none; }
 #agentsOverview .ao-account-pick { flex: none; padding: 1px 8px; font-size: 10.5px; margin-left: 4px; }
 #agentsOverview .ao-account:has(.ao-account-pick.is-active) { outline: 1px solid color-mix(in srgb, hsl(var(--eng-hue) 65% 55%) 60%, transparent); }
@@ -36701,12 +36723,17 @@ body.conv-compact .conversations-view .cc-run-open .cc-run-thumbs { display: non
 .agents-overview .ao-def-fine { margin: -2px 0 8px; }
 .agents-overview .ao-def-fine [data-ao-apply-all] { margin-left: auto; }
 /* Queues: name, engine, model, effort on one row. */
-.agents-overview .ao-q { grid-template-columns: minmax(110px, 1fr) minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 0.8fr); }
+.agents-overview .ao-q { grid-template-columns: minmax(90px, 1fr) auto minmax(0, 1.1fr) minmax(0, 1.1fr) minmax(0, 0.8fr) 24px; }
+.ao-q-chips { display: flex; align-items: center; gap: 4px; }
+.ao-q-chip { display: inline-flex; align-items: center; gap: 4px; min-height: 0; padding: 2px; border: 1px solid transparent; border-radius: 999px; background: none; color: var(--text); font: inherit; font-size: 11px; cursor: pointer; opacity: .55; }
+.ao-q-chip.is-twin { padding-right: 6px; }
+.ao-q-chip:hover, .ao-q-chip:focus-visible { opacity: 1; }
+.ao-q-chip.is-selected { opacity: 1; border-color: var(--accent); }
 .agents-overview .ao-q select.ao-q-select { min-width: 0; max-width: 100%; width: 100%; }
 @media (max-width: 700px) { .agents-overview .ao-q { grid-template-columns: 1fr; } }
 /* Agents: the fallback editor sits on the page without its intro prose. */
-.settings-modal:not(.is-first-run) #settingsSection-routing > .settings-section-note,
-.settings-modal:not(.is-first-run) #settingsSection-routing #routingPolicyScope { display: none; }
+.settings-modal:not(.is-first-run) #settingsSection-routing > .settings-section-note { display: none; }
+.settings-modal.is-first-run #routingPolicyChain { display: none; }
 
 /* Repositories page: one row per repository, no picker. */
 #settingsSection-repositories [data-context-home="repo"] { display: none; }
@@ -36775,8 +36802,6 @@ a.local-ci-job:hover { color: var(--accent); }
 .settings-rail-item[data-section-target="ci-runners"] { text-transform: none; }
 #ciRunnerLaunchStatus { margin-top: 10px; font-size: 12px; line-height: 1.5; }
 
-.ci-runner-diagnostics { margin-top: 18px; }
-.ci-runner-diagnostics summary { cursor: pointer; color: var(--text); }
 
 .local-ci-progress { max-height: 230px; overflow-y: auto; flex-shrink: 0; }
 .local-ci-entry { display: flex; align-items: center; gap: 6px; --ci-color: var(--accent); }

@@ -54656,6 +54656,10 @@ def _get_onboarding_status():
         gemini_oauth_file = Path.home() / ".gemini" / "oauth_creds.json"
         if gemini_oauth_file.is_file():
             antigravity_logged_in = True
+    # A Google Cloud (GCP) sign-in writes neither file, only the CLI's token.
+    if not antigravity_logged_in:
+        if (Path.home() / ".gemini" / "antigravity-cli" / "antigravity-oauth-token").is_file():
+            antigravity_logged_in = True
 
     # 5. Cursor Status
     cursor_info = _resolve_cursor_bin()

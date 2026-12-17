@@ -1,0 +1,1 @@
+- Settings: the window is taller, fallback and model profile settings are all on screen, queues list only the exceptions to the default (with favorite chips and "+ Add exception"), and duplicate controls are gone from Queues and Advanced.

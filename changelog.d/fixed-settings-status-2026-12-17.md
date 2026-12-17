@@ -1,0 +1,1 @@
+- Settings: "Apply to all queues" updates every queue in one step, CI runner status loads by itself, On-call shows its real state when viewed from another device, and a signed-in Antigravity is detected.

@@ -235,6 +235,7 @@
     const p = {};
 
     p.master = withStatus(row('On-call', 'agents fix bugs alerts decisions preview'));
+    p.master.node.classList.add('oncall-master-row');
     p.masterToggle = toggle('On-call', next => saveConfig({enabled: next}, p.master.status));
     p.master.control.append(p.masterToggle);
 
@@ -486,7 +487,16 @@
       }
       draw();
     } catch (error) {
-      if (parts) {
+      // Setup is local-only, but the home summary is readable from any
+      // signed-in device, so the switch can still show the truth.
+      const home = /local-only/.test(error.message) ? await api('GET', 'home').catch(() => null) : null;
+      if (parts && home) {
+        setToggle(parts.masterToggle, home.enabled);
+        parts.masterToggle.disabled = true;
+        section.classList.add('is-remote');
+        say(parts.master.status, 'On-call is ' + (home.enabled ? (home.paused ? 'paused' : 'on') : 'off')
+          + '. To change it, open CCC on the computer it runs on.');
+      } else if (parts) {
         say(parts.master.status, error.message, true);
         parts.master.status.dataset.health = 'true';
       }
