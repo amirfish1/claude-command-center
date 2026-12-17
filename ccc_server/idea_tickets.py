@@ -575,6 +575,12 @@ def _title_from(text):
 
 def _opening_text(sid, jsonl=None):
     text = _first_user_text(jsonl) if jsonl else ""
+    if not text and jsonl and Path(jsonl).name.startswith("rollout-"):
+        try:
+            event = _core._codex_first_prompt_event(jsonl, 4001) or {}
+            text = str(event.get("text") or "").strip()
+        except (AttributeError, OSError):
+            pass
     if text:
         return text
     # Antigravity's transcript is outside Claude's project JSONL tree and
