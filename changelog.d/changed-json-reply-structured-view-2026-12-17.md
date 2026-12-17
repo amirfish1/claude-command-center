@@ -1,0 +1,1 @@
+- Sessions that reply with a single JSON object (for example headless "Reply with JSON only" runs) now show it as headings, tables and labelled bullets, with the exact JSON under a collapsed Raw JSON toggle.

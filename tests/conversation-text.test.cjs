@@ -100,3 +100,29 @@ test('unnamed directories and placeholder files do not become artifact links', (
   assert.doesNotMatch(renderer.renderMarkdown('Files in `output/`:\n- `slide-01…999.png`'), /data-path=/);
   assert.doesNotMatch(renderer.renderMarkdown('Files in `output/`:\n- `report...pdf`'), /data-path=/);
 });
+
+test('a whole-message JSON object renders as structured sections with raw JSON kept', () => {
+  const r = createRenderer({});
+  const json = JSON.stringify({
+    person: 'A client on a phone',
+    goals: [{ goal: 'Join waitlist', outcome: 'done', evidence: 'F8-F19' }],
+    issues: [{ title: 'Count looks wrong', severity: 'annoys', frames: ['F21', 'F57'], what_happened: 'They saw 1 left. <b>x</b>', saw: 'F57', infer: 'Spare class', fix: 'Show 0', kind: 'on-screen only' }],
+  });
+  const html = r.renderMarkdown(json);
+  assert.match(html, /md-json-view/);
+  assert.match(html, /<table class="md-table">[\s\S]*<th dir="auto">Outcome<\/th>/);
+  assert.match(html, /1\. Count looks wrong/);
+  assert.match(html, /severity: annoys/);
+  assert.match(html, /What happened:/);
+  assert.match(html, /&lt;b&gt;x&lt;\/b&gt;/);
+  assert.match(html, /<summary>Raw JSON<\/summary>/);
+  assert.match(r.renderMarkdown('```json\n' + json + '\n```'), /md-json-view/);
+});
+
+test('ordinary text, invalid JSON and tiny objects keep the markdown path', () => {
+  const r = createRenderer({});
+  assert.doesNotMatch(r.renderMarkdown('{ not json }'), /md-json-view/);
+  assert.doesNotMatch(r.renderMarkdown('{"ok":true}'), /md-json-view/);
+  assert.doesNotMatch(r.renderMarkdown('Result: {"a":1,"b":2}'), /md-json-view/);
+  assert.doesNotMatch(r.renderMarkdown('```js\nconst a = {"a":1,"b":2}\n```'), /md-json-view/);
+});

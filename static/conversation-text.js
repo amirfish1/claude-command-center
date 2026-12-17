@@ -574,7 +574,143 @@
   // as markdown and tuck the rest into a collapsed plain-text <pre>.
   const MD_RENDER_MAX_CHARS = 40000;
 
+  // Headless "Reply with JSON only" sessions end with one raw JSON object,
+  // which reads as an unbroken text wall. When a whole message is a JSON
+  // object (bare or in one ```json fence), show it as headings, tables and
+  // labelled bullets instead, keeping the exact JSON one click away.
+  const JSON_VIEW_MAX_CHARS = 300000;
+  const JSON_TITLE_KEYS = ['title', 'name', 'goal', 'summary', 'heading', 'label', 'id'];
+
+  function parseJsonMessage(text) {
+    if (text.length > JSON_VIEW_MAX_CHARS) return null;
+    let body = text.trim();
+    const fenced = body.match(/^```(?:json)?\s*\n([\s\S]*)\n```$/i);
+    if (fenced) body = fenced[1].trim();
+    if (body[0] !== '{' || body[body.length - 1] !== '}') return null;
+    let value;
+    try { value = JSON.parse(body); } catch (_) { return null; }
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    if (Object.keys(value).length < 2) return null;
+    return value;
+  }
+
+  function jsonLabel(key) {
+    const s = String(key).replace(/[_-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim();
+    return s ? s[0].toUpperCase() + s.slice(1) : s;
+  }
+
+  function jsonScalar(v) {
+    return v == null || typeof v !== 'object';
+  }
+
+  function jsonText(v) {
+    if (v == null) return '—';
+    if (jsonScalar(v)) return String(v).replace(/\r?\n/g, ' ');
+    if (Array.isArray(v) && v.every(jsonScalar)) return v.map(jsonText).join(', ');
+    return JSON.stringify(v);
+  }
+
+  // Short enum-like values (done, unclear, 0.6) read best as chips.
+  function jsonIsChip(v) {
+    if (typeof v === 'number' || typeof v === 'boolean') return true;
+    if (typeof v === 'string') return v.length > 0 && v.length <= 24;
+    return Array.isArray(v) && v.length > 0 && v.every(x => jsonScalar(x) && String(x).length <= 16)
+      && jsonText(v).length <= 60;
+  }
+
+  function jsonCode(s) {
+    return '`' + String(s).replace(/`/g, "'") + '`';
+  }
+
+  function jsonCell(v) {
+    const s = jsonText(v).replace(/\|/g, '/');
+    return (typeof v === 'string' && /^[\w.-]{1,14}$/.test(v)) || typeof v === 'number' || typeof v === 'boolean'
+      ? jsonCode(s) : s;
+  }
+
+  function jsonArrayToMd(arr, depth, out) {
+    if (!arr.length) { out.push('_none_', ''); return; }
+    if (arr.every(jsonScalar)) {
+      for (const v of arr) out.push('- ' + jsonText(v));
+      out.push('');
+      return;
+    }
+    const objs = arr.every(v => v && typeof v === 'object' && !Array.isArray(v));
+    if (!objs) {
+      for (const v of arr) out.push('- ' + jsonText(v));
+      out.push('');
+      return;
+    }
+    const keys = [];
+    for (const o of arr) for (const k of Object.keys(o)) if (!keys.includes(k)) keys.push(k);
+    const tabular = keys.length <= 5 && arr.every(o => Object.values(o).every(v =>
+      jsonScalar(v) ? String(v ?? '').length <= 240 : jsonIsChip(v)));
+    if (tabular) {
+      out.push('| ' + keys.map(jsonLabel).join(' | ') + ' |');
+      out.push('|' + keys.map(() => ' --- ').join('|') + '|');
+      for (const o of arr) out.push('| ' + keys.map(k => (k in o ? jsonCell(o[k]) : '')).join(' | ') + ' |');
+      out.push('');
+      return;
+    }
+    const hashes = '#'.repeat(Math.min(6, depth + 1));
+    arr.forEach((o, idx) => {
+      const titleKey = JSON_TITLE_KEYS.find(k => typeof o[k] === 'string' && o[k].trim());
+      out.push(hashes + ' ' + (idx + 1) + '. ' + (titleKey ? jsonText(o[titleKey]) : 'Item'));
+      jsonObjectBody(o, depth + 1, out, titleKey);
+    });
+  }
+
+  function jsonObjectBody(obj, depth, out, skipKey) {
+    const entries = Object.entries(obj).filter(([k]) => k !== skipKey);
+    const chips = entries.filter(([, v]) => jsonIsChip(v));
+    if (chips.length) {
+      out.push(chips.map(([k, v]) => jsonCode(jsonLabel(k).toLowerCase() + ': ' + jsonText(v))).join(' · '), '');
+    }
+    const bullets = [];
+    for (const [k, v] of entries) {
+      if (jsonIsChip(v)) continue;
+      if (jsonScalar(v) || (Array.isArray(v) && v.every(jsonScalar))) {
+        bullets.push('- **' + jsonLabel(k) + ':** ' + jsonText(v));
+        continue;
+      }
+      if (bullets.length) { out.push(...bullets, ''); bullets.length = 0; }
+      out.push('#'.repeat(Math.min(6, depth + 1)) + ' ' + jsonLabel(k));
+      if (Array.isArray(v)) jsonArrayToMd(v, depth + 1, out);
+      else jsonObjectBody(v, depth + 1, out);
+    }
+    if (bullets.length) out.push(...bullets, '');
+  }
+
+  function jsonToMarkdown(obj) {
+    const out = [];
+    const entries = Object.entries(obj);
+    // Prose fields first (who / what went well), then the structured lists.
+    const prose = entries.filter(([, v]) => jsonScalar(v) || (Array.isArray(v) && v.every(jsonScalar)));
+    const rest = entries.filter(e => !prose.includes(e));
+    for (const [k, v] of prose) {
+      const text = jsonText(v);
+      if (jsonIsChip(v) && !/\s/.test(text)) out.push('**' + jsonLabel(k) + ':** ' + jsonCode(text), '');
+      else out.push('**' + jsonLabel(k) + '**', text, '');
+    }
+    for (const [k, v] of rest) {
+      out.push('## ' + jsonLabel(k));
+      if (Array.isArray(v)) jsonArrayToMd(v, 2, out);
+      else jsonObjectBody(v, 2, out);
+    }
+    return out.join('\n');
+  }
+
+  function renderJsonMessage(obj) {
+    return '<div class="md-json-view">' + renderMarkdown(jsonToMarkdown(obj)) + '</div>'
+      + '<details class="ctx-usage-details"><summary>Raw JSON</summary>'
+      + '<pre style="white-space:pre-wrap;word-break:break-word">'
+      + escapeHtml(JSON.stringify(obj, null, 2)) + '</pre></details>';
+  }
+
   function renderMarkdown(text) {
+    text = String(text ?? '');
+    const jsonMessage = (text.trimStart()[0] === '{' || text.trimStart().startsWith('```')) && parseJsonMessage(text);
+    if (jsonMessage) return renderJsonMessage(jsonMessage);
     if (text.length > MD_RENDER_MAX_CHARS) {
       let cut = text.lastIndexOf('\n', MD_RENDER_MAX_CHARS);
       if (cut < MD_RENDER_MAX_CHARS / 2) cut = MD_RENDER_MAX_CHARS;
