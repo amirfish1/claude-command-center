@@ -95,7 +95,7 @@ PORT_FILE = os.path.expanduser("~/.claude/command-center/port.txt")
 
 SUBCOMMANDS = ("sessions", "session", "list-sessions", "spawn", "run", "models", "doctor", "send", "ask", "quota", "restart",
                "rebind-report-to", "recall", "shipped", "history", "decisions", "question", "brief", "where-were-we", "where",
-               "recap", "brain", "consent", "jobs", "vault", "secret", "remind", "oncall", "service", "uxlab",
+               "recap", "brain", "consent", "jobs", "next-release", "vault", "secret", "remind", "oncall", "service", "uxlab",
                "installed", "uninstall")
 
 RUN_SH_FLAGS = ("--install-service", "--uninstall-service", "--service-status", "--app")
@@ -2982,6 +2982,47 @@ def cmd_jobs_ls(args):
     return 0
 
 
+def cmd_next_release(args):
+    """GET /api/next-release and print the sentence, or the raw answer."""
+    base = _resolve_server(args.server)
+    if not base:
+        print(f"ccc: no server found — is CCC running? (looked for --server, $CCC_SERVER, {PORT_FILE})",
+              file=sys.stderr)
+        return 1
+    target = args.target
+    # The server has its own working directory, so send real paths absolute.
+    if target.startswith((".", "~")) or (os.sep in target and os.path.isdir(target)):
+        target = os.path.abspath(os.path.expanduser(target))
+    query = {"target": target}
+    if args.commit:
+        query["commit"] = args.commit
+    try:
+        payload = _get_json(base, "/api/next-release?" + urllib.parse.urlencode(query), timeout=60)
+    except urllib.error.HTTPError as e:
+        try:
+            message = json.loads(e.read().decode("utf-8")).get("message") or f"HTTP {e.code}"
+        except (ValueError, AttributeError):
+            message = f"HTTP {e.code} (the running server may predate this command; try `ccc restart dashboard`)"
+        print(f"ccc: {message}", file=sys.stderr)
+        return 1
+    except OSError as e:
+        print(f"ccc: cannot reach CCC at {base} ({e}) — is CCC running?", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(payload, indent=2))
+        return 0
+    print(payload["reason"])
+    commit = payload.get("commit")
+    facts = [("confidence", payload["confidence"]), ("next", payload.get("next_at")),
+             ("usually live", payload.get("expected_live_at")), ("routine", payload.get("routine")),
+             ("last release", payload.get("last_release_at")),
+             ("commit", f"{commit['sha'][:9]} {commit['state']}" if commit else None)]
+    for label, value in facts:
+        if value:
+            print(f"  {label + ':':<14}{value}")
+    return 0
+
+
 def _resolve_pending_spawn_sid(base, task_key, cwd=None, timeout_s=30.0):
     """Poll /api/sessions/spawned?task_key=... until a session_id is attached."""
     import time
@@ -4170,6 +4211,19 @@ def main(argv=None):
                     help="with --wait: give up after this long (default 1800)")
     jp.add_argument("--json", action="store_true", help="raw result JSON")
     jp.set_defaults(func=cmd_jobs_add)
+
+    p = sub.add_parser(
+        "next-release",
+        help="when is the next release of a repo or ticket?",
+        description="Works out the next release from the scheduled jobs CCC sees, the "
+                    "repo's production deployments and git. Read-only. Says unknown, "
+                    "and why, when nothing supports an answer.",
+    )
+    p.add_argument("target", help="repo path, repo name, owner/repo, or a ticket ref such as WT-48")
+    p.add_argument("--commit", metavar="SHA",
+                   help="also say where this commit stands (default: the commit a ticket is waiting on)")
+    p.add_argument("--json", action="store_true", help="raw /api/next-release JSON")
+    p.set_defaults(func=cmd_next_release)
 
     p = sub.add_parser(
         "app",

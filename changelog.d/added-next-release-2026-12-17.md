@@ -1,0 +1,1 @@
+`ccc next-release <repo or ticket>` and `GET /api/next-release` answer when the next release happens, whether a commit will be in it, and why. The answer comes from your scheduled jobs, production deployments and git; it says unknown when nothing supports one. See [docs/next-release.md](docs/next-release.md).

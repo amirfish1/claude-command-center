@@ -36855,6 +36855,7 @@ _BACKGROUND_API_READ_PATHS = frozenset({
     "/api/system/services",
     "/api/system/scheduled-jobs",
     "/api/jobs",
+    "/api/next-release",
     "/api/throughput/daily",
     "/api/throughput/share",
     "/api/share/stats",
@@ -37544,6 +37545,12 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
             # agents with outcomes. Serves the cache; refreshes in background.
             from ccc_server.scheduled_jobs_feed import get_jobs_feed
             self.send_json(get_jobs_feed())
+        elif path == "/api/next-release":
+            # Read-only: when the next release of a repo or ticket happens.
+            from ccc_server.next_release import next_release
+            qs = urllib.parse.parse_qs(parsed.query)
+            payload, status = next_release(qs.get("target", [""])[0], qs.get("commit", [""])[0])
+            self.send_json(payload, status)
         elif path == "/api/system/scheduled-jobs/log":
             from ccc_server.scheduled_jobs import get_scheduled_job_log
             qs = urllib.parse.parse_qs(parsed.query)

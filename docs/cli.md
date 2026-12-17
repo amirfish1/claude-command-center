@@ -13,6 +13,7 @@ ccc sessions --json       # machine-readable census
 ccc models                # every engine's models, effort ladders, cost,
                           # release dates where the id carries one
 ccc quota                 # weekly quota left per engine + when it resets
+ccc next-release my-app   # when the next release starts, and why CCC thinks so
 ccc doctor                # per-engine CLI/auth/BYOK health, dry-run only
 ccc vault exec --env VAR=<name> -- <cmd>   # run with a Vault secret, redacted from output
 ccc spawn "fix the flaky login test" --engine claude --model opus-5

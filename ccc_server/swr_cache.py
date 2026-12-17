@@ -22,6 +22,7 @@ _COLD_LOCKS = {}   # key -> lock serializing inline (cold) computes
 _REFRESH_CATEGORIES = frozenset({
     "attention-feed", "vercel-deploy", "nextjs-status", "headroom",
     "throughput-daily", "savings", "repo-worktrees", "issues-all",
+    "next-release",
 })
 
 

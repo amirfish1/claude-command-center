@@ -289,6 +289,22 @@ def project_from_paths(paths):
     return "Other", None
 
 
+_SCRIPT_PATH_RE = re.compile(r"[^\s'\"=;:(){}<>|&]*\.(?:sh|py|js|mjs|ts|rb|pl)(?![\w.])")
+
+
+def script_paths(command, cwd=""):
+    """Script files a command line names, made absolute against its working
+    directory. Paths only: the rest of a command may hold arguments or secrets."""
+    out = []
+    for raw in _SCRIPT_PATH_RE.findall(str(command or "")):
+        path = _expand(raw)
+        if not path.startswith("/") and cwd.startswith("/"):
+            path = os.path.join(cwd, path)
+        if path not in out:
+            out.append(path)
+    return out[:8]
+
+
 def _fmt_hhmm(hour, minute, tzname, ref=None):
     """Convert a wall-clock time in tzname (None = UTC) to laptop-local HH:MM."""
     try:
@@ -540,6 +556,7 @@ def parse_hermes_output(text, now=None):
             "description": nodash(s.get("Description", "")),
             "project": project,
             "repo_path": repo_path,
+            "script_paths": script_paths(s.get("ExecStart"), wd),
             "schedule": format_systemd_schedule(t.get("TimersCalendar"), t.get("TimersMonotonic")),
             "timeline": systemd_timeline(t.get("TimersCalendar"), t.get("TimersMonotonic")),
             "enabled": timer_enabled,
@@ -854,6 +871,7 @@ def collect_laptop(now=None):
             "description": launchd_description(data),
             "project": project,
             "repo_path": repo_path,
+            "script_paths": script_paths(" ".join(launchd_program_paths(data)), wd),
             "schedule": format_launchd_schedule(data),
             "timeline": launchd_timeline(data),
             "enabled": info is not None,
@@ -969,6 +987,7 @@ def parse_crontab(lines, log_lines, now=None):
             "description": cmd[:200],
             "project": project_from_paths(paths)[0],
             "repo_path": project_from_paths(paths)[1],
+            "script_paths": script_paths(cmd),
             "schedule": _cron_schedule_text(fields),
             "timeline": {"kind": "cron", "interval_s": None, "minutes": [], "weekdays": []},
             "enabled": True,
