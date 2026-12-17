@@ -30,7 +30,7 @@
     root = document.createElement('div'); root.id = 'serviceConnections';
     root.innerHTML = `<div class="settings-row" data-settings-search-group data-keywords="connections accounts credentials provider profile secrets vault byok add">
       <div class="settings-row-main">
-      <div class="service-connection-add"><button type="button" class="settings-action-btn" id="serviceConnectionAdd">+ Add</button><button type="button" class="settings-action-btn" id="serviceConnectionRefresh" hidden>Retry</button><span id="serviceConnectionStatus" role="status" hidden></span></div></div></div>
+      <div class="service-connection-add"><button type="button" class="settings-action-btn" id="serviceConnectionAdd">+ Add</button><input type="search" class="settings-text-input" id="vaultSearchInput" placeholder="Search" aria-label="Search saved secrets" autocomplete="off" spellcheck="false"><button type="button" class="settings-action-btn" id="serviceConnectionRefresh" hidden>Retry</button><span id="serviceConnectionStatus" role="status" hidden></span></div></div></div>
       <div class="service-connection-directory" aria-label="Saved secrets"></div>`;
     const heading=section.querySelector('.settings-section-eyebrow'); if(heading)heading.textContent='Vault';
     section.querySelector(':scope > .settings-section-note')?.remove();
@@ -44,6 +44,22 @@
       const summary=document.createElement('summary');summary.textContent=title;details.append(summary);
       rows.forEach(row=>{if(row)details.append(row);});section.append(details);return details;
     }
+    const search=get('vaultSearchInput');
+    const filter=()=>{
+      const words=search.value.toLowerCase().split(/\s+/).filter(Boolean);
+      directory.querySelectorAll('.vault-entry,.service-provider-account').forEach(item=>{
+        const text=(item.textContent+' '+(item.dataset.search||'')).toLowerCase();
+        item.classList.toggle('vault-filtered',!words.every(word=>text.includes(word)));
+      });
+      directory.querySelectorAll('.byok-profile-row').forEach(row=>row.classList.toggle('vault-filtered',!row.querySelector('.service-provider-account:not(.vault-filtered)')));
+      // A heading with nothing under it goes away with its rows.
+      const keys=get('byokProfilesList');
+      keys.closest('.settings-row').classList.toggle('vault-filtered',!!words.length&&!keys.querySelector('.service-provider-account:not(.vault-filtered)'));
+    };
+    search.addEventListener('input',filter);
+    // Escape empties the box first; a second press closes Settings.
+    search.addEventListener('keydown',event=>{if(event.key==='Escape'&&search.value){event.preventDefault();event.stopPropagation();search.value='';filter();}});
+    new MutationObserver(filter).observe(directory,{childList:true,subtree:true});
     providerEditor=makeEditor('serviceProviderEditor','Add provider key',[
       get('byokBackendDesc').closest('.settings-row'),get('byokSaveKeyBtn').closest('.settings-row')]);
     credentialEditor=makeEditor('serviceCredentialEditor','Add',[
@@ -84,6 +100,8 @@
   }, unavailable(flag) {
     const retry=get('serviceConnectionRefresh');if(retry)retry.hidden=!flag;
   }, leave() {
+    const search=get('vaultSearchInput');
+    if(search?.value){search.value='';search.dispatchEvent(new Event('input'));}
     if(credentialEditor)credentialEditor.open=false;
     for(const details of [providerEditor,credentialEditor])details?.querySelectorAll('input[type="password"]').forEach(input=>{input.value='';});
   }, redirect(id) {

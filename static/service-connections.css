@@ -4,6 +4,8 @@
 .service-connection-add { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:18px 0; }
 .service-connection-add select { max-width:100%; }
 .service-connection-directory .settings-row { align-items:start; }
+#vaultSearchInput { flex:1 1 180px; min-width:0; max-width:320px; }
+#serviceConnections .vault-filtered { display:none !important; }
 .service-connection-directory .byok-profile-row { display:block; padding:12px 0; border-bottom:1px solid var(--border); overflow-wrap:anywhere; }
 .service-provider-account { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:8px; }
 .service-connection-editor { margin:18px 0; border-top:1px solid var(--border); padding-top:14px; }
@@ -16,7 +18,8 @@
  #settingsPane #settingsSection-vault button { min-height:44px; }
  .service-connection-add { align-items:stretch; }
  .service-connection-add label { width:100%; }
- .service-connection-add select { width:100%; }
+ .service-connection-add select, #vaultSearchInput { width:100%; }
+ #vaultSearchInput { max-width:none; }
  .service-connection-directory button, .service-connection-add button,
  .service-connection-editor button, .service-connection-editor input, .service-connection-editor select { min-height:44px; }
  .service-connection-directory .vault-entry { flex-wrap:wrap; }

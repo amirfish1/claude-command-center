@@ -53187,7 +53187,8 @@
       return;
     }
     el.innerHTML = entries.map((e) => {
-      return '<div class="vault-entry">' +
+      const searchable = [e.service, e.username, e.env_var, e.website, e.notes].filter(Boolean).join(' ');
+      return '<div class="vault-entry" data-search="' + escapeHtml(searchable) + '">' +
         '<div class="vault-entry-main">' +
           '<strong>' + escapeHtml(e.name) + '</strong>' +
           '<span class="vault-saved" title="' + escapeHtml(e.value_updated_at ? new Date(e.value_updated_at * 1000).toLocaleString() : '') + '">' + escapeHtml(_vaultAgo(e.value_updated_at)) + '</span>' +

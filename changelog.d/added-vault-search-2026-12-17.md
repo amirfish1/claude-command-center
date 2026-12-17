@@ -1,0 +1,1 @@
+- Settings → Vault has a search box that filters saved secrets and provider keys by name, service, username, website or notes.
