@@ -806,6 +806,21 @@ def _devin_acp_model_config(model, config_options, reasoning_effort=None):
     return pairs
 
 
+def _devin_identity_note(raw_id):
+    """Tell a new Devin session its own CCC id.
+
+    Every Devin session shares one `devin acp` process, so its shells cannot
+    carry a per-session env var; without this an agent has guessed report_to
+    from another message's sender id and misrouted its child's report.
+    """
+    return (
+        "\n\n<ccc-session-id>\nYour CCC session id is devincli-%s. When you "
+        "spawn a session, pass it as report_to / --report-to. Never use the "
+        "sender id of a message you received. Your shell does not set "
+        "CCC_SESSION_ID.\n</ccc-session-id>" % raw_id
+    )
+
+
 def _devin_acp_spawn_new_session(prompt, cwd, model=None, permission_mode=None,
                                  reasoning_effort=None):
     """Spawn a new Devin session through `devin acp` session/new.
@@ -894,7 +909,9 @@ def _devin_acp_spawn_new_session(prompt, cwd, model=None, permission_mode=None,
                 % (config_id, value, resp.get("error") or "set_config_option failed")
             )
         applied_model = pairs["model"]
-    sent = _core._acp_prompt("devin", raw_id, prompt, mode="send")
+    sent = _core._acp_prompt(
+        "devin", raw_id, prompt + _devin_identity_note(raw_id), mode="send",
+    )
     if not sent.get("ok"):
         # The session exists and is attached — report it so the caller can
         # still surface a usable card, but flag the undelivered prompt.

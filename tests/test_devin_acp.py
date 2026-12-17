@@ -504,9 +504,12 @@ def test_devin_acp_spawn_new_session_happy_path():
     # The one-shot CLI's --permission-mode dangerous maps onto Bypass
     # Permissions so spawned sessions behave like the old devin -p path.
     assert config_calls == {"mode": "bypass", "model": "swe-2-high"}
-    prompt.assert_called_once_with(
-        "devin", "raw-new-session", "do work", mode="send",
-    )
+    prompt.assert_called_once()
+    assert prompt.call_args.args[:2] == ("devin", "raw-new-session")
+    sent = prompt.call_args.args[2]
+    assert sent.startswith("do work")
+    # The new session must be able to name itself as report_to.
+    assert "devincli-raw-new-session" in sent
 
 
 def test_devin_acp_spawn_new_session_declines_when_uncapable():
