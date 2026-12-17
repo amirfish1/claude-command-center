@@ -185,3 +185,53 @@ test('no lead without a dashboard note, or when the note is implausible', () => 
     assert.equal(beacons[0].detail.shell_lead_ms, 0);
   }
 });
+
+function freezeHarness(supported) {
+  const from = source.indexOf('  // Freezes:'), to = source.indexOf('  if (window.cccAppContentReady)', from);
+  assert.ok(from > 0 && to > from);
+  const beacons = [], observers = {};
+  let now = 1000, tick;
+  class PerformanceObserver {
+    constructor(callback) { this.callback = callback; this.pending = []; }
+    observe({ type }) { observers[type] = this; }
+    takeRecords() { return this.pending.splice(0); }
+  }
+  PerformanceObserver.supportedEntryTypes = supported;
+  const ctx = {
+    APP: 'example', thumb: false, drawer: false, parked: () => false, Math, String,
+    performance: { now: () => now },
+    document: { hidden: false, hasFocus: () => true, addEventListener() {} },
+    navigator: { webdriver: false },
+    setInterval: fn => { tick = fn; }, setTimeout: fn => fn(),
+    fetch: (url, init) => { beacons.push(JSON.parse(init.body)); return Promise.resolve({}); },
+    PerformanceObserver,
+  };
+  ctx.window = ctx;
+  ctx.parent = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(source.slice(from, to), ctx);
+  return { beacons, observers, lateTick(ms) { now += 250 + ms; tick(); } };
+}
+
+test('a freeze report says how much of the gap the thread was busy', () => {
+  const h = freezeHarness(['longtask', 'long-animation-frame']);
+  h.observers.longtask.pending.push({ startTime: 1100, duration: 2000, name: 'same-origin-descendant' });
+  h.observers['long-animation-frame'].pending.push({ startTime: 1100, duration: 2100, scripts: [
+    { duration: 1900, sourceURL: 'http://x/static/conversation-app.js?v=private', sourceFunctionName: 'render' }] });
+  h.lateTick(3000);
+  const { detail } = h.beacons[0];
+  assert.equal(detail.busy_ms, 2100);
+  assert.equal(detail.in_pane, true);
+  assert.equal(detail.script, 'conversation-app.js:render');
+  assert.equal(detail.observer, 'longtask,long-animation-frame');
+});
+
+test('an idle gap reads as zero busy time, and an unsupported browser as unknown', () => {
+  const idle = freezeHarness(['longtask']);
+  idle.lateTick(3000);
+  assert.equal(idle.beacons[0].detail.busy_ms, 0);
+  const none = freezeHarness([]);
+  none.lateTick(3000);
+  assert.equal(none.beacons[0].detail.busy_ms, null);
+  assert.equal(none.beacons[0].detail.observer, 'none');
+});

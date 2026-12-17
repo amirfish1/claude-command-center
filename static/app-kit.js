@@ -267,18 +267,62 @@
     if (thumb || drawer) return;
     var TICK = 250, last = performance.now(), sawHidden = document.hidden, sent = 0;
     document.addEventListener('visibilitychange', function () { sawHidden = true; });
+    // A late timer alone cannot tell a script that held the thread from a
+    // browser that never ran the page (sleep, a starved machine). Where the
+    // browser lists its long tasks, the report says which of the two it was.
+    // 'longtask' also sees the agent pane's frame; 'long-animation-frame'
+    // sees only this page, but names the script.
+    var long = [], watching = [], seenBy = [];
+    function keep(entries) {
+      entries.forEach(function (e) {
+        var top = null;
+        (e.scripts || []).forEach(function (x) { if (!top || x.duration > top.duration) top = x; });
+        long.push({ start: e.startTime, end: e.startTime + e.duration,
+          pane: e.name === 'same-origin-descendant',
+          script: top ? (String(top.sourceURL || '').split(/[?#]/)[0].split('/').pop() + ':' +
+            (top.sourceFunctionName || top.invokerType || '')).slice(0, 120) : '' });
+      });
+      long = long.slice(-80);
+    }
+    ['longtask', 'long-animation-frame'].forEach(function (type) {
+      try {
+        if (PerformanceObserver.supportedEntryTypes.indexOf(type) < 0) return;
+        var o = new PerformanceObserver(function (list) { keep(list.getEntries()); });
+        o.observe({ type: type });
+        watching.push(o); seenBy.push(type);
+      } catch (_) {}
+    });
+    function report(from, to, blocked, detail) {
+      watching.forEach(function (o) { keep(o.takeRecords()); });
+      // Both kinds describe the same stall, so count each moment once.
+      var busy = 0, reached = from, worst = null;
+      long.slice().sort(function (a, b) { return a.start - b.start; }).forEach(function (t) {
+        var start = Math.max(t.start, from), end = Math.min(t.end, to);
+        if (end <= start) return;
+        if (t.script && (!worst || end - start > worst.ms)) worst = { ms: end - start, script: t.script };
+        if (t.pane) detail.in_pane = true;
+        if (end > reached) { busy += end - Math.max(start, reached); reached = end; }
+      });
+      detail.observer = seenBy.join(',') || 'none';
+      detail.busy_ms = watching.length ? Math.round(busy) : null;
+      if (worst) detail.script = worst.script;
+      try {
+        fetch('/api/perf-event', { method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true,
+          body: JSON.stringify({ kind: 'app_freeze', ms: Math.round(blocked), automated: !!navigator.webdriver,
+            detail: detail }) }).catch(function () {});
+      } catch (_) {}
+    }
     setInterval(function () {
-      var now = performance.now(), blocked = now - last - TICK;
+      var now = performance.now(), from = last, blocked = now - last - TICK;
       var skip = sawHidden || document.hidden || parked();
       last = now; sawHidden = document.hidden;
       // Over a minute is a sleeping laptop, not a blocked thread.
       if (skip || blocked < 1000 || blocked > 60000 || sent >= 20) return;
       sent++;
-      try {
-        fetch('/api/perf-event', { method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true,
-          body: JSON.stringify({ kind: 'app_freeze', ms: Math.round(blocked), automated: !!navigator.webdriver,
-            detail: { app: APP, at_s: Math.round(now / 1000), framed: window.parent !== window } }) }).catch(function () {});
-      } catch (_) {}
+      var detail = { app: APP, at_s: Math.round(now / 1000), framed: window.parent !== window,
+        focused: !!(document.hasFocus && document.hasFocus()) };
+      // The entry for the task that just ended is delivered a moment later.
+      setTimeout(function () { report(from, now, blocked, detail); }, 200);
     }, TICK);
   })();
   if (window.cccAppContentReady) noteContent(window.cccAppContentReady);
