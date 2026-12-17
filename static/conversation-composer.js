@@ -80,13 +80,16 @@
         timestamp: held.dataset.heldAt, text: held.dataset.heldText
       };
       const label = held.querySelector('.eve-direction');
+      let sentAt;
       const submit = async action => {
         const res = await fetch('/proxy/eve-approvals/api/held-reply', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ ...request, action })
         });
         if (!res.ok) return res.status === 400 ? 'review_required' : 'unconfirmed';
-        return (await res.json()).status;
+        const result = await res.json();
+        sentAt = result.sent_at;
+        return result.status;
       };
       held.dataset.approving = '1';
       label.textContent = 'Checking held reply…';
@@ -109,6 +112,10 @@
           : status === 'review_required' ? 'Approval unavailable · review the latest draft in the inbox'
           : 'Delivery unconfirmed · check the inbox before retrying';
         label.textContent = message;
+        if (status === 'sent' && sentAt) {
+          root.CCCConversationEvents.showEveReceipt(held, { sent_at: sentAt });
+          root.CCCConversationEvents.refreshEveReceipts(_paneEl, request.session_id);
+        }
         if (draftConversation === state.currentConversation)
           showOpToast(message, status === 'sent' ? 'success' : status === 'queued' ? 'info' : 'error');
       } catch (_) {

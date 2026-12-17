@@ -28,6 +28,36 @@
     if (!event.peer) event.peer = { name: name, from: '', from_mode: '', msg_id: id };
     return event;
   }
+  function showEveReceipt(turn, receipt) {
+    if (!Number.isFinite(receipt.sent_at) || receipt.sent_at <= 0) return;
+    const stamp = new Date(receipt.sent_at * 1000);
+    const formatted = stamp.toLocaleString(undefined, {
+      month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit',
+      second: '2-digit', timeZoneName: 'short'
+    });
+    const label = turn.querySelector('.eve-direction');
+    turn.classList.remove('eve-held');
+    turn.classList.add(receipt.earlier ? 'eve-internal' : 'eve-sent');
+    label.textContent = (receipt.earlier ? 'Earlier copy · sent later at ' : 'Sent to chat · ') + formatted;
+    label.title = stamp.toISOString();
+  }
+
+  async function refreshEveReceipts(view, sessionId) {
+    const turns = Array.from(view.querySelectorAll('.eve-held[data-held-at]'));
+    if (!turns.length || !sessionId) return;
+    try {
+      const res = await fetch('/proxy/eve-approvals/api/held-receipts?session_id='
+        + encodeURIComponent(sessionId), { cache: 'no-store' });
+      if (!res.ok) return;
+      const byLine = new Map((await res.json()).receipts.map(r => [r.line, r]));
+      for (const turn of turns) {
+        const receipt = byLine.get(Number(turn.closest('[data-jsonl-line]')?.dataset.jsonlLine));
+        if (receipt && turn.dataset.heldAt === receipt.timestamp && !turn.dataset.approving)
+          showEveReceipt(turn, receipt);
+      }
+    } catch (_) { /* Keep the export label when the optional receipt service is offline. */ }
+  }
+
   function createRenderer({ state, text, helpers }) {
     const { escapeAttr, escapeHtml, linkifyPastedImages, truncate, parseTaskNotificationBlock, renderTaskNotificationBlock, renderMarkdown, renderDevinSummaryBlock, _linkifyEscapedUrls } = text;
     const { activePaneId, paneByPaneId, _ultraFreshFeed, getConvViewForPane, _refreshTokenEconomizerAnnotation, _viewIsWebUiPane, isConversationAtBottom, resetTtsOnNewTurn, formatModelEffort, rowReasoningEffort, _freeServedText, _kimiRegroupTools, isRoutineCodexCoordination, _confirmedResultForTurn, _removeStaleProvisionalsForTurn, queuedRowDeliveryId, _turnOrdinalBefore, eventStamp, nowStamp, _isOriginalAskText, convRowForPane, cleanIssuePrompt, originalAskTextForEvent, syncMobileOriginalAsk, _uxFixesHandledTicketsForRow, _uxFixesQueueProgressForRow, splitFirstSentence, renderImageDescriptors, breadcrumbSpawnedByChipHtml, pastedImageThumbsHtml, _applyStatusRailLayout, _dynAskSchedule, _updateStickyAskSlots, renderSessionTimelineIntoSticky, renderSessionWorkspaceIntoSticky, renderIssueInConvPane, repoPathForIssueNumber, tsSpan, _formatCompactDuration, _formatTokens, _compactEngineLabel, clearSessionSending, syncPendingSendsMapForConv, _stripKimiControlXml, syncPaneLastUserMessage, renderCompactResumeCard, completeCompactRun, _compactRunAnchorTo, userMessageSteerHtml, renderSkillLoadedCard, renderDevinHandoffCard, renderCodexUserText, formatPeerMessageHtml, debugModeEnabled, _convPaneSeedTaskInfo, _kimiToolRowHtml, _kimiThinkingHtml, renderCodexSkillLoadedCard, _planEntriesHtml, _turnDiffBlockHtml, _imageGenerationBlockHtml, assistantMessageActionsHtml, _formatAntigravityTokenChips, _cacheAdjustedInlineHtml, _kimiAppendAssistantEvent, attachPresentationArtifactToAssistant, toolDisplayName, toolBlockSource, formatToolCallDetail, renderToolInputDisclosure, renderToolCommandDisclosure, renderEditDisclosure, _ccOrchScan, isFileToolName, inlineToolImageHtml, _compactRunAdoptDevinSummary, _cacheMissCallout, _recordCacheMissLog, _isNoopAckText, loadToolInputDisclosure, _resultOutcomeInfo, _convPaneMarkTaskCompleted, eventTextString, _ccOrchResultLabels, _kimiUpdateToolGroupHead, _loadCompleteToolOutput, _kimiToolPeekHtml, _toolResultImageKey, _toolResultImagesCardHtml, toolCallForResult, isSuccessfulCommandToolResult, isRoutineSuccessfulToolResult, stampCurrentToolGroup, updateToolGroupLabel, renderToolCodePreview, toolResultOutputLabel, _codexRequestCardHtml, convVerboseOn, _lastRealTranscriptChild, toolGroupCarriesConversationContext, toolCallLooksLikeCodeRead, _upsertProvisionalNode, _findMatchingProvisionalNode, _convLiveRevealNewText, _kimiFlushRegroups, _convPaneSyncJsonlTaskTabs, updateLiveToolStrip, updateCodexStateBadge, clearOptimisticAgentIndicator, clearLiveGeneratingIndicator, fetchSessionUsage, _compactRunClaimSummary, _compactRunMount, _compactRunAdoptBoundary, _foldCompactRecords, _reanchorToTailUnlessOnlyTransientBetween, syncQueuedSteerTray, takeQueuedSendAcknowledgement, _anchorWakeBreakdown, updateSessionOutcomeBanner, _syncThinkingRuns, _ccMarkRuns, anchorCodexStateBadge, updateConversationEndAffordance, scrollConversationToEnd, ffcRefreshForCurrent, _firePhoneModeReadIfDone, _ensureFirstUserPinned, _syncLiveQuestionDuplicateHide, syncUserMessageSteerButtons, _convReplaySweepNewItems, refreshPresentationForPane, _reconcileAnnotationsForPane, markSpawnAssistantPaint, convPaneElById } = helpers;
@@ -2053,6 +2083,7 @@
     } finally {
       if (_ownsRegroupBatch) _kimiFlushRegroups();
     }
+    if (events.some(ev => ev.eve?.kind === 'held')) refreshEveReceipts($view, renderedConversationId);
     // Older browsers retain the original synchronous expansion check.
     if (_overflowChecks.length && typeof ResizeObserver !== 'function') addResultOverflowToggles(_overflowChecks);
     // Defensive sweep: a tool group whose body has no events renders as a
@@ -2319,7 +2350,7 @@
   }
     return { renderConversationEvents };
   }
-  root.CCCConversationEvents = Object.freeze({ createRenderer, peelCompactSenderHeader });
+  root.CCCConversationEvents = Object.freeze({ createRenderer, peelCompactSenderHeader, showEveReceipt, refreshEveReceipts });
   const noticeDoc = typeof document === 'undefined' ? null : document;
   if (noticeDoc && !noticeDoc.documentElement.dataset.wtNoticeToggle) {
     noticeDoc.documentElement.dataset.wtNoticeToggle = '1';
