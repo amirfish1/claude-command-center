@@ -1,0 +1,1 @@
+- An app page opened on its own now has a **Sessions** button. It opens your session list, the app’s conversation and the app as a preview side by side.

@@ -20,6 +20,7 @@
       const raw = localStorage.getItem('ccc-last-view');
       const view = raw ? JSON.parse(raw) : null;
       if (view && view.type === 'gc' && (view.path || view.id)
+          && !sharedState._bootUrlParams.get('session')
           && typeof openGroupChatReader === 'function') {
         openGroupChatReader(view.path || '', view.topic || '', view.mode || 'topic',
           !!view.includeHuman, view.id || '');
@@ -34,6 +35,22 @@
       && rows.some(c => c && (c.id === id || c.session_id === id));
   }
 
+  // /?app_preview=<id>: an app page's "Sessions" button (static/app-kit.js).
+  // Runs after the session is selected, so the app is not replaced by that
+  // session's last preview.
+  function openBootAppPreview() {
+    const app = (sharedState._bootUrlParams.get('app_preview') || '').trim();
+    const browser = /^[a-z0-9_-]+$/.test(app) && window.cccWorkspaceContext?.().browser;
+    if (!browser) return;
+    sharedState._bootUrlParams.delete('app_preview');
+    const url = new URL(window.location.href);
+    url.searchParams.delete('app_preview');
+    window.history.replaceState(window.history.state, '', url.href);
+    // The list is collapsed until a browser has opened it once.
+    if (document.body.classList.contains('conv-list-collapsed')) document.getElementById('convListRestoreBtn')?.click();
+    browser('/view/' + app);
+  }
+
   async function restoreLastConversation() {
     if (sharedState.CONV_POPOUT_MODE) return;
     if (!sharedState.conversationsLoaded) return;
@@ -46,6 +63,7 @@
         if (found) {
           sharedState._deepLinkedSession = true;
           await (0, sharedState.selectConversation)(deepSid);
+          openBootAppPreview();
           return;
         }
         if (sharedState.archiveLoaded) sharedState._deepLinkedSession = true;
@@ -74,6 +92,8 @@
           (0, sharedState.setActivePaneById)(activePane.id);
         }
       }
+      // Wait for a linked session that only the archive knows about.
+      if (!deepSid || sharedState._deepLinkedSession) openBootAppPreview();
     } finally {
       sharedState._qfBootRestoreDepth--;
     }

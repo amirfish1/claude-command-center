@@ -552,7 +552,7 @@
     content.parentNode.insertBefore(shell, content);
     var modes = $('nav', 'ccck-modes', '<button type="button" class="ccck-btn" data-mode="app" aria-pressed="true">App</button><button type="button" class="ccck-btn" data-mode="agent" aria-pressed="false">Agent</button>');
     var grip = $('div', 'ccck-grip'); grip.setAttribute('role', 'separator'); grip.setAttribute('aria-orientation', 'vertical'); grip.title = 'Drag to resize';
-    var side = $('aside', 'ccck-side', '<div class="ccck-app-tools"><span data-k="name"></span><button type="button" class="ccck-btn" data-k="back" hidden>Back to the app’s agent</button><button type="button" class="ccck-btn" data-k="pick" title="Use one of your sessions as this app’s agent">Use a session</button><button type="button" class="ccck-btn" data-k="fresh" title="Start a new agent for this app">New agent</button></div><div class="ccck-tips" hidden></div><div class="ccck-frames"><div class="ccck-hero"></div></div>');
+    var side = $('aside', 'ccck-side', '<div class="ccck-app-tools"><span data-k="name"></span><button type="button" class="ccck-btn" data-k="sessions" title="Your session list, this conversation and the app as a preview" hidden>Sessions</button><button type="button" class="ccck-btn" data-k="back" hidden>Back to the app’s agent</button><button type="button" class="ccck-btn" data-k="pick" title="Use one of your sessions as this app’s agent">Use a session</button><button type="button" class="ccck-btn" data-k="fresh" title="Start a new agent for this app">New agent</button></div><div class="ccck-tips" hidden></div><div class="ccck-frames"><div class="ccck-hero"></div></div>');
     content.classList.add('ccck-content');
     shell.append(modes, content, grip, side);
     var swap = $('button', 'ccck-btn ccck-swap');
@@ -585,6 +585,9 @@
     enter();
     window.addEventListener('ccc:workspace-entry', enter);
     var tools = side.querySelector('.ccck-app-tools');
+    // Opened on its own, the page has no session list to go back to (CCC-921).
+    // Inside the dashboard the app rail already leads there.
+    tools.querySelector('[data-k="sessions"]').hidden = window.parent !== window;
     var catalog;
     try {
       catalog = window.parent.cccRailApps?.find(function (app) { return app.id === APP; })
@@ -660,11 +663,19 @@
     resizable(grip, shell);
   }
 
+  function openWithSessions() {
+    var query = new URLSearchParams({ app_preview: APP });
+    var sid = visiting || agentId;
+    if (sid) query.set('session', sid);
+    location.assign('/?' + query);
+  }
+
   function handleAgentAction(e) {
     var k = e.target.closest('[data-k]'); k = k && k.dataset.k;
     var pick = e.target.closest('[data-sid]');
     if (pick) { usePicked(pick.dataset.sid); return; }
-    if (k === 'start') startAgent(false);
+    if (k === 'sessions') openWithSessions();
+    else if (k === 'start') startAgent(false);
     else if (k === 'pick') { setMode('agent'); pickSession(); }
     else if (k === 'unpick') { if (agentId) showSession(agentId, 'Agent'); else noAgent(); }
     else if (k === 'back') { visiting = ''; setMode('agent'); showSession(agentId, 'Agent'); }
