@@ -52,9 +52,12 @@ async function verifyCompact(entryPoint) {
      await page.keyboard.press('Enter');
      assert.equal(await page.$eval('#convInput', el => el.value), '/autocompact ');
      await page.keyboard.press('Enter');
-     await page.waitForFunction(() => document.activeElement?.id === 'spawnDefaultsAutoCompact');
-     assert.equal(await page.$eval('#spawnDefaultsAutoCompact', el => el.checkVisibility()), true);
-     assert.equal(await page.$eval('#spawnDefaultsAutoCompact', el => el.value), '200');
+     // New-session settings live on the Agents page (the Queues page hides them).
+     const field = '#settingsSection-defaults [data-ao-field="autocompact"]';
+     await page.waitForFunction(sel => document.activeElement === document.querySelector(sel), {}, field);
+     assert.equal(await page.$eval(field, el => el.checkVisibility()), true);
+     assert.equal(await page.$eval(field, el => el.value), '200');
+     assert.equal(await page.$eval('#settingsSection-defaults', el => el.classList.contains('is-active-section')), true);
      assert.equal(sent, undefined);
      return;
    }

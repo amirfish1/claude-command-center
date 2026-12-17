@@ -55219,8 +55219,18 @@
 
   async function openAutoCompactSettings() {
     openSettingsModal({ focusSearch: false });
-    await window.cccRoutingPolicy.open('defaults');
-    const input = document.getElementById('spawnDefaultsAutoCompact');
+    // New-session settings live on the Agents page; the Queues page hides its
+    // copy of the session threshold, so landing there focused nothing.
+    setActiveSettingsRailSection('defaults');
+    await spawnDefaultsReady;
+    _agentsOverviewSig = '';
+    renderAgentsOverview();
+    let input = document.querySelector('#aoDefaultsBar [data-ao-field="autocompact"]');
+    if (!input?.checkVisibility()) {
+      // First-run setup shows the Launch policy draft instead of the Agents page.
+      await window.cccRoutingPolicy.open('defaults');
+      input = document.getElementById('spawnDefaultsAutoCompact');
+    }
     input?.scrollIntoView({ block: 'center' });
     input?.focus({ preventScroll: true });
   }

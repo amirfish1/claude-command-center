@@ -1,0 +1,1 @@
+- `/autocompact` opens the Agents page with its Autocompact field focused again, instead of a Queues page where the field was hidden.
