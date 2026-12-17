@@ -47,15 +47,18 @@ curl -sf --max-time 2 "$CCC_URL/api/version" >/dev/null 2>&1 || CCC_DOWN=1
 curl -s -X POST "$CCC_URL/api/sessions/spawn" -H "Content-Type: application/json" -d @- <<'JSON'
 {
   "prompt": "Independent visual verification. Drive a headless browser and confirm a specific change. 1) Use gstack browse (the `browse` skill): `$B goto <url>`, then `$B text`, `$B js \"<expr>\"`, `$B is visible @<ref>` to check state, and `$B screenshot /tmp/fleet-verify-<slug>.png` for evidence. If gstack browse is unavailable, run CCC's `node snapshot.js` first (it writes snapshot.png). Do not substitute chrome-devtools: only use chrome-devtools after `curl -fsS --max-time 2 http://127.0.0.1:<debug-port>/json/version` returns Chrome JSON. 2) Verify EXACTLY this: <the specific thing — selector/text/state you expect>. 3) Report VERDICT (VERIFIED / NOT-VISIBLE / WRONG-STATE / APP-DOWN), the commands you ran, and the screenshot path as evidence. Be literal: report what you actually see, not what the change intended.",
+  "engine": "claude",
+  "model": "claude-sonnet-5-5",
   "repo_path": "/abs/path/to/repo",
   "report_to": "<your-session-id>"
 }
 JSON
 ```
 
-- Omit `"model"` and `"reasoning_effort"` to use the server spawn defaults; if
-  you pass either, pass `"engine"` too (both are validated per engine, and the
-  effort ladder differs by engine: see `ccc-orchestration` § 2).
+- Pass `"engine"` and `"model"` with a low-cost model; a browser check does not
+  need a premium one (the payload below uses `claude` / `claude-sonnet-5-5`; on a
+  host without Claude, take the cheapest capable row from `ccc models`). Omitting
+  them inherits the saved default, which may be a premium model such as Astra.
 - CCC appends the return-address footer (`report_to`), so the verdict injects
   back to you when the lane finishes.
 
