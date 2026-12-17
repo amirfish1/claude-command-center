@@ -10,7 +10,8 @@ function setup({manualFrames = false, initial = [{session_id: 'recent'}]} = {}) 
   const state = { archiveData: [], archiveLoaded: false, _archiveFirstLoadedResolve: () => ready.push(true) };
   const context = {
     sharedState: state, window: {dispatchEvent: event => events.push(event.type)}, Event, AbortController, performance,
-    document: { getElementById: id => id === 'archiveCompleteness' ? notice : null },
+    document: { getElementById: id => id === 'archiveCompleteness' ? notice : null,
+      addEventListener() {}, removeEventListener() {} },
     _whenDashboardUncovered: async () => {}, _startArchiveProgressPoll() {}, _stopArchiveProgressPoll() {},
     _clientLog() {}, _archiveQuery: () => '', _archiveWindow: () => '7d',
     loadArchiveAll: async opts => {
@@ -34,6 +35,7 @@ function setup({manualFrames = false, initial = [{session_id: 'recent'}]} = {}) 
   vm.createContext(context);
   vm.runInContext(functionSource('_markArchiveFirstLoaded'), context);
   vm.runInContext(functionSource('_setArchiveCompleteness'), context);
+  vm.runInContext(functionSource('_afterNextPaint'), context);
   vm.runInContext(functionSource('refreshArchiveData'), context);
   return { context, state, notice, paints, paintOptions, calls, deferred, events, releases, ready, frames, resolveFull };
 }
@@ -294,4 +296,24 @@ test('loadArchiveAll offers the saved snapshot before it waits on the boot fetch
   const paint = src.indexOf('opts.onSavedSnapshot');
   const fetch = src.indexOf('__cccArchiveSnapshot.fetch');
   assert.ok(paint > 0 && fetch > paint);
+});
+
+test('a tab booted in the background loads the whole list without waiting for a frame (CCC-916)', async () => {
+  for (const fromCache of [false, true]) {
+    const f = setup({manualFrames: true});
+    f.context.document.hidden = true;
+    if (fromCache) {
+      f.state.archiveData = [{session_id: 'cached'}];
+      f.state.archiveLoaded = true;
+      f.state._archiveFromLocalCache = true;
+      f.state.archiveDataWindow = '7d';
+    }
+    const task = f.context.refreshArchiveData();
+    await initialPaint(f);
+    f.resolveFull([{session_id: 'recent'}, {session_id: 'older'}]);
+    await task;
+    assert.equal(f.frames.length, 0, 'a hidden tab gets no frames, so none may be awaited');
+    assert.deepEqual(f.paints.at(-1), ['recent', 'older']);
+    assert.equal(f.context.window.__cccArchiveProgress.complete, true);
+  }
 });

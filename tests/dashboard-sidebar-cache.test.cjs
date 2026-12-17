@@ -253,7 +253,8 @@ test('network failure keeps the preview; successful empty history removes it', a
     c.write([{ id: 'cached' }], '7d');
     c.paint();
     Object.assign(c, {
-      document: { getElementById: () => ({classList:{add() {}, contains: () => false}}) },
+      document: { getElementById: () => ({classList:{add() {}, contains: () => false}}),
+        addEventListener() {}, removeEventListener() {} },
       AbortController, performance,
       requestAnimationFrame: callback => callback(),
       _clientLog() {}, _startArchiveProgressPoll() {}, _stopArchiveProgressPoll() {},
@@ -269,6 +270,7 @@ test('network failure keeps the preview; successful empty history removes it', a
       setTimeout:callback => callback(),
     });
     vm.runInContext(require('./conversation-source.cjs').functionSource('_setArchiveCompleteness'), c);
+    vm.runInContext(require('./conversation-source.cjs').functionSource('_afterNextPaint'), c);
     const start = app.indexOf('  let _archiveRefreshPromise = null;');
     const end = app.indexOf('  async function refreshGhIssuesSection()', start);
     vm.runInContext(app.slice(start, end) + '\nthis.refresh = refreshArchiveData;', c);

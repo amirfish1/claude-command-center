@@ -5586,6 +5586,22 @@
       : 'Loading full archive… Search and counts are incomplete (' + count + ' sessions loaded).');
   }
 
+  // Resolves once the rows just rendered have had a chance to paint. A hidden
+  // tab paints nothing and gets no animation frames, so it must not wait:
+  // a tab opened in the background held its list until first shown (CCC-916).
+  function _afterNextPaint() {
+    return new Promise(resolve => {
+      if (document.hidden) { resolve(); return; }
+      const finish = () => {
+        document.removeEventListener('visibilitychange', onHide);
+        resolve();
+      };
+      const onHide = () => { if (document.hidden) finish(); };
+      document.addEventListener('visibilitychange', onHide);
+      requestAnimationFrame(() => requestAnimationFrame(finish));
+    });
+  }
+
   async function refreshArchiveData(opts = {}) {
     if (sharedState._archiveRefreshPromise) {
       _clientLog('[ARCHIVE-DIAG] refreshArchiveData deduped onto in-flight promise');
@@ -5615,7 +5631,8 @@
           const overlay = document.getElementById('cccLoadingOverlay');
           if (overlay?.classList.contains('show-recent-sessions')) hideLoadingOverlay();
           else overlay?.classList.add('gone');
-          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 0))));
+          await _afterNextPaint();
+          if (!document.hidden) await new Promise(resolve => setTimeout(resolve, 0));
         }
         let validatedReady;
         const validatedFull = new Promise(resolve => { validatedReady = resolve; });
@@ -5666,7 +5683,7 @@
             _setArchiveCompleteness(requestedWindow, false, first.length, false, true);
             (0, hostServices.renderArchiveList)(_archiveQuery(), { force: true, skipReorderAnimation: true });
             fill.painted = true;
-            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            await _afterNextPaint();
           }
         } finally {
           releaseInitialPaint();

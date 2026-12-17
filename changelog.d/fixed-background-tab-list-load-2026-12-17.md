@@ -1,0 +1,1 @@
+- A CCC tab opened in the background now loads its full session list right away, instead of waiting until you first look at it (CCC-916).
