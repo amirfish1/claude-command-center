@@ -8506,6 +8506,8 @@ def _find_live_spawn_entry_for_session(session_id):
             return s
         if log and session_id in _core._log_session_ids(log):
             return s
+        if s.get("session_id") == session_id:
+            return s
     return None
 
 
@@ -8797,7 +8799,7 @@ def _spawn_entry_session_id(entry):
         ids = _core._log_session_ids(log)
         if len(ids) == 1:
             return next(iter(ids))
-    return None
+    return entry.get("session_id") or None
 
 
 def _update_spawn_transcript_watermark(entry, session_id=None):

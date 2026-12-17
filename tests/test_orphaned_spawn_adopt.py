@@ -131,3 +131,38 @@ def test_dashboard_entry_point_clears_claude_session_identity():
     main_block = src[src.index("\ndef _script_main():"):]
     head = main_block[:main_block.index("--archive-refresh-worker")]
     assert "_INHERITED_CLAUDE_SESSION_ENV" in head
+
+
+def test_find_live_spawn_entry_falls_back_to_session_id_when_log_missing(monkeypatch, tmp_path):
+    from ccc_server import engines
+
+    missing_log = str(tmp_path / "moved-repo" / ".claude" / "logs" / "spawn-1.log")
+    entry = {"pid": 4242, "engine": "claude", "session_id": SID, "log": missing_log}
+    monkeypatch.setattr(engines._core, "_spawned_sessions", [entry])
+    monkeypatch.setattr(engines._core, "_poll_spawn_entry", lambda s: None)
+    monkeypatch.setattr(engines._core, "_log_session_ids", lambda path: set())
+
+    assert engines._find_live_spawn_entry_for_session(SID) is entry
+    assert engines._find_live_spawn_entry_for_session("00000000-0000-0000-0000-000000000001") is None
+
+
+def test_find_live_spawn_entry_skips_dead_process_even_with_session_id(monkeypatch, tmp_path):
+    from ccc_server import engines
+
+    missing_log = str(tmp_path / "moved-repo" / ".claude" / "logs" / "spawn-2.log")
+    entry = {"pid": 4243, "engine": "claude", "session_id": SID, "log": missing_log}
+    monkeypatch.setattr(engines._core, "_spawned_sessions", [entry])
+    monkeypatch.setattr(engines._core, "_poll_spawn_entry", lambda s: 0)
+    monkeypatch.setattr(engines._core, "_log_session_ids", lambda path: set())
+
+    assert engines._find_live_spawn_entry_for_session(SID) is None
+
+
+def test_spawn_entry_session_id_falls_back_to_session_id_when_log_missing(monkeypatch, tmp_path):
+    from ccc_server import engines
+
+    missing_log = str(tmp_path / "moved-repo" / ".claude" / "logs" / "spawn-3.log")
+    entry = {"pid": 4244, "engine": "claude", "session_id": SID, "log": missing_log}
+    monkeypatch.setattr(engines._core, "_log_session_ids", lambda path: set())
+
+    assert engines._spawn_entry_session_id(entry) == SID
