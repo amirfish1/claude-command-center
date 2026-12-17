@@ -22865,9 +22865,11 @@
     const override = String(row.all_lane_override || '').trim();
     if (override && override !== 'other') return false;
     const cwd = String(row.session_cwd || row.folder_path || row.cwd || '').replace(/\/+$/, '');
+    // ccc-run-codex-/-devin- are `ccc run`'s throwaway dirs. These engines only
+    // get their Other spawn marker after the turn ends, so match the dir too.
     const helperDir = cwd
-      ? /(?:^|\/)(?:te-side|wt-model)-[A-Za-z0-9_-]+$/.test(cwd)
-      : /-(?:te-side|wt-model)-[A-Za-z0-9_-]+$/.test(String(row.slug || ''));
+      ? /(?:^|\/)(?:te-side|wt-model|ccc-run-(?:codex|devin))-[A-Za-z0-9_-]+$/.test(cwd)
+      : /-(?:te-side|wt-model|ccc-run-(?:codex|devin))-[A-Za-z0-9_-]+$/.test(String(row.slug || ''));
     const prompt = String(row.first_message || '').trimStart();
     return helperDir || prompt.startsWith('You monitor an AI coding agent')
       || /^TE_SIDECALL(?:\s|:|$)/.test(prompt);

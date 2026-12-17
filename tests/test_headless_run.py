@@ -150,6 +150,20 @@ class HeadlessRunTests(unittest.TestCase):
                     headless_run.run_headless("synthetic", model=model)
                     self.assertEqual(claude.call_args.kwargs["model"], expected)
 
+    def test_model_without_engine_picks_its_own_engine(self):
+        for saved, model, runner, launched in (
+            ("codex", "haiku-5-5", "_run_claude", "claude-haiku-5-5"),
+            ("codex", "sonnet", "_run_claude", "sonnet"),
+            ("claude", "gpt-test", "_run_codex", "gpt-test"),
+        ):
+            defaults = {"engine": saved, "models": {saved: "saved-model"}, "reasoning_effort": "high"}
+            with self.subTest(saved=saved, model=model), \
+                    patch.object(headless_run, "_load_defaults", return_value=(defaults, "file")), \
+                    patch.object(headless_run, runner) as run:
+                headless_run.run_headless("synthetic", model=model)
+                self.assertEqual(run.call_args.kwargs["model"], launched)
+                self.assertEqual(run.call_args.kwargs["effort"], "")
+
     def test_codex_dispatch_and_mcp_translation(self):
         captured = {}
 

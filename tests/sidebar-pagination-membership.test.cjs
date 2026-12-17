@@ -400,6 +400,8 @@ test('automatic checks stay in Other despite inherited tickets and family member
   }
   assert.deepEqual(Array.from(page('archived').rows.filter(r => model.matches(r, 'archived', false)), r => r.session_id).sort(), checks.map(r => r.session_id).sort());
   assert.ok(page('alltickets').rows.includes(reviewer), 'real reviewer remains an individual lane');
+  assert.equal(context._isOtherUtilityRow(row('running-helper', {session_cwd: '/tmp/ccc-run-codex-ab_12'})), true,
+    'a ccc run helper is Other before its spawn marker lands (CCC-913)');
   assert.equal(context._isOtherUtilityRow(row('ordinary', {model: 'claude-haiku-test'})), false);
   assert.equal(context._isOtherUtilityRow(row('titled', {display_name: 'te-side-check'})), false);
   assert.equal(context._isOtherUtilityRow(row('moved', {session_cwd: '/tmp/te-side-check', all_lane_override: 'coding'})), false);

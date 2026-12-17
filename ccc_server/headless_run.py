@@ -178,6 +178,17 @@ def _launch_model(engine, model):
     return model
 
 
+def _engine_for_model(model, default_engine):
+    """Engine a bare model name belongs to when the saved one cannot run it."""
+    name = str(model or "").strip().lower()
+    default_engine = str(default_engine or "").strip().lower()
+    if default_engine == "codex" and re.match(r"^(claude-|(sonnet|opus|haiku|fable)(-|$))", name):
+        return "claude"
+    if default_engine in ("", "claude") and name.startswith("gpt-"):
+        return "codex"
+    return ""
+
+
 def _retryable_worker_failure(result):
     if result.get("subtype") not in ("error", "api_error", "error_during_execution", "engine_unavailable"):
         return False
@@ -781,6 +792,10 @@ def run_headless(
     else:
         defaults = resolve_session_defaults(server_url=server_url, defaults_file=defaults_file)
         routes = []
+    # A model named without an engine picks the engine: `--model haiku-...`
+    # must not be sent to a saved Codex default, which rejects it (CCC-913).
+    implied = "" if engine else _engine_for_model(model, defaults["engine"])
+    engine = engine or implied or None
     resolved_engine = (engine or defaults["engine"] or "claude").strip().lower()
     # Only inherit the saved model/effort when using the saved engine (or when
     # no explicit engine override was passed); if a caller overrides --engine
