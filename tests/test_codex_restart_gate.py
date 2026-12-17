@@ -184,6 +184,12 @@ def test_pending_and_terminal_mismatches_count_as_live(native, state):
     assert gate.acquire("test")["frozen"] is False
 
 
+def test_unloaded_thread_with_a_leftover_turn_is_not_live(native):
+    """OPS-1916: aborted turns on unloaded threads blocked restarts for days."""
+    server._CODEX_APP_SERVER_THREAD_STATE["t1"] = {"active_turn_id": "u1", "status": "notLoaded"}
+    assert gate.acquire("test")["frozen"] is True
+
+
 def test_only_completion_clears_a_turn(native):
     server._CODEX_APP_SERVER_THREAD_STATE["t1"] = {"active_turn_id": "u1"}
     assert gate.acquire("test")["frozen"] is False

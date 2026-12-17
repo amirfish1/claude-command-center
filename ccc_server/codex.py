@@ -4093,10 +4093,15 @@ def _codex_app_server_live_turns(now=None):
     for thread_id, state in list(_core._CODEX_APP_SERVER_THREAD_STATE.items()):
         if not isinstance(state, dict):
             continue
+        status = str(state.get("status") or "").lower()
+        # A thread this app-server has not loaded runs no turn on it, so a
+        # leftover turn id (an aborted turn, a replayed token count) is stale
+        # and would block restarts for good (OPS-1916). The restart barrier
+        # still asks the app-server for its loaded list.
         if (
-            state.get("active_turn_id")
+            (state.get("active_turn_id") and status != "notloaded")
             or state.get("ccc_turn_start_pending")
-            or str(state.get("status") or "").lower() == "active"
+            or status == "active"
         ):
             live.append(thread_id)
     return live
