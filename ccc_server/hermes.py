@@ -2582,7 +2582,7 @@ def resume_session_hermes(session_id, text):
     log_filename = f"resume-hermes-{str(session_id)[:8]}-{timestamp}.log"
     repo_for_logs = _core._git_toplevel_for_existing_dir(cwd) or cwd
     log_dir = _core.repo_log_dir(repo_for_logs)
-    log_dir.mkdir(parents=True, exist_ok=True)
+    _core.ensure_repo_log_dir_ignored(log_dir)
     log_path = log_dir / log_filename
     cmd = [
         resolved["bin"],

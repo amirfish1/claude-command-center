@@ -88,6 +88,29 @@ def repo_log_dir(repo_path):
     return Path(repo_path).expanduser().resolve() / ".claude" / "logs"
 
 
+_LOG_DIR_GITIGNORE = "# Written by CCC: spawn/resume session logs are runtime output, never source.\n*\n"
+
+
+def ensure_repo_log_dir_ignored(log_dir):
+    """Create a per-repo spawn log dir and make git ignore its contents.
+
+    CCC writes spawn/resume transcripts into <repo>/.claude/logs. Repos that
+    do not list that path in their own .gitignore showed it as untracked work,
+    which the VM repo-sweep then filed as stale uncommitted work
+    (REPO-FIXER-1845/1846). A self-ignoring .gitignore inside the directory
+    fixes this for every repo without touching the repo's own files.
+    """
+    log_dir = Path(log_dir)
+    log_dir.mkdir(parents=True, exist_ok=True)
+    marker = log_dir / ".gitignore"
+    if not marker.exists():
+        try:
+            marker.write_text(_LOG_DIR_GITIGNORE, encoding="utf-8")
+        except OSError:
+            pass  # never let the ignore marker block a spawn
+    return log_dir
+
+
 # First-run folder suggestions. With no CCC or Claude Code history yet, the
 # picker would otherwise offer only the server's own cwd. Look one level into
 # $HOME and the folders people conventionally keep checkouts in, and rank the

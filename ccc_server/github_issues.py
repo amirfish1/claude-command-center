@@ -335,7 +335,7 @@ Instructions:
     timestamp = time.strftime("%Y%m%dT%H%M%S")
     log_filename = f"spawn-issue-{issue_number}-{timestamp}.log"
     log_dir = _core.repo_log_dir(repo_path)
-    log_dir.mkdir(parents=True, exist_ok=True)
+    _core.ensure_repo_log_dir_ignored(log_dir)
     log_path = log_dir / log_filename
 
     cmd = [

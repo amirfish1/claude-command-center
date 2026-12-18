@@ -547,7 +547,7 @@ def resume_session_opencode(session_id, text):
     log_filename = f"resume-opencode-{str(session_id)[:8]}-{timestamp}.log"
     repo_for_logs = _core._git_toplevel_for_existing_dir(cwd) or cwd
     log_dir = _core.repo_log_dir(repo_for_logs)
-    log_dir.mkdir(parents=True, exist_ok=True)
+    _core.ensure_repo_log_dir_ignored(log_dir)
     log_path = log_dir / log_filename
     cmd = [resolved["bin"], "run", "--session", str(session_id), "--auto"]
     # Per-session override (click-to-switch picker) wins; then the model the

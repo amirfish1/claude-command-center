@@ -162,7 +162,7 @@ def _aider_start_turn(session_id, text, *, cwd, repo_path, name, model="", paren
         return {"ok": False, "error": "invalid Aider session id"}
     timestamp = time.strftime("%Y%m%dT%H%M%S")
     log_dir = _core.repo_log_dir(repo_path)
-    log_dir.mkdir(parents=True, exist_ok=True)
+    _core.ensure_repo_log_dir_ignored(log_dir)
     log_path = log_dir / f"aider-{session_id[:8]}-{timestamp}.log"
     cmd = [resolved["bin"], "--message", text, "--yes-always", "--no-pretty"]
     if model:

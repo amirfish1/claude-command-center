@@ -1,0 +1,1 @@
+- Spawn and resume logs that CCC writes to `<repo>/.claude/logs/` are now git-ignored automatically, so they no longer appear as untracked files in repos without their own ignore rule.

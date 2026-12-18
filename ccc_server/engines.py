@@ -3290,7 +3290,7 @@ def resume_session_gemini(session_id, text):
     log_filename = f"resume-gemini-{session_id[:8]}-{timestamp}.log"
     repo_for_logs = _core._git_toplevel_for_existing_dir(cwd) or cwd
     log_dir = _core.repo_log_dir(repo_for_logs)
-    log_dir.mkdir(parents=True, exist_ok=True)
+    _core.ensure_repo_log_dir_ignored(log_dir)
     log_path = log_dir / log_filename
     cmd = [resolved["bin"], "--approval-mode", os.environ.get("CCC_GEMINI_APPROVAL_MODE", "yolo"),
            "--output-format", "stream-json", "--resume", session_id]
@@ -3365,7 +3365,7 @@ def spawn_session_gemini(prompt, name=None, cwd=None, repo_path=None, worktree=F
     if model:
         _core._set_session_model(log_filename[:-4], model, False)
     log_dir = _core.repo_log_dir(repo_for_logs)
-    log_dir.mkdir(parents=True, exist_ok=True)
+    _core.ensure_repo_log_dir_ignored(log_dir)
     log_path = log_dir / log_filename
     cmd = [
         resolved["bin"],
@@ -3464,7 +3464,7 @@ def spawn_session_devin(prompt, name=None, cwd=None, repo_path=None, worktree=Fa
     if model_to_use:
         _core._set_session_model(log_filename[:-4], model_to_use, False)
     log_dir = _core.repo_log_dir(repo_for_logs)
-    log_dir.mkdir(parents=True, exist_ok=True)
+    _core.ensure_repo_log_dir_ignored(log_dir)
     log_path = log_dir / log_filename
 
     worktree_path = None
@@ -3933,7 +3933,7 @@ def resume_session_devin(session_id, text, _delivery_slot="resume", model=None):
     log_filename = f"resume-devin-{raw_id[:12]}-{timestamp}.log"
     repo_for_logs = _core._git_toplevel_for_existing_dir(cwd) or cwd
     log_dir = _core.repo_log_dir(repo_for_logs)
-    log_dir.mkdir(parents=True, exist_ok=True)
+    _core.ensure_repo_log_dir_ignored(log_dir)
     log_path = log_dir / log_filename
     cmd = [
         resolved["bin"],
@@ -4245,7 +4245,7 @@ def resume_session_cursor(session_id, text):
     log_filename = f"resume-cursor-{session_id[:8]}-{timestamp}.log"
     repo_for_logs = _core._git_toplevel_for_existing_dir(cwd) or cwd
     log_dir = _core.repo_log_dir(repo_for_logs)
-    log_dir.mkdir(parents=True, exist_ok=True)
+    _core.ensure_repo_log_dir_ignored(log_dir)
     log_path = log_dir / log_filename
     cmd = [
         resolved["bin"],
@@ -4333,7 +4333,7 @@ def spawn_session_cursor(prompt, name=None, cwd=None, repo_path=None, worktree=F
     if model_to_use:
         _core._set_session_model(log_filename[:-4], model_to_use, False)
     log_dir = _core.repo_log_dir(repo_for_logs)
-    log_dir.mkdir(parents=True, exist_ok=True)
+    _core.ensure_repo_log_dir_ignored(log_dir)
     log_path = log_dir / log_filename
 
     worktree_path = None
@@ -4464,7 +4464,7 @@ def spawn_session_antigravity(prompt, name=None, cwd=None, repo_path=None, workt
     timestamp = time.strftime("%Y%m%dT%H%M%S")
     log_filename = f"spawn-antigravity-{session_name}-{timestamp}-{uuid.uuid4().hex[:8]}.log"
     log_dir = _core.repo_log_dir(repo_for_logs)
-    log_dir.mkdir(parents=True, exist_ok=True)
+    _core.ensure_repo_log_dir_ignored(log_dir)
     log_path = log_dir / log_filename
 
     model_to_use = _core._antigravity_model_settings_label(
@@ -5240,7 +5240,7 @@ def _resume_session_antigravity(session_id, text, mode):
     log_filename = f"resume-antigravity-{session_id[:8]}-{timestamp}-{uuid.uuid4().hex[:8]}.log"
     repo_for_logs = _core._git_toplevel_for_existing_dir(cwd) or cwd
     log_dir = _core.repo_log_dir(repo_for_logs)
-    log_dir.mkdir(parents=True, exist_ok=True)
+    _core.ensure_repo_log_dir_ignored(log_dir)
     log_path = log_dir / log_filename
 
     override = _core._get_session_override(session_id)
@@ -5396,7 +5396,7 @@ def launch_antigravity_terminal(prompt="", name=None, cwd=None, repo_path=None, 
     session_name = _core._slugify(name or prompt or "antigravity") or "antigravity"
     timestamp = time.strftime("%Y%m%dT%H%M%S")
     log_dir = _core.repo_log_dir(ctx["repo_path"])
-    log_dir.mkdir(parents=True, exist_ok=True)
+    _core.ensure_repo_log_dir_ignored(log_dir)
     log_path = log_dir / f"launch-antigravity-{session_name}-{timestamp}-{uuid.uuid4().hex[:8]}.log"
     prompt_path = None
     if prompt:
@@ -6587,7 +6587,7 @@ def _start_claude_prewarm(
     prewarm_id = str(uuid.uuid4())
     session_id = str(uuid.uuid4())
     log_dir = _core.repo_log_dir(ctx["repo_path"])
-    log_dir.mkdir(parents=True, exist_ok=True)
+    _core.ensure_repo_log_dir_ignored(log_dir)
     log_path = log_dir / f".ccc-prewarm-{prewarm_id}.log"
     log_fh = open(log_path, "w")
     fifo_path, child_stdin_fd = _core._make_stdin_fifo(log_path)
@@ -6998,7 +6998,7 @@ def spawn_session(prompt, name=None, cwd=None, repo_path=None, worktree=False, m
     timestamp = time.strftime("%Y%m%dT%H%M%S")
     log_filename = f"spawn-{session_name}-{timestamp}.log"
     log_dir = _core.repo_log_dir(repo_for_logs)
-    log_dir.mkdir(parents=True, exist_ok=True)
+    _core.ensure_repo_log_dir_ignored(log_dir)
     log_path = log_dir / log_filename
 
     if entry is not None:
@@ -7405,7 +7405,7 @@ def spawn_session_kilo(prompt, name=None, cwd=None, repo_path=None, worktree=Fal
     if model_to_use:
         _core._set_session_model(log_filename[:-4], model_to_use, False)
     log_dir = _core.repo_log_dir(repo_for_logs)
-    log_dir.mkdir(parents=True, exist_ok=True)
+    _core.ensure_repo_log_dir_ignored(log_dir)
     log_path = log_dir / log_filename
     worktree_path = None
     worktree_branch = None
@@ -7487,7 +7487,7 @@ def spawn_session_opencode(prompt, name=None, cwd=None, repo_path=None, worktree
     if model_to_use:
         _core._set_session_model(log_filename[:-4], model_to_use, False)
     log_dir = _core.repo_log_dir(repo_for_logs)
-    log_dir.mkdir(parents=True, exist_ok=True)
+    _core.ensure_repo_log_dir_ignored(log_dir)
     log_path = log_dir / log_filename
     worktree_path = None
     worktree_branch = None
@@ -7747,7 +7747,7 @@ def spawn_session_hermes(prompt, name=None, cwd=None, repo_path=None, worktree=F
     if model_to_use:
         _core._set_session_model(log_filename[:-4], model_to_use, False)
     log_dir = _core.repo_log_dir(repo_for_logs)
-    log_dir.mkdir(parents=True, exist_ok=True)
+    _core.ensure_repo_log_dir_ignored(log_dir)
     log_path = log_dir / log_filename
 
     # Hermes session UUID
@@ -7827,7 +7827,7 @@ def spawn_session_remote(prompt, name=None, cwd=None, repo_path=None, worktree=F
     if model:
         _core._set_session_model(log_filename[:-4], model, False)
     log_dir = _core.repo_log_dir(repo_for_logs)
-    log_dir.mkdir(parents=True, exist_ok=True)
+    _core.ensure_repo_log_dir_ignored(log_dir)
     log_path = log_dir / log_filename
 
     session_id = str(uuid.uuid4())
@@ -9343,7 +9343,7 @@ def resume_session_headless(session_id, text, cwd=None, idempotency_key=None, ru
     # Keep their output and stdin FIFO separate instead of truncating a turn.
     log_filename = f"resume-{session_id[:8]}-{timestamp}-{uuid.uuid4().hex}.log"
     log_dir = _core.repo_log_dir(ctx["repo_path"])
-    log_dir.mkdir(parents=True, exist_ok=True)
+    _core.ensure_repo_log_dir_ignored(log_dir)
     log_path = log_dir / log_filename
 
     claude_bin = _core._resolve_claude_bin()

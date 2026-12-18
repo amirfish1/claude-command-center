@@ -7358,7 +7358,7 @@ def _codex_spawn_via_app_server(
     name_set_ms = None
 
     log_dir = _core.repo_log_dir(repo_for_logs)
-    log_dir.mkdir(parents=True, exist_ok=True)
+    _core.ensure_repo_log_dir_ignored(log_dir)
     log_path = log_dir / f"spawn-codex-app-{session_name}-{timestamp}.log"
     log_fh = open(log_path, "w")
     try:

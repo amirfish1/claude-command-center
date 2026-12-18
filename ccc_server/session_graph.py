@@ -4802,7 +4802,7 @@ def open_session_in_claude_desktop(session_id):
     try:
         ctx = _core.repo_from_session(session_id)
         log_dir = _core.repo_log_dir(ctx["repo_path"])
-        log_dir.mkdir(parents=True, exist_ok=True)
+        _core.ensure_repo_log_dir_ignored(log_dir)
         log_path = log_dir / f"desktop-{session_id[:8]}.log"
         if sys.platform == "win32":
             os.startfile(url)
@@ -4845,7 +4845,7 @@ def open_session_in_codex_desktop(session_id, cwd=None):
     try:
         ctx = _core.repo_from_session(session_id)
         log_dir = _core.repo_log_dir(ctx["repo_path"])
-        log_dir.mkdir(parents=True, exist_ok=True)
+        _core.ensure_repo_log_dir_ignored(log_dir)
         log_path = log_dir / f"codex-desktop-{session_id[:8]}.log"
         if sys.platform == "win32":
             os.startfile(url)
@@ -5092,7 +5092,7 @@ def launch_terminal_for_session(session_id, cwd=None, terminal_app=None, post_sl
     # Run the osascript in the background (captures stderr to a log for debugging).
     try:
         log_dir = _core.repo_log_dir(ctx["repo_path"])
-        log_dir.mkdir(parents=True, exist_ok=True)
+        _core.ensure_repo_log_dir_ignored(log_dir)
         log_path = log_dir / f"jump-{(session_id or 'x')[:8]}.log"
         lf = open(log_path, "w")
         subprocess.Popen(["osascript", "-e", script], stdout=lf, stderr=lf)

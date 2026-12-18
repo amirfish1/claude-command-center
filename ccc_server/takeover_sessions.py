@@ -940,7 +940,7 @@ def deliver(session_id, text, engine='', *, local=False):
             if name in (engine.upper() + '_MODEL', engine.upper() + '_REASONING_EFFORT', engine.upper() + '_PERMISSION_MODE'):
                 env.pop(name)
         log_dir = _core.repo_log_dir(cwd)
-        log_dir.mkdir(parents=True, exist_ok=True)
+        _core.ensure_repo_log_dir_ignored(log_dir)
         log = log_dir / ('takeover-' + key[:16] + '-' + str(time.time_ns()) + '.log')
         with log.open('wb') as output:
             proc = subprocess.Popen(cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL,

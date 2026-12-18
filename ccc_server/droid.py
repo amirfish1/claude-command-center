@@ -263,7 +263,7 @@ def spawn_session_droid(prompt, name=None, cwd=None, repo_path=None, worktree=Fa
     if model_to_use:
         _core._set_session_model(log_filename[:-4], model_to_use, False)
     log_dir = _core.repo_log_dir(repo_for_logs)
-    log_dir.mkdir(parents=True, exist_ok=True)
+    _core.ensure_repo_log_dir_ignored(log_dir)
     log_path = log_dir / log_filename
     worktree_path = None
     worktree_branch = None
