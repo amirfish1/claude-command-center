@@ -1,0 +1,52 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const fs = require('node:fs');
+const code = fs.readFileSync(require.resolve('../static/client-strip.js'), 'utf8');
+
+function load() {
+  const ctx = { fetch: async () => ({ ok: false }), confirm: () => true };
+  ctx.window = ctx;
+  vm.runInNewContext(code.replace(/\}\)\(window\);\s*$/, '})(this);'), ctx);
+  return ctx.CCCClientStrip;
+}
+
+const data = {
+  conv: {
+    rows: [
+      { session_id: 's1', chat: 'g1@g.us', contact: 'alias', client: 'Tal' },
+      { session_id: 's2', chat: 'g2@g.us', contact: null, client: 'Stranger' },
+      { session_id: 's3', chat: 'unregistered', contact: 'neda', client: 'Neda' },
+    ],
+    contacts: [
+      { id: 'alias', status_contact: 'tal', name: 'Tal alias' },
+      { id: 'tal', status_contact: 'tal', name: 'Tal Hayat', stage: 'trial', next_step: 'Follow up' },
+      { id: 'neda', status_contact: 'neda', name: 'Neda', stage: 'paying' },
+    ],
+  },
+  clients: [
+    { client: 'tal', name: 'Tal', routes: [{ address: 'g1@g.us' }], owner_send_live: true },
+    { client: 'neda-client', contact: 'neda', name: 'Neda', routes: [{ address: 'other' }], owner_send_live: false },
+  ],
+};
+
+test('maps a session to its client by chat and follows the status contact', () => {
+  const r = load()._resolve(data, 's1');
+  assert.equal(r.client.client, 'tal');
+  assert.equal(r.contact.id, 'tal');
+  assert.equal(r.contact.stage, 'trial');
+});
+
+test('falls back to the contact link when the chat is not registered', () => {
+  const r = load()._resolve(data, 's3');
+  assert.equal(r.client.client, 'neda-client');
+  assert.equal(r.contact.stage, 'paying');
+});
+
+test('unknown chats resolve without a client or contact, and unknown sessions to null', () => {
+  const s = load();
+  const r = s._resolve(data, 's2');
+  assert.equal(r.client, null);
+  assert.equal(r.contact, null);
+  assert.equal(s._resolve(data, 'missing'), null);
+});

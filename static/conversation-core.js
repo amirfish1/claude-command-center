@@ -5732,6 +5732,7 @@
     const pane = document.querySelector('.conv-pane[data-pane-id="' + (paneId || (0, sharedState.activePaneId)()) + '"]');
     const strip = pane && pane.querySelector('[data-role="conv-goal-strip"]');
     if (!strip) return;
+    try { window.CCCClientStrip?.render(pane, row); } catch (_) {}
     let objective = row && String(row.goal || '').trim();
     // CCC-762: a full archive rescan can lag several seconds to minutes
     // behind a just-run `/goal clear` (see the "60-95s live" rescan cost

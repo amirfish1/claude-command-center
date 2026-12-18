@@ -1,0 +1,131 @@
+/* Client strip: who this Clients conversation is with, where they stand
+ * (contacts directory stage and next step) and whether Becky sends on her
+ * own (Auto) or waits for approval (Manual). Reads and writes the same
+ * client inbox APIs as the standalone inbox, so both views stay in sync. */
+(function (root) {
+  'use strict';
+  const TTL = 30000;
+  let cache = null, cachedAt = 0, inflight = null;
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g,
+    c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  async function load(force) {
+    if (!force && cache && Date.now() - cachedAt < TTL) return cache;
+    if (inflight) return inflight;
+    inflight = (async () => {
+      const get = url => fetch(url, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null);
+      const [conv, reg] = await Promise.all([
+        get('/api/client-conversations'), get('/proxy/client-inbox-history/api/clients')]);
+      if (conv || reg) { cache = { conv: conv || {}, clients: (reg && reg.clients) || [] }; cachedAt = Date.now(); }
+      return cache;
+    })().finally(() => { inflight = null; });
+    return inflight;
+  }
+
+  // Session -> conversation row -> registered client (by chat) and contact.
+  function resolve(data, sessionId) {
+    const rows = data.conv.rows || [], contacts = data.conv.contacts || [];
+    const row = rows.find(r => r.session_id === sessionId);
+    if (!row) return null;
+    const client = data.clients.find(c => (c.routes || []).some(rt => rt.address && rt.address === row.chat))
+      || (row.contact && data.clients.find(c => c.contact === row.contact)) || null;
+    const contactId = row.contact || (client && client.contact);
+    let contact = contactId ? contacts.find(e => e.id === contactId) : null;
+    if (!contact && client) contact = contacts.find(e => e.client && e.client === client.client) || null;
+    const status = contact && contact.status_contact && contact.status_contact !== contact.id
+      ? contacts.find(e => e.id === contact.status_contact) || contact : contact;
+    return { row, client, contact: status };
+  }
+
+  function stripFor(pane) {
+    let strip = pane.querySelector(':scope > [data-role="conv-client-strip"]');
+    if (!strip) {
+      // Directly above the composer, so the read-aloud bar can't cover it on phones.
+      const goal = pane.querySelector(':scope > .conv-input-bar') || pane.querySelector(':scope > [data-role="conv-goal-strip"]');
+      if (!goal) return null;
+      strip = document.createElement('div');
+      strip.className = 'conv-client-strip';
+      strip.dataset.role = 'conv-client-strip';
+      strip.hidden = true;
+      goal.before(strip);
+      strip.addEventListener('click', onClick);
+    }
+    return strip;
+  }
+
+  function hide(strip) { strip.hidden = true; strip.innerHTML = ''; delete strip.dataset.session; }
+
+  function html(info) {
+    const { row, client, contact } = info;
+    const name = (contact && contact.name) || (client && client.name) || row.client || 'Client';
+    const inboxId = client ? client.client : contact ? 'contact:' + contact.id : 'rows:' + row.client;
+    let stage = contact
+      ? '<span class="ccs-stage is-none" title="In the contacts directory, but no stage is recorded yet">No stage set</span>'
+      : '<span class="ccs-stage is-none" title="Not in the contacts directory, so no stage is recorded">No contact</span>';
+    if (contact && contact.stage) {
+      stage = '<span class="ccs-stage ccs-' + esc(contact.stage) + '">' + esc(contact.stage) + '</span>';
+    }
+    let next = '';
+    if (contact && contact.next_step) {
+      const flag = contact.overdue ? ' <b class="ccs-due">overdue ' + esc(contact.check_date || '') + '</b>'
+        : contact.due ? ' <b class="ccs-due">due</b>' : contact.check_date ? ' · ' + esc(contact.check_date) : '';
+      next = '<span class="ccs-next" title="' + esc(contact.next_step) + '">' + esc(contact.next_step) + flag + '</span>';
+    }
+    let mode = '';
+    if (client && typeof client.owner_send_live === 'boolean' && (client.routes || []).length) {
+      const auto = client.owner_send_live;
+      mode = '<button type="button" class="ccs-mode' + (auto ? ' is-auto' : '') + '" role="switch" aria-checked="' + auto
+        + '" data-client="' + esc(client.client) + '" title="' + (auto
+          ? 'Auto: new replies send after the relevance check. Click to require your approval.'
+          : 'Manual: replies wait for your approval. Click to let new replies send automatically.')
+        + '"><span class="ccs-knob" aria-hidden="true"></span>' + (auto ? 'Auto' : 'Manual') + '</button>';
+    }
+    return '<span class="ccs-name">' + esc(name) + '</span>' + stage + next + mode
+      + '<a class="ccs-open" href="/view/client-inbox?client=' + encodeURIComponent(inboxId)
+      + '" title="Open this client in the inbox (pipeline, stage editing, drafts)">Inbox</a>';
+  }
+
+  async function render(pane, row) {
+    if (!pane) return;
+    const strip = stripFor(pane);
+    if (!strip) return;
+    const sid = row && (row.source === 'eve' || row.engine === 'eve') && (row.session_id || row.id);
+    if (!sid) return hide(strip);
+    strip.dataset.session = sid;
+    const data = await load(false);
+    if (strip.dataset.session !== sid) return;
+    const info = data && resolve(data, sid);
+    if (!info) return hide(strip);
+    strip.innerHTML = html(info);
+    strip.hidden = false;
+  }
+
+  async function onClick(event) {
+    const btn = event.target.closest('.ccs-mode');
+    if (!btn || btn.disabled) return;
+    const strip = btn.closest('[data-role="conv-client-strip"]');
+    const client = btn.dataset.client, toAuto = btn.getAttribute('aria-checked') !== 'true';
+    if (toAuto && !root.confirm('Turn on Auto? New replies to this client will send without your approval once they pass the relevance check.')) return;
+    btn.disabled = true;
+    try {
+      const res = await fetch('/proxy/client-inbox-history/api/client-mode', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ client, mode: toAuto ? 'auto' : 'moderated', actor: 'owner-ui' })
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+    } catch (_) {
+      btn.disabled = false;
+      btn.title = 'Could not change the mode. Try again or use the inbox.';
+      btn.classList.add('is-error');
+      return;
+    }
+    await load(true);
+    const sid = strip && strip.dataset.session;
+    if (strip && sid) {
+      const info = cache && resolve(cache, sid);
+      if (info) strip.innerHTML = html(info);
+    }
+  }
+
+  root.CCCClientStrip = Object.freeze({ render, _resolve: resolve });
+})(window);

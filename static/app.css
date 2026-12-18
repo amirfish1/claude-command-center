@@ -3368,6 +3368,7 @@
      both modes. DOM order kept the historical "context above input"
      layout for back-compat with anything that queried by index. */
   .conv-pane > .conv-goal-strip         { order: 0; }
+  .conv-pane > .conv-client-strip       { order: 3; }
   .conv-pane > .conv-input-context.is-new-session { order: 1; }
   .conv-pane > .conv-model-picker-strip { order: 2; }
   .conv-pane > .conv-input-bar          { order: 3; }
@@ -38158,3 +38159,43 @@ body:not(.ccc-hide-other-machines) .sidebar-machine-chip { display: none; }
 .eve-review button { cursor: pointer; min-height: 42px; }
 .eve-review button:first-child { color: var(--accent); border-color: currentColor; }
 .eve-review textarea { width: 100%; min-width: 0; box-sizing: border-box; resize: vertical; }
+
+/* Client strip above the Clients composer: stage, next step, Auto/Manual. */
+.conv-client-strip {
+  display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 30px;
+  margin: 6px 14px 4px; padding: 5px 8px 5px 12px;
+  border: 1px solid var(--border); border-radius: 12px;
+  background: color-mix(in srgb, var(--bg) 88%, var(--surface));
+  color: var(--text-muted); font-size: 13px; line-height: 1.3;
+}
+.conv-client-strip[hidden] { display: none; }
+/* Grid layouts: share the goal row above the composer (client chats never carry a /goal). */
+.conv-pane > .conv-client-strip { grid-area: goal; min-width: 0; }
+.conv-pane:has(> .conv-client-strip:not([hidden])) > .conv-goal-strip { display: none; }
+.conv-client-strip .ccs-name { flex: 0 1 auto; color: var(--text); font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 30%; }
+.conv-client-strip .ccs-stage { flex: 0 0 auto; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--border); font-size: 12px; text-transform: capitalize; }
+.conv-client-strip .ccs-stage.ccs-paying { color: #3fb950; border-color: currentColor; }
+.conv-client-strip .ccs-stage.ccs-trial { color: var(--accent); border-color: currentColor; }
+.conv-client-strip .ccs-stage.ccs-unpaid, .conv-client-strip .ccs-stage.ccs-churned { color: #f0883e; border-color: currentColor; }
+.conv-client-strip .ccs-stage.is-none { opacity: 0.75; text-transform: none; }
+.conv-client-strip .ccs-next { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conv-client-strip .ccs-due { color: #f0883e; font-weight: 600; }
+.conv-client-strip .ccs-mode {
+  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; margin-left: auto;
+  min-height: 30px; padding: 2px 10px 2px 4px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--border); background: var(--bg); color: var(--text); font: inherit; font-size: 12px;
+}
+.conv-client-strip .ccs-knob { width: 26px; height: 16px; border-radius: 999px; background: var(--border); position: relative; transition: background .15s; }
+.conv-client-strip .ccs-knob::after { content: ''; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--text); transition: left .15s; }
+.conv-client-strip .ccs-mode.is-auto .ccs-knob { background: #3fb950; }
+.conv-client-strip .ccs-mode.is-auto .ccs-knob::after { left: 12px; background: #fff; }
+.conv-client-strip .ccs-mode.is-error { border-color: #f85149; }
+.conv-client-strip .ccs-mode:disabled { opacity: 0.6; cursor: progress; }
+.conv-client-strip .ccs-open { flex: 0 0 auto; color: var(--accent); text-decoration: none; font-size: 12px; padding: 4px 6px; }
+.conv-client-strip .ccs-next + .ccs-open, .conv-client-strip .ccs-stage + .ccs-open { margin-left: auto; }
+@media (max-width: 640px) {
+  .conv-client-strip { margin: 4px 8px 2px; }
+  .conv-client-strip { flex-wrap: wrap; row-gap: 4px; }
+  .conv-client-strip .ccs-name { max-width: 60%; }
+  .conv-client-strip .ccs-next { order: 5; flex-basis: 100%; }
+}

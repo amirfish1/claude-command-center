@@ -1,0 +1,1 @@
+- See each client's stage, next step and Auto or Manual sending mode above the Clients composer, and switch the mode there. Turning Auto on asks for confirmation.
