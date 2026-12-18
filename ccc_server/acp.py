@@ -21,6 +21,7 @@ import time
 import uuid
 
 from ccc_server import core as _core
+from ccc_server import grok_balance as _grok_balance
 
 # ===========================================================================
 # Generic ACP (Agent Client Protocol) engine bridge
@@ -2248,6 +2249,8 @@ def _acp_finalize_turn(harness, sid, response, pending_entry):
                 requeue_text = turn.get("prompt") or ""
                 requeue_front = bool(turn.get("from_queue"))
         if error and not remote_busy:
+            if harness == "grok":
+                message = _grok_failure_detail(sid, message)
             _core._acp_emit_event_unlocked(harness, sid, {
                 "type": "result", "subtype": "error",
                 "error": message or "ACP turn failed",
@@ -2289,6 +2292,21 @@ def _acp_finalize_turn(harness, sid, response, pending_entry):
                 sid,
                 {"type": "result", "subtype": "error"},
             )
+
+
+def _grok_failure_detail(sid, message):
+    """Grok answers a failed turn with a bare "Internal error" over ACP; its
+    log holds the real reason (e.g. an exhausted Build balance, HTTP 402)."""
+    since = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(time.time() - 120))
+    try:
+        detail = _grok_balance.turn_failure_message(sid, after_ts=since)
+    except Exception:
+        return message
+    if not detail or detail in (message or ""):
+        return message
+    if "402" in detail or "balance exhausted" in detail.lower():
+        detail += " (top up Grok Build credit or use another engine)"
+    return detail
 
 
 def _acp_reader(harness, conn):

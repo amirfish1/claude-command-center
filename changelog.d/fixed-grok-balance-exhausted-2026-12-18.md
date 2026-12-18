@@ -1,0 +1,1 @@
+- Grok sessions no longer die with a bare "Turn error" when the Grok Build credit runs out. The failed turn now shows Grok's actual reason (HTTP 402, balance exhausted), and new Grok sessions are refused with a clear message so the work goes to another engine instead of being lost.

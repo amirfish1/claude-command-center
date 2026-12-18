@@ -283,6 +283,9 @@ def isolated_attribution_state(tmp_path, monkeypatch):
         monkeypatch.setattr(server, "CODEX_APP_SERVER_STATE_FILE", tmp_path / "codex-runtime" / "codex-app-server-state.json")
     monkeypatch.setenv("CCC_ATTRIBUTION_EMIT", "0")
     monkeypatch.setenv("WT_UDS_RECONCILE_S", "0")
+    # Never read this machine's real Grok log: an exhausted balance there
+    # would make every Grok spawn test refuse (grok_balance).
+    monkeypatch.setenv("CCC_GROK_UNIFIED_LOG", str(tmp_path / "grok-unified.jsonl"))
 
 
 @pytest.fixture(autouse=True)

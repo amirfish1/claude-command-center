@@ -42,6 +42,7 @@ from ccc_server import antigravity_accounts as _antigravity_accounts
 from ccc_server import antigravity_ls
 from ccc_server import antigravity_stream as _antigravity_stream
 from ccc_server import core as _core
+from ccc_server import grok_balance as _grok_balance
 from ccc_server.log_parse import _conv_meta_lineage
 from ccc_server import session_driver as _driver
 from ccc_server import spawn_phases as _spawn_phases
@@ -7648,6 +7649,13 @@ def spawn_session_grok(
     Same shape as spawn_session_kimi: no per-session process. The session
     lives in CCC's shared ``grok agent stdio`` subprocess (worker-owned).
     """
+    # An exhausted Grok Build balance fails every turn at once with a bare
+    # "Internal error"; refuse here so the caller picks another engine
+    # instead of losing the task in a session that can never answer.
+    outage = _grok_balance.balance_outage()
+    if outage:
+        return {"ok": False, "error": _grok_balance.describe(outage),
+                "code": "grok_balance_exhausted", "via": "grok-acp"}
     routed = _core._control_plane_engine_call(
         "grok", "spawn", {
             "prompt": prompt,

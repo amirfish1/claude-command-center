@@ -489,3 +489,38 @@ def test_grok_unattended_bash(monkeypatch, permission_timeout_probe, model, mode
         assert len(responses) == 1 and "13" in state["pending_permissions"]
     else:
         assert not responses and "12" in state["pending_permissions"]
+
+
+def test_spawn_session_grok_refuses_on_exhausted_balance(monkeypatch, tmp_path):
+    log = tmp_path / "unified.jsonl"
+    log.write_text(
+        '{"ts":"2026-12-18T18:26:56.875Z","sid":"s1","msg":"shell.turn.inference_start","ctx":{}}\n'
+        '{"ts":"2026-12-18T18:26:57.109Z","sid":"s1","msg":"turn.terminal_failure",'
+        '"ctx":{"status_code":402,"message":"API error (status 402 Payment Required): '
+        'Grok Build usage balance exhausted"}}\n'
+    )
+    monkeypatch.setenv("CCC_GROK_UNIFIED_LOG", str(log))
+    calls = []
+    monkeypatch.setattr(server, "_control_plane_engine_call", lambda *a, **k: calls.append(a))
+    monkeypatch.setattr(server, "_acp_session_new", lambda *a, **k: calls.append(a))
+    result = server.spawn_session_grok("Reply PONG", cwd=str(tmp_path))
+    assert result["ok"] is False
+    assert result["code"] == "grok_balance_exhausted"
+    assert "402" in result["error"] and "another engine" in result["error"]
+    assert calls == []
+
+
+def test_grok_turn_error_shows_logged_reason(monkeypatch, tmp_path):
+    import time as _time
+    from ccc_server import acp as _acp
+    now = _time.strftime("%Y-%m-%dT%H:%M:%S.000Z", _time.gmtime())
+    log = tmp_path / "unified.jsonl"
+    log.write_text(
+        '{"ts":"' + now + '","sid":"s1","msg":"turn.terminal_failure",'
+        '"ctx":{"status_code":402,"message":"API error (status 402 Payment Required): '
+        'Grok Build usage balance exhausted"}}\n'
+    )
+    monkeypatch.setenv("CCC_GROK_UNIFIED_LOG", str(log))
+    detail = _acp._grok_failure_detail("s1", "Internal error")
+    assert "balance exhausted" in detail and "another engine" in detail
+    assert _acp._grok_failure_detail("other", "Internal error") == "Internal error"
