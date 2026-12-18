@@ -344,15 +344,16 @@ def strip_header(text):
     return text
 
 
-def _label(value):
-    return ' '.join(re.sub(r'[\[\]()\u00b7]', ' ', str(value or '')).split())[:60]
+def _label(value, limit=60):
+    return ' '.join(re.sub(r'[\[\]()\u00b7]', ' ', str(value or '')).split())[:limit]
 
 
 def header(attr):
     """One short line for the model; the full record stays in the journal."""
     a = attr['author']
     line = f"{COMPACT}{_label(a.get('name_at_send') or a.get('id')) or 'unnamed'} ({a['kind']}) · msg {attr['message_id']}"
-    reply = _label((attr.get('reply_to') or {}).get('addr'))
+    # A cut-off address is unreplyable; macOS socket paths exceed 60 chars.
+    reply = _label((attr.get('reply_to') or {}).get('addr'), limit=200)
     return line + (f' · reply: ccc send {reply}' if reply else '') + ']'
 
 

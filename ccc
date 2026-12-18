@@ -90,6 +90,7 @@ import urllib.parse
 import urllib.request
 import uuid
 from datetime import datetime, timezone
+from pathlib import Path
 
 PORT_FILE = os.path.expanduser("~/.claude/command-center/port.txt")
 
@@ -579,6 +580,14 @@ def _resolve_target(base, target):
     target = (target or "").strip()
     if _FULL_SESSION_ID_RE.match(target) or target.startswith("rr_"):
         return target, None
+    if target.startswith("uds:"):
+        # Reply hints carry the peer's messaging socket (sender_envelope
+        # reply_to); the server only routes session ids (OPS-1930).
+        sock = target[4:]
+        rows = [r for r in _live_claude_registry() if r.get("messagingSocketPath") == sock]
+        if rows:
+            return rows[0]["sessionId"], None
+        return None, f"ccc: no live session owns socket {sock} (peer ended?)"
     try:
         payload = _get_json(base, "/api/sessions/census?since=604800")
         sessions = list(payload.get("sessions") or [])
@@ -621,7 +630,33 @@ def _resolve_target(base, target):
         )
     if len(prefix) > 1:
         return None, f"ccc: id prefix {target!r} is ambiguous ({len(prefix)} sessions)"
+    # Reply hints name the sender by its Claude registry name, which CCC's
+    # census may have replaced with its own title (OPS-1930).
+    live = [r for r in _live_claude_registry() if (r.get("name") or "").lower() == needle]
+    if len(live) == 1:
+        return live[0]["sessionId"], None
     return target, None
+
+
+def _live_claude_registry():
+    """Rows of ~/.claude/sessions/*.json whose process is still the same one."""
+    import sender_envelope
+    from ccc_server.paths import _is_pid_alive
+    root = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "sessions"
+    rows = []
+    for path in root.glob("*.json"):
+        try:
+            row = json.loads(path.read_text())
+            pid = int(row.get("pid") or 0)
+        except (OSError, ValueError, TypeError, AttributeError):
+            continue
+        if not row.get("sessionId") or not pid or not _is_pid_alive(pid):
+            continue
+        token = str(row.get("procStart") or "").strip()
+        if token and not sender_envelope.process_start_matches(pid, token):
+            continue
+        rows.append(row)
+    return rows
 
 
 def _sent_by_agent_session(attr, sender_sid, target_sid):
