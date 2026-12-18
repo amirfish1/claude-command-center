@@ -546,7 +546,7 @@ test('conditional background polls release a header stall with or without the re
       }
       now = target;
     };
-    return {run, wait, advance, signals};
+    return {run, wait, advance, signals, delayTimersUntil: time => { now = time; }};
   };
   const url = '/api/conversations/list?window=1d&stale_ok=1';
   const init = {headers: {'If-None-Match': '"sidebar"'}};
@@ -566,6 +566,28 @@ test('conditional background polls release a header stall with or without the re
     await rejected;
     stalled.run.window.__fetchImpl = () => Promise.resolve(new Response(null, {status:304}));
     assert.equal((await stalled.run.window.__cccListFetch(url, init, null, true)).status, 304);
+
+    // Fetch continuations can run before overdue timers after a browser stall.
+    for (const hedge of direct ? [false, true] : [false]) {
+      const late = setup(direct);
+      let signal, deliver;
+      const delayed = (_, options) => {
+        signal = options.signal;
+        return new Promise(resolve => { deliver = resolve; });
+      };
+      if (!hedge) late.run.window.__fetchImpl = delayed;
+      const poll = late.run.window.__cccListFetch(url, init, delayed, true);
+      if (hedge) await late.advance(1500);
+      late.delayTimersUntil(4330);
+      deliver(new Response('slow body'));
+      await assert.rejects(poll, error => {
+        assert.equal(error.name, 'ArchivePollTimeout');
+        assert.equal(error._cccDirectLeg.ms, 4330);
+        return true;
+      });
+      assert.equal(signal.aborted, true);
+      assert.ok(late.signals.every(other => other.aborted));
+    }
 
     // Timely headers let the dashboard finish buffering the body.
     const downloading = setup(direct);

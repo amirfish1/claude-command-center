@@ -290,26 +290,47 @@
   function pollTimeoutError() {
     return new DOMException('Sidebar refresh returned no headers', 'ArchivePollTimeout');
   }
+  // Fetch can resume before overdue timers. Check the same deadline on
+  // the first usable headers, before committing to buffer a slow body.
+  function pollHeaderDeadline(start, expire) {
+    let pending = true;
+    const timer = setTimeout(() => {
+      if (pending) expire(pollTimeoutError());
+    }, POLL_HEADERS_TIMEOUT_MS);
+    const cancel = () => {
+      pending = false;
+      clearTimeout(timer);
+    };
+    const onHeaders = response => {
+      if (!pending || !(response?.ok || response?.status === 304)) return;
+      cancel();
+      if (performance.now() - start >= POLL_HEADERS_TIMEOUT_MS) {
+        const error = pollTimeoutError();
+        expire(error);
+        throw error;
+      }
+    };
+    return {cancel, onHeaders};
+  }
   async function fetchDashboardPoll(dashboard, init, finishLeg) {
     const outer = init?.signal;
     if (outer?.aborted) throw outer.reason;
     const controller = new AbortController();
     const relay = () => controller.abort(outer.reason);
     outer?.addEventListener('abort', relay, {once: true});
-    const timer = setTimeout(() => {
-      controller.abort(finishLeg(pollTimeoutError(), 'poll-timeout', 'none'));
-    }, POLL_HEADERS_TIMEOUT_MS);
+    const deadline = pollHeaderDeadline(performance.now(), error => {
+      controller.abort(finishLeg(error, 'poll-timeout', 'none'));
+    });
     try {
-      const response = await dashboard({...init, signal: controller.signal, cccOnHeaders: response => {
-        if (response && (response.ok || response.status === 304)) clearTimeout(timer);
-      }});
+      const response = await dashboard({...init, signal: controller.signal, cccOnHeaders: deadline.onHeaders});
+      deadline.onHeaders(response);
       return finishLeg(response, 'dashboard-only', 'dashboard');
     } catch (error) {
       // Fetch can reject with a generic abort error, so surface our own reason.
       if (controller.signal.reason?.name === 'ArchivePollTimeout') throw controller.signal.reason;
       throw error;
     } finally {
-      clearTimeout(timer);
+      deadline.cancel();
       outer?.removeEventListener('abort', relay);
     }
   }
@@ -397,14 +418,11 @@
       if (outer.aborted) attempt.abort(outer.reason);
       else outer.addEventListener('abort', relay, {once: true});
     }
-    let hedge = null, hedgeController = null, headerTimer, directFailure;
+    let hedge = null, hedgeController = null, headerDeadline, directFailure;
     let earlyRefreshHedge = false;
     const refreshQuery = cachedRefresh ? new URLSearchParams(url.split('?')[1]) : null;
     const canHedgeRefreshEarly = !!refreshQuery?.get('since')
       && ['8h', '1d', '7d'].includes(refreshQuery.get('window'));
-    const noteHeaders = response => {
-      if (response && (response.ok || response.status === 304)) clearTimeout(headerTimer);
-    };
     const startHedge = () => {
       if (hedge) return;
       leg.hedge_ms = Math.round(performance.now() - t0);
@@ -412,11 +430,11 @@
       const relayHedge = () => hedgeController.abort(outer.reason);
       if (outer) outer.addEventListener('abort', relayHedge, {once: true});
       const hedgeInit = Object.assign({}, init || {}, {signal: hedgeController.signal});
-      if (conditionalPoll) hedgeInit.cccOnHeaders = noteHeaders;
+      if (conditionalPoll) hedgeInit.cccOnHeaders = headerDeadline.onHeaders;
       hedge = (async () => {
         try {
           const response = await dashboard(hedgeInit);
-          if (conditionalPoll) noteHeaders(response);
+          headerDeadline?.onHeaders(response);
           // Compare complete reads: buffer an ordinary dashboard body too.
           if (response && response.ok && response.status !== 304 && response.body
               && typeof response.arrayBuffer === 'function') {
@@ -446,7 +464,7 @@
     const settle = () => {
       settled = true;
       clearTimeout(timer);
-      if (conditionalPoll) clearTimeout(headerTimer);
+      headerDeadline?.cancel();
     };
     const watch = () => {
       clearTimeout(timer);
@@ -498,7 +516,7 @@
         watch();
         const response = await nativeFetch(base + simple.url, options);
         if (response.ok || response.status === 304) {
-          if (conditionalPoll) noteHeaders(response);
+          headerDeadline?.onHeaders(response);
           const headersAt = performance.now();
           leg.headers_ms = Math.round(headersAt - t0);
           if (response.status === 304 || !response.body) {
@@ -527,13 +545,12 @@
       // routes both fail to produce headers, and let the caller retry.
       // A usable response has its ordinary body/progress budget.
       if (conditionalPoll) {
-        headerTimer = setTimeout(() => {
+        headerDeadline = pollHeaderDeadline(t0, error => {
           settle();
-          const error = pollTimeoutError();
           attempt.abort(error);
           hedgeController?.abort(error);
           reject(finishLeg(error, 'poll-timeout', 'none'));
-        }, POLL_HEADERS_TIMEOUT_MS);
+        });
       }
       hedgeWon = response => {
         // A short race can recover one slow response on a healthy reader.
