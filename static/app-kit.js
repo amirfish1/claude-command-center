@@ -265,7 +265,7 @@
   // someone calls "it hangs". Reported from one second up, at most 20 a load.
   (function () {
     if (thumb || drawer) return;
-    var TICK = 250, last = performance.now(), sawHidden = document.hidden, sent = 0;
+    var TICK = 250, last = performance.now(), lastWall = Date.now(), sawHidden = document.hidden, sent = 0;
     document.addEventListener('visibilitychange', function () { sawHidden = true; });
     // A late timer alone cannot tell a script that held the thread from a
     // browser that never ran the page (sleep, a starved machine). Where the
@@ -314,13 +314,15 @@
     }
     setInterval(function () {
       var now = performance.now(), from = last, blocked = now - last - TICK;
+      // Some clocks stop while the machine sleeps; the wall clock does not.
+      var wall = Date.now() - lastWall;
       var skip = sawHidden || document.hidden || parked();
-      last = now; sawHidden = document.hidden;
+      last = now; lastWall += wall; sawHidden = document.hidden;
       // Over a minute is a sleeping laptop, not a blocked thread.
-      if (skip || blocked < 1000 || blocked > 60000 || sent >= 20) return;
+      if (skip || blocked < 1000 || blocked > 60000 || wall > 60000 || sent >= 20) return;
       sent++;
       var detail = { app: APP, at_s: Math.round(now / 1000), framed: window.parent !== window,
-        focused: !!(document.hasFocus && document.hasFocus()) };
+        focused: !!(document.hasFocus && document.hasFocus()), wall_ms: Math.round(wall - TICK) };
       // The entry for the task that just ended is delivered a moment later.
       setTimeout(function () { report(from, now, blocked, detail); }, 200);
     }, TICK);

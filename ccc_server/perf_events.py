@@ -645,9 +645,36 @@ def _worst_rows(rows, limit=5):
             "boot_id": r.get("boot_id") or "",
             # app_ready samples name the app page they measured.
             "app": _row_app(r),
+            "cause": _freeze_cause(r),
         }
         for r in ordered
     ]
+
+
+def _freeze_cause(row):
+    """One phrase saying what held an app page during a freeze (CCC-926).
+
+    Uses the attribution static/app-kit.js sends (CCC-923). A tab opened
+    before that kit shipped sends none and only a reload fixes that, so the
+    alert says so instead of looking like an unexplained hang.
+    """
+    if row.get("kind") != "app_freeze":
+        return ""
+    detail = row.get("detail") if isinstance(row.get("detail"), dict) else {}
+    if "observer" not in detail:
+        return "tab opened before freeze attribution shipped; reload it"
+    ms = row.get("ms") or 0
+    wall = detail.get("wall_ms")
+    if isinstance(wall, (int, float)) and wall - ms > 5000:
+        return "machine suspended (wall clock %ds, page clock %ds)" % (wall // 1000, ms // 1000)
+    busy = detail.get("busy_ms")
+    if busy is None:
+        return "browser lists no long tasks"
+    where = " in the agent pane" if detail.get("in_pane") else ""
+    if busy >= ms / 2:
+        script = detail.get("script") or "unknown script"
+        return "script held the thread %dms%s (%s)" % (busy, where, script)
+    return "browser did not run the page (busy %dms of %dms)" % (busy, ms)
 
 
 def _row_app(row):
@@ -1081,6 +1108,7 @@ def _build_note(pattern, state):
                 "warm" if row.get("warm") else "cold",
                 row.get("conv_id") or row.get("app") or "-",
             )
+            + ("  " + row["cause"] if row.get("cause") else "")
         )
     last_ref = state.get("last_ref")
     last_status = str(state.get("last_status") or "").lower()

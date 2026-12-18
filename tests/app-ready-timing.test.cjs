@@ -190,7 +190,7 @@ function freezeHarness(supported) {
   const from = source.indexOf('  // Freezes:'), to = source.indexOf('  if (window.cccAppContentReady)', from);
   assert.ok(from > 0 && to > from);
   const beacons = [], observers = {};
-  let now = 1000, tick;
+  let now = 1000, wallNow = 5000, tick;
   class PerformanceObserver {
     constructor(callback) { this.callback = callback; this.pending = []; }
     observe({ type }) { observers[type] = this; }
@@ -199,7 +199,7 @@ function freezeHarness(supported) {
   PerformanceObserver.supportedEntryTypes = supported;
   const ctx = {
     APP: 'example', thumb: false, drawer: false, parked: () => false, Math, String,
-    performance: { now: () => now },
+    performance: { now: () => now }, Date: { now: () => wallNow },
     document: { hidden: false, hasFocus: () => true, addEventListener() {} },
     navigator: { webdriver: false },
     setInterval: fn => { tick = fn; }, setTimeout: fn => fn(),
@@ -210,7 +210,8 @@ function freezeHarness(supported) {
   ctx.parent = ctx;
   vm.createContext(ctx);
   vm.runInContext(source.slice(from, to), ctx);
-  return { beacons, observers, lateTick(ms) { now += 250 + ms; tick(); } };
+  // slept = wall-clock time that passed while the page clock stood still.
+  return { beacons, observers, lateTick(ms, slept = 0) { now += 250 + ms; wallNow += 250 + ms + slept; tick(); } };
 }
 
 test('a freeze report says how much of the gap the thread was busy', () => {
@@ -234,4 +235,15 @@ test('an idle gap reads as zero busy time, and an unsupported browser as unknown
   none.lateTick(3000);
   assert.equal(none.beacons[0].detail.busy_ms, null);
   assert.equal(none.beacons[0].detail.observer, 'none');
+});
+
+test('a freeze report carries the wall-clock gap; a long sleep is not a freeze', () => {
+  const h = freezeHarness(['longtask']);
+  h.lateTick(3000);
+  assert.equal(h.beacons[0].detail.wall_ms, 3000);
+  // The page clock moved 3 s but the wall clock 2 minutes: the machine slept.
+  h.lateTick(3000, 120000);
+  assert.equal(h.beacons.length, 1);
+  h.lateTick(2000);
+  assert.equal(h.beacons[1].detail.wall_ms, 2000, 'the clock re-bases after a sleep');
 });
