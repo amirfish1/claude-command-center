@@ -338,7 +338,17 @@ test('Other has one-click client navigation above its filters', () => {
   assert.equal(row({_sidebarTab: 'workers'}), '');
   assert.equal(row({_sidebarLanes: {hasClients: false}}), '');
   assert.equal(row({_ipSearchActive: true}), '');
-  assert.match(app, /_tabBarHtml \+ _clientRow \+ _ticketFilterHtml/);
+  // Check the assembled sidebar so wrapping the row cannot hide or reorder it.
+  const assemble = slice('    const _clientTools =', '    const _objectsSplitActive =');
+  const sidebar = (clientDestination, search = false) => vm.runInNewContext(assemble + '\n_convListHtml', {
+    clientDestination, _clientRow: row({clientDestination, _ipSearchActive: search}),
+    _tabBarHtml: 'tabs', _ticketFilterHtml: 'filters', _engineChip: '', _windowChip: '',
+    _machineChip: '', _ipSearchActive: search, _searchPrompt: 'search', _tabBody: 'body',
+    _toolSearch: false, _showMoreRowsHtml: '',
+  });
+  assert.equal(sidebar(false), 'tabs' + row() + 'filtersbody');
+  assert.match(sidebar(true), /^tabs<div class="client-panel-tools"><button[^>]*data-archive-engine="eve">.*Other<\/button><button[^>]*data-client-panel>Pipeline &amp; outbox<\/button><\/div>filtersbody$/);
+  assert.equal(sidebar(true, true), 'tabsfilterssearch');
 });
 
 test('client rows keep client names and useful previews while preserving the destination', () => {
