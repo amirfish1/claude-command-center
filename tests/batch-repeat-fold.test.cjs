@@ -37,3 +37,26 @@ test('other parents, other prompts, renamed rows and named repos stay apart', ()
   assert.notEqual(key(row('/tmp/ux-watcher/r02', { name_overridden: true, display_name: 'Mine' })), first);
   assert.notEqual(key(row('/tmp/apps/alpha')), key(row('/tmp/apps/beta')));
 });
+
+// CCC-928: mktemp scratch folders (agy-check-XXXXXX) per run fold together.
+const replay = 'You are the model in a read-only replay. Follow SYSTEM. Use no CLI tools, files or browser. '
+  + 'The read tools have already run; their results are below. Output ONLY the reply the owner sees.\n\nSYSTEM:\nYou';
+const tmpRow = (folder, extra = {}) => Object.assign(
+  { engine: 'antigravity', model: 'Gemini 4 Hydrogen (Low)', folder_path: folder, first_message: replay }, extra);
+
+test('random mktemp suffixes under a temp directory share a key', () => {
+  const key = keyFn();
+  const first = key(tmpRow('/dev/shm/hermes-tmp/agy-check-vOzywv'));
+  assert(first);
+  assert.equal(key(tmpRow('/dev/shm/hermes-tmp/agy-check-MC9YSg')), first);
+  assert.equal(key(tmpRow('/dev/shm/hermes-tmp/agy-check-kchx1T')), first);
+  assert.equal(key(tmpRow('/tmp/becky-4182-pg.nTwvPk')), key(tmpRow('/tmp/becky-4182-pg.yGo1I8')));
+});
+
+test('random-looking suffixes outside temp and word suffixes stay apart', () => {
+  const key = keyFn();
+  assert.notEqual(key(tmpRow('/home/u/Apps/agy-check-vOzywv')), key(tmpRow('/home/u/Apps/agy-check-MC9YSg')));
+  assert.notEqual(key(tmpRow('/tmp/apps/my-project')), key(tmpRow('/tmp/apps/my-website')));
+  assert.notEqual(key(tmpRow('/dev/shm/hermes-tmp/agy-check-vOzywv')),
+    key(tmpRow('/dev/shm/hermes-tmp/other-run-vOzywv')));
+});

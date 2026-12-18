@@ -1,0 +1,1 @@
+- Sidebar now folds repeated runs that each got their own random temporary folder (for example `agy-check-vOzywv`, `agy-check-MC9YSg`) into one group instead of listing every run separately.

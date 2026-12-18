@@ -25408,10 +25408,20 @@
     const _repeatGroupRawTitle = (c) => (c ? rowRawTitle(c).rawTitle : '');
     // A batch run can give every copy its own numbered scratch folder
     // (ux-watcher/r01 ... r10). Those folders are one place for grouping.
+    // Scripts that make a fresh scratch folder per run with mktemp
+    // (/dev/shm/hermes-tmp/agy-check-vOzywv, agy-check-MC9YSg, ...) are the
+    // same case with a random suffix (CCC-928). Only folders inside a temp
+    // directory qualify, so a named repo such as ~/Apps/my-project never
+    // loses its own place.
+    const _REPEAT_TMP_PARENT = /(?:^|\/)(?:tmp|temp|[\w.-]*-tmp|shm|var\/folders\/[^/]+\/[^/]+\/T)\//i;
     const _repeatBatchFolder = (c) => {
       const path = String((c && c.folder_path) || '').trim();
       const m = path.match(/^(.+\/[a-z]{0,8}[-_]?)\d+\/?$/i);
-      return m ? m[1].toLowerCase() + '#' : '';
+      if (m) return m[1].toLowerCase() + '#';
+      // A random suffix carries a digit or capital; a word suffix
+      // (/tmp/apps/my-project vs my-website) names a different place.
+      const t = path.match(/^(.+\/[\w.-]*?[-_.])([A-Za-z0-9]{6,12})\/?$/);
+      return t && /[A-Z0-9]/.test(t[2]) && _REPEAT_TMP_PARENT.test(t[1]) ? t[1].toLowerCase() + '*' : '';
     };
     // Batch tasks can have a different generated title for every input.
     // Their shared opening paragraph describes the task; later paragraphs
