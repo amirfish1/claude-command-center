@@ -302,6 +302,11 @@ test('embedded entry binds real controls before readiness and keeps drafts live'
       await frame.$eval('#convSendBtn',button=>button.click());
       await completed;
       await frame.waitForFunction(()=>document.getElementById('convInput').value===''&&!document.getElementById('convSendBtn').disabled);
+      // Close and reply re-enable Send before the details fetch replaces
+      // the pane. Finish that render before the next action or tool fixture.
+      if (action !== 'spawn') {
+        await frame.waitForFunction(()=>document.getElementById('conversationsView').textContent.includes('Canonical issue body'));
+      }
       assert.equal(issueActions.find(item=>item.url===endpoint).body.repo_path,'/tmp/fixture-repo');
     }
     assert.equal(issueActions.find(item=>item.url.endsWith('/close')).body.reason,'not planned');
