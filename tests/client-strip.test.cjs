@@ -60,7 +60,7 @@ test('waiting replies are isolated to the registered client, chat and channel', 
   assert.equal(_waiting({ ...info, row: { chat: 'unregistered' } }, [pending]).length, 0);
 });
 
-test('shows only the oldest waiting draft with a send button', () => {
+test('shows every waiting draft, oldest first, each with its own send button', () => {
   const { _draftMarkup } = load();
   const info = { client: { client: 'demo' } };
   const html = _draftMarkup(info, [
@@ -70,8 +70,11 @@ test('shows only the oldest waiting draft with a send button', () => {
   ]);
   assert.match(html, /data-id="73" data-rev="2" data-act="approve">Send</);
   assert.match(html, /First/);
-  assert.doesNotMatch(html, /Second|Third/);
-  assert.match(html, /2 more unsent drafts waiting behind this one/);
+  assert.match(html, /Second/);
+  assert.match(html, /Third/);
+  assert.match(html, /3 drafts waiting/);
+  assert.equal(html.match(/data-act="approve">Send</g).length, 3);
+  assert.ok(html.indexOf('First') < html.indexOf('Second') && html.indexOf('Second') < html.indexOf('Third'));
   assert.match(html, /Includes a screenshot/);
 });
 
@@ -79,7 +82,7 @@ test('an unchecked draft asks for a check before sending', () => {
   const html = load()._draftMarkup({ client: { client: 'demo' } },
     [{ id: 5, revision: 1, review: 'stale', text: 'Hi' }]);
   assert.match(html, /data-act="check">Check, then send</);
-  assert.doesNotMatch(html, /more unsent/);
+  
 });
 
 test('combined drafts show their sources and failed merges explain the separate cards', () => {
@@ -88,7 +91,7 @@ test('combined drafts show their sources and failed merges explain the separate 
   const ready = { id: 9, revision: 4, text: 'News', merged: 1, has_media: 1,
     review: 'current', ticket: 'DEMO-1, DEMO-2' };
   const html = _draftMarkup(info, [ready]);
-  assert.match(html, /Combined draft waiting/);
+  assert.match(html, /Combined draft/);
   assert.match(html, /DEMO-1, DEMO-2/);
   assert.match(html, /Includes attachments/);
   assert.equal(html.match(/>Send</g).length, 1);

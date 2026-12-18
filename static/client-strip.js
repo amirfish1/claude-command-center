@@ -73,38 +73,40 @@
       imgs.map(m => '<a href="' + u(m) + '" target="_blank" rel="noopener"><img alt="' + esc(m.name) + '" loading="lazy" style="height:80px;border:1px solid #ccc;border-radius:4px" src="' + u(m) + '"></a>').join('') + '</div>';
   }
 
-  function draftMarkup(info, items) {
-    const d = items.slice().sort((a, b) => a.id - b.id)[0];
+  function draftOne(d, n, total) {
     const busy = ['queued', 'checking'].includes(d.review), ready = d.review === 'current';
     const act = ready ? 'approve' : 'check';
     const label = d.merge_target ? 'Combining…' : busy ? 'Checking…' : ready ? 'Send' : 'Check, then send';
-    const more = items.length - 1;
-    const heading = d.merge_target ? 'Combining drafts' : d.merged ? 'Combined draft waiting' : 'Draft waiting';
-    return '<summary><b>' + heading + '</b>' + (more && !d.merge_target ? ' (1 of ' + items.length + ')' : '') + ' · ' +
-      esc(d.text.trim().slice(0, 100)) + '</summary>' +
-      '<div class="ccs-copy">' +
+    const heading = d.merge_target ? 'Combining drafts' : d.merged ? 'Combined draft' : 'Draft';
+    return '<div class="ccs-draft" style="margin:10px 0;padding-top:8px;border-top:1px solid #444"><p class="ccs-meta"><b>' +
+      heading + '</b> (' + n + ' of ' + total + ')</p>' +
       (d.goal ? '<p class="ccs-meta">' + esc(d.goal) + ' · Goal ' + esc(d.goal_score ?? '—') + ' · Concern ' + esc(d.concern_score ?? '—') + '</p>' : '') +
       (d.auto_send ? '<p class="ccs-meta ccs-auto">Auto-send is on. A successful check can send immediately.</p>' : '') +
       (d.review === 'failed' && d.note ? '<p class="ccs-meta" role="status">' + esc(d.note) + '</p>' : '') +
       (d.merged && d.ticket ? '<p class="ccs-meta">' + esc(d.ticket) + '</p>' : '') +
       mediaMarkup(d) +
-      '<textarea class="ccs-body" aria-label="Draft text" rows="12" style="width:100%;min-height:14em;resize:vertical">' + esc(d.text) + '</textarea>' +
+      '<textarea class="ccs-body" aria-label="Draft text" rows="6" style="width:100%;resize:vertical">' + esc(d.text) + '</textarea>' +
       '<div class="ccs-bar"><button type="button" class="ccs-send" data-id="' + esc(d.id) + '" data-rev="' + esc(d.revision) +
       '" data-act="' + act + '"' + (busy ? ' disabled' : '') + '>' + label + '</button>' +
       '<button type="button" class="ccs-send ccs-save" data-id="' + esc(d.id) + '" data-rev="' + esc(d.revision) + '" data-act="edit">Save edit</button>' +
       '<span class="ccs-status" role="status"></span>' +
-      (more && !d.merge_target ? '<span class="ccs-meta">' + (more === 1 ? '1 more unsent draft' : more + ' more unsent drafts') + ' waiting behind this one</span>' : '') +
       '<button type="button" class="ccs-send ccs-reject" data-id="' + esc(d.id) + '" data-rev="' + esc(d.revision) + '" data-act="reject">Reject</button></div></div>';
   }
 
+  // Every waiting draft, oldest first, each with its own text, images and buttons.
+  function draftMarkup(info, items) {
+    const list = items.slice().sort((a, b) => a.id - b.id);
+    return '<summary><b>' + (list.length === 1 ? '1 draft waiting' : list.length + ' drafts waiting') + '</b></summary>' +
+      '<div class="ccs-copy">' + list.map((d, i) => draftOne(d, i + 1, list.length)).join('') + '</div>';
+  }
+
   function fitDraft(panel) {
-    const ta = panel.querySelector('textarea.ccs-body');
-    if (ta) { ta.style.height = 'auto'; ta.style.height = (ta.scrollHeight + 4) + 'px'; }
+    panel.querySelectorAll('textarea.ccs-body').forEach(ta => { ta.style.height = 'auto'; ta.style.height = (ta.scrollHeight + 4) + 'px'; });
   }
 
   async function sendDraft(btn) {
     const status = btn.parentElement.querySelector('.ccs-status');
-    const panel = btn.closest('.ccs-drafts');
+    const panel = btn.closest('.ccs-draft');
     const text = panel ? panel.querySelector('.ccs-body').value : '';
     if (btn.dataset.act === 'reject' && !root.confirm('Reject this draft?')) return;
     if (btn.dataset.act === 'check' && panel?.querySelector('.ccs-auto') &&
