@@ -418,8 +418,8 @@ def broad_scan_reason(root):
         "VM that reads tens of GB and stalls every other agent's disk access for "
         "minutes (OPS-1955). Narrow it: search the one repo you need "
         "(`git -C <repo> grep -n PATTERN`, or rg/grep on that repo's path), use "
-        "the map in ~/shared/INDEX.md to find the right repo first, or add "
-        "`--max-depth`/`-maxdepth 2` to find/du. If a whole-tree scan is truly "
+        "the map in ~/shared/INDEX.md to find the right repo first, or cap the walk "
+        "(`find -maxdepth 4`, `rg --max-depth 2`; du always walks everything). If a whole-tree scan is truly "
         f"required, append `{_BROAD_OK}` to the command and give it a timeout."
     )
 
