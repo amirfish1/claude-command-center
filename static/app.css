@@ -38199,3 +38199,14 @@ body:not(.ccc-hide-other-machines) .sidebar-machine-chip { display: none; }
   .conv-client-strip .ccs-name { max-width: 60%; }
   .conv-client-strip .ccs-next { order: 5; flex-basis: 100%; }
 }
+
+.conv-client-strip:has(.ccs-drafts) { flex-wrap: wrap; row-gap: 3px; }
+.conv-client-strip .ccs-drafts { order: 6; flex: 0 0 100%; min-width: 0; max-width: 100%; }
+.ccs-drafts summary {
+  cursor: pointer; padding: 8px 0; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; border-top: 1px solid var(--border);
+}
+.ccs-drafts b, .ccs-drafts a { color: var(--accent); }
+.ccs-drafts .ccs-copy { max-height: 30dvh; overflow-y: auto; overscroll-behavior: contain; }
+.ccs-drafts p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 10px; color: var(--text); line-height: 1.45; }
+.ccs-drafts a { display: inline-block; padding: 10px 0; }

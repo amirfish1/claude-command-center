@@ -53,7 +53,74 @@
     return strip;
   }
 
-  function hide(strip) { strip.hidden = true; strip.innerHTML = ''; delete strip.dataset.session; }
+  // Contact-only matches may point at a different conversation. Show only
+  // pending drafts for this registered chat and its exact transport.
+  function waiting(info, drafts) {
+    const { client, row } = info;
+    if (!client || !row.chat) return [];
+    return drafts.filter(d => d.status === 'pending' && d.client === client.client &&
+      d.address === row.chat && d.channel && (client.routes || []).some(route =>
+        route.address === d.address && route.channel === d.channel));
+  }
+
+  const watchers = new WeakMap();
+  function watchDrafts(strip, info) {
+    const key = JSON.stringify([strip.dataset.session, info.row.chat, info.client?.client, info.client?.routes]);
+    if (watchers.get(strip)?.key === key) return;
+    stopWatching(strip);
+    if (!info.client || !info.row.chat) return;
+    const state = { key };
+    watchers.set(strip, state);
+    const current = () => watchers.get(strip) === state;
+    async function update() {
+      if (!current()) return;
+      if (!strip.isConnected) return stopWatching(strip);
+      try {
+        if (document.hidden || !strip.getClientRects().length) return;
+        const res = await fetch('/proxy/client-inbox-history/api/reply-drafts?client=' +
+          encodeURIComponent(info.client.client), { cache: 'no-store' });
+        if (!res.ok) throw new Error('Drafts unavailable');
+        const items = waiting(info, (await res.json()).drafts);
+        if (!current()) return;
+        const old = strip.querySelector('.ccs-drafts');
+        if (!items.length) { old?.remove(); return; }
+        const markup = '<summary><b>' + items.length + (items.length === 1 ? ' draft' : ' drafts') +
+          ' waiting</b> · ' + esc(items[0].text.trim().slice(0, 100)) + '</summary>' +
+          '<div class="ccs-copy">' + items.map(d => '<p>' + esc(d.text) + '</p>').join('') +
+          '<a href="/view/client-inbox?client=' + encodeURIComponent(info.client.client) +
+          '&amp;view=drafts">Review in Inbox →</a></div>';
+        if (old && state.markup === markup) return;
+        const panel = old || document.createElement('details');
+        panel.className = 'ccs-drafts';
+        panel.innerHTML = state.markup = markup;
+        if (!old) strip.append(panel);
+      } catch (_) {
+        if (current()) strip.querySelector('.ccs-drafts')?.remove();
+      } finally {
+        if (current()) state.timer = setTimeout(update, 15000);
+      }
+    }
+    void update();
+  }
+
+  function stopWatching(strip) {
+    clearTimeout(watchers.get(strip)?.timer);
+    watchers.delete(strip);
+    strip.querySelector('.ccs-drafts')?.remove();
+  }
+
+  function paint(strip, info) {
+    const markup = html(info);
+    if (strip._identity !== markup) {
+      const panel = strip.querySelector('.ccs-drafts');
+      strip.innerHTML = strip._identity = markup;
+      if (panel) strip.append(panel);
+    }
+    strip.hidden = false;
+    watchDrafts(strip, info);
+  }
+
+  function hide(strip) { stopWatching(strip); delete strip._identity; strip.hidden = true; strip.innerHTML = ''; delete strip.dataset.session; }
 
   function html(info) {
     const { row, client, contact } = info;
@@ -91,13 +158,13 @@
     if (!strip) return;
     const sid = row && (row.source === 'eve' || row.engine === 'eve') && (row.session_id || row.id);
     if (!sid) return hide(strip);
+    if (strip.dataset.session !== sid) hide(strip);
     strip.dataset.session = sid;
     const data = await load(false);
     if (strip.dataset.session !== sid) return;
     const info = data && resolve(data, sid);
     if (!info) return hide(strip);
-    strip.innerHTML = html(info);
-    strip.hidden = false;
+    paint(strip, info);
   }
 
   async function onClick(event) {
@@ -123,9 +190,9 @@
     const sid = strip && strip.dataset.session;
     if (strip && sid) {
       const info = cache && resolve(cache, sid);
-      if (info) strip.innerHTML = html(info);
+      if (info) paint(strip, info);
     }
   }
 
-  root.CCCClientStrip = Object.freeze({ render, _resolve: resolve });
+  root.CCCClientStrip = Object.freeze({ render, _resolve: resolve, _waiting: waiting });
 })(window);

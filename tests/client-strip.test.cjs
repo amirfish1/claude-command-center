@@ -50,3 +50,12 @@ test('unknown chats resolve without a client or contact, and unknown sessions to
   assert.equal(r.contact, null);
   assert.equal(s._resolve(data, 'missing'), null);
 });
+
+test('waiting replies are isolated to the registered client, chat and channel', () => {
+  const { _waiting } = load();
+  const info = { row: { chat: 'room' }, client: { client: 'demo', routes: [{ address: 'room', channel: 'chat' }] } };
+  const pending = { client: 'demo', address: 'room', channel: 'chat', status: 'pending' };
+  assert.deepEqual(_waiting(info, [pending, { ...pending, status: 'approved' }, { ...pending, client: 'other' },
+    { ...pending, address: 'other' }, { ...pending, channel: 'other' }]), [pending]);
+  assert.equal(_waiting({ ...info, row: { chat: 'unregistered' } }, [pending]).length, 0);
+});
