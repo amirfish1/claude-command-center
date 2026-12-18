@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Codex PreToolUse hook: the command guards of pre-tool-use.py, nothing else.
+"""Codex (and Kimi) PreToolUse hook: the command guards of pre-tool-use.py, nothing else.
 
-Codex runs a PreToolUse hook before its shell tool with Claude Code's payload
-spelling (`tool_name: "Bash"`, `tool_input.command`). This refuses the same
+Codex and Kimi Code run a PreToolUse hook before their shell tool with Claude
+Code's payload spelling (`tool_name: "Bash"`, `tool_input.command`), and both
+refuse a call on exit status 2 with the reason on stderr. This refuses the same
 commands pre-tool-use.py refuses for Claude: whole-tree recursive scans of ~,
 ~/Apps, ~/projects or the transcript roots (OPS-1955/OPS-1959) and `pgrep -f`
 wait loops that match their own shell.

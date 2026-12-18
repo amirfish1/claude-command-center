@@ -50,5 +50,21 @@ class CodexPreToolUseHookTest(unittest.TestCase):
             self.assertEqual(out.returncode, 0, raw)
 
 
+class GrokShellNameTest(unittest.TestCase):
+    """Grok runs the Claude hook from ~/.claude/settings.json and names its shell
+    tool run_terminal_command; the guard must still refuse."""
+
+    def test_grok_shell_call_is_refused(self):
+        claude_hook = os.path.join(os.path.dirname(HOOK), "pre-tool-use.py")
+        with tempfile.TemporaryDirectory() as home:
+            payload = {"tool_name": "run_terminal_command",
+                       "tool_input": {"command": "grep -rn needle ~/Apps"}}
+            out = subprocess.run([sys.executable, claude_hook], input=json.dumps(payload),
+                                 capture_output=True, text=True, env=dict(os.environ, HOME=home))
+        decision = json.loads(out.stdout)["hookSpecificOutput"]
+        self.assertEqual(decision["permissionDecision"], "deny")
+        self.assertIn("~/Apps", decision["permissionDecisionReason"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -425,6 +425,8 @@ def broad_scan_reason(root):
 
 
 _SHELL_NAMES = {"sh", "bash", "dash", "zsh"}
+# Grok runs this hook from ~/.claude/settings.json under its own shell tool name.
+SHELL_TOOL_NAMES = {"Bash", "run_terminal_command"}
 
 
 def agent_pid():
@@ -521,12 +523,13 @@ def main():
         tool_name = data.get("tool_name", "")
         tool_input = data.get("tool_input") or {}
 
-        if tool_name == "Bash":
+        shell = tool_name in SHELL_TOOL_NAMES
+        if shell:
             pattern = self_matching_pgrep_loop(tool_input.get("command"))
             if pattern:
                 _deny(pgrep_loop_reason(pattern))
                 return
-        root = (broad_recursive_scan(tool_input.get("command")) if tool_name == "Bash"
+        root = (broad_recursive_scan(tool_input.get("command")) if shell
                 else broad_tool_scan(tool_name, tool_input))
         if root:
             _deny(broad_scan_reason(root))
