@@ -103,4 +103,6 @@ test('draft images show as thumbnails and the text is editable', () => {
   assert.match(html, /<img alt="one\.png"[^>]*api\/draft-media\?sha=a{64}/);
   assert.match(html, /<textarea class="ccs-body"/);
   assert.match(html, /data-act="edit">Save edit</);
+  assert.match(html, /data-act="reject">Reject</);
+  assert.doesNotMatch(html, /Edit or reject|ccs-open/);
 });

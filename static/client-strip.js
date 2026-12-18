@@ -48,6 +48,7 @@
       strip.hidden = true;
       goal.before(strip);
       strip.addEventListener('click', onClick);
+      strip.addEventListener('input', e => { const d = e.target.closest('.ccs-drafts'); if (d && e.target.matches('textarea.ccs-body')) fitDraft(d); });
     }
     return strip;
   }
@@ -65,7 +66,7 @@
   // One draft at a time, oldest first, with its own send button. The owner
   // approves exactly the text shown; later drafts wait their turn.
   function mediaMarkup(d) {
-    const imgs = (d.media || []).filter(m => /^image\//.test(m.mediaType || '') || /\.(png|jpe?g|gif|webp)$/i.test(m.name || ''));
+    const imgs = (d.media || []).filter(m => /^image/.test(m.mediaType || '') || /\.(png|jpe?g|gif|webp)$/i.test(m.name || ''));
     if (!imgs.length) return d.has_media ? '<p class="ccs-meta">' + (d.merged ? 'Includes attachments.' : 'Includes a screenshot.') + '</p>' : '';
     const u = m => '/proxy/client-inbox-history/api/draft-media?sha=' + encodeURIComponent(m.sha256);
     return '<div class="ccs-media" style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">' +
@@ -87,20 +88,25 @@
       (d.review === 'failed' && d.note ? '<p class="ccs-meta" role="status">' + esc(d.note) + '</p>' : '') +
       (d.merged && d.ticket ? '<p class="ccs-meta">' + esc(d.ticket) + '</p>' : '') +
       mediaMarkup(d) +
-      '<textarea class="ccs-body" aria-label="Draft text" rows="6" style="width:100%">' + esc(d.text) + '</textarea>' +
+      '<textarea class="ccs-body" aria-label="Draft text" rows="12" style="width:100%;min-height:14em;resize:vertical">' + esc(d.text) + '</textarea>' +
       '<div class="ccs-bar"><button type="button" class="ccs-send" data-id="' + esc(d.id) + '" data-rev="' + esc(d.revision) +
       '" data-act="' + act + '"' + (busy ? ' disabled' : '') + '>' + label + '</button>' +
       '<button type="button" class="ccs-send ccs-save" data-id="' + esc(d.id) + '" data-rev="' + esc(d.revision) + '" data-act="edit">Save edit</button>' +
       '<span class="ccs-status" role="status"></span>' +
       (more && !d.merge_target ? '<span class="ccs-meta">' + (more === 1 ? '1 more unsent draft' : more + ' more unsent drafts') + ' waiting behind this one</span>' : '') +
-      '<a class="ccs-open" href="/?clients=' + encodeURIComponent(info.client.client) +
-      '&amp;view=drafts">Edit or reject</a></div></div>';
+      '<button type="button" class="ccs-send ccs-reject" data-id="' + esc(d.id) + '" data-rev="' + esc(d.revision) + '" data-act="reject">Reject</button></div></div>';
+  }
+
+  function fitDraft(panel) {
+    const ta = panel.querySelector('textarea.ccs-body');
+    if (ta) { ta.style.height = 'auto'; ta.style.height = (ta.scrollHeight + 4) + 'px'; }
   }
 
   async function sendDraft(btn) {
     const status = btn.parentElement.querySelector('.ccs-status');
     const panel = btn.closest('.ccs-drafts');
     const text = panel ? panel.querySelector('.ccs-body').value : '';
+    if (btn.dataset.act === 'reject' && !root.confirm('Reject this draft?')) return;
     if (btn.dataset.act === 'check' && panel?.querySelector('.ccs-auto') &&
         !root.confirm('A successful check can send this draft immediately. Continue?')) return;
     btn.disabled = true;
@@ -113,7 +119,7 @@
       });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const result = await res.json();
-      status.textContent = btn.dataset.act === 'edit' ? 'Saved. Refreshing…' : result.review === 'changed'
+      status.textContent = btn.dataset.act === 'reject' ? 'Rejected. Refreshing…' : btn.dataset.act === 'edit' ? 'Saved. Refreshing…' : result.review === 'changed'
         ? 'The conversation changed. Review the refreshed draft.'
         : btn.dataset.act === 'approve' ? 'Sent for delivery.' : 'Checked. Refreshing…';
     } catch (_) {
@@ -147,7 +153,8 @@
         const panel = old || document.createElement('details');
         panel.className = 'ccs-drafts';
         panel.innerHTML = state.markup = markup;
-        if (!old) strip.append(panel);
+        if (!old) { panel.open = true; strip.append(panel); }
+        fitDraft(panel);
       } catch (_) {
         if (current()) strip.querySelector('.ccs-drafts')?.remove();
       } finally {
@@ -178,10 +185,8 @@
 
   function html(info) {
     const { row, client, contact } = info;
-    const name = (contact && contact.name) || (client && client.name) || row.client || 'Client';
-    const inboxId = client ? client.client : contact ? 'contact:' + contact.id : 'rows:' + row.client;
     let stage = contact
-      ? '<span class="ccs-stage is-none" title="In the contacts directory, but no stage is recorded yet">No stage set</span>'
+      ? ''
       : '<span class="ccs-stage is-none" title="Not in the contacts directory, so no stage is recorded">No contact</span>';
     if (contact && contact.stage) {
       stage = '<span class="ccs-stage ccs-' + esc(contact.stage) + '">' + esc(contact.stage) + '</span>';
@@ -201,9 +206,7 @@
           : 'Manual: replies wait for your approval. Click to let new replies send automatically.')
         + '"><span class="ccs-knob" aria-hidden="true"></span>' + (auto ? 'Auto' : 'Manual') + '</button>';
     }
-    return '<span class="ccs-name">' + esc(name) + '</span>' + stage + next + mode
-      + '<a class="ccs-open" href="/?clients=' + encodeURIComponent(inboxId)
-      + '" title="Open details, pipeline and drafts">Details</a>';
+    return stage + next + mode;
   }
 
   async function render(pane, row) {
