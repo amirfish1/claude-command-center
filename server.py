@@ -12056,6 +12056,30 @@ def _archive_session_is_live(session_id):
     return live
 
 
+def _sidecar_agent_pid_dead(session_id):
+    """True when the session's `_agent.json` names a pid that has exited.
+
+    A headless child that dies mid-tool (e.g. on a permission prompt it can't
+    answer) leaves fresh sidecar markers behind, which would otherwise read as
+    live (and "working") for the whole _SIDECAR_LIVE_WINDOW. A dead pid only
+    disqualifies the sidecar shortcut: a resumed session under a new pid is
+    still found by the registry and resume-arg checks below.
+    """
+    try:
+        pid = int(json.loads((SIDECAR_STATE_DIR / f"{session_id}_agent.json").read_text()).get("pid") or 0)
+    except (OSError, ValueError, TypeError, AttributeError):
+        return False
+    if pid <= 1:
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    except (PermissionError, OSError):
+        return False
+    return False
+
+
 def _archive_session_is_live_uncached(session_id):
     """Check engine-specific liveness, including Devin's native session lock.
 
@@ -12082,7 +12106,8 @@ def _archive_session_is_live_uncached(session_id):
     is_non_claude_engine = engine in {
         "codex", "cursor", "gemini", "antigravity", "kilo", "opencode",
     }
-    if not is_non_claude_engine and SIDECAR_STATE_DIR.is_dir():
+    if (not is_non_claude_engine and SIDECAR_STATE_DIR.is_dir()
+            and not _sidecar_agent_pid_dead(session_id)):
         # Only a FRESH sidecar proves liveness — a stale one is a dead session's
         # leftover marker (see _SIDECAR_LIVE_WINDOW). stat() instead of exists()
         # keeps the syscall count identical while giving us the mtime to gate on.
