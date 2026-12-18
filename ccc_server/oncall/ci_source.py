@@ -14,6 +14,11 @@ import urllib.request
 
 from .sources import Finding, Source, _Problem, _SafeRedirect, _finding, _json, _need, _text, _web_url, _bool
 
+# GitHub reports these runs against the default branch's HEAD, but they react to
+# a pull request, comment or issue (a CLA "recheck", a fork PR's target-side
+# check), not to the branch's code. A red result is not a red branch.
+NON_BRANCH_EVENTS = frozenset({'pull_request_target', 'issue_comment', 'issues',
+                               'discussion', 'discussion_comment'})
 
 RULES = ('Never force-push. Never edit workflow files to make a run pass. '
          'Never disable, delete, skip or weaken a test. Preserve the test count. '
@@ -241,7 +246,7 @@ class CISource(Source):
             pull = pull_requests.get((branch, row.get('head_sha'))) if branch != default else None
             if (branch not in branches and not pull) or row.get('status') != 'completed':
                 continue
-            if row.get('event') == 'pull_request_target':
+            if row.get('event') in NON_BRANCH_EVENTS:
                 continue
             if row.get('event') == 'pull_request' and not pull:
                 continue

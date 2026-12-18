@@ -87,6 +87,18 @@ def test_branch_and_conditional_bound():
     assert src.poll() == []
 
 
+def test_comment_triggered_run_is_not_a_red_branch():
+    # A CLA bot re-run by a "recheck" comment reports head_branch=main and the
+    # default HEAD sha, but fails because a fork PR author has not signed.
+    src, rows, calls = source()
+    assert src.poll() == []
+    for i, event in enumerate(('issue_comment', 'pull_request_target', 'issues'), 1):
+        rows[:] = [dict(run(i), event=event)]
+        assert src.poll() == []
+    rows[:] = [dict(run(9), event='push')]
+    assert len(src.poll()) == 1
+
+
 def test_scrub():
     assert 'test-secret' not in scrub('Authorization: Bearer test-secret')
     assert 'test-secret' not in scrub('https://user:test-secret@example.test/log')

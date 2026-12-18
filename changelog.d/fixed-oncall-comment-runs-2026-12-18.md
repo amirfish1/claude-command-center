@@ -1,0 +1,1 @@
+- On-call no longer files "CI failed" tickets for comment-triggered runs (for example a CLA bot "recheck" on a fork pull request). GitHub reports those runs against the default branch, but they do not test its code.
