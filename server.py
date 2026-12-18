@@ -38347,6 +38347,30 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
         elif path == "/api/allowances":
             from ccc_server import allowances
             self.send_json(allowances.payload())
+        elif path == "/view/client-inbox":
+            params = urllib.parse.parse_qs(parsed.query)
+            target = {"clients": params.get("client", [""])[0]}
+            if params.get("view") == ["drafts"]:
+                target["view"] = "drafts"
+            self.send_response(302)
+            self.send_header("Location", "/?" + urllib.parse.urlencode(target))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+        elif path == "/client-panel.html":
+            # Optional local integration, outside the user application registry.
+            panel = COMMAND_CENTER_STATE_DIR / "clients" / "panel.html"
+            if not panel.is_file() or panel.is_symlink():
+                self.send_error(404, "Client panel not installed")
+                return
+            body = panel.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Security-Policy", "frame-ancestors 'self'")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
         elif path == "/api/client-conversations":
             # One row per client conversation across the locally configured
             # chat sources, joined to its WatchTower tickets. Read-only.
@@ -56253,6 +56277,9 @@ def main():
             from ccc_server import notify as _notify
             _notify.scheduler_loop(base_url=f"http://127.0.0.1:{port}")
         threading.Thread(target=_notify_scheduled_loop, daemon=True, name="ccc-notify").start()
+        from ccc_server import client_approvals
+        threading.Thread(target=client_approvals.loop, args=(port, COMMAND_CENTER_STATE_DIR / "clients"),
+                         daemon=True, name="ccc-reply-approvals").start()
         # App routines: scheduled jobs declared by user apps (app.json).
         def _app_routines_loop():
             from ccc_server import app_routines as _app_routines

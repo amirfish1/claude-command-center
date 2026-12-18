@@ -1,7 +1,6 @@
 /* Client strip: who this Clients conversation is with, where they stand
  * (contacts directory stage and next step) and whether Becky sends on her
- * own (Auto) or waits for approval (Manual). Reads and writes the same
- * client inbox APIs as the standalone inbox, so both views stay in sync. */
+ * own (Auto) or waits for approval (Manual). The expanded panel is loaded on demand. */
 (function (root) {
   'use strict';
   const TTL = 30000;
@@ -13,7 +12,7 @@
     if (!force && cache && Date.now() - cachedAt < TTL) return cache;
     if (inflight) return inflight;
     inflight = (async () => {
-      const get = url => fetch(url, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null);
+      const get = url => fetch(url, { cache: 'no-store', cccPriority: 'user' }).then(r => r.ok ? r.json() : null).catch(() => null);
       const [conv, reg] = await Promise.all([
         get('/api/client-conversations'), get('/proxy/client-inbox-history/api/clients')]);
       if (conv || reg) { cache = { conv: conv || {}, clients: (reg && reg.clients) || [] }; cachedAt = Date.now(); }
@@ -73,19 +72,24 @@
     const more = items.length - 1;
     return '<summary><b>Draft waiting</b>' + (more ? ' (1 of ' + items.length + ')' : '') + ' · ' +
       esc(d.text.trim().slice(0, 100)) + '</summary>' +
-      '<div class="ccs-copy"><p>' + esc(d.text) + '</p>' + (d.has_media ? '<p class="ccs-meta">Includes a screenshot.</p>' : '') +
+      '<div class="ccs-copy">' +
+      (d.goal ? '<p class="ccs-meta">' + esc(d.goal) + ' · Goal ' + esc(d.goal_score ?? '—') + ' · Concern ' + esc(d.concern_score ?? '—') + '</p>' : '') +
+      (d.auto_send ? '<p class="ccs-meta ccs-auto">Auto-send is on. A successful check can send immediately.</p>' : '') +
+      '<p class="ccs-body">' + esc(d.text) + '</p>' + (d.has_media ? '<p class="ccs-meta">Includes a screenshot.</p>' : '') +
       '<div class="ccs-bar"><button type="button" class="ccs-send" data-id="' + esc(d.id) + '" data-rev="' + esc(d.revision) +
       '" data-act="' + act + '"' + (busy ? ' disabled' : '') + '>' + label + '</button>' +
       '<span class="ccs-status" role="status"></span>' +
       (more ? '<span class="ccs-meta">' + (more === 1 ? '1 more unsent draft' : more + ' more unsent drafts') + ' waiting behind this one</span>' : '') +
-      '<a href="/view/client-inbox?client=' + encodeURIComponent(info.client.client) +
-      '&amp;view=drafts">Edit in Inbox</a></div></div>';
+      '<a class="ccs-open" href="/?clients=' + encodeURIComponent(info.client.client) +
+      '&amp;view=drafts">Edit or reject</a></div></div>';
   }
 
   async function sendDraft(btn) {
     const status = btn.parentElement.querySelector('.ccs-status');
     const panel = btn.closest('.ccs-drafts');
-    const text = panel ? panel.querySelector('.ccs-copy p').textContent : '';
+    const text = panel ? panel.querySelector('.ccs-body').textContent : '';
+    if (btn.dataset.act === 'check' && panel?.querySelector('.ccs-auto') &&
+        !root.confirm('A successful check can send this draft immediately. Continue?')) return;
     btn.disabled = true;
     status.textContent = btn.dataset.act === 'approve' ? 'Sending…' : 'Checking…';
     try {
@@ -100,7 +104,7 @@
         ? 'The conversation changed. Review the refreshed draft.'
         : btn.dataset.act === 'approve' ? 'Sent for delivery.' : 'Checked. Refreshing…';
     } catch (_) {
-      status.textContent = 'Could not confirm. Check the Inbox before retrying.';
+      status.textContent = 'Could not confirm. Check Drafts before retrying.';
     }
   }
 
@@ -185,8 +189,8 @@
         + '"><span class="ccs-knob" aria-hidden="true"></span>' + (auto ? 'Auto' : 'Manual') + '</button>';
     }
     return '<span class="ccs-name">' + esc(name) + '</span>' + stage + next + mode
-      + '<a class="ccs-open" href="/view/client-inbox?client=' + encodeURIComponent(inboxId)
-      + '" title="Open this client in the inbox (pipeline, stage editing, drafts)">Inbox</a>';
+      + '<a class="ccs-open" href="/?clients=' + encodeURIComponent(inboxId)
+      + '" title="Open details, pipeline and drafts">Details</a>';
   }
 
   async function render(pane, row) {
@@ -205,6 +209,13 @@
   }
 
   async function onClick(event) {
+    const link = event.target.closest('.ccs-open');
+    if (link && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+      event.preventDefault();
+      const params = new URL(link.href).searchParams;
+      openPanel(params.get('clients'), params.get('view') || '');
+      return;
+    }
     const send = event.target.closest('.ccs-send');
     if (send && !send.disabled) return sendDraft(send);
     const btn = event.target.closest('.ccs-mode');
@@ -221,7 +232,7 @@
       if (!res.ok) throw new Error('HTTP ' + res.status);
     } catch (_) {
       btn.disabled = false;
-      btn.title = 'Could not change the mode. Try again or use the inbox.';
+      btn.title = 'Could not change the mode. Try again or open Details.';
       btn.classList.add('is-error');
       return;
     }
@@ -233,5 +244,47 @@
     }
   }
 
-  root.CCCClientStrip = Object.freeze({ render, _resolve: resolve, _waiting: waiting, _draftMarkup: draftMarkup });
+  function openPanel(client = '', view = '') {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'client-panel';
+    dialog.setAttribute('aria-label', 'Clients');
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.textContent = 'Close ×';
+    close.onclick = () => dialog.close();
+    const frame = document.createElement('iframe');
+    frame.title = 'Client details and approvals';
+    frame.src = '/client-panel.html?' + new URLSearchParams({client, view});
+    dialog.append(close, frame);
+    document.body.append(dialog);
+    dialog.onclose = async () => {
+      dialog.remove();
+      const data = await load(true);
+      for (const el of document.querySelectorAll('[data-role="conv-client-strip"][data-session]')) {
+        const info = data && resolve(data, el.dataset.session);
+        if (info) { stopWatching(el); paint(el, info); }
+      }
+    };
+    dialog.showModal();
+  }
+
+  let routed = false;
+  async function route(activate) {
+    if (routed || !root.location?.search.includes('clients=')) return;
+    const params = new URLSearchParams(root.location.search);
+    if (!params.has('clients')) return;
+    routed = true;
+    const id = params.get('clients');
+    activate('clients');
+    openPanel(id, params.get('view') || '');
+    if (!id) return;
+    const data = await load(false);
+    const client = data?.clients.find(c => c.client === id);
+    const row = data?.conv.rows?.find(r => r.session_id && (
+      client?.routes?.some(rt => rt.address && rt.address === r.chat) ||
+      (r.contact && id === 'contact:' + r.contact) || id === 'rows:' + r.client));
+    if (row && document.querySelector('dialog.client-panel[open]')) root.cccOpenSession(row.session_id);
+  }
+
+  root.CCCClientStrip = Object.freeze({ render, route, openPanel, _resolve: resolve, _waiting: waiting, _draftMarkup: draftMarkup });
 })(window);

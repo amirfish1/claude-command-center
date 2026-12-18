@@ -454,6 +454,12 @@
     if (links.length === 1) {
       href = links[0][1];
       label = 'Open ' + href.split('?')[0].slice(6).replace(/[-_]/g, ' ');
+      if (href.split('?')[0] === '/view/client-inbox') {
+        var params = new URLSearchParams(href.split('?')[1]);
+        href = '/?clients=' + encodeURIComponent(params.get('client') || '') +
+          (params.get('view') === 'drafts' ? '&view=drafts' : '');
+        label = 'Open Clients';
+      }
     } else if (!links.length) {
       var ids = [...new Set(Array.from(text.matchAll(/\bdraft\s+#?(\d+)\b/gi), m => m[1]))];
       if (ids.length !== 1) return;
@@ -463,8 +469,8 @@
         var matches = (await res.json()).drafts.filter(d => String(d.id) === ids[0] && d.client
           && (!d.ticket || d.ticket === q.ticket?.ref));
         if (matches.length !== 1) return;
-        href = '/view/client-inbox?client=' + encodeURIComponent(matches[0].client) + '&view=drafts';
-        label = 'Review draft ' + ids[0] + ' in Inbox';
+        href = '/?clients=' + encodeURIComponent(matches[0].client) + '&view=drafts';
+        label = 'Review draft ' + ids[0] + ' in Clients';
       } catch (_) { return; }
     } else return;
     var link = document.createElement('a');

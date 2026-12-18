@@ -125,6 +125,18 @@
     const input = document.createElement('textarea'); input.rows = 3; input.maxLength = 24000;
     input.dataset.answerDraft = id; input.value = drafts.get(id) || ''; input.disabled = active.has(id);
     label.append(input); form.append(label);
+    if (location.search === '?client-review' && location.hash === '#request-' + id) {
+      for (const choice of ['Approve', 'Reject', 'Edit']) {
+        const preset = text('button', choice);
+        preset.type = 'button';
+        preset.onclick = () => {
+          input.value = choice === 'Edit' ? 'Edit: ' : choice;
+          input.dispatchEvent(new Event('input'));
+          input.focus();
+        };
+        form.append(preset);
+      }
+    }
     form.append(text('span', 'Save records this exact text only. Send is a separate action.', 'request-meta'));
     const save = text('button', 'Save answer'); save.type = 'submit';
     const questionChanged = () => draftRevisions.has(id) && draftRevisions.get(id) !== row.revision;

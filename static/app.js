@@ -28646,7 +28646,11 @@
           .map(([key, label]) => '<button type="button" class="conv-window-btn" data-search-destination="'
             + key + '">' + escapeHtml(_destinationNames[key] || simpleLabel(label)) + '</button>').join('')
         + '</div>' : '';
-    const _convListHtml = _tabBarHtml + _clientRow + _ticketFilterHtml + _engineChip + _windowChip + _machineChip
+    const _clientTools = clientDestination && _clientRow
+      ? '<div class="client-panel-tools">' + _clientRow.replace('Back to Other sessions', 'Other')
+        + '<button type="button" class="sidebar-client-row" data-client-panel>Pipeline &amp; outbox</button></div>'
+      : _clientRow;
+    const _convListHtml = _tabBarHtml + _clientTools + _ticketFilterHtml + _engineChip + _windowChip + _machineChip
       + (_ipSearchActive ? (_searchPrompt || _searchRowsHtml || _tabEmpty('matching sessions in this tab')) : _tabBody)
       + (_toolSearch ? '' : _showMoreRowsHtml);
     const _objectsSplitActive = !_ipSearchActive && _sidebarTab === 'inprogress' && _shouldGroupByObjects;
@@ -28778,6 +28782,12 @@
     _parkPortableRailPanes();
     _readTiming?.mark('before_dom');
     $convList.innerHTML = _convListHtml;
+    if (clientDestination && _clientRow) {
+      $convList.querySelector('[data-client-panel]').onclick = () => window.CCCClientStrip.openPanel();
+    }
+    if (window.location?.search?.includes('clients=') && window.CCCClientStrip?.route) {
+      queueMicrotask(() => window.CCCClientStrip.route(_activateSidebarTabFromMobileNav));
+    }
     _readTiming?.mark('dom');
     // Background updates rebuild the toolbar along with the rows. Keep its
     // disclosure open on the same tab so the user can finish using it.

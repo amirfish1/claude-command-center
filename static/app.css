@@ -37969,6 +37969,18 @@ body.has-start-view #popoutSidePanelBtn { display: none; }
   content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--orange, #e99b28);
   flex: 0 0 auto;
 }
+.client-panel-tools { display:flex; }
+.client-panel-tools .sidebar-client-row { width:auto; flex:auto; justify-content:center; }
+.client-panel-tools .sidebar-client-row + button { margin-left:0; }
+dialog.client-panel {
+  margin:auto; box-sizing:border-box; width:min(1220px, 97vw); height:92dvh; max-height:92dvh;
+  padding:0; background:var(--surface); color:var(--text); border:1px solid var(--border);
+  border-radius:12px; overflow:hidden;
+}
+dialog.client-panel[open] { display:flex; flex-direction:column; }
+dialog.client-panel::backdrop { background:rgb(0 0 0 / .46); }
+dialog.client-panel > button { background:var(--surface-2); color:inherit; border:1px solid var(--border); border-radius:8px; margin:4px 10px; align-self:flex-end; min-height:36px; padding:0 12px; cursor:pointer; }
+dialog.client-panel iframe { flex:1; min-height:0; width:100%; border:0; }
 .sidebar-client-row {
   display: flex;
   align-items: center;

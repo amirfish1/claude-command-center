@@ -299,7 +299,7 @@ test('inline questions send independently to the originating conversation and ti
     await page.waitForFunction(() => document.querySelectorAll('.qtag-choices button:disabled').length === 4);
     assert.deepEqual(await page.evaluate(()=>sent), [{sid:'worker',text:'[Q10:repair] Remove the sample.'},
       {ref:'OPS-7',text:'[Q9:repair] Keep the sample.'}]);
-    for (const [n, href] of [[11,'/view/client-inbox?client=example%20team&view=drafts'],[12,'/view/editor?item=7']]) {
+    for (const [n, href] of [[11,'/?clients=example%20team&view=drafts'],[12,'/view/editor?item=7']]) {
       await page.click('.qtag-chip[data-qn="' + n + '"]');
       await page.waitForSelector('.qtag-review');
       assert.equal(await page.$eval('.qtag-review', a=>a.getAttribute('href')), href);
