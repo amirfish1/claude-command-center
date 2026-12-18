@@ -524,7 +524,7 @@
       if (items[pos.i].indent > baseIndent) break;
       html += '<li>' + renderInline(items[pos.i].text, directory);
       pos.i++;
-      if (pos.i < items.length && items[pos.i].indent > baseIndent) {
+      while (pos.i < items.length && items[pos.i].indent > baseIndent) {
         html += renderNestedBulletList(items, pos, directory);
       }
       html += '</li>';
@@ -856,6 +856,27 @@
         i++;
         continue;
       }
+      // Bulleted list: consecutive `- text` or `* text` lines. The `\s+`
+      // after the marker is what distinguishes a bullet from inline `*bold*`
+      // (bold has no space) or a `---` rule (no space, multiple chars).
+      if (/^\s*[-*]\s+/.test(line)) {
+        let lead = i - 1;
+        while (lead >= 0 && !lines[lead].trim()) lead--;
+        const directory = lead >= 0
+          ? lines[lead].match(/`((?:~\/|\/)?(?:[\w.-]+\/)+)`:\s*$/)?.[1]
+          : '';
+        const items = [];
+        while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) {
+          const m = lines[i].match(/^(\s*)[-*]\s+(.*)$/);
+          items.push({ indent: m[1].length, text: m[2] });
+          i++;
+        }
+        // A fragment can start mid-list. A dedent past its first item
+        // starts another root list, still within this run of bullets.
+        const pos = { i: 0 };
+        while (pos.i < items.length) out.push(renderNestedBulletList(items, pos, directory));
+        continue;
+      }
       // Pseudo-header heuristic: a line that is ENTIRELY `**…**` (bold from
       // first non-space to last) is the model's idiomatic "soft header" —
       // models trained on chat output frequently emit `**Section title**`
@@ -908,24 +929,6 @@
         }
         html += '</ol>';
         out.push(html);
-        continue;
-      }
-      // Bulleted list: consecutive `- text` or `* text` lines. The `\s+`
-      // after the marker is what distinguishes a bullet from inline `*bold*`
-      // (bold has no space) or a `---` rule (no space, multiple chars).
-      if (/^\s*[-*]\s+/.test(line)) {
-        let lead = i - 1;
-        while (lead >= 0 && !lines[lead].trim()) lead--;
-        const directory = lead >= 0
-          ? lines[lead].match(/`((?:~\/|\/)?(?:[\w.-]+\/)+)`:\s*$/)?.[1]
-          : '';
-        const items = [];
-        while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) {
-          const m = lines[i].match(/^(\s*)[-*]\s+(.*)$/);
-          items.push({ indent: m[1].length, text: m[2] });
-          i++;
-        }
-        out.push(renderNestedBulletList(items, { i: 0 }, directory));
         continue;
       }
       // Regular text line (preserve as-is with <br>)

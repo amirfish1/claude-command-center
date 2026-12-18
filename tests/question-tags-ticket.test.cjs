@@ -36,7 +36,7 @@ async function load(browser, questions, html) {
     window.cccSendQuestionAnswer = async (sid, text) => { sent.push(text); return {ok: true}; };
   }, questions);
   await page.addScriptTag({path: 'static/question-tags.js'});
-  await page.waitForFunction(() => document.querySelector('.qtag-chip')?.textContent === 'Q' + window.list[0].n);
+  await page.waitForFunction(() => document.querySelector('.qtag-chip:not(.qtag-unknown)')?.dataset.qn === String(window.list[0].n));
   return page;
 }
 
@@ -239,4 +239,15 @@ test('question and ticket chips stay distinct through rescans and ticket refresh
     await page.waitForFunction(()=>!document.querySelector('.qtag-ticket-chip'));
     assert.equal(await page.$eval('.qtag-chip',el=>el.textContent),'Q9');
   }finally{await browser.close();}
+});
+
+test('a linked question keeps its full tag beside the ticket in a reply', async () => {
+  const browser = await puppeteer.launch({executablePath: findChromePath(), args: ['--no-sandbox']});
+  try {
+    const page = await load(browser, [question(9, true)],
+      '<div class="assistant-text"><h3>[Q9:repair] + [Q10:review]</h3></div>');
+    await page.waitForSelector('.qtag-ticket-chip');
+    assert.deepEqual(await page.evaluate(() => Array.from(document.querySelectorAll('h3 button'), b => b.textContent)),
+      ['[Q9:repair]', 'OPS-7', '[Q10:review]']);
+  } finally { await browser.close(); }
 });

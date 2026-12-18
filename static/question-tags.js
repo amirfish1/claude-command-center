@@ -138,6 +138,7 @@
           var q = index.byN[p.n];
           var full = p.short && q && q.tag ? q.tag : p.tag;
           b.textContent = p.short || host.closest('.conv-item') ? 'Q' + p.n : p.tag;
+          if (!p.short && host.matches('.assistant-text')) b.dataset.replyTag = p.tag;
           b.title = full + ' — view question and answer';
           b.setAttribute('aria-label', b.title);
           frag.appendChild(b);
@@ -162,13 +163,14 @@
   function paintTicketChip(chip, q) {
     // Question context and ticket navigation are separate actions. Preserve
     // the original explanation even when this question blocks a ticket.
-    var label = 'Q' + q.n;
+    var nearby = followsRef(chip, q.ticket.ref);
+    var label = (!nearby && chip.dataset.replyTag) || 'Q' + q.n;
     if (chip.textContent !== label) chip.textContent = label;
     chip.title = q.tag + ' — view question and answer';
     chip.setAttribute('aria-label', chip.title);
     var ticket = chip.nextElementSibling;
     if (!ticket || ticket.getAttribute('data-qtag-ticket-for') !== String(q.n)) ticket = null;
-    if (followsRef(chip, q.ticket.ref)) {
+    if (nearby) {
       if (ticket) ticket.remove();
       return;
     }
