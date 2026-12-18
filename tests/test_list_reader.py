@@ -234,6 +234,79 @@ class ListReaderOpsTest(unittest.TestCase):
             list_reader.setup(srv)
         srv._tune_thread_switch_interval.assert_called_once_with()
 
+    def _setup_with_first_load(self, first_load):
+        import types
+        from ccc_server import list_lineage
+        srv = types.SimpleNamespace(_tune_thread_switch_interval=mock.Mock(),
+                                    record_diag=lambda *a, **k: None)
+        threads = []
+        with mock.patch.object(archive_store, "_connect", archive_store._connect), \
+                mock.patch.dict(os.environ, {"CCC_EPHEMERAL": "1"}), \
+                mock.patch.object(list_lineage, "start"), \
+                mock.patch.object(list_reader, "_provisional_acp"), \
+                mock.patch.object(list_reader, "_reload", side_effect=first_load), \
+                mock.patch.object(list_reader.threading, "Thread",
+                                  side_effect=lambda **kw: threads.append(kw) or mock.Mock()), \
+                mock.patch("builtins.print"):
+            list_reader.setup(srv)
+        return threads
+
+    def test_locked_store_at_start_up_keeps_retrying(self):
+        # CCC-929: one 'database is locked' during a dashboard restart left
+        # the child declining every list read for 32 minutes.
+        import sqlite3
+        list_reader._state["loaded"] = False
+        list_reader._hydrated.clear()
+        threads = self._setup_with_first_load(sqlite3.OperationalError("database is locked"))
+        self.assertEqual([t["name"] for t in threads], ["list-reader-recover"])
+        # Busy store: serve() keeps waiting so the previous child answers.
+        self.assertFalse(list_reader._hydrated.is_set())
+
+        attempts = []
+
+        def reload(hydrate=True, **_):
+            attempts.append(hydrate)
+            if len(attempts) < 3:
+                raise sqlite3.OperationalError("database is locked")
+            list_reader._state["loaded"] = True
+
+        with mock.patch.object(list_reader, "_reload", side_effect=reload), \
+                mock.patch.object(list_reader.time, "sleep") as sleep, \
+                mock.patch.object(list_reader, "_reload_in_background") as hydrate, \
+                mock.patch("builtins.print"):
+            list_reader._recover_first_load()
+        self.assertEqual(attempts, [False, False, False])
+        self.assertEqual([c.args[0] for c in sleep.call_args_list], [0.5, 1.0, 2.0])
+        hydrate.assert_called_once_with()
+        self.assertTrue(list_reader._state["reloading"])
+        list_reader._state["acp"] = True
+        self.assertTrue(list_reader.ready())
+
+    def test_missing_store_binds_at_once_and_recovers_later(self):
+        list_reader._state["loaded"] = False
+        list_reader._hydrated.clear()
+        threads = self._setup_with_first_load(RuntimeError("archive store has no compatible entries"))
+        self.assertEqual([t["name"] for t in threads], ["list-reader-recover"])
+        self.assertTrue(list_reader._hydrated.is_set())
+
+    def test_recovery_backoff_is_capped(self):
+        calls = []
+
+        def reload(hydrate=True, **_):
+            calls.append(1)
+            if len(calls) < 9:
+                raise RuntimeError("archive store has no compatible entries")
+
+        with mock.patch.object(list_reader, "_reload", side_effect=reload), \
+                mock.patch.object(list_reader.time, "sleep") as sleep, \
+                mock.patch.object(list_reader, "_reload_in_background"), \
+                mock.patch("builtins.print") as printed:
+            list_reader._recover_first_load()
+        delays = [c.args[0] for c in sleep.call_args_list]
+        self.assertEqual(max(delays), list_reader.FIRST_LOAD_RETRY_MAX_S)
+        # One log line for the repeated error, one for the recovery.
+        self.assertEqual(printed.call_count, 2)
+
     def test_unknown_op_and_bad_acp(self):
         self.assertEqual(list_reader.handle_op({"op": "list_nope"}), {"ok": False})
         self.assertEqual(list_reader.handle_op({"op": "list_acp", "state": []}), {"ok": False})
@@ -377,6 +450,49 @@ class ListReaderOpsTest(unittest.TestCase):
                 with mock.patch.object(list_reader.threading, "Thread") as thread:
                     list_reader.sync(now=104.0)
                     thread.assert_not_called()
+
+    def test_first_load_recovers_after_a_real_store_lock(self):
+        # CCC-929: a real 'database is locked' from the store, then recovery
+        # once the writer lets go, through the real _reload.
+        import sqlite3
+        self.srv._ARCHIVE_RESPONSE_CACHE_SCHEMA_VERSION = 20
+        self.srv._ARCHIVE_RESPONSE_CACHE_BUILD_ID = "20"
+        with tempfile.TemporaryDirectory() as directory:
+            cache = self.srv._ARCHIVE_RESPONSE_CACHE_FILE = Path(directory) / "archive.json"
+            archive_store.save(cache, {
+                "schema_version": 20, "build_id": "20",
+                "entries": {"base": {"cached_at": time.time(), "conversations": [
+                    {"session_id": "s1", "mtime": 1.0}]}},
+            }, complete=True)
+            holder = sqlite3.connect(archive_store.database_path(cache), check_same_thread=False)
+            holder.execute("PRAGMA locking_mode=EXCLUSIVE")
+            holder.execute("BEGIN EXCLUSIVE")
+            list_reader._state.update(loaded=False, stamps={})
+            with mock.patch.object(list_reader, "_publish_snapshot_entry", return_value=True), \
+                    mock.patch.object(list_reader, "_refresh_titles"):
+                with self.assertRaises(sqlite3.OperationalError) as raised:
+                    list_reader._reload(hydrate=False)
+                self.assertTrue(list_reader._store_busy(raised.exception))
+                self.assertFalse(list_reader._state["loaded"])
+
+                real_sleep = time.sleep
+                slept = []
+
+                def sleep(seconds):
+                    slept.append(seconds)
+                    if len(slept) == 2:  # the writer lets go after two retries
+                        holder.rollback()
+                        holder.close()
+                    real_sleep(0)
+
+                with mock.patch.object(list_reader.time, "sleep", side_effect=sleep), \
+                        mock.patch.object(list_reader, "_reload_in_background") as hydrate, \
+                        mock.patch("builtins.print"):
+                    list_reader._recover_first_load()
+            self.assertTrue(list_reader._state["loaded"])
+            self.assertEqual(list(list_reader._state["stamps"]), ["base"])
+            hydrate.assert_called_once_with()
+            self.assertGreaterEqual(len(slept), 2)
 
     def test_failed_reload_does_not_warm(self):
         list_reader._state["reloading"] = True

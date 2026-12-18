@@ -210,11 +210,56 @@ def setup(server_mod):
         _reload(hydrate=False)
     except Exception as exc:
         _note_error(exc)
-        _hydrated.set()  # nothing to wait for: this child declines reads
+        # CCC-929: this used to be final. One 'database is locked' while the
+        # restarting dashboard wrote the store left the child declining every
+        # list read for its whole life (32 min of 503s; boots fell back to
+        # dashboard reads of 1.3-3.9 s). Keep retrying. A busy store is
+        # transient: leave hydration unset so serve() waits out its normal
+        # window and the previous child keeps answering meanwhile.
+        if not _store_busy(exc):
+            _hydrated.set()
+        threading.Thread(target=_recover_first_load, name="list-reader-recover",
+                         daemon=True).start()
         return
+    _start_hydrate()
+
+
+FIRST_LOAD_RETRY_S = 0.5
+FIRST_LOAD_RETRY_MAX_S = 30.0
+
+
+def _store_busy(exc):
+    return isinstance(exc, sqlite3.OperationalError) and "locked" in str(exc).lower()
+
+
+def _start_hydrate():
     with _lock:
         _state["reloading"] = True
     threading.Thread(target=_reload_in_background, name="list-reader-hydrate", daemon=True).start()
+
+
+def _recover_first_load():
+    """Retry the start-up store load until it publishes, then hydrate."""
+    delay = FIRST_LOAD_RETRY_S
+    last = None
+    while True:
+        time.sleep(delay)
+        try:
+            _reload(hydrate=False)
+        except Exception as exc:
+            with _lock:
+                _state["errors"] += 1
+                _state["last_error"] = repr(exc)[:300]
+            if repr(exc) != last:  # one line per distinct error, not per retry
+                last = repr(exc)
+                print(f"  [list-reader] first load still failing: {exc!r}", flush=True)
+            delay = min(delay * 2, FIRST_LOAD_RETRY_MAX_S)
+            continue
+        print("  [list-reader] first load recovered", flush=True)
+        break
+    with _lock:
+        _state["reloading"] = True
+    _reload_in_background()
 
 
 def _provisional_acp(srv):

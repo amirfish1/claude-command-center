@@ -1,0 +1,1 @@
+- The sidebar list stays fast after a restart that briefly found its cache busy. The background list reader used to give up after one failed start and leave every list read to the slower main server until the next restart; it now retries until it loads.
