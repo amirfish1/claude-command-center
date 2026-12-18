@@ -35,6 +35,7 @@ HOOK_SCRIPT_NAMES = (
     # the same deployed directory so both engines' scripts stay in sync with
     # the repo from one place.
     "_reorient_shared.py", "post-compact-codex.py", "user-prompt-submit.py",
+    "pre-tool-use-codex.py",
 )
 
 MANIFEST_NAME = ".ccc-sync.json"

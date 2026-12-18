@@ -272,6 +272,9 @@ class Revoke(ConsentTestBase):
         hooks.write_text(json.dumps(other, indent=2) + "\n")
         cc.decide({"codex-hooks": "approve"}, ctx=self.ctx)
         self.assertIn("post-compact-codex.py", hooks.read_text())
+        pre = json.loads(hooks.read_text())["hooks"]["PreToolUse"]
+        self.assertEqual([(e["matcher"], "pre-tool-use-codex.py" in e["hooks"][0]["command"])
+                          for e in pre], [("Bash", True)])
         cc.revoke(["codex-hooks"], ctx=self.ctx)
         self.assertEqual(json.loads(hooks.read_text()), other)
 

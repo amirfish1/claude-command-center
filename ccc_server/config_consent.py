@@ -72,11 +72,14 @@ CLAUDE_HOOK_SPECS = (
 )
 CODEX_HOOK_SPECS = (
     ("PostCompact", "post-compact-codex.py", 5),
+    ("PreToolUse", "pre-tool-use-codex.py", 5),
 )
+# Codex matcher per event; PreToolUse only needs the shell tool.
+CODEX_HOOK_MATCHERS = {"PreToolUse": "Bash"}
 HOOK_SCRIPT_NAMES = (
     "pre-tool-use.py", "permission-request.py", "post-tool-use.py", "notification.py",
     "stop.py", "session-start.py", "pre-compact.py", "post-compact.py", "_reorient_shared.py",
-    "post-compact-codex.py", "user-prompt-submit.py",
+    "post-compact-codex.py", "user-prompt-submit.py", "pre-tool-use-codex.py",
 )
 
 BUNDLED_SKILLS = (
@@ -496,7 +499,11 @@ def apply_hook_specs(ctx, config, specs, *, matcher=True):
         hook = {"type": "command", "command": ctx.command_for(script)}
         if timeout is not None:
             hook["timeout"] = timeout
-        entry = {"matcher": "", "hooks": [hook]} if matcher else {"hooks": [hook]}
+        if isinstance(matcher, dict):
+            entry = ({"matcher": matcher[event], "hooks": [hook]} if event in matcher
+                     else {"hooks": [hook]})
+        else:
+            entry = {"matcher": "", "hooks": [hook]} if matcher else {"hooks": [hook]}
         entries.append(entry)
         changed = True
     return changed
@@ -650,10 +657,11 @@ class ClaudeHooks:
 class CodexHooks(ClaudeHooks):
     id = "codex-hooks"
     title = "Codex hook"
-    summary = ("Adds one PostCompact hook entry to ~/.codex/hooks.json. Codex asks "
-               "you to trust it once on the next `codex` launch. Other tools' "
-               "entries are kept as-is.")
-    depends = "Re-orienting Codex sessions on their task after /compact."
+    summary = ("Adds a PostCompact and a PreToolUse hook entry to ~/.codex/hooks.json. "
+               "Codex asks you to trust them once on the next `codex` launch. Other "
+               "tools' entries are kept as-is.")
+    depends = ("Re-orienting Codex sessions on their task after /compact, and refusing "
+               "whole-tree recursive scans before Codex's shell runs them.")
     engines = ("codex",)
 
     def hook_count(self):
@@ -669,11 +677,13 @@ class CodexHooks(ClaudeHooks):
         return [[e, ctx.command_for(s), t] for e, s, t in CODEX_HOOK_SPECS]
 
     def plan(self, ctx):
-        return _json_hook_plan(ctx, ctx.codex_hooks, CODEX_HOOK_SPECS, False, self.default_indent)
+        return _json_hook_plan(ctx, ctx.codex_hooks, CODEX_HOOK_SPECS, CODEX_HOOK_MATCHERS,
+                               self.default_indent)
 
     def apply(self, ctx):
         return _json_hook_write(ctx, ctx.codex_hooks,
-                                lambda d: apply_hook_specs(ctx, d, CODEX_HOOK_SPECS, matcher=False),
+                                lambda d: apply_hook_specs(ctx, d, CODEX_HOOK_SPECS,
+                                                          matcher=CODEX_HOOK_MATCHERS),
                                 self.default_indent)
 
     def revoke(self, ctx):
