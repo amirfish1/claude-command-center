@@ -5402,8 +5402,16 @@
         return null;
       }
     })();
+    // Give explicit refreshes one list-read budget of priority. A stalled
+    // connection must not suppress later poll updates indefinitely.
+    if (opts.staleOk === false) p.sidebarHoldUntil = Date.now() + 3000;
     sharedState._archiveAllInflight.set(url, p);
-    p.finally(() => sharedState._archiveAllInflight.delete(url));
+    p.finally(() => {
+      sharedState._archiveAllInflight.delete(url);
+      if (p.sidebarHoldUntil && sharedState._sidebarRenderPendingWhilePaused) {
+        _queueDashboardArchiveRender();
+      }
+    });
     return p;
   }
 

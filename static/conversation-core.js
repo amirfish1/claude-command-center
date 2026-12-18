@@ -9798,6 +9798,11 @@
   }
 
   function _pausePeriodicSidebarRender() {
+    // A passive rebuild of the old rows can block delivery of the forced
+    // refresh. Check again inside rAF because the read may start mid-frame.
+    for (const read of sharedState._archiveAllInflight.values()) {
+      if (read.sidebarHoldUntil > Date.now()) return true;
+    }
     return _dashboardCoveredByApp() || _readAloudThrottlesSidebar() || shouldPausePeriodicUiWork() || isConversationListScrollActive() || Date.now() < sharedState._convRowActionHoverUntil || _sidebarHasHoveredConvItem();
   }
 

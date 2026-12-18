@@ -21,7 +21,7 @@ function harness() {
     requestAnimationFrame: callback => {frames.push(callback); return frames.length;},
     filterConversations: () => context.archiveData,
     renderSidebar: (rows, opts) => paints.push({rows, force: !!opts?.force}),
-    conversationsData: [], archiveData: [{session_id: 'session-one', state: 'working'}],
+    _archiveAllInflight: new Map(), conversationsData: [], archiveData: [{session_id: 'session-one', state: 'working'}],
     currentSession: null, _liveSessionsActivityLast: null,
     _sessionLiveOverlay: new Map(), _rememberLiveOverlay() {},
     _dashboardEventState: {pendingConversationPatches: new Map()},
@@ -265,4 +265,24 @@ test('background archive timers and queue history use the passive scheduler', ()
   assert.equal((timers.match(/_scheduleSidebarRender\(/g) || []).length, 2);
   const queues = app.slice(app.indexOf('  async function _refreshSidebarWorkerState('), app.indexOf('  // Watchtower activity log panel'));
   assert.ok(queues.includes('_scheduleSidebarRender();'));
+});
+
+test('foreground list reads hold only passive frames and cannot starve the sidebar', () => {
+  const h = harness();
+  h.context.stopRead();
+  h.context._scheduleSidebarRender();
+  // A read can start after the poll queued a frame.
+  h.context._archiveAllInflight.set('forced', {sidebarHoldUntil: 63000});
+  h.flush();
+  assert.equal(h.paints.length, 0);
+  h.context._scheduleSidebarRender({lifecycle: true});
+  h.flush();
+  assert.equal(h.paints[0].force, true);
+  h.context._scheduleSidebarRender();
+  h.flush();
+  assert.equal(h.paints.length, 1);
+  h.time(63001);
+  h.context._scheduleSidebarRender();
+  h.flush();
+  assert.equal(h.paints.length, 2);
 });

@@ -1481,3 +1481,17 @@ test('a kept token is never reused for rows the page replaced, nor after an unme
   assert.equal(new URL(g.reads[3].url, 'http://localhost').searchParams.get('since'), null,
     'a token the resync discarded is not kept');
 });
+
+test('a forced read releases the deferred sidebar even on HTTP failure', async () => {
+  const f = setup({response:reply(null, 503)});
+  let resumed = 0;
+  f.state._sidebarRenderPendingWhilePaused = true;
+  f.context._queueDashboardArchiveRender = () => {
+    assert.equal(f.state._archiveAllInflight.size, 0);
+    resumed++;
+  };
+  const request = f.context.loadArchiveAll({staleOk:false});
+  assert.ok([...f.state._archiveAllInflight.values()][0].sidebarHoldUntil > Date.now());
+  await request;
+  assert.equal(resumed, 1);
+});
