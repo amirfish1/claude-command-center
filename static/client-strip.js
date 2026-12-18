@@ -63,6 +63,47 @@
         route.address === d.address && route.channel === d.channel));
   }
 
+  // One draft at a time, oldest first, with its own send button. The owner
+  // approves exactly the text shown; later drafts wait their turn.
+  function draftMarkup(info, items) {
+    const d = items.slice().sort((a, b) => a.id - b.id)[0];
+    const busy = ['queued', 'checking'].includes(d.review), ready = d.review === 'current';
+    const act = ready ? 'approve' : 'check';
+    const label = busy ? 'Checking…' : ready ? 'Send' : 'Check, then send';
+    const more = items.length - 1;
+    return '<summary><b>Draft waiting</b>' + (more ? ' (1 of ' + items.length + ')' : '') + ' · ' +
+      esc(d.text.trim().slice(0, 100)) + '</summary>' +
+      '<div class="ccs-copy"><p>' + esc(d.text) + '</p>' + (d.has_media ? '<p class="ccs-meta">Includes a screenshot.</p>' : '') +
+      '<div class="ccs-bar"><button type="button" class="ccs-send" data-id="' + esc(d.id) + '" data-rev="' + esc(d.revision) +
+      '" data-act="' + act + '"' + (busy ? ' disabled' : '') + '>' + label + '</button>' +
+      '<span class="ccs-status" role="status"></span>' +
+      (more ? '<span class="ccs-meta">' + more + ' more after this one</span>' : '') +
+      '<a href="/view/client-inbox?client=' + encodeURIComponent(info.client.client) +
+      '&amp;view=drafts">Edit in Inbox</a></div></div>';
+  }
+
+  async function sendDraft(btn) {
+    const status = btn.parentElement.querySelector('.ccs-status');
+    const panel = btn.closest('.ccs-drafts');
+    const text = panel ? panel.querySelector('.ccs-copy p').textContent : '';
+    btn.disabled = true;
+    status.textContent = btn.dataset.act === 'approve' ? 'Sending…' : 'Checking…';
+    try {
+      const res = await fetch('/proxy/client-inbox-history/api/reply-drafts', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: Number(btn.dataset.id), revision: Number(btn.dataset.rev),
+          action: btn.dataset.act, text, actor: 'owner-ui' })
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const result = await res.json();
+      status.textContent = result.review === 'changed'
+        ? 'The conversation changed. Review the refreshed draft.'
+        : btn.dataset.act === 'approve' ? 'Sent for delivery.' : 'Checked. Refreshing…';
+    } catch (_) {
+      status.textContent = 'Could not confirm. Check the Inbox before retrying.';
+    }
+  }
+
   const watchers = new WeakMap();
   function watchDrafts(strip, info) {
     const key = JSON.stringify([strip.dataset.session, info.row.chat, info.client?.client, info.client?.routes]);
@@ -84,11 +125,7 @@
         if (!current()) return;
         const old = strip.querySelector('.ccs-drafts');
         if (!items.length) { old?.remove(); return; }
-        const markup = '<summary><b>' + items.length + (items.length === 1 ? ' draft' : ' drafts') +
-          ' waiting</b> · ' + esc(items[0].text.trim().slice(0, 100)) + '</summary>' +
-          '<div class="ccs-copy">' + items.map(d => '<p>' + esc(d.text) + '</p>').join('') +
-          '<a href="/view/client-inbox?client=' + encodeURIComponent(info.client.client) +
-          '&amp;view=drafts">Review in Inbox →</a></div>';
+        const markup = draftMarkup(info, items);
         if (old && state.markup === markup) return;
         const panel = old || document.createElement('details');
         panel.className = 'ccs-drafts';
@@ -168,6 +205,8 @@
   }
 
   async function onClick(event) {
+    const send = event.target.closest('.ccs-send');
+    if (send && !send.disabled) return sendDraft(send);
     const btn = event.target.closest('.ccs-mode');
     if (!btn || btn.disabled) return;
     const strip = btn.closest('[data-role="conv-client-strip"]');
@@ -194,5 +233,5 @@
     }
   }
 
-  root.CCCClientStrip = Object.freeze({ render, _resolve: resolve, _waiting: waiting });
+  root.CCCClientStrip = Object.freeze({ render, _resolve: resolve, _waiting: waiting, _draftMarkup: draftMarkup });
 })(window);

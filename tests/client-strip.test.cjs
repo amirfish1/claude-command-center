@@ -59,3 +59,25 @@ test('waiting replies are isolated to the registered client, chat and channel', 
     { ...pending, address: 'other' }, { ...pending, channel: 'other' }]), [pending]);
   assert.equal(_waiting({ ...info, row: { chat: 'unregistered' } }, [pending]).length, 0);
 });
+
+test('shows only the oldest waiting draft with a send button', () => {
+  const { _draftMarkup } = load();
+  const info = { client: { client: 'demo' } };
+  const html = _draftMarkup(info, [
+    { id: 77, revision: 1, review: 'current', text: 'Third' },
+    { id: 73, revision: 2, review: 'current', text: 'First', has_media: 1 },
+    { id: 74, revision: 1, review: 'current', text: 'Second' },
+  ]);
+  assert.match(html, /data-id="73" data-rev="2" data-act="approve">Send</);
+  assert.match(html, /First/);
+  assert.doesNotMatch(html, /Second|Third/);
+  assert.match(html, /2 more after this one/);
+  assert.match(html, /Includes a screenshot/);
+});
+
+test('an unchecked draft asks for a check before sending', () => {
+  const html = load()._draftMarkup({ client: { client: 'demo' } },
+    [{ id: 5, revision: 1, review: 'stale', text: 'Hi' }]);
+  assert.match(html, /data-act="check">Check, then send</);
+  assert.doesNotMatch(html, /more after/);
+});
