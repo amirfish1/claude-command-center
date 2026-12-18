@@ -10,6 +10,7 @@ currently-running signal, not just a most-recently-completed one.
 import json
 import os
 import re
+import shlex
 import sys
 import time
 
@@ -293,6 +294,136 @@ def pgrep_loop_reason(pattern):
     )
 
 
+# One recursive search over every checkout (or every session transcript)
+# reads tens of GB and held the hermes VM's disk at 60 MiB/s for 5+ minutes,
+# stalling health checks and every other agent (OPS-1955). The disk scheduler
+# there is `none`, so ionice cannot soften it: refuse the scan up front.
+_BROAD_ROOTS = ("", "Apps", "projects", ".claude", ".claude/projects", ".codex", ".codex/sessions")
+_SCANNERS = {"grep", "egrep", "fgrep", "rg", "ugrep", "ag", "ack", "find", "du", "tree"}
+_RECURSIVE_GREP = re.compile(r"^-(?:[A-Za-z]*[rR][A-Za-z]*|-recursive|-dereference-recursive)$")
+_WRAPPERS = {"timeout", "nice", "ionice", "env", "sudo", "command", "time", "stdbuf", "xargs"}
+_BROAD_OK = "# broad-scan-ok"
+
+
+_TRANSCRIPT_ROOTS = (".claude/projects", ".codex/sessions")
+
+
+def _broad_root(arg, home, roots=None):
+    path = arg.rstrip("/") or "/"
+    for prefix in ("~", "$HOME", "${HOME}"):
+        if path == prefix or path.startswith(prefix + "/"):
+            path = home + path[len(prefix):]
+    path = path.rstrip("/") or "/"
+    if path.endswith("/*"):  # `~/Apps/*` names every checkout
+        path = path[:-2]
+    if roots is not None:
+        return any(path == os.path.join(home, root) for root in roots)
+    if path in ("/", "/home"):
+        return True
+    return any(path == os.path.join(home, root).rstrip("/") for root in _BROAD_ROOTS)
+
+
+_HEREDOC = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
+_OPERATORS = {";", "&", "|", "&&", "||", "(", ")", "|&", ";;", "$("}
+# Content searches read every file they walk; a depth cap only helps when it is shallow.
+# find/tree -maxdepth/-L bounds a metadata walk; du --max-depth only trims output.
+_DEPTH_FLAGS = {"rg": (("--max-depth", "-d"), 2), "find": (("-maxdepth",), 4), "tree": (("-L",), 4)}
+
+
+def _command_lines(command):
+    """Shell lines with heredoc bodies removed and continuations joined."""
+    lines, out, delim = command.replace("\\\n", " ").split("\n"), [], None
+    for line in lines:
+        if delim is not None:
+            if line.strip() == delim:
+                delim = None
+            continue
+        out.append(line)
+        m = _HEREDOC.search(line)
+        if m:
+            delim = m.group(2)
+    return out
+
+
+def _segments(line):
+    try:
+        lexer = shlex.shlex(line.replace("$(", " ( "), posix=True, punctuation_chars=";&|()")
+        lexer.whitespace_split = True
+        tokens = list(lexer)
+    except ValueError:
+        return []
+    segment = []
+    for token in tokens:
+        if token in _OPERATORS:
+            yield segment
+            segment = []
+        else:
+            segment.append(token)
+    yield segment
+
+
+def _depth(tool, args):
+    flags, limit = _DEPTH_FLAGS.get(tool, ((), 0))
+    for i, arg in enumerate(args):
+        value = args[i + 1] if arg in flags and i + 1 < len(args) else None
+        if arg.startswith("--max-depth="):
+            value = arg.split("=", 1)[1]
+        if value is not None and tool != "du":
+            return value.isdigit() and int(value) <= limit
+    return False
+
+
+def broad_recursive_scan(command, home=None):
+    """Return the root a Bash command scans recursively in full, else ""."""
+    if not isinstance(command, str) or _BROAD_OK in command:
+        return ""
+    home = (home or os.path.expanduser("~")).rstrip("/")
+    for line in _command_lines(command):
+        for words in _segments(line):
+            while words and (words[0] in _WRAPPERS or "=" in words[0] or words[0].startswith("-")
+                             or re.fullmatch(r"\d+[smhd]?", words[0])):
+                words = words[1:]
+            if not words or os.path.basename(words[0]) not in _SCANNERS:
+                continue
+            tool, args = os.path.basename(words[0]), words[1:]
+            if tool in {"grep", "egrep", "fgrep", "ugrep"} and not any(_RECURSIVE_GREP.match(a) for a in args):
+                continue
+            if _depth(tool, args):
+                continue
+            for arg in args:
+                if arg.startswith("-") or not _broad_root(arg, home):
+                    continue
+                # Transcript trees are shallow: finding a session file by name reads no content.
+                if tool == "find" and any(_broad_root(arg, home, (t,)) for t in _TRANSCRIPT_ROOTS):
+                    continue
+                return arg
+    return ""
+
+
+def broad_tool_scan(tool_name, tool_input, home=None):
+    """Grep/Glob tool calls rooted at a whole-tree directory."""
+    if tool_name not in ("Grep", "Glob"):
+        return ""
+    path = tool_input.get("path") or ""
+    if not path or not _broad_root(path, (home or os.path.expanduser("~")).rstrip("/")):
+        return ""
+    if tool_name == "Glob" and "**" not in (tool_input.get("pattern") or ""):
+        return ""
+    return path
+
+
+def broad_scan_reason(root):
+    return (
+        f"Blocked by CCC: this searches all of `{root}` recursively. On the shared "
+        "VM that reads tens of GB and stalls every other agent's disk access for "
+        "minutes (OPS-1955). Narrow it: search the one repo you need "
+        "(`git -C <repo> grep -n PATTERN`, or rg/grep on that repo's path), use "
+        "the map in ~/shared/INDEX.md to find the right repo first, or add "
+        "`--max-depth`/`-maxdepth 2` to find/du. If a whole-tree scan is truly "
+        f"required, append `{_BROAD_OK}` to the command and give it a timeout."
+    )
+
+
 _SHELL_NAMES = {"sh", "bash", "dash", "zsh"}
 
 
@@ -395,6 +526,11 @@ def main():
             if pattern:
                 _deny(pgrep_loop_reason(pattern))
                 return
+        root = (broad_recursive_scan(tool_input.get("command")) if tool_name == "Bash"
+                else broad_tool_scan(tool_name, tool_input))
+        if root:
+            _deny(broad_scan_reason(root))
+            return
 
         if not session_id:
             return
