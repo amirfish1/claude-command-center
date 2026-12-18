@@ -39,6 +39,14 @@
       "created_at": "2026-10-07T22:34:47Z",
       "repoId": 1209634519,
       "pullRequestNo": 177
+    },
+    {
+      "name": "CNjpg-lgtm",
+      "id": 280447702,
+      "comment_id": 7839880512,
+      "created_at": "2026-12-18T12:07:12Z",
+      "repoId": 1209634519,
+      "pullRequestNo": 243
     }
   ]
 }
