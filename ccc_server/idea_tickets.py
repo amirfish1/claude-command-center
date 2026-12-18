@@ -747,7 +747,7 @@ def _sweep_titles(rows, data):
             continue
         ref = entry.get("ref")
         ticket = tickets.get(ref) if ref else None
-        if not ticket or ticket.get("closed") or ticket.get("title_src") == "session":
+        if not ticket or ticket.get("closed") or ticket.get("title_src") in ("session", "owner"):
             continue
         title = _row_title(row)
         if not title or title == ticket.get("title") or ("title", ref) in _inflight:
@@ -907,7 +907,7 @@ def attach_or_file(sid, *, classify_fn=None, continued_from_hint="", parent_hint
     return _file_new(sid, QUEUES.get(label, "IDEAS"), text, cwd, label=label)
 
 
-def _file_new(sid, queue, text, cwd, *, label=""):
+def _file_new(sid, queue, text, cwd, *, label="", owner_followup=False):
     """File a fresh ticket for ``sid`` (already claimed) in ``queue``."""
     _ensure_queue(queue)
     rc, out = _wt([
@@ -933,6 +933,9 @@ def _file_new(sid, queue, text, cwd, *, label=""):
         d["tickets"][ref] = {"queue": queue, "sessions": [sid], "closed": False,
                              "title": _title_from(text), "task_brief": text[:2000],
                              "repo_path": cwd or ""}
+        if owner_followup:
+            # The session name still describes the previous ticket.
+            d["tickets"][ref]["title_src"] = "owner"
         d["sessions"][sid] = {"ref": ref, "kind": "started", "at": int(time.time())}
         d["pending"].pop(sid, None)
     _mutate(_record)
@@ -1110,7 +1113,7 @@ def note_explicit_archive(session_ids, archived):
     _mutate(record)
 
 
-def resume_after_owner_input(sid):
+def resume_after_owner_input(sid, owner_text):
     """Accepted human input reopens completed work, including a closed ticket.
 
     A spawned session is new work, not the closed topic that launched it, and
@@ -1118,7 +1121,7 @@ def resume_after_owner_input(sid):
     own ticket, or My work keeps hiding them under the closed one (CCC-915).
     """
     ticket = ticket_for_session(sid)
-    if ticket and ticket.get("closed") and _start_own_ticket(sid, ticket):
+    if ticket and ticket.get("closed") and _start_own_ticket(sid, ticket, owner_text):
         ticket = None
     archived = sid in _core._load_archived_conversations(sweep=False)
     if not archived and not (ticket and ticket.get("closed")):
@@ -1129,7 +1132,7 @@ def resume_after_owner_input(sid):
     _restamp_rows()
 
 
-def _start_own_ticket(sid, ticket):
+def _start_own_ticket(sid, ticket, owner_text):
     """Move ``sid`` off a closed ticket it cannot reopen. True when it applies."""
     entry = load_state()["sessions"].get(sid) or {}
     if entry.get("kind") != "child" and not _watchtower_owned(ticket["ref"]):
@@ -1146,9 +1149,10 @@ def _start_own_ticket(sid, ticket):
 
     def _run():
         try:
-            text = _opening_text(sid, _session_transcript_path(sid))
+            # Queued input may not have reached the transcript yet.
+            text = str(owner_text or "").strip() or f"Follow up on {ticket['ref']}"
             _file_new(sid, ticket.get("queue") or "IDEAS", text, cwd,
-                      label=f"owner input after {ticket['ref']} closed")
+                      owner_followup=True, label=f"owner input after {ticket['ref']} closed")
         except Exception as exc:
             _core._log_activity("idea", "IDEA_TICKET_ERR", f"own ticket {sid} {exc}")
         finally:

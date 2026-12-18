@@ -51215,7 +51215,7 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                     try:
                         from ccc_server import archive_deferred as _archive_deferred
                         _archive_deferred.clear(sid)
-                        _idea_tickets.resume_after_owner_input(sid)
+                        _idea_tickets.resume_after_owner_input(sid, queued_text)
                     except Exception as exc:
                         _log_activity("inject", "RESUME_STATE_FAILED", f"{sid}: {exc}")
                         result = dict(result, lifecycle_error="Message accepted; session state could not be reopened.")

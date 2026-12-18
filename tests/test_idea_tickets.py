@@ -165,7 +165,7 @@ class IdeaTicketsTest(unittest.TestCase):
         it._mutate(lambda d: d["tickets"][ref].update(closed=True))
         self.core._load_archived_conversations = lambda **kw: []
         self.core._set_conversations_archived = lambda *a, **kw: ([], ["s1"], [], set())
-        it.resume_after_owner_input("s1")
+        it.resume_after_owner_input("s1", "Continue")
         self.assertFalse(it.idea_ticket_rows_map()["s1"]["closed"])
         self.assertTrue(any(c[:2] == ["reopen", ref] for c in self.calls))
 
@@ -181,9 +181,17 @@ class IdeaTicketsTest(unittest.TestCase):
                 target = "kid"
                 it._attach(target, old, kind, sid)
             it._mutate(lambda d: d["tickets"][old].update(closed=True, handoff=handoff))
-            it.resume_after_owner_input(target)
+            reply = "Export the results\nInclude all columns."
+            it.resume_after_owner_input(target, reply)
+            it._sweep_titles([{"session_id": target, "ai_title": "Original topic"}], it.load_state())
+            add = [call for call in self.calls if call[0] == "add"][-1]
+            self.assertEqual(add[add.index("--title") + 1], reply.splitlines()[0])
+            self.assertEqual(add[add.index("--text") + 1], f"Started in CCC session {target}.\n\n{reply}")
             row = it.idea_ticket_rows_map()[target]
             self.assertNotEqual(row["ref"], old)
+            ticket = it.load_state()["tickets"][row["ref"]]
+            self.assertEqual(ticket["task_brief"], reply)
+            self.assertEqual(ticket["title"], reply.splitlines()[0])
             self.assertFalse(row["closed"])
             self.assertFalse(any(c[:2] == ["reopen", old] for c in self.calls))
             self.assertTrue(it.load_state()["tickets"][old]["closed"])
@@ -199,7 +207,7 @@ class IdeaTicketsTest(unittest.TestCase):
             it.note_explicit_archive(sids, archived)
             return sids, [], [], set(sids)
         self.core._set_conversations_archived = restore
-        it.resume_after_owner_input("s1")
+        it.resume_after_owner_input("s1", "Continue")
         self.assertEqual(restored, [(["s1"], False, {"source": "composer"})])
         self.assertFalse(it.idea_ticket_rows_map()["s1"]["explicitly_archived"])
 
