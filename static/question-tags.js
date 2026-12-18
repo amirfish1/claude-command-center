@@ -466,11 +466,17 @@
       try {
         var res = await fetch('/proxy/client-inbox-history/api/outbox', {cccPriority:'user', cache:'no-store'});
         if (!res.ok) return;
-        var matches = (await res.json()).drafts.filter(d => String(d.id) === ids[0] && d.client
-          && (!d.ticket || d.ticket === q.ticket?.ref));
+        var matches = (await res.json()).drafts.filter(d => {
+          if (!d.client) return false;
+          if (d.merged && Array.isArray(d.source_drafts)) {
+            return d.source_drafts.some(id => String(id) === ids[0]) &&
+              (!q.ticket?.ref || !d.ticket || d.ticket.split(', ').includes(q.ticket.ref));
+          }
+          return String(d.id) === ids[0] && (!d.ticket || d.ticket === q.ticket?.ref);
+        });
         if (matches.length !== 1) return;
         href = '/?clients=' + encodeURIComponent(matches[0].client) + '&view=drafts';
-        label = 'Review draft ' + ids[0] + ' in Clients';
+        label = (matches[0].merged ? 'Review combined draft ' : 'Review draft ') + matches[0].id + ' in Clients';
       } catch (_) { return; }
     } else return;
     var link = document.createElement('a');

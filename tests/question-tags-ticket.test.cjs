@@ -283,7 +283,7 @@ test('inline questions send independently to the originating conversation and ti
     await page.evaluate(() => {
       const read = window.fetch;
       window.fetch = async (url, options) => {
-        if (url.endsWith('/outbox')) return {ok:true,json:async()=>({drafts:[{id:42, client:'example team'}]})};
+        if (url.endsWith('/outbox')) return {ok:true,json:async()=>({drafts:[{id:46, merged:true, source_drafts:[42,46], ticket:'OPS-6, OPS-7', client:'example team'}]})};
         if (url.endsWith('/answer')) {
           sent.push(JSON.parse(options.body));
           return {ok:true,json:async()=>({ok:true})};
@@ -303,6 +303,7 @@ test('inline questions send independently to the originating conversation and ti
       await page.click('.qtag-chip[data-qn="' + n + '"]');
       await page.waitForSelector('.qtag-review');
       assert.equal(await page.$eval('.qtag-review', a=>a.getAttribute('href')), href);
+      if (n === 11) assert.match(await page.$eval('.qtag-review', a=>a.textContent), /combined draft 46/);
       await page.click('.qtag-close');
     }
     assert.equal(await page.evaluate(()=>sent.length), 2);
