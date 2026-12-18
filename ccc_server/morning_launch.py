@@ -1169,7 +1169,7 @@ def _worktree_is_dirty(path):
         return False
     try:
         r = subprocess.run(
-            ["git", "-C", path, "status", "--porcelain"],
+            ["git", "--no-optional-locks", "-C", path, "status", "--porcelain"],
             capture_output=True, text=True, timeout=2,
         )
         if r.returncode != 0:

@@ -518,6 +518,9 @@ def _git(args, cwd, timeout=10):
             capture_output=True,
             text=True,
             timeout=timeout,
+            # A timeout SIGKILLs git; a status refresh killed while holding
+            # index.lock leaves it behind and blocks every later write there.
+            env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"},
         )
         return r.returncode, r.stdout, (r.stderr or "").strip()
     except FileNotFoundError:

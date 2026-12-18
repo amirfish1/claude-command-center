@@ -291,7 +291,7 @@ def collect_git(repo: dict, since_ts: float, cfg) -> dict:
         c.update(parse_conventional(subject))
         info["commits"].append(c)
 
-    status, err = _run(["git", "-C", path, "status", "--porcelain=v1", "-b"])
+    status, err = _run(["git", "--no-optional-locks", "-C", path, "status", "--porcelain=v1", "-b"])
     if err:
         info["error"] = err
         return info
