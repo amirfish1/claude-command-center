@@ -74,10 +74,29 @@
       imgs.map(m => '<a href="' + u(m) + '" target="_blank" rel="noopener"><img alt="' + esc(m.name) + '" loading="lazy" style="height:80px;border:1px solid #ccc;border-radius:4px" src="' + u(m) + '"></a>').join('') + '</div>';
   }
 
+  // A message with several images is held as one draft with the text plus one
+  // attachment-only draft per extra image. Show those as a single send.
+  const ATTACH_ONLY = /^\(attachment only: /;
+  function groupDrafts(items) {
+    const list = items.slice().sort((a, b) => a.id - b.id), out = [];
+    for (const d of list) {
+      const lead = out[out.length - 1];
+      if (ATTACH_ONLY.test(d.text || '') && lead && lead.address === d.address && lead.channel === d.channel &&
+          Math.abs(Number(d.created) - Number(lead.created)) <= 600 && !ATTACH_ONLY.test(lead.text || '')) {
+        lead.members.push(d);
+        lead.media = (lead.media || []).concat(d.media || []);
+        lead.has_media = 1;
+      } else out.push({ ...d, members: [], media: (d.media || []).slice() });
+    }
+    return out;
+  }
+
   function draftOne(d, n, total) {
-    const busy = ['queued', 'checking'].includes(d.review), ready = d.review === 'current';
+    const all = [d].concat(d.members || []);
+    const busy = all.some(x => ['queued', 'checking'].includes(x.review)), ready = all.every(x => x.review === 'current');
     const act = ready ? 'approve' : 'check';
     const label = d.merge_target ? 'Combining…' : busy ? 'Checking…' : ready ? 'Send' : 'Check, then send';
+    const mem = esc(all.map(x => x.id + ':' + x.revision).join(','));
     const heading = d.merge_target ? 'Combining drafts' : d.merged ? 'Combined draft' : 'Draft';
     return '<div class="ccs-draft" style="margin:10px 0;padding-top:8px;border-top:1px solid #444"><p class="ccs-meta"><b>' +
       heading + '</b> (' + n + ' of ' + total + ')</p>' +
@@ -88,15 +107,15 @@
       mediaMarkup(d) +
       '<textarea class="ccs-body" aria-label="Draft text" rows="6" style="width:100%">' + esc(d.text) + '</textarea>' +
       '<div class="ccs-bar"><button type="button" class="ccs-send" data-id="' + esc(d.id) + '" data-rev="' + esc(d.revision) +
-      '" data-act="' + act + '"' + (busy ? ' disabled' : '') + '>' + label + '</button>' +
+      '" data-all="' + mem + '" data-act="' + act + '"' + (busy ? ' disabled' : '') + '>' + label + '</button>' +
       '<button type="button" class="ccs-send ccs-save" data-id="' + esc(d.id) + '" data-rev="' + esc(d.revision) + '" data-act="edit">Save edit</button>' +
       '<span class="ccs-status" role="status"></span>' +
-      '<button type="button" class="ccs-send ccs-reject" data-id="' + esc(d.id) + '" data-rev="' + esc(d.revision) + '" data-act="reject">Reject</button></div></div>';
+      '<button type="button" class="ccs-send ccs-reject" data-id="' + esc(d.id) + '" data-rev="' + esc(d.revision) + '" data-all="' + mem + '" data-act="reject">Reject</button></div></div>';
   }
 
   // Every waiting draft, oldest first, each with its own text, images and buttons.
   function draftMarkup(info, items) {
-    const list = items.slice().sort((a, b) => a.id - b.id);
+    const list = groupDrafts(items);
     return '<summary><b>' + (list.length === 1 ? '1 draft waiting' : list.length + ' drafts waiting') + '</b></summary>' +
       '<div class="ccs-copy">' + list.map((d, i) => draftOne(d, i + 1, list.length)).join('') + '</div>';
   }
@@ -115,13 +134,20 @@
     btn.disabled = true;
     status.textContent = btn.dataset.act === 'approve' ? 'Sending…' : 'Checking…';
     try {
-      const res = await fetch('/proxy/client-inbox-history/api/reply-drafts', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: Number(btn.dataset.id), revision: Number(btn.dataset.rev),
-          action: btn.dataset.act, text, actor: 'owner-ui' })
-      });
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      const result = await res.json();
+      const act = btn.dataset.act;
+      const targets = act === 'edit' ? [btn.dataset.id + ':' + btn.dataset.rev] : (btn.dataset.all || btn.dataset.id + ':' + btn.dataset.rev).split(',');
+      let result = {};
+      for (const [i, t] of targets.entries()) {
+        const [id, rev] = t.split(':');
+        const res = await fetch('/proxy/client-inbox-history/api/reply-drafts', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: Number(id), revision: Number(rev), action: act,
+            ...(i === 0 ? { text } : {}), actor: 'owner-ui' })
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        result = await res.json();
+        if (result.review === 'changed') break;
+      }
       status.textContent = btn.dataset.act === 'reject' ? 'Rejected. Refreshing…' : btn.dataset.act === 'edit' ? 'Saved. Refreshing…' : result.review === 'changed'
         ? 'The conversation changed. Review the refreshed draft.'
         : btn.dataset.act === 'approve' ? 'Sent for delivery.' : 'Checked. Refreshing…';

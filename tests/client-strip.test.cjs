@@ -68,7 +68,7 @@ test('shows every waiting draft, oldest first, each with its own send button', (
     { id: 73, revision: 2, review: 'current', text: 'First', has_media: 1 },
     { id: 74, revision: 1, review: 'current', text: 'Second' },
   ]);
-  assert.match(html, /data-id="73" data-rev="2" data-act="approve">Send</);
+  assert.match(html, /data-id="73" data-rev="2" data-all="73:2" data-act="approve">Send</);
   assert.match(html, /First/);
   assert.match(html, /Second/);
   assert.match(html, /Third/);
@@ -108,4 +108,19 @@ test('draft images show as thumbnails and the text is editable', () => {
   assert.match(html, /data-act="edit">Save edit</);
   assert.match(html, /data-act="reject">Reject</);
   assert.doesNotMatch(html, /Edit or reject|ccs-open/);
+});
+
+test('a caption draft and its attachment-only drafts show as one send', () => {
+  const { _draftMarkup } = load();
+  const base = { channel: 'chat', address: 'room', review: 'current', created: 1000 };
+  const html = _draftMarkup({ client: { client: 'demo' } }, [
+    { ...base, id: 1, revision: 2, text: 'Hello', media: [{ sha256: 'a'.repeat(64), name: 'one.png' }] },
+    { ...base, id: 2, revision: 1, text: '(attachment only: two.png)', media: [{ sha256: 'b'.repeat(64), name: 'two.png' }] },
+    { ...base, id: 3, revision: 1, text: '(attachment only: three.png)', media: [{ sha256: 'c'.repeat(64), name: 'three.png' }] },
+  ]);
+  assert.match(html, /1 draft waiting/);
+  assert.equal(html.match(/<img /g).length, 3);
+  assert.equal(html.match(/data-act="approve">Send</g).length, 1);
+  assert.match(html, /data-all="1:2,2:1,3:1"/);
+  assert.doesNotMatch(html, /attachment only/);
 });
