@@ -82,7 +82,7 @@
     for (const d of list) {
       const lead = out[out.length - 1];
       if (ATTACH_ONLY.test(d.text || '') && lead && lead.address === d.address && lead.channel === d.channel &&
-          Math.abs(Number(d.created) - Number(lead.created)) <= 600 && !ATTACH_ONLY.test(lead.text || '')) {
+          Math.abs(Number(d.created) - Number(lead.created)) <= 600) {
         lead.members.push(d);
         lead.media = (lead.media || []).concat(d.media || []);
         lead.has_media = 1;

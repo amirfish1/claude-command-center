@@ -124,3 +124,13 @@ test('a caption draft and its attachment-only drafts show as one send', () => {
   assert.match(html, /data-all="1:2,2:1,3:1"/);
   assert.doesNotMatch(html, /attachment only/);
 });
+
+test('attachment-only drafts whose caption is gone still show as one send', () => {
+  const base = { channel: 'chat', address: 'room', review: 'current', created: 1000, revision: 1 };
+  const html = load()._draftMarkup({ client: { client: 'demo' } }, [
+    { ...base, id: 2, text: '(attachment only: a.png)', media: [{ sha256: 'b'.repeat(64), name: 'a.png' }] },
+    { ...base, id: 3, text: '(attachment only: b.png)', media: [{ sha256: 'c'.repeat(64), name: 'b.png' }] },
+  ]);
+  assert.match(html, /1 draft waiting/);
+  assert.equal(html.match(/<img /g).length, 2);
+});
