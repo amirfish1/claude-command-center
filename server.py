@@ -12071,13 +12071,9 @@ def _sidecar_agent_pid_dead(session_id):
         return False
     if pid <= 1:
         return False
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return True
-    except (PermissionError, OSError):
-        return False
-    return False
+    # Shared probe: a raw os.kill(pid, 0) terminates the target on Windows.
+    # Only a missing process counts as dead; permission/unknown errors do not.
+    return not _path_pid_alive(pid, perm_alive=True, unknown_alive=True)
 
 
 def _archive_session_is_live_uncached(session_id):
