@@ -71,7 +71,7 @@ test('shows only the oldest waiting draft with a send button', () => {
   assert.match(html, /data-id="73" data-rev="2" data-act="approve">Send</);
   assert.match(html, /First/);
   assert.doesNotMatch(html, /Second|Third/);
-  assert.match(html, /2 more after this one/);
+  assert.match(html, /2 more unsent drafts waiting behind this one/);
   assert.match(html, /Includes a screenshot/);
 });
 
@@ -79,5 +79,5 @@ test('an unchecked draft asks for a check before sending', () => {
   const html = load()._draftMarkup({ client: { client: 'demo' } },
     [{ id: 5, revision: 1, review: 'stale', text: 'Hi' }]);
   assert.match(html, /data-act="check">Check, then send</);
-  assert.doesNotMatch(html, /more after/);
+  assert.doesNotMatch(html, /more unsent/);
 });

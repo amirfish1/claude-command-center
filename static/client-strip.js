@@ -77,7 +77,7 @@
       '<div class="ccs-bar"><button type="button" class="ccs-send" data-id="' + esc(d.id) + '" data-rev="' + esc(d.revision) +
       '" data-act="' + act + '"' + (busy ? ' disabled' : '') + '>' + label + '</button>' +
       '<span class="ccs-status" role="status"></span>' +
-      (more ? '<span class="ccs-meta">' + more + ' more after this one</span>' : '') +
+      (more ? '<span class="ccs-meta">' + (more === 1 ? '1 more unsent draft' : more + ' more unsent drafts') + ' waiting behind this one</span>' : '') +
       '<a href="/view/client-inbox?client=' + encodeURIComponent(info.client.client) +
       '&amp;view=drafts">Edit in Inbox</a></div></div>';
   }
