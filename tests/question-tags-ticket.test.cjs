@@ -251,3 +251,60 @@ test('a linked question keeps its full tag beside the ticket in a reply', async 
       ['[Q9:repair]', 'OPS-7', '[Q10:review]']);
   } finally { await browser.close(); }
 });
+
+require('../static/conversation-text.js');
+const render = globalThis.CCCConversationText.createRenderer({}).renderMarkdown;
+const marker = choices => '<!-- Q_ACTION: ' + JSON.stringify(choices) + ' -->';
+const choices = tag => ['Keep', 'Remove'].map(label => ({label, reply: tag + ' ' + label + ' the sample.'}));
+
+test('inline choices require assistant context and one matching question, with footer limits', () => {
+  const ask = '[Q9:repair] Keep the sample?\n';
+  const valid = choices('[Q9:repair]');
+  const text = ask + marker(valid);
+  assert.doesNotMatch(render(text), /data-qreply/);
+  assert.doesNotMatch(render('```' + '\n' + text + '\n```', 'source'), /data-qreply/);
+  assert.doesNotMatch(render('[Q10] ' + text, 'source'), /data-qreply/);
+  for (const invalid of [{label:'A'.repeat(25)}, {label:'Yes!'}, {reply:'[Q9:repair] ' + 'a'.repeat(389)},
+    {reply:'[Q9:other] Yes'}, {reply:'[Q9:repair] Yes [Q10]'}, {reply:'[Q9:repair] Yes\nmore'}]) {
+    assert.doesNotMatch(render(ask + marker([valid[0], {...valid[1], ...invalid}]), 'source'), /data-qreply|Q_ACTION/);
+  }
+  assert.match(render(ask + marker({label:'A'.repeat(24), reply:'[Q9:repair] ' + 'a'.repeat(388)}), 'source'), /data-qreply/);
+});
+
+test('inline questions send independently to the originating conversation and ticket', async () => {
+  const browser = await puppeteer.launch({executablePath: findChromePath(), args: ['--no-sandbox']});
+  try {
+    const body = ['- [Q9:repair] Keep the sample?', marker(choices('[Q9:repair]')),
+      '- [Q10:repair] Keep the sample?', marker(choices('[Q10:repair]')),
+      '- [Q11:repair] Review draft 42', '- [Q12:repair] [Review](/view/editor?item=7)'].join('\n');
+    const page = await load(browser, [question(9,true), {...question(10,true),ticket:null}, question(11,true), question(12,true)],
+      '<div class="assistant-text">' + render(body, 'worker') + '</div>');
+    await page.addStyleTag({path:'static/question-tags.css'});
+    await page.evaluate(() => {
+      const read = window.fetch;
+      window.fetch = async (url, options) => {
+        if (url.endsWith('/outbox')) return {ok:true,json:async()=>({drafts:[{id:42, client:'example team'}]})};
+        if (url.endsWith('/answer')) {
+          sent.push(JSON.parse(options.body));
+          return {ok:true,json:async()=>({ok:true})};
+        }
+        return read(url);
+      };
+      window.cccSendQuestionAnswer = async (sid,text) => {sent.push({sid,text});return {ok:true};};
+    });
+    assert.equal(await page.$$eval('ul > li > .qtag-choices', els => els.length), 2);
+    await page.setViewport({width:375,height:740});
+    await page.click('[data-question="10"] button:nth-child(2)');
+    await page.click('[data-question="9"] button');
+    await page.waitForFunction(() => document.querySelectorAll('.qtag-choices button:disabled').length === 4);
+    assert.deepEqual(await page.evaluate(()=>sent), [{sid:'worker',text:'[Q10:repair] Remove the sample.'},
+      {ref:'OPS-7',text:'[Q9:repair] Keep the sample.'}]);
+    for (const [n, href] of [[11,'/view/client-inbox?client=example%20team&view=drafts'],[12,'/view/editor?item=7']]) {
+      await page.click('.qtag-chip[data-qn="' + n + '"]');
+      await page.waitForSelector('.qtag-review');
+      assert.equal(await page.$eval('.qtag-review', a=>a.getAttribute('href')), href);
+      await page.click('.qtag-close');
+    }
+    assert.equal(await page.evaluate(()=>sent.length), 2);
+  } finally { await browser.close(); }
+});

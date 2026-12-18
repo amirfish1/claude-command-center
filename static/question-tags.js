@@ -228,6 +228,7 @@
       }
     });
     paintNeedsYou();
+    paintChoices();
   }
 
   function readQuestions(query, userInitiated) {
@@ -344,6 +345,53 @@
     return pending;
   }
 
+  // Keep each group scoped to its originating transcript, even in a split pane.
+  var inlinePending = new Set();
+  var inlineSent = new Set();
+  function paintChoices() {
+    document.querySelectorAll('.qtag-choices').forEach(function (group) {
+      var n = group.dataset.question, q = index.byN[n];
+      var done = inlineSent.has(n) || q?.answered || (q?.ticket && !q.ticket.open);
+      group.querySelectorAll('button').forEach(function (button) {
+        button.disabled = !!done || inlinePending.has(n);
+      });
+    });
+  }
+
+  async function sendChoice(button) {
+    var group = button.closest('.qtag-choices');
+    if (!group || button.disabled) return;
+    var n = group.dataset.question, sid = group.dataset.source, reply = button.dataset.qreply;
+    if (!sid || inlinePending.has(n) || inlineSent.has(n)) return;
+    var note = group.querySelector('[role=status]');
+    inlinePending.add(n);
+    paintChoices();
+    note.textContent = 'Sending…';
+    try {
+      if (!index.byN[n]) await load(+n);
+      var q = index.byN[n];
+      if (q?.answered || (q?.ticket && !q.ticket.open)) throw new Error('Already answered or closed.');
+      if (q && !reply.startsWith(q.tag + ' ') && !reply.startsWith('[Q' + n + '] ')) {
+        throw new Error('Question tag changed. Review the question first.');
+      }
+      var ticket = answerTicket(reply, sid);
+      if (ticket) {
+        note.textContent = 'Answered ' + await ticket;
+      } else {
+        var result = await window.cccSendQuestionAnswer(sid, reply, {echo:true});
+        if (!result?.ok) throw new Error(result?.error || 'Send was not confirmed.');
+        note.textContent = result.queued ? 'Queued' : 'Sent';
+      }
+      inlineSent.add(n);
+    } catch (error) {
+      if (error.ticketAnswered) inlineSent.add(n);
+      note.textContent = error.message || 'Answer failed.';
+    } finally {
+      inlinePending.delete(n);
+      paintChoices();
+    }
+  }
+
   function talkToWorker(n) {
     var q = index.byN[n];
     if (!q) return;
@@ -393,6 +441,39 @@
     });
   }
 
+  // Navigation only. Never infer approval or open a URL outside the app viewer.
+  async function addReviewLink(q, actions) {
+    if (!actions || q.answered) return;
+    var lines = q.first.text.split('\n').filter(function (line) {
+      var tags = line.match(/\[Q\d+(?::[a-z0-9-]+)?\]/g);
+      return tags?.length === 1 && tags[0] === q.tag && !line.includes('<!--');
+    });
+    var text = activeQuestion?.review || lines.join('\n');
+    var links = [...text.matchAll(/(?:^|[\s(])(\/view\/[a-z0-9_-]+(?:\?[^\s)<>"'\\#]*)?)(?=$|[\s)])/g)];
+    var href, label;
+    if (links.length === 1) {
+      href = links[0][1];
+      label = 'Open ' + href.split('?')[0].slice(6).replace(/[-_]/g, ' ');
+    } else if (!links.length) {
+      var ids = [...new Set(Array.from(text.matchAll(/\bdraft\s+#?(\d+)\b/gi), m => m[1]))];
+      if (ids.length !== 1) return;
+      try {
+        var res = await fetch('/proxy/client-inbox-history/api/outbox', {cccPriority:'user', cache:'no-store'});
+        if (!res.ok) return;
+        var matches = (await res.json()).drafts.filter(d => String(d.id) === ids[0] && d.client
+          && (!d.ticket || d.ticket === q.ticket?.ref));
+        if (matches.length !== 1) return;
+        href = '/view/client-inbox?client=' + encodeURIComponent(matches[0].client) + '&view=drafts';
+        label = 'Review draft ' + ids[0] + ' in Inbox';
+      } catch (_) { return; }
+    } else return;
+    var link = document.createElement('a');
+    link.className = 'qtag-btn qtag-review';
+    link.href = href;
+    link.textContent = label;
+    actions.prepend(link);
+  }
+
   function showQuestion(n, waiting, q) {
     var s = ensureSheet();
     s.removeAttribute('data-qhistory');
@@ -425,6 +506,7 @@
     }
     s.innerHTML = '<div class="qtag-card"><div class="qtag-head"><strong>' + (q ? esc(questionName(q)) : 'Q' + n) + '</strong>'
       + '<button type="button" class="qtag-close" aria-label="Close">×</button></div>' + body + '</div>';
+    if (q) addReviewLink(q, s.querySelector('.qtag-actions'));
     if (waiting) s.setAttribute('data-qwait', n); else s.removeAttribute('data-qwait');
     s.hidden = false;
   }
@@ -569,6 +651,13 @@
     booted = true;
 
     document.addEventListener('click', function (ev) {
+      var choice = ev.target.closest && ev.target.closest('.assistant-text .qtag-choices button[data-qreply]');
+      if (choice) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        sendChoice(choice);
+        return;
+      }
       if (ev.target.closest && ev.target.closest('[data-qtag-menu]')) {
         ev.preventDefault();
         openQueue();
@@ -595,7 +684,16 @@
       var row = chip.closest('.conv-item[data-session-id]');
       var sid = row ? row.getAttribute('data-session-id')
         : (typeof window.cccFrontSessionId === 'function' ? window.cccFrontSessionId() : '');
-      openQuestion(+chip.getAttribute('data-qn'), sid);
+      // A reminder can supply a newer destination than the first ask.
+      var line = chip.closest('li, h1, h2, h3, h4, h5, h6, .assistant-text > div');
+      var review = '';
+      if (line && line.querySelectorAll('.qtag-chip').length === 1) {
+        var paths = Array.from(line.querySelectorAll('a'), a => a.dataset.path || a.getAttribute('href') || '')
+          .filter(path => path.startsWith('/view/'));
+        if (paths.length === 1) review = paths[0];
+        else if (/\bdraft\s+#?\d+\b/i.test(line.textContent) || line.textContent.includes('/view/')) review = line.textContent;
+      }
+      openQuestion(+chip.getAttribute('data-qn'), sid, review);
     }, true); // capture: sidebar rows stop click propagation before it bubbles here
 
     var pending = new Set(), queued = false;
@@ -658,8 +756,8 @@
     return Promise.all([read, loadQueue(true).then(refresh)]);
   }
 
-  function openQuestion(n, sid) {
-    activeQuestion = {n: n, sid: sid};
+  function openQuestion(n, sid, review) {
+    activeQuestion = {n: n, sid: sid, review: review};
     showQuestion(n, true);
     lookup(n, 0, activeQuestion);
   }

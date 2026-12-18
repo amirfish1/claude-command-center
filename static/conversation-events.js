@@ -1447,7 +1447,7 @@
               const t = document.createElement('div');
               t.className = 'assistant-text';
               t.dir = 'auto';
-              t.innerHTML = ev.eve ? eveMessage(ev.eve, renderMarkdown(txt), ev, txt) : renderMarkdown(txt);
+              t.innerHTML = ev.eve ? eveMessage(ev.eve, renderMarkdown(txt), ev, txt) : renderMarkdown(txt, renderedConversationId);
               kimiBlockEls.push(t);
             } else if (b.kind === 'thinking') {
               if (b.signature_only || !b.text) continue;
@@ -1673,7 +1673,7 @@
             if (b.summary) {
               blockParts.push('<div class="assistant-decision" title="Distilled from the structured reply below">' + escapeHtml(String(b.summary)) + '</div>');
             }
-            const replyHtml = renderMarkdown(b.text);
+            const replyHtml = renderMarkdown(b.text, ev.eve ? null : renderedConversationId);
             blockParts.push('<div class="assistant-text" dir="auto">'
               + (ev.eve ? eveMessage(ev.eve, replyHtml, ev, b.text) : replyHtml) + '</div>');
             hasNonTool = true;

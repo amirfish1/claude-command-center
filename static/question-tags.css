@@ -40,3 +40,9 @@
 
 .qtag-ticket-chip{max-width:100%;overflow-wrap:anywhere}
 .qtag-chip:focus-visible,.qtag-ticket-chip:focus-visible{outline:2px solid var(--accent,#9bbcff);outline-offset:2px}
+.qtag-choices{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:5px 0 9px}
+.qtag-choices .qtag-btn{width:auto;padding:0 14px;border-radius:22px;font-size:.95em}
+.qtag-choices .qtag-btn:enabled:hover,.qtag-review:hover{background:rgba(217,164,65,.3)}
+.qtag-choices .qtag-btn:disabled{opacity:.6;cursor:default}
+.qtag-choices [role=status]{font-size:.9em}
+.qtag-actions .qtag-review{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;box-sizing:border-box}

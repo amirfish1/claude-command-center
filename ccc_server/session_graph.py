@@ -1502,6 +1502,11 @@ for the user, invent missing information, claim the user performed a task, or
 turn a request to review/read/check something into approval. Do authorized
 work first; do not invent a pending action just to provide a button.
 
+For each tagged choice in the answer body, put one question per line and
+immediately below it a one-line <!-- Q_ACTION: [...] --> using the same
+NEXT_ACTION JSON choices and limits. Begin each reply with that exact [Qn:slug]
+and a space. For actions in another app, put its known /view/ app link on
+the question line instead of an approval chip. Keep the footer separate.
 COMPLETION is a self-assessment of the entire requested task, not just this turn.
 Use version 1 and four axes, each with score (number 0..1) and evidence (a short,
 specific factual string): resolution, verification, delivery, decision_dependency.

@@ -32,6 +32,11 @@ Replies: at most 400 characters; preserve the exact question tag and scope.
 NEXT_STEP_USER must describe the actual pending question. Use NEXT_ACTION: null
 when no reply choice or approval is needed. Do not invent choices, ask again
 for authorized work, or create buttons claiming offline tasks were completed.
+For each tagged choice in the answer body, put one question per line and
+immediately below it a one-line <!-- Q_ACTION: [...] --> using the same
+NEXT_ACTION JSON choices and limits. Begin each reply with that exact [Qn:slug]
+and a space. For actions in another app, put its known /view/ app link on
+the question line instead of an approval chip. Keep the footer separate.
 Keep your existing completion-assessment and footer requirements.
 
 If a tool is denied or cancelled, promptly report the tool, the rejection

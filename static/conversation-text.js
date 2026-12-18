@@ -522,7 +522,7 @@
     let html = '<ul>';
     while (pos.i < items.length && items[pos.i].indent >= baseIndent) {
       if (items[pos.i].indent > baseIndent) break;
-      html += '<li>' + renderInline(items[pos.i].text, directory);
+      html += '<li>' + renderInline(items[pos.i].text, directory) + (items[pos.i].choices || '');
       pos.i++;
       while (pos.i < items.length && items[pos.i].indent > baseIndent) {
         html += renderNestedBulletList(items, pos, directory);
@@ -716,7 +716,25 @@
       + renderCodeBlock(JSON.stringify(obj, null, 2), 'json') + '</details>';
   }
 
-  function renderMarkdown(text) {
+  function questionChoices(line, payload, sid) {
+    const tags = line.match(/\[Q\d+(?::[a-z0-9-]+)?\]/g);
+    if (!sid || tags?.length !== 1 || payload.length > 2000) return '';
+    let raw;
+    try { raw = JSON.parse(payload); } catch (_) { return ''; }
+    const choices = (Array.isArray(raw) ? raw : [raw]).map(sessionQuickAction);
+    if (!choices.length || choices.length > 4 || choices.some(action =>
+      !action || !action.reply.startsWith(tags[0] + ' ') || !action.reply.slice(tags[0].length).trim()
+      || /\bQ\d+\b/.test(action.reply.slice(tags[0].length)))) return '';
+    const n = tags[0].match(/\d+/)[0];
+    return '<span class="qtag-choices" role="group" aria-label="Answer Q' + n
+      + '" data-question="' + n + '" data-source="' + escapeAttr(sid) + '">'
+      + choices.map(action => '<button type="button" class="qtag-btn" data-qreply="'
+        + escapeAttr(action.reply) + '" title="' + escapeAttr(action.reply) + '">'
+        + escapeHtml(action.label) + '</button>').join('')
+      + '<span role="status"></span></span>';
+  }
+
+  function renderMarkdown(text, replySid) {
     text = String(text ?? '');
     const jsonMessage = (text.trimStart()[0] === '{' || text.trimStart().startsWith('```')) && parseJsonMessage(text);
     if (jsonMessage) return renderJsonMessage(jsonMessage);
@@ -727,13 +745,20 @@
       // An odd fence count in the head would swallow the notice; close it.
       const head = text.slice(0, cut);
       const fenced = (head.match(/^\s*```/gm) || []).length % 2 ? '\n```' : '';
-      return renderMarkdown(head + fenced)
+      return renderMarkdown(head + fenced, replySid)
         + '<details class="ctx-usage-details"><summary>Show remaining '
         + Math.round(rest.length / 1024).toLocaleString() + ' KB as plain text</summary>'
         + '<pre style="white-space:pre-wrap;word-break:break-word">' + escapeHtml(rest) + '</pre></details>';
     }
     const lines = text.split('\n');
     const out = [];
+    // Consume metadata inside its list item, keeping nested lists intact.
+    function choicesAfter(line) {
+      const marker = lines[i + 1]?.match(/^\s*<!--\s*Q_ACTION:\s*(.*?)\s*-->\s*$/);
+      if (!marker) return '';
+      i++;
+      return questionChoices(line, marker[1], replySid);
+    }
     let i = 0;
     // CCC-47: `/context` dumps a "## Context Usage" heading, the headline
     // "Tokens: X / 1m (Y%)" line, then two long tables (usage by category +
@@ -852,7 +877,7 @@
       if (h) {
         const level = h[1].length;
         if (/context\s+usage/i.test(h[2])) inCtxReport = true;
-        out.push('<h' + level + ' class="md-h">' + renderInline(h[2]) + '</h' + level + '>');
+        out.push('<h' + level + ' class="md-h">' + renderInline(h[2]) + choicesAfter(h[2]) + '</h' + level + '>');
         i++;
         continue;
       }
@@ -868,7 +893,7 @@
         const items = [];
         while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) {
           const m = lines[i].match(/^(\s*)[-*]\s+(.*)$/);
-          items.push({ indent: m[1].length, text: m[2] });
+          items.push({ indent: m[1].length, text: m[2], choices: choicesAfter(m[2]) });
           i++;
         }
         // A fragment can start mid-list. A dedent past its first item
@@ -888,7 +913,7 @@
       if (pseudo) {
         const prefix = pseudo[1] || '';
         const inner = pseudo[2];
-        out.push('<h3 class="md-h md-h-pseudo">' + escapeHtml(prefix) + renderInline(inner) + '</h3>');
+        out.push('<h3 class="md-h md-h-pseudo">' + escapeHtml(prefix) + renderInline(inner) + choicesAfter(inner) + '</h3>');
         i++;
         continue;
       }
@@ -924,7 +949,7 @@
         let html = startVal !== 1 ? '<ol start="' + startVal + '">' : '<ol>';
         while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
           const item = lines[i].replace(/^\s*\d+\.\s+/, '');
-          html += '<li>' + renderInline(item) + '</li>';
+          html += '<li>' + renderInline(item) + choicesAfter(item) + '</li>';
           i++;
         }
         html += '</ol>';
@@ -941,7 +966,7 @@
         // "system: removed X" entries with blank gaps between them.
         if (out.length && out[out.length - 1] !== '<br>') out.push('<br>');
       } else {
-        out.push('<div>' + renderInline(line) + '</div>');
+        out.push('<div>' + renderInline(line) + choicesAfter(line) + '</div>');
       }
       i++;
     }

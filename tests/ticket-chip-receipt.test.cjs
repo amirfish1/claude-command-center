@@ -50,7 +50,7 @@ test('receipt echoes reflect queue, delivery and failure without stealing anothe
   assert.equal(other.calls[0][1],sid,'selection changes cannot redirect the receipt');
 });
 
-test('a footer answer records the ticket and leaves a durable visible receipt in its originating conversation', {timeout:30000}, async()=>{
+for (const selector of ['.ssb-act-say', '.qtag-choices button']) test(selector + ' records the ticket and leaves a durable visible receipt in its originating conversation', {timeout:30000}, async()=>{
   const browser=await puppeteer.launch({executablePath:findChromePath(),args:['--no-sandbox']});
   const posts=[];
   let receipt='';
@@ -75,7 +75,9 @@ test('a footer answer records the ticket and leaves a durable visible receipt in
         first:{sid,ts:'2026-01-01T00:00:00Z',uuid:'ask',text:'Approve [Q9:repair]?'},ticket:{ref:'OPS-7',open:true,session_id:'worker-session'}}]};
       if(url.pathname==='/api/conversations/'+sid){
         const events=[{type:'user_text',line:1,text:'Review the proposed repair.'},
-          {type:'assistant',line:2,blocks:[{kind:'text',text:'<session-state>\n'+footer+'\n</session-state>'}]}];
+          {type:'assistant',line:2,blocks:[{kind:'text',text:'[Q9:repair] Approve the repair?\n'
+            + '<!-- Q_ACTION: [{"label":"Approve repair","reply":"[Q9:repair] Yes, approve only the repair."}] -->\n'
+            + '<session-state>\n'+footer+'\n</session-state>'}]}];
         if(receipt)events.push({type:'user_text',line:3,text:receipt});
         data={engine:'claude',events,last_line:receipt?3:2,first_line:1,truncated_before:false};
       }
@@ -94,7 +96,7 @@ test('a footer answer records the ticket and leaves a durable visible receipt in
     await page.evaluate(async sid=>{receiptTest.seed();await receiptTest.selectConversation(sid);},sid);
     await page.waitForSelector('.session-state-block [data-qtalk]');
     await page.$eval('.conv-input-bar textarea',el=>{el.value='Keep my unfinished draft';el.dispatchEvent(new Event('input',{bubbles:true}));});
-    await page.click('.ssb-act-say');
+    await page.click(selector);
     await page.waitForFunction(()=>[...document.querySelectorAll('.user-msg')].some(el=>el.textContent.startsWith('Decision recorded on OPS-7:')));
     assert.deepEqual(posts.map(p=>p.url),['/api/ux-fixes/answer','/api/inject-input']);
     assert.deepEqual(posts[0].payload,{ref:'OPS-7',text:'[Q9:repair] Yes, approve only the repair.'});
@@ -103,8 +105,8 @@ test('a footer answer records the ticket and leaves a durable visible receipt in
     assert.equal(posts[1].payload.composer_form,'ccc-composer-v1');
     assert.match(posts[1].payload.text,/This answer is already recorded on the ticket/);
     assert.equal(await page.$eval('.conv-input-bar textarea',el=>el.value),'Keep my unfinished draft');
-    assert.equal(await page.$eval('.ssb-act-say',el=>el.disabled),true);
-    await page.evaluate(()=>document.querySelector('.ssb-act-say').click());
+    assert.equal(await page.$eval(selector,el=>el.disabled),true);
+    await page.$eval(selector,el=>el.click());
     assert.equal(posts.length,2,'the disabled chip must not repeat either delivery');
     await page.evaluate(()=>receiptTest.fetchConversationEvents(receiptTest.activePaneId()));
     await page.waitForFunction(()=>!!document.querySelector('.event.user_text:not(.pending):not(.send-delivered) .user-msg[data-raw-text^="Decision recorded on OPS-7:"]'));
