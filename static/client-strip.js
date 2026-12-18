@@ -64,6 +64,14 @@
 
   // One draft at a time, oldest first, with its own send button. The owner
   // approves exactly the text shown; later drafts wait their turn.
+  function mediaMarkup(d) {
+    const imgs = (d.media || []).filter(m => /^image\//.test(m.mediaType || '') || /\.(png|jpe?g|gif|webp)$/i.test(m.name || ''));
+    if (!imgs.length) return d.has_media ? '<p class="ccs-meta">' + (d.merged ? 'Includes attachments.' : 'Includes a screenshot.') + '</p>' : '';
+    const u = m => '/proxy/client-inbox-history/api/draft-media?sha=' + encodeURIComponent(m.sha256);
+    return '<div class="ccs-media" style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">' +
+      imgs.map(m => '<a href="' + u(m) + '" target="_blank" rel="noopener"><img alt="' + esc(m.name) + '" loading="lazy" style="height:80px;border:1px solid #ccc;border-radius:4px" src="' + u(m) + '"></a>').join('') + '</div>';
+  }
+
   function draftMarkup(info, items) {
     const d = items.slice().sort((a, b) => a.id - b.id)[0];
     const busy = ['queued', 'checking'].includes(d.review), ready = d.review === 'current';
@@ -78,9 +86,11 @@
       (d.auto_send ? '<p class="ccs-meta ccs-auto">Auto-send is on. A successful check can send immediately.</p>' : '') +
       (d.review === 'failed' && d.note ? '<p class="ccs-meta" role="status">' + esc(d.note) + '</p>' : '') +
       (d.merged && d.ticket ? '<p class="ccs-meta">' + esc(d.ticket) + '</p>' : '') +
-      '<p class="ccs-body">' + esc(d.text) + '</p>' + (d.has_media ? '<p class="ccs-meta">' + (d.merged ? 'Includes attachments.' : 'Includes a screenshot.') + '</p>' : '') +
+      mediaMarkup(d) +
+      '<textarea class="ccs-body" aria-label="Draft text" rows="6" style="width:100%">' + esc(d.text) + '</textarea>' +
       '<div class="ccs-bar"><button type="button" class="ccs-send" data-id="' + esc(d.id) + '" data-rev="' + esc(d.revision) +
       '" data-act="' + act + '"' + (busy ? ' disabled' : '') + '>' + label + '</button>' +
+      '<button type="button" class="ccs-send ccs-save" data-id="' + esc(d.id) + '" data-rev="' + esc(d.revision) + '" data-act="edit">Save edit</button>' +
       '<span class="ccs-status" role="status"></span>' +
       (more && !d.merge_target ? '<span class="ccs-meta">' + (more === 1 ? '1 more unsent draft' : more + ' more unsent drafts') + ' waiting behind this one</span>' : '') +
       '<a class="ccs-open" href="/?clients=' + encodeURIComponent(info.client.client) +
@@ -90,7 +100,7 @@
   async function sendDraft(btn) {
     const status = btn.parentElement.querySelector('.ccs-status');
     const panel = btn.closest('.ccs-drafts');
-    const text = panel ? panel.querySelector('.ccs-body').textContent : '';
+    const text = panel ? panel.querySelector('.ccs-body').value : '';
     if (btn.dataset.act === 'check' && panel?.querySelector('.ccs-auto') &&
         !root.confirm('A successful check can send this draft immediately. Continue?')) return;
     btn.disabled = true;
@@ -103,7 +113,7 @@
       });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const result = await res.json();
-      status.textContent = result.review === 'changed'
+      status.textContent = btn.dataset.act === 'edit' ? 'Saved. Refreshing…' : result.review === 'changed'
         ? 'The conversation changed. Review the refreshed draft.'
         : btn.dataset.act === 'approve' ? 'Sent for delivery.' : 'Checked. Refreshing…';
     } catch (_) {

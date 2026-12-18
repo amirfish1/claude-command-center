@@ -96,3 +96,11 @@ test('combined drafts show their sources and failed merges explain the separate 
   assert.match(failed, /Merge failed &lt;retry&gt;/);
   assert.doesNotMatch(failed, />Send</);
 });
+
+test('draft images show as thumbnails and the text is editable', () => {
+  const html = load()._draftMarkup({ client: { client: 'demo' } }, [{ id: 3, revision: 1, review: 'current', text: 'Hi',
+    has_media: 1, media: [{ sha256: 'a'.repeat(64), name: 'one.png', mediaType: 'image/png' }] }]);
+  assert.match(html, /<img alt="one\.png"[^>]*api\/draft-media\?sha=a{64}/);
+  assert.match(html, /<textarea class="ccs-body"/);
+  assert.match(html, /data-act="edit">Save edit</);
+});
