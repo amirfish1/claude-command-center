@@ -1,1 +1,0 @@
-- Compact view folds thinking into the actions block and shows only the latest thought on one line that updates in place. Expanding the block, or switching to Normal view, shows the full thinking.

@@ -1,1 +1,0 @@
-Removed zero-token ghost sessions from the throughput burn chart and window drilldown: Claude Code writes a `<synthetic>` assistant turn when a call fails client-side (rate limit, auth error), and error storms such as title-generation retries were counted as real model calls, crowding real sessions out of the inspected window.

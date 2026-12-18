@@ -1,1 +1,0 @@
-- Throwaway verification servers (`CCC_EPHEMERAL=1`) now exit on their own, helper processes included, after 30 minutes with no HTTP request. Set `CCC_EPHEMERAL_IDLE_TIMEOUT_S` to change the limit (`0` disables).

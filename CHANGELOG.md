@@ -7,6 +7,58 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [7.7.0] - 2026-12-18
+
+### Added
+- An app page opened on its own now has a **Sessions** button. It opens your session list, the app’s conversation and the app as a preview side by side.
+- Optional local brain plugins can match dashboard prompts on new and resumed chats in selected repositories and rerank CLI recall results.
+- Review the latest eligible held reply in Clients. Edit and recheck, reject, or approve and send directly in the conversation.
+- See each client's stage, next step and Auto or Manual sending mode above the Clients composer, and switch the mode there. Turning Auto on asks for confirmation.
+- eve chats can show the exact prompt, tools and response for each model call, when the eve export saves them.
+- In writable Eve chats with the optional eve-approvals proxy, type “send it” to approve the exact last held reply and see delivery status in the conversation.
+- `ccc next-release <repo or ticket>` and `GET /api/next-release` answer when the next release happens, whether a commit will be in it, and why. The answer comes from your scheduled jobs, production deployments and git; it says unknown when nothing supports one. See [docs/next-release.md](docs/next-release.md).
+- Settings → Vault has a search box that filters saved secrets and provider keys by name, service, username, website or notes.
+
+### Changed
+- Client sessions now get a primary workspace tab directly after Workers, including the phone bottom navigation, only on CCC installations that actually have client sessions.
+- Compact view folds thinking into the actions block and shows only the latest thought on one line that updates in place. Expanding the block, or switching to Normal view, shows the full thinking.
+- A ```json block holding an object inside a longer reply now shows as a structured view too; a single titled record reads as a heading with chips and labelled bullets, and the Raw JSON toggle keeps a Copy button.
+- Sessions that reply with a single JSON object (for example headless "Reply with JSON only" runs) now show it as headings, tables and labelled bullets, with the exact JSON under a collapsed Raw JSON toggle.
+- **Queue picker grouping.** When WatchTower queue groups are configured, the CCC queue picker now groups queues under collapsible category headers with aggregate open/needs-input/live counts. Quiet groups start collapsed, clear queues fold into per-group "show clear queues" rows, and ungrouped installations keep the previous flat latest-touched list.
+- **Queue picker grouping refinement.** Group headers are now stronger visual sections, and recently touched clear queues stay visible for 24 hours instead of folding into the hidden clear-queue inventory.
+- Settings: the window is taller, fallback and model profile settings are all on screen, queues list only the exceptions to the default (with favorite chips and "+ Add exception"), and duplicate controls are gone from Queues and Advanced.
+- The website's demo, stats, timeline, feature and update pages now carry complete search and link-preview metadata, and the home page links to Updates and Stats.
+
+### Fixed
+- Fixed Antigravity account selection in the new-session **Change** controls and **Continue in a new session** sheet, and clarified the Primary Google Cloud (GCP) and Secondary Personal Google AI (OAuth) labels.
+- Manually archived sessions stay in Archived when a ticket is linked later.
+- Archiving or messaging a session could freeze the dashboard until it was restarted, when a background archive check ran at the same moment.
+- Archiving the session you are reading now leaves it right away: phones go back to the list, desktop opens the next session. A failed archive reopens it (CCC-911).
+- `/autocompact` opens the Agents page with its Autocompact field focused again, instead of a Queues page where the field was hidden.
+- A CCC tab opened in the background now loads its full session list right away, instead of waiting until you first look at it (CCC-916).
+- Batch runs that give each session its own numbered folder (r01, r02, ...) fold into one ×N row again.
+- `ccc run --model haiku-...` without `--engine` now runs on Claude instead of failing on a saved Codex default, and running Codex/Devin one-shot helpers no longer show among your sessions in All.
+- Restored the Claude weekly usage percentage: Anthropic now serves the organization usage endpoint behind a Cloudflare challenge, so plan usage is read from the OAuth usage endpoint (`api.anthropic.com/api/oauth/usage`) with the existing Claude Code credential, keeping the honest-identity, back-off-on-denial policy.
+- A sub-session that died mid-tool no longer shows as working in the parent's "Waiting on" list for up to 30 minutes; CCC now checks that the process recorded for it still exists.
+- Throwaway verification servers (`CCC_EPHEMERAL=1`) now exit on their own, helper processes included, after 30 minutes with no HTTP request. Set `CCC_EPHEMERAL_IDLE_TIMEOUT_S` to change the limit (`0` disables).
+- A held client reply that gets sent while the chat is open now changes to "Sent to chat" within about 10 seconds; it used to keep saying held or "Approval unavailable" until a reload.
+- eve replies that were held for approval or never sent are now labelled, instead of looking like sent messages.
+- Show the confirmed send time for held Eve replies in the transcript, including after reopening a conversation.
+- Verification and other small helper lanes are now told to name a low-cost model instead of inheriting the saved spawn default (OPS-1862).
+- Code chips and coloured accents are readable again in sessions with a light custom background while the app uses the dark theme.
+- The sidebar list stays fast after a restart that briefly found its cache busy. The background list reader used to give up after one failed start and leave every list read to the slower main server until the next restart; it now retries until it loads.
+- A session you type into no longer stays hidden from My work under an old closed ticket: if it was launched from that topic, or WatchTower had supervised the ticket, it now gets its own ticket.
+- The right panel can be resized again while the queue picker is open; the picker no longer covers the resize handle.
+- A session name you type with a colon ("Topic: task") now shows as typed in the sidebar, instead of having the part after the colon replaced by the generated task title.
+- Fixed scheduled app routines repeating the same needs-you notification every run; an unchanged alert now notifies once, stays visible on the app card, and notifies again after it clears or materially changes.
+- Settings: "Apply to all queues" updates every queue in one step, CI runner status loads by itself, On-call shows its real state when viewed from another device, and a signed-in Antigravity is detected.
+- A routine restart now goes ahead when a write request has been stuck for over 20 minutes, so a wedged dashboard can recover instead of cancelling every restart.
+- Sidebar now folds repeated runs that each got their own random temporary folder (for example `agy-check-vOzywv`, `agy-check-MC9YSg`) into one group instead of listing every run separately.
+- Removed zero-token ghost sessions from the throughput burn chart and window drilldown: Claude Code writes a `<synthetic>` assistant turn when a call fails client-side (rate limit, auth error), and error storms such as title-generation retries were counted as real model calls, crowding real sessions out of the inspected window.
+- WatchTower activity logs show the dispatch reason and worker count for eligibility events, with the original event available to expand.
+- A queued worker restart now gets through on a busy machine: after a refusal CCC holds new Codex turns for up to 10 minutes (live turns run on), and keeps retrying while dashboard restarts happen.
+- Made Workers ticket rows use one predictable click target: the title and row open the only confident session, expand or collapse multiple sessions, and do nothing when no session is known; the redundant **Answer…** button was removed while ticket refs still open ticket details.
+
 ## [7.6.0] - 2026-12-16
 
 ### Added
@@ -6344,7 +6396,8 @@ Initial public release.
 - `/api/repo/switch` validates targets against the picker allow-list.
 - See [`SECURITY.md`](SECURITY.md) for the full threat model.
 
-[Unreleased]: https://github.com/amirfish1/claude-command-center/compare/v7.6.0...HEAD
+[Unreleased]: https://github.com/amirfish1/claude-command-center/compare/v7.7.0...HEAD
+[7.7.0]: https://github.com/amirfish1/claude-command-center/releases/tag/v7.7.0
 [7.6.0]: https://github.com/amirfish1/claude-command-center/releases/tag/v7.6.0
 [7.5.0]: https://github.com/amirfish1/claude-command-center/releases/tag/v7.5.0
 [7.4.0]: https://github.com/amirfish1/claude-command-center/releases/tag/v7.4.0

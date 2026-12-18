@@ -1,1 +1,0 @@
-**Queue picker grouping.** When WatchTower queue groups are configured, the CCC queue picker now groups queues under collapsible category headers with aggregate open/needs-input/live counts. Quiet groups start collapsed, clear queues fold into per-group "show clear queues" rows, and ungrouped installations keep the previous flat latest-touched list.

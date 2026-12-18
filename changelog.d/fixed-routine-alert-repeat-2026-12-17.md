@@ -1,1 +1,0 @@
-Fixed scheduled app routines repeating the same needs-you notification every run; an unchanged alert now notifies once, stays visible on the app card, and notifies again after it clears or materially changes.

@@ -1,1 +1,0 @@
-- Review the latest eligible held reply in Clients. Edit and recheck, reject, or approve and send directly in the conversation.

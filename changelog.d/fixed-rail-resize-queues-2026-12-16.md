@@ -1,1 +1,0 @@
-- The right panel can be resized again while the queue picker is open; the picker no longer covers the resize handle.

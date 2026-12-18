@@ -1,1 +1,0 @@
-- A sub-session that died mid-tool no longer shows as working in the parent's "Waiting on" list for up to 30 minutes; CCC now checks that the process recorded for it still exists.

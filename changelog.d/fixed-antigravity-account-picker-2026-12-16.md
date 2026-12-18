@@ -1,1 +1,0 @@
-Fixed Antigravity account selection in the new-session **Change** controls and **Continue in a new session** sheet, and clarified the Primary Google Cloud (GCP) and Secondary Personal Google AI (OAuth) labels.

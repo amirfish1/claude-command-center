@@ -1,1 +1,0 @@
-- The website's demo, stats, timeline, feature and update pages now carry complete search and link-preview metadata, and the home page links to Updates and Stats.

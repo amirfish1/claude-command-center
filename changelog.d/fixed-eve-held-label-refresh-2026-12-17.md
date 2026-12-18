@@ -1,1 +1,0 @@
-- A held client reply that gets sent while the chat is open now changes to "Sent to chat" within about 10 seconds; it used to keep saying held or "Approval unavailable" until a reload.

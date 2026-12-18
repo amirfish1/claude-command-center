@@ -1,1 +1,0 @@
-- Verification and other small helper lanes are now told to name a low-cost model instead of inheriting the saved spawn default (OPS-1862).

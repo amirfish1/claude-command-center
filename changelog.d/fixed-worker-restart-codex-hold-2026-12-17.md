@@ -1,1 +1,0 @@
-- A queued worker restart now gets through on a busy machine: after a refusal CCC holds new Codex turns for up to 10 minutes (live turns run on), and keeps retrying while dashboard restarts happen.
