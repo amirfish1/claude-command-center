@@ -48,6 +48,7 @@
       strip.hidden = true;
       goal.before(strip);
       strip.addEventListener('click', onClick);
+      strip.addEventListener('toggle', e => { if (e.target.open) fitDraft(e.target); }, true);
       strip.addEventListener('input', e => { const d = e.target.closest('.ccs-drafts'); if (d && e.target.matches('textarea.ccs-body')) fitDraft(d); });
     }
     return strip;
@@ -85,7 +86,7 @@
       (d.review === 'failed' && d.note ? '<p class="ccs-meta" role="status">' + esc(d.note) + '</p>' : '') +
       (d.merged && d.ticket ? '<p class="ccs-meta">' + esc(d.ticket) + '</p>' : '') +
       mediaMarkup(d) +
-      '<textarea class="ccs-body" aria-label="Draft text" rows="6" style="width:100%;resize:vertical">' + esc(d.text) + '</textarea>' +
+      '<textarea class="ccs-body" aria-label="Draft text" rows="6" style="width:100%">' + esc(d.text) + '</textarea>' +
       '<div class="ccs-bar"><button type="button" class="ccs-send" data-id="' + esc(d.id) + '" data-rev="' + esc(d.revision) +
       '" data-act="' + act + '"' + (busy ? ' disabled' : '') + '>' + label + '</button>' +
       '<button type="button" class="ccs-send ccs-save" data-id="' + esc(d.id) + '" data-rev="' + esc(d.revision) + '" data-act="edit">Save edit</button>' +

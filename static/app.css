@@ -38219,7 +38219,8 @@ body:not(.ccc-hide-other-machines) .sidebar-machine-chip { display: none; }
   white-space: nowrap; border-top: 1px solid var(--border);
 }
 .ccs-drafts b, .ccs-drafts a { color: var(--accent); }
-.ccs-drafts .ccs-copy { max-height: 30dvh; overflow-y: auto; overscroll-behavior: contain; }
+.ccs-drafts .ccs-copy { max-height: 60dvh; overflow-y: auto; overscroll-behavior: contain; }
+.ccs-drafts textarea.ccs-body { overflow: hidden; resize: none; box-sizing: border-box; }
 .ccs-drafts p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 10px; color: var(--text); line-height: 1.45; }
 .ccs-drafts a { display: inline-block; padding: 10px 0; }
 .ccs-drafts .ccs-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
