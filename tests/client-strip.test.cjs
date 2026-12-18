@@ -81,3 +81,18 @@ test('an unchecked draft asks for a check before sending', () => {
   assert.match(html, /data-act="check">Check, then send</);
   assert.doesNotMatch(html, /more unsent/);
 });
+
+test('combined drafts show their sources and failed merges explain the separate cards', () => {
+  const { _draftMarkup } = load();
+  const info = { client: { client: 'demo' } };
+  const ready = { id: 9, revision: 4, text: 'News', merged: 1, has_media: 1,
+    review: 'current', ticket: 'DEMO-1, DEMO-2' };
+  const html = _draftMarkup(info, [ready]);
+  assert.match(html, /Combined draft waiting/);
+  assert.match(html, /DEMO-1, DEMO-2/);
+  assert.match(html, /Includes attachments/);
+  assert.equal(html.match(/>Send</g).length, 1);
+  const failed = _draftMarkup(info, [{ ...ready, review: 'failed', note: 'Merge failed <retry>' }]);
+  assert.match(failed, /Merge failed &lt;retry&gt;/);
+  assert.doesNotMatch(failed, />Send</);
+});

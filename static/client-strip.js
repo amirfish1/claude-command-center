@@ -68,18 +68,21 @@
     const d = items.slice().sort((a, b) => a.id - b.id)[0];
     const busy = ['queued', 'checking'].includes(d.review), ready = d.review === 'current';
     const act = ready ? 'approve' : 'check';
-    const label = busy ? 'Checking…' : ready ? 'Send' : 'Check, then send';
+    const label = d.merge_target ? 'Combining…' : busy ? 'Checking…' : ready ? 'Send' : 'Check, then send';
     const more = items.length - 1;
-    return '<summary><b>Draft waiting</b>' + (more ? ' (1 of ' + items.length + ')' : '') + ' · ' +
+    const heading = d.merge_target ? 'Combining drafts' : d.merged ? 'Combined draft waiting' : 'Draft waiting';
+    return '<summary><b>' + heading + '</b>' + (more && !d.merge_target ? ' (1 of ' + items.length + ')' : '') + ' · ' +
       esc(d.text.trim().slice(0, 100)) + '</summary>' +
       '<div class="ccs-copy">' +
       (d.goal ? '<p class="ccs-meta">' + esc(d.goal) + ' · Goal ' + esc(d.goal_score ?? '—') + ' · Concern ' + esc(d.concern_score ?? '—') + '</p>' : '') +
       (d.auto_send ? '<p class="ccs-meta ccs-auto">Auto-send is on. A successful check can send immediately.</p>' : '') +
-      '<p class="ccs-body">' + esc(d.text) + '</p>' + (d.has_media ? '<p class="ccs-meta">Includes a screenshot.</p>' : '') +
+      (d.review === 'failed' && d.note ? '<p class="ccs-meta" role="status">' + esc(d.note) + '</p>' : '') +
+      (d.merged && d.ticket ? '<p class="ccs-meta">' + esc(d.ticket) + '</p>' : '') +
+      '<p class="ccs-body">' + esc(d.text) + '</p>' + (d.has_media ? '<p class="ccs-meta">' + (d.merged ? 'Includes attachments.' : 'Includes a screenshot.') + '</p>' : '') +
       '<div class="ccs-bar"><button type="button" class="ccs-send" data-id="' + esc(d.id) + '" data-rev="' + esc(d.revision) +
       '" data-act="' + act + '"' + (busy ? ' disabled' : '') + '>' + label + '</button>' +
       '<span class="ccs-status" role="status"></span>' +
-      (more ? '<span class="ccs-meta">' + (more === 1 ? '1 more unsent draft' : more + ' more unsent drafts') + ' waiting behind this one</span>' : '') +
+      (more && !d.merge_target ? '<span class="ccs-meta">' + (more === 1 ? '1 more unsent draft' : more + ' more unsent drafts') + ' waiting behind this one</span>' : '') +
       '<a class="ccs-open" href="/?clients=' + encodeURIComponent(info.client.client) +
       '&amp;view=drafts">Edit or reject</a></div></div>';
   }
