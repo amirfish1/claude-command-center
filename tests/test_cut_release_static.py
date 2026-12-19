@@ -80,7 +80,7 @@ def _run_release_with_formula_outcome(
         (repo / "CHANGELOG.md").write_text("[Unreleased]: test\n", encoding="utf-8")
         (repo / "changelog.d").mkdir()
         (tap / "Formula" / "ccc.rb").write_text(
-            'url "https://github.com/amirfish1/claude-command-center/archive/refs/tags/v0.0.0.tar.gz"\n'
+            'url "https://github.com/amirfish1/ccc/archive/refs/tags/v0.0.0.tar.gz"\n'
             'sha256 "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"\n',
             encoding="utf-8",
         )

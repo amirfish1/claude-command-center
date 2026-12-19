@@ -8,7 +8,7 @@ body:
         that does not apply.
 
         If you think you have found a bug (something broke, a stack trace, a
-        clear defect), open an [Issue](https://github.com/amirfish1/claude-command-center/issues/new/choose)
+        clear defect), open an [Issue](https://github.com/amirfish1/ccc/issues/new/choose)
         instead. Questions and "how do I" belong here.
 
   - type: textarea

@@ -1377,7 +1377,7 @@ footer a {{ color: #58a6ff; }}
   {''.join(project_blocks)}
   <footer>
     <div>{redaction_note}</div>
-    <div>Made with <a href="https://github.com/amirfish1/claude-command-center">Claude Command Center</a>.</div>
+    <div>Made with <a href="https://github.com/amirfish1/ccc">Claude Command Center</a>.</div>
   </footer>
 </div>
 </body>

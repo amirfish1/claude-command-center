@@ -4,7 +4,7 @@
 # Claude Command Center one-command installer.
 #
 # Usage:
-#   curl -fsSL https://raw.githubusercontent.com/amirfish1/claude-command-center/main/scripts/install.sh | CCC_FROM=hn bash
+#   curl -fsSL https://raw.githubusercontent.com/amirfish1/ccc/main/scripts/install.sh | CCC_FROM=hn bash
 #   curl -fsSL .../install.sh | bash               # channel defaults to unknown
 #   ./install.sh --from=readme                     # direct invocation after git clone
 #
@@ -20,7 +20,7 @@
 
 set -euo pipefail
 
-REPO_URL="${CCC_REPO_URL:-https://github.com/amirfish1/claude-command-center}"
+REPO_URL="${CCC_REPO_URL:-https://github.com/amirfish1/ccc}"
 INSTALL_DIR="${CCC_INSTALL_DIR:-$HOME/.ccc/claude-command-center}"
 PORT_EXPLICIT="${PORT:+1}"
 PORT="${PORT:-8090}"
@@ -599,7 +599,7 @@ print_dashboard_notes() {
     esac
   fi
   note "want a nudge tomorrow morning? run: $(ccc_command) remind"
-  note "if CCC helps, a GitHub star helps others find it: https://github.com/amirfish1/claude-command-center"
+  note "if CCC helps, a GitHub star helps others find it: https://github.com/amirfish1/ccc"
 }
 
 # The installer links ccc into ~/.local/bin, which a stock macOS shell does not

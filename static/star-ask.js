@@ -133,7 +133,7 @@
 
   function render(status, kind) {
     if (_card) return;
-    var repoUrl = status.repo_url || 'https://github.com/amirfish1/claude-command-center';
+    var repoUrl = status.repo_url || 'https://github.com/amirfish1/ccc';
     var card = el('div', 'ccc-star-ask');
     if (reducedMotion()) card.classList.add('ccc-star-ask--still');
     card.setAttribute('role', 'dialog');
@@ -268,7 +268,7 @@
        in. Does not touch the ledger, so it never spends an ask. */
     preview: function () {
       render({
-        repo_url: 'https://github.com/amirfish1/claude-command-center',
+        repo_url: 'https://github.com/amirfish1/ccc',
         gh_available: true,
       }, 'preview');
     },

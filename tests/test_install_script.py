@@ -242,7 +242,7 @@ class TestInstallScript(unittest.TestCase):
 
 
 class TestInstallBehavior(unittest.TestCase):
-    PUBLIC_REPO_URL = "https://github.com/amirfish1/claude-command-center"
+    PUBLIC_REPO_URL = "https://github.com/amirfish1/ccc"
 
     def test_app_mode_is_explicit(self):
         result = _run_install_script_function(

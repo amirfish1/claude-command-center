@@ -233,7 +233,7 @@ def _plan_usage_user_agent():
     version = str(getattr(_core, "__version__", "") or "dev")
     return (
         f"claude-command-center/{version} "
-        "(+https://github.com/amirfish1/claude-command-center; plan-usage-meter)"
+        "(+https://github.com/amirfish1/ccc; plan-usage-meter)"
     )
 
 

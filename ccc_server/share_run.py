@@ -37,7 +37,7 @@ from ccc_server import paths as _paths
 from ccc_server import runaway
 from ccc_server.share_redact import RedactionError, Redactor
 
-REPO_URL = "https://github.com/amirfish1/claude-command-center"
+REPO_URL = "https://github.com/amirfish1/ccc"
 HIDE_FILE_NAME = "share-hide.txt"
 
 MAX_STEPS = 240

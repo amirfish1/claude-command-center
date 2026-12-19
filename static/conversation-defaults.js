@@ -3686,7 +3686,7 @@
         return ANN_DOM_CAPTURE_MAX_NODES;
       },
       ANN_GITHUB_ISSUES_URL() {
-        const ANN_GITHUB_ISSUES_URL = 'https://github.com/amirfish1/claude-command-center/issues/new';
+        const ANN_GITHUB_ISSUES_URL = 'https://github.com/amirfish1/ccc/issues/new';
         return ANN_GITHUB_ISSUES_URL;
       },
       $statusRailAnnotateBtn() {

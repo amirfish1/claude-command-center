@@ -25,7 +25,7 @@ SITE_JS = REPO / "site" / "assets" / "js" / "site.js"
 
 CURL_LINE = (
     "curl -fsSL https://raw.githubusercontent.com/amirfish1/"
-    "claude-command-center/main/scripts/install.sh"
+    "ccc/main/scripts/install.sh"
 )
 
 

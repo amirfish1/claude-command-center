@@ -35,7 +35,7 @@
 &lt;p&gt;Use your usual CCC install method. Homebrew users can run:&lt;/p&gt;
 &lt;pre&gt;&lt;code&gt;brew update &amp;amp;&amp;amp; brew upgrade ccc&lt;/code&gt;&lt;/pre&gt;
 &lt;p&gt;The release includes a signed macOS app and Sparkle update. Queued work may show &lt;strong&gt;needs reconciliation&lt;/strong&gt; once after upgrading; use Reconcile in Settings → Maintenance if prompted.&lt;/p&gt;
-&lt;p&gt;&lt;a href=&quot;https://github.com/amirfish1/claude-command-center/releases/tag/v5.43.0&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;&gt;Read the full release notes&lt;/a&gt;.&lt;/p&gt;
+&lt;p&gt;&lt;a href=&quot;https://github.com/amirfish1/ccc/releases/tag/v5.43.0&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;&gt;Read the full release notes&lt;/a&gt;.&lt;/p&gt;
 &lt;h2&gt;Limitations&lt;/h2&gt;
 &lt;p&gt;CCC v5.43 brings queue owner questions and explicitly promoted session questions into a shared Decisions inbox, with visible source coverage and delivery states. Open Decisions to review the questions and their context.&lt;/p&gt;
 &lt;p&gt;Answer controls are opt-in. Saving an answer, sending it, and checking its receipt remain separate actions. Unavailable sources show a coverage gap; numbering a question alone does not publish it to the inbox.&lt;/p&gt;</content>

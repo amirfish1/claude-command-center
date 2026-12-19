@@ -2,7 +2,7 @@
 
 Spawn and watch Claude Code sessions from inside VS Code. This
 extension is a thin client over [Claude Command
-Center](https://github.com/amirfish1/claude-command-center) (CCC) — a
+Center](https://github.com/amirfish1/ccc) (CCC) — a
 local dashboard that runs `claude` headlessly, tracks sessions across
 repos, and exposes a small HTTP API on loopback.
 
@@ -14,7 +14,7 @@ out of scope; for now it opens the dashboard in your default browser.
 
 - VS Code 1.80 or newer.
 - A locally running CCC server. From a clone of
-  [claude-command-center](https://github.com/amirfish1/claude-command-center):
+  [claude-command-center](https://github.com/amirfish1/ccc):
 
   ```bash
   ./run.sh         # binds 127.0.0.1:8090 by default

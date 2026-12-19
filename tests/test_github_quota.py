@@ -468,8 +468,8 @@ class CompareStateTests(unittest.TestCase):
     def test_argv_shape(self):
         with mock.patch.object(github_quota, "_run_gh",
                                return_value=_Proc(json.dumps({"status": "identical"}))) as run:
-            github_quota.github_compare_state("amirfish1/claude-command-center", "main", "abc123")
+            github_quota.github_compare_state("amirfish1/ccc", "main", "abc123")
         argv = run.call_args[0][0]
         self.assertEqual(
-            argv, ["api", "repos/amirfish1/claude-command-center/compare/main...abc123"],
+            argv, ["api", "repos/amirfish1/ccc/compare/main...abc123"],
         )

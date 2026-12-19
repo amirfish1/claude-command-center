@@ -97,8 +97,8 @@ echo "release-dmg: file length = $LENGTH bytes"
 # Append a new <item> to docs/appcast.xml. Creates the file on first run.
 # ---------------------------------------------------------------------------
 PUB_DATE="$(LC_ALL=C date -u '+%a, %d %b %Y %H:%M:%S +0000')"
-DOWNLOAD_URL="https://github.com/amirfish1/claude-command-center/releases/download/v${VERSION}/${DMG_NAME}"
-RELEASE_NOTES_URL="https://github.com/amirfish1/claude-command-center/releases/tag/v${VERSION}"
+DOWNLOAD_URL="https://github.com/amirfish1/ccc/releases/download/v${VERSION}/${DMG_NAME}"
+RELEASE_NOTES_URL="https://github.com/amirfish1/ccc/releases/tag/v${VERSION}"
 
 ITEM_XML=$(cat <<EOF
         <item>

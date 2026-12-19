@@ -5,7 +5,7 @@ from pathlib import Path
 import shutil
 import sys
 
-MISSING = 'Install CCC using https://github.com/amirfish1/claude-command-center#installation, then run ccc oncall setup.'
+MISSING = 'Install CCC using https://github.com/amirfish1/ccc#installation, then run ccc oncall setup.'
 
 
 def main():

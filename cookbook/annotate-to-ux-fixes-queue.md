@@ -131,7 +131,7 @@ Add an "Annotate → UX-fixes queue" dev tool to this project, integrated with
 Claude Command Center (CCC).
 
 ## Background
-CCC (github.com/amirfish1/claude-command-center) is a local dashboard that runs
+CCC (github.com/amirfish1/ccc) is a local dashboard that runs
 on http://127.0.0.1:8090. It owns a durable, numbered UX-fixes queue
 (~/.claude/command-center/ux-fixes-queue.json) and exposes HTTP endpoints for
 it. Read that repo first — the authoritative reference is:

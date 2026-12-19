@@ -107,7 +107,7 @@ check each project's current documentation before choosing.
   and task tracking.
 - [Crystal migration README][crystal]: deprecation and replacement by Nimbalyst.
 
-[ccc]: https://github.com/amirfish1/claude-command-center/blob/62310cf63a007991be9b24a2d03e82216b7664ed/README.md
+[ccc]: https://github.com/amirfish1/ccc/blob/62310cf63a007991be9b24a2d03e82216b7664ed/README.md
 [freellmapi]: https://github.com/tashfeenahmed/freellmapi/blob/653082378728d83f1bb2bc49a79e14986f3c8768/README.md
 [9router]: https://github.com/decolua/9router/blob/aa2bc53f3a1f3ba481649bf8f4c5997df1fc55f3/README.md
 [openrouter]: https://github.com/OpenRouterTeam/awesome-openrouter/blob/17b880faab67db699594c84c9ffb68578ec972e4/README.md

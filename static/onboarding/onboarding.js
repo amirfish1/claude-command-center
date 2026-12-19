@@ -432,7 +432,7 @@
     }
     const connect = engineConnectionAction(); if (connect) card.appendChild(connect);
     const privacy = el('p', 'mz-kbd-hint');
-    privacy.innerHTML = 'CCC sends an anonymous daily ping. <a href="https://github.com/amirfish1/claude-command-center/blob/main/docs/telemetry.md" target="_blank" rel="noopener">What it sends and how to turn it off</a>.';
+    privacy.innerHTML = 'CCC sends an anonymous daily ping. <a href="https://github.com/amirfish1/ccc/blob/main/docs/telemetry.md" target="_blank" rel="noopener">What it sends and how to turn it off</a>.';
     card.appendChild(privacy);
     const hint = el('p', 'mz-kbd-hint', 'Press Enter to begin');
     card.appendChild(hint);

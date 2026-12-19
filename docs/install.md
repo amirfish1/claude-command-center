@@ -25,7 +25,7 @@ The `ccc` command lands in `~/.local/bin`. A stock macOS shell does not have
 that on `PATH`, and the installer prints the line to add.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/amirfish1/claude-command-center/main/scripts/install.sh | CCC_FROM=readme bash
+curl -fsSL https://raw.githubusercontent.com/amirfish1/ccc/main/scripts/install.sh | CCC_FROM=readme bash
 ```
 
 From an existing clone, use `./scripts/install.sh --from=readme` instead.
@@ -56,7 +56,7 @@ Clones into `%USERPROFILE%\.ccc\claude-command-center` and runs in the
 foreground. Re-running updates the checkout.
 
 ```powershell
-irm https://raw.githubusercontent.com/amirfish1/claude-command-center/main/scripts/install.ps1 | iex
+irm https://raw.githubusercontent.com/amirfish1/ccc/main/scripts/install.ps1 | iex
 ```
 
 ### Homebrew
@@ -82,7 +82,7 @@ For a background service, use `brew services start ccc`. Update with
 
 ### macOS app
 
-Download the [latest DMG](https://github.com/amirfish1/claude-command-center/releases/latest),
+Download the [latest DMG](https://github.com/amirfish1/ccc/releases/latest),
 drag `CCC.app` to Applications, and open it. The signed, notarized app installs
 its local source into `~/.ccc/claude-command-center`, shows progress, and opens
 the dashboard when its local server is ready. It updates through Sparkle.
@@ -93,8 +93,8 @@ Quit. It does not automate Terminal or request macOS Automation access.
 ## From source on macOS
 
 ```bash
-git clone https://github.com/amirfish1/claude-command-center
-cd claude-command-center
+git clone https://github.com/amirfish1/ccc
+cd ccc
 ./run.sh
 ```
 
@@ -139,8 +139,8 @@ Native Windows uses the same Python server for the dashboard, session
 reading, repo picker, and agent spawns.
 
 ```powershell
-git clone https://github.com/amirfish1/claude-command-center
-cd claude-command-center
+git clone https://github.com/amirfish1/ccc
+cd ccc
 .\run.ps1
 ```
 
@@ -172,8 +172,8 @@ The dashboard does not need an agent CLI to start. Setup helps you install
 one. Run CCC as your normal user, inside the Linux machine or WSL distro:
 
 ```bash
-git clone https://github.com/amirfish1/claude-command-center
-cd claude-command-center
+git clone https://github.com/amirfish1/ccc
+cd ccc
 ./run.sh
 ```
 

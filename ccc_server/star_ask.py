@@ -29,7 +29,7 @@ import time
 
 from ccc_server.paths import COMMAND_CENTER_STATE_DIR
 
-REPO = "amirfish1/claude-command-center"
+REPO = "amirfish1/ccc"
 REPO_URL = "https://github.com/" + REPO
 
 MAX_ASKS = 3

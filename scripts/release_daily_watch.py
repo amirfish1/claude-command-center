@@ -109,7 +109,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--since", required=True, type=timestamp)
     parser.add_argument("--required-commit", required=True)
-    parser.add_argument("--repo", default="amirfish1/claude-command-center")
+    parser.add_argument("--repo", default="amirfish1/ccc")
     parser.add_argument("--unit", default="ccc-release-daily.service")
     parser.add_argument("--log-dir", type=Path, default=Path.home() / ".local/state/ccc-release")
     args = parser.parse_args()

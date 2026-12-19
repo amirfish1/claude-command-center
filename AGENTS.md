@@ -16,7 +16,7 @@ an offset are interpreted as UTC.
 
 ## This is public OSS
 
-Repo lives at `github.com/amirfish1/claude-command-center`. Every commit, comment, file name, and test fixture ships to the world. Assume strangers read it.
+Repo lives at `github.com/amirfish1/ccc`. Every commit, comment, file name, and test fixture ships to the world. Assume strangers read it.
 
 - No internal paths, client names, private URLs, or PII in code, comments, or tests.
 - No secrets — not even placeholder tokens that "look like" real ones. Use obvious fakes (`sk-ant-test-XXXX`).

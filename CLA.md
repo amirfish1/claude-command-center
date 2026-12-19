@@ -1,6 +1,6 @@
 # Contributor License Agreement (CLA)
 
-**Project:** Command Center for Claude (CCC) — `github.com/amirfish1/claude-command-center`
+**Project:** Command Center for Claude (CCC) — `github.com/amirfish1/ccc`
 
 Thank you for contributing to CCC. To accept your contribution, we need you to
 agree to the terms below. This CLA is adapted from the Apache Software

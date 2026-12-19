@@ -57,7 +57,7 @@ from xml.etree import ElementTree as ET
 # ── Constants ────────────────────────────────────────────────────────────────
 SITE = "https://ccc.amirfish.ai"
 SITE_NAME = "CCC Updates"
-REPO = "https://github.com/amirfish1/claude-command-center"
+REPO = "https://github.com/amirfish1/ccc"
 BUTTONDOWN_USER = "USERNAME-TODO-PENDING-APPROVAL"  # set on Buttondown signup
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

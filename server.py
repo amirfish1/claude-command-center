@@ -26518,7 +26518,7 @@ def _semver_tuple(s):
 def _fetch_latest_release():
     """Hit GitHub's latest-release endpoint. Returns dict or raises on failure.
     Stdlib-only — urllib.request. Short timeout so we never hang the UI."""
-    url = "https://api.github.com/repos/amirfish1/claude-command-center/releases/latest"
+    url = "https://api.github.com/repos/amirfish1/ccc/releases/latest"
     req = urllib.request.Request(url, headers={
         "User-Agent": f"claude-command-center/{__version__}",
         "Accept": "application/vnd.github+json",
@@ -26573,7 +26573,7 @@ def _git_commits_behind(force=False):
             if rc == 0 and (sha or "").strip():
                 data["sha"] = sha.strip()
                 data["compare_url"] = (
-                    "https://github.com/amirfish1/claude-command-center/"
+                    "https://github.com/amirfish1/ccc/"
                     f"compare/{sha.strip()}...main"
                 )
     _GIT_BEHIND_CACHE["data"] = data
@@ -26601,7 +26601,7 @@ def _version_check(force=False):
     current = __version__
     behind = _semver_tuple(current) < _semver_tuple(latest) if latest else False
     changelog_url = (
-        f"https://github.com/amirfish1/claude-command-center/compare/"
+        f"https://github.com/amirfish1/ccc/compare/"
         f"v{current}...v{latest}"
     ) if behind else (rel.get("html_url") or "")
     data = {
@@ -27095,10 +27095,10 @@ def _start_auto_update_thread():
 # The UI surfaces a "Report a bug" link in the topbar that opens a small
 # modal (title + description + auto-collected context). On submit, the
 # client posts to /api/bug-report; the handler shells out to `gh issue
-# create` against amirfish1/claude-command-center. If `gh` isn't
+# create` against amirfish1/ccc. If `gh` isn't
 # available we return the rendered markdown so the UI can offer a
 # copy-to-clipboard fallback for manual filing.
-_BUG_REPORT_REPO = "amirfish1/claude-command-center"
+_BUG_REPORT_REPO = "amirfish1/ccc"
 # Screenshot support (macOS only): the modal can capture an area screenshot
 # via `screencapture -i`, which is then committed to a dedicated public
 # branch (`bug-screenshots`) of this repo so the issue body can render the

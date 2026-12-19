@@ -262,7 +262,7 @@ if [ "$DRY_RUN" = 0 ]; then
 import re, sys
 ver, prev = sys.argv[1], sys.argv[2].lstrip('v') or '0.0.0'
 p = "CHANGELOG.md"; t = open(p).read()
-base = "https://github.com/amirfish1/claude-command-center"
+base = "https://github.com/amirfish1/ccc"
 t = re.sub(r'^\[Unreleased\]:.*$',
            f'[Unreleased]: {base}/compare/v{ver}...HEAD\n[{ver}]: {base}/releases/tag/v{ver}',
            t, count=1, flags=re.M)
@@ -375,7 +375,7 @@ if [ "$SKIP_BREW" = 0 ]; then
   if [ ! -f "${BREW_TAP}/Formula/ccc.rb" ]; then
     warn "no formula at ${BREW_TAP}/Formula/ccc.rb — skipping brew (set CCC_BREW_TAP)"
   else
-    TARBALL="https://github.com/amirfish1/claude-command-center/archive/refs/tags/v${VERSION}.tar.gz"
+    TARBALL="https://github.com/amirfish1/ccc/archive/refs/tags/v${VERSION}.tar.gz"
     if [ "$DRY_RUN" = 0 ]; then
       step "     syncing Homebrew tap"
       git -C "${BREW_TAP}" pull --rebase origin main
@@ -423,7 +423,7 @@ if [ "$DRY_RUN" = 0 ]; then
   fi
   if [ "${CCC_RELEASE_ANNOUNCE:-1}" != 0 ]; then
     if [ -f "${HOME}/.claude/command-center/discord.json" ]; then
-      REL_URL="$(gh release view v${VERSION} --json url --jq .url 2>/dev/null || echo "https://github.com/amirfish1/claude-command-center/releases/tag/v${VERSION}")"
+      REL_URL="$(gh release view v${VERSION} --json url --jq .url 2>/dev/null || echo "https://github.com/amirfish1/ccc/releases/tag/v${VERSION}")"
       # Report the real outcome: a failed post must not read as "announced".
       if DISCORD_OUT="$(python3 ./scripts/discord_community.py ship "🚀 **CCC v${VERSION} shipped!** Release notes & download: ${REL_URL}" 2>&1)"; then
         echo "   discord:  announced v${VERSION} in #ship-log"

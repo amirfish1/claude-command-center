@@ -14,18 +14,18 @@ CCC decides the small reversible things, messages you when it needs a real decis
 CCC On-call is a preview. It is off until you turn it on. Not affiliated with Anthropic.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/amirfish1/claude-command-center/main/scripts/install.sh | CCC_FROM=readme bash
+curl -fsSL https://raw.githubusercontent.com/amirfish1/ccc/main/scripts/install.sh | CCC_FROM=readme bash
 ```
 
 <sub>Needs curl, Git and Python 3.9+ (macOS or Linux; [Windows](#running-on-windows)). Opens http://localhost:8090 and asks before installing a background service. Sends one anonymous daily ping; `CCC_TELEMETRY_DISABLED=1` turns it off ([what it sends](docs/telemetry.md)).</sub>
 
-Or `brew install amirfish1/tap/ccc && ccc`, or grab the [macOS DMG](https://github.com/amirfish1/claude-command-center/releases/latest).
+Or `brew install amirfish1/tap/ccc && ccc`, or grab the [macOS DMG](https://github.com/amirfish1/ccc/releases/latest).
 
 **The first minute:** if you already use Claude Code or Codex, your existing sessions are in CCC's session list as soon as it opens, with no setup. Start, steer and answer them from one place, then turn on On-call when you want agents working a queue without you.
 
-[![CI](https://github.com/amirfish1/claude-command-center/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/amirfish1/claude-command-center/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/amirfish1/claude-command-center?color=blue)](https://github.com/amirfish1/claude-command-center/releases)
-[![Stars](https://img.shields.io/github/stars/amirfish1/claude-command-center?style=flat&color=yellow)](https://github.com/amirfish1/claude-command-center/stargazers)
+[![CI](https://github.com/amirfish1/ccc/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/amirfish1/ccc/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/amirfish1/ccc?color=blue)](https://github.com/amirfish1/ccc/releases)
+[![Stars](https://img.shields.io/github/stars/amirfish1/ccc?style=flat&color=yellow)](https://github.com/amirfish1/ccc/stargazers)
 [![License: FSL-1.1-MIT](https://img.shields.io/badge/license-FSL--1.1--MIT-green)](LICENSE)
 ![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)
 [![Discord](https://img.shields.io/badge/Discord-join%20chat-5865F2?logo=discord&logoColor=white)](https://discord.gg/aK325db94M)
@@ -257,7 +257,7 @@ WatchTower powers CCC's queues. See [setup and requirements](docs/install.md#wat
 ### Running on Windows
 
 ```powershell
-irm https://raw.githubusercontent.com/amirfish1/claude-command-center/main/scripts/install.ps1 | iex
+irm https://raw.githubusercontent.com/amirfish1/ccc/main/scripts/install.ps1 | iex
 ```
 
 From a clone, run `.\run.ps1`. Native Windows runs in the foreground; WSL2 supports the Linux systemd service route. [Windows guide](docs/install.md#running-on-windows).
@@ -265,8 +265,8 @@ From a clone, run `.\run.ps1`. Native Windows runs in the foreground; WSL2 suppo
 ### From source
 
 ```bash
-git clone https://github.com/amirfish1/claude-command-center
-cd claude-command-center
+git clone https://github.com/amirfish1/ccc
+cd ccc
 ./run.sh
 ```
 
@@ -304,7 +304,7 @@ Built something with it? [![Built with CCC](static/built-with-ccc.svg)](docs/sha
 
 ![Local CI activity and recent results in CCC, shown with synthetic demo data](docs/images/ccc-v5-45-ci.png)
 
-See [CHANGELOG.md](CHANGELOG.md) and [releases](https://github.com/amirfish1/claude-command-center/releases).
+See [CHANGELOG.md](CHANGELOG.md) and [releases](https://github.com/amirfish1/ccc/releases).
 Choose **Watch > Releases** on GitHub for update notifications.
 
 ## Docs
@@ -319,7 +319,7 @@ Choose **Watch > Releases** on GitHub for update notifications.
 - **6.0 breaking change:** the dormant `/api/outcomes` API and `ccc spawn --outcome-id` have been removed. Spawn requests containing `outcome_id` now return 400; sessions no longer inherit outcome context or record outcome associations. Ordinary spawn, parent-session lineage, decision APIs, session census and queue APIs retain their contracts. See [migration details](docs/outcomes-api.md).
 - [Skill integrations](docs/features.md#agents-working-together) · [installed-pack inventory](docs/skills-ecosystem-inventory.md) · [Cookbook: wire your own app into CCC](cookbook/README.md)
 - [Architecture](docs/architecture.md) · [Configuration](docs/configuration.md) · [Shared-clone Git guard](docs/shared-clone-guard.md)
-- Roadmap: see [Features](docs/features.md) and [Engine support](docs/engine-support.md); request improvements in [GitHub issues](https://github.com/amirfish1/claude-command-center/issues)
+- Roadmap: see [Features](docs/features.md) and [Engine support](docs/engine-support.md); request improvements in [GitHub issues](https://github.com/amirfish1/ccc/issues)
 
 ## Community
 

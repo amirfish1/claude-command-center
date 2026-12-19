@@ -101,7 +101,7 @@
       <a href="/features/">Features</a>
       <a class="extra" href="/features/on-call/">On-call</a>
       <a class="extra" href="/demo/">Demo</a>
-      <a class="extra" href="https://github.com/amirfish1/claude-command-center" rel="noopener">GitHub</a>
+      <a class="extra" href="https://github.com/amirfish1/ccc" rel="noopener">GitHub</a>
       <a class="install" href="/#install" data-ccc-cta="install_options" data-ccc-placement="feature-nav">Install</a>
     </nav>
   </div>
@@ -144,7 +144,7 @@ ccc oncall source add command --set &#x27;cmd=python3 -m unittest -v&#x27; --set
   <section>
     <p class="eyebrow">Good to know</p>
     <ul class="notes"><li>On-call is a preview and is off until you turn it on.</li><li>Issues that already exist when you connect a source are skipped by default, so you do not get a flood on day one.</li><li>No source marks the monitoring issue resolved when an agent commits. You close it in your monitoring tool.</li><li>The checks ran against local servers with small seeded bugs. Hosted Sentry accounts were not exercised, and PostHog has contract tests only.</li><li>Matching an error does not guarantee a useful fix. You review what the agent did.</li></ul>
-    <p class="cta-sub"><a href="https://github.com/amirfish1/claude-command-center/blob/main/docs/guides/sentry-errors.md" rel="noopener">Full documentation: docs/guides/sentry-errors.md</a></p>
+    <p class="cta-sub"><a href="https://github.com/amirfish1/ccc/blob/main/docs/guides/sentry-errors.md" rel="noopener">Full documentation: docs/guides/sentry-errors.md</a></p>
   </section>
 
   <section id="install">
@@ -152,11 +152,11 @@ ccc oncall source add command --set &#x27;cmd=python3 -m unittest -v&#x27; --set
     <div class="install-box">
       <h2>Free, local, and yours in one command.</h2>
       <p>CCC runs on your machine and reads the sessions your agents already wrote. macOS, Linux and Windows.</p>
-      <pre id="installCmd" data-win="irm https://raw.githubusercontent.com/amirfish1/claude-command-center/main/scripts/install.ps1 | iex">curl -fsSL https://raw.githubusercontent.com/amirfish1/claude-command-center/main/scripts/install.sh | CCC_FROM=landing bash</pre>
+      <pre id="installCmd" data-win="irm https://raw.githubusercontent.com/amirfish1/ccc/main/scripts/install.ps1 | iex">curl -fsSL https://raw.githubusercontent.com/amirfish1/ccc/main/scripts/install.sh | CCC_FROM=landing bash</pre>
       <div class="cta-row">
         <button type="button" class="btn btn-primary" id="copyInstall" data-ccc-cta="copy_install" data-ccc-placement="feature-monitoring-errors">Copy the install command</button>
         <a class="btn btn-soft" href="/#install" data-ccc-cta="install_options" data-ccc-placement="feature-monitoring-errors">Mac app, Homebrew and more</a>
-        <a class="btn btn-soft" href="https://github.com/amirfish1/claude-command-center" rel="noopener" data-ccc-cta="star" data-ccc-placement="feature-monitoring-errors">&#9733; Star on GitHub</a>
+        <a class="btn btn-soft" href="https://github.com/amirfish1/ccc" rel="noopener" data-ccc-cta="star" data-ccc-placement="feature-monitoring-errors">&#9733; Star on GitHub</a>
       </div>
       <div class="copied" id="copyNote" aria-live="polite"></div>
     </div>
@@ -177,9 +177,9 @@ ccc oncall source add command --set &#x27;cmd=python3 -m unittest -v&#x27; --set
         <a href="/features/">Features</a>
         <a href="/watchtower/">WatchTower</a>
         <a href="/demo/">Demo</a>
-        <a href="https://github.com/amirfish1/claude-command-center">GitHub</a>
-        <a href="https://github.com/amirfish1/claude-command-center/blob/main/SECURITY.md">Security</a>
-        <a href="https://github.com/amirfish1/claude-command-center/blob/main/docs/telemetry.md">Telemetry</a>
+        <a href="https://github.com/amirfish1/ccc">GitHub</a>
+        <a href="https://github.com/amirfish1/ccc/blob/main/SECURITY.md">Security</a>
+        <a href="https://github.com/amirfish1/ccc/blob/main/docs/telemetry.md">Telemetry</a>
       </div>
     </div>
   </div>

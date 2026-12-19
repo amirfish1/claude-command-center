@@ -5868,7 +5868,7 @@
   // (daily numeric buckets). It never touches session lists, so no session
   // names, titles, paths or repo names can reach the canvas.
   (function () {
-    const REPO_URL = 'https://github.com/amirfish1/claude-command-center';
+    const REPO_URL = 'https://github.com/amirfish1/ccc';
     const SITE = 'getccc.dev';
     const LS_KEY = 'ccc.share.v1';
     // Hosted card page (infra/card-worker). Intents cannot attach images, so the
@@ -6239,7 +6239,7 @@
       ctx.fillText('CCC', pad + logo + 10 * scale, y);
       const right = w - pad;
       ctx.textAlign = 'right';
-      const repoText = 'github.com/amirfish1/claude-command-center';
+      const repoText = 'github.com/amirfish1/ccc';
       const sz = 19 * scale;
       ctx.font = '500 ' + sz + 'px ' + FONT;
       const repoW = ctx.measureText('★ ' + repoText).width;

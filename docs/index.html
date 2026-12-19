@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>CCC: one local IDE for Claude Code, Codex and every coding agent</title>
-<meta name="description" content="CCC is a free, local IDE for the coding agents you already run: Claude Code, Codex, Cursor, Grok, and the rest, in one session list. It also puts them on call: worker agents drain a bug queue and message you only for a real decision.">
+<meta name="description" content="The fastest way to ship with Claude Code, Codex, Cursor, OpenCode, Gemini CLI, Antigravity &amp; more: next-step chips at the end of every turn, live web/app/file previews, and desktop or phone control — plus on-call agents that fix queued bugs and message you only for real decisions.">
 <link rel="canonical" href="https://ccc.amirfish.ai">
 <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
 
 <meta property="og:title" content="CCC: one local IDE for Claude Code, Codex and every coding agent">
-<meta property="og:description" content="A local IDE for Claude, Codex, Cursor, Grok, and the rest. On call when you want the agents working without you.">
+<meta property="og:description" content="Move faster across Claude Code, Codex, Cursor, OpenCode, Gemini CLI, Antigravity &amp; more: next-step chips after every turn, live web/app/file previews, desktop or phone control, and on-call bug-fixing agents.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://ccc.amirfish.ai">
 <meta property="og:image" content="https://ccc.amirfish.ai/images/social-preview.png?v=6">
@@ -745,7 +745,7 @@
       <a class="nav-extra" href="/receipts/">Receipts</a>
       <a class="nav-extra" href="/demo/" rel="noopener">Demo</a>
       <a class="download-link desktop-cta" href="https://github.com/amirfish1/claude-command-center/releases/download/v7.6.0/ccc-v7.6.0.dmg" data-ccc-cta="download" data-ccc-placement="nav">Download</a>
-      <a class="gh" href="https://github.com/amirfish1/claude-command-center" rel="noopener">GitHub</a>
+      <a class="gh" href="https://github.com/amirfish1/ccc" rel="noopener">GitHub</a>
     </nav>
   </div>
 </header>
@@ -786,7 +786,7 @@
 
         <div class="hero-actions fade-target">
           <div class="cta-row mobile-cta" id="mobileCta" hidden>
-            <a class="btn btn-primary" href="https://github.com/amirfish1/claude-command-center" data-ccc-cta="star" data-ccc-placement="hero-mobile" rel="noopener">&#9733; Star it to find it later</a>
+            <a class="btn btn-primary" href="https://github.com/amirfish1/ccc" data-ccc-cta="star" data-ccc-placement="hero-mobile" rel="noopener">&#9733; Star it to find it later</a>
             <button type="button" class="btn btn-soft" id="handoffBtn" data-ccc-cta="handoff" data-ccc-placement="hero-mobile">Send the link to my computer</button>
           </div>
           <p class="download-meta mobile-cta" id="mobileCtaNote" hidden>CCC runs on your Mac, Linux box or Windows PC, next to the agents. Star it or send yourself the link, then install it there.</p>
@@ -802,8 +802,8 @@
           <p class="download-meta">
             macOS app v7.6.0 &middot; source and Homebrew v7.7.0 &middot;
             <a href="#install" data-ccc-cta="install_options" data-ccc-placement="hero">Homebrew, Linux, and Windows</a> &middot;
-            <a href="https://github.com/amirfish1/claude-command-center/blob/main/docs/telemetry.md#landing-page-download-clicks">anonymous click count</a> &middot;
-              <a href="https://github.com/amirfish1/claude-command-center" data-ccc-cta="star" data-ccc-placement="hero" rel="noopener">&#9733; Star on GitHub</a>
+            <a href="https://github.com/amirfish1/ccc/blob/main/docs/telemetry.md#landing-page-download-clicks">anonymous click count</a> &middot;
+              <a href="https://github.com/amirfish1/ccc" data-ccc-cta="star" data-ccc-placement="hero" rel="noopener">&#9733; Star on GitHub</a>
           </p>
         </div>
       </div>
@@ -1435,7 +1435,7 @@ ccc oncall tell REF "This is fixed. Reload the page."</pre>
           <li><strong>Answer and steer in place</strong>A session that ends on a real question is flagged. Type into any session from the browser. Dormant ones resume to receive it.</li>
           <li><strong>Queues and workers</strong>WatchTower is installed by default as CCC's queue engine. Tickets go through claim, fix, verify and close, and you can see which worker holds which ticket.</li>
           <li><strong>Past the usage limit</strong>A Claude session that hits its usage limit can keep going on a free model, then switch back when the limit resets. You choose when in Settings.</li>
-          <li><strong>Runs on your machine</strong>Source-available under FSL-1.1-MIT. A stdlib-only Python server and a no-build browser UI. On-call sends the messages you configure, on the channels you set up. Anonymous <a href="https://github.com/amirfish1/claude-command-center/blob/main/docs/telemetry.md">telemetry</a> is a public contract with no transcripts.</li>
+          <li><strong>Runs on your machine</strong>Source-available under FSL-1.1-MIT. A stdlib-only Python server and a no-build browser UI. On-call sends the messages you configure, on the channels you set up. Anonymous <a href="https://github.com/amirfish1/ccc/blob/main/docs/telemetry.md">telemetry</a> is a public contract with no transcripts.</li>
         </ul>
 
         <div class="detail-media fade-target">
@@ -1498,10 +1498,10 @@ ccc oncall tell REF "This is fixed. Reload the page."</pre>
         <div class="install-block fade-target">
           <h3># one-line install</h3>
 <pre><span class="comment"># macOS / Linux: downloads, installs, opens CCC in your browser</span>
-curl -fsSL https://raw.githubusercontent.com/amirfish1/claude-command-center/main/scripts/install.sh | CCC_FROM=landing bash
+curl -fsSL https://raw.githubusercontent.com/amirfish1/ccc/main/scripts/install.sh | CCC_FROM=landing bash
 
 <span class="comment"># Windows PowerShell</span>
-irm https://raw.githubusercontent.com/amirfish1/claude-command-center/main/scripts/install.ps1 | iex
+irm https://raw.githubusercontent.com/amirfish1/ccc/main/scripts/install.ps1 | iex
 
 <span class="comment"># macOS / Linux: launch later</span>
 ccc start                           <span class="comment"># then open http://localhost:8090</span>
@@ -1540,7 +1540,7 @@ ccc ask queue-drain "what's your status?"   <span class="comment"># blocks for t
       <div class="wn-inner fade-target">
         <span class="ver">v7.7.0</span>
         <span>2026-11-12 &middot; Live local CI on desktop and phone, recent results you can dismiss, one-button runner setup, and expanded On-call previews.</span>
-        <a href="https://github.com/amirfish1/claude-command-center/blob/main/CHANGELOG.md">Full changelog &rarr;</a>
+        <a href="https://github.com/amirfish1/ccc/blob/main/CHANGELOG.md">Full changelog &rarr;</a>
       </div>
     </div>
   </section>
@@ -1552,7 +1552,7 @@ ccc ask queue-drain "what's your status?"   <span class="comment"># blocks for t
     <p class="fade-target">Bugs go to agents. Real decisions come to you, as a message you can answer. A preview, off until you turn it on, running on a machine you keep on.</p>
     <div class="cta-row fade-target">
       <a class="btn btn-primary" href="#install">Install <span class="arrow">&rarr;</span></a>
-      <a class="btn btn-soft" href="https://github.com/amirfish1/claude-command-center" rel="noopener">&#9733; Star on GitHub</a>
+      <a class="btn btn-soft" href="https://github.com/amirfish1/ccc" rel="noopener">&#9733; Star on GitHub</a>
     </div>
   </div>
 </section>
@@ -1571,11 +1571,11 @@ ccc ask queue-drain "what's your status?"   <span class="comment"># blocks for t
         <a href="/captain/">Captain</a>
         <a href="/watchtower/">WatchTower</a>
         <a href="/receipts/">Receipts</a>
-        <a href="https://github.com/amirfish1/claude-command-center">GitHub</a>
-        <a href="https://github.com/amirfish1/claude-command-center/blob/main/CHANGELOG.md">Changelog</a>
-        <a href="https://github.com/amirfish1/claude-command-center/issues">Issues</a>
-        <a href="https://github.com/amirfish1/claude-command-center/blob/main/docs/telemetry.md">Telemetry</a>
-        <a href="https://github.com/amirfish1/claude-command-center/blob/main/SECURITY.md">Security</a>
+        <a href="https://github.com/amirfish1/ccc">GitHub</a>
+        <a href="https://github.com/amirfish1/ccc/blob/main/CHANGELOG.md">Changelog</a>
+        <a href="https://github.com/amirfish1/ccc/issues">Issues</a>
+        <a href="https://github.com/amirfish1/ccc/blob/main/docs/telemetry.md">Telemetry</a>
+        <a href="https://github.com/amirfish1/ccc/blob/main/SECURITY.md">Security</a>
         <a href="/demo/">Demo</a>
         <a href="https://amirfish.ai/ccc-resources">Resources</a>
       </div>
@@ -1714,8 +1714,8 @@ ccc ask queue-drain "what's your status?"   <span class="comment"># blocks for t
     const linux = !win && /Linux|X11|CrOS/i.test(ua) && !/Mac OS X/i.test(ua);
     if (!win && !linux) return;
     const cmd = win
-      ? 'irm https://raw.githubusercontent.com/amirfish1/claude-command-center/main/scripts/install.ps1 | iex'
-      : 'curl -fsSL https://raw.githubusercontent.com/amirfish1/claude-command-center/main/scripts/install.sh | CCC_FROM=landing bash';
+      ? 'irm https://raw.githubusercontent.com/amirfish1/ccc/main/scripts/install.ps1 | iex'
+      : 'curl -fsSL https://raw.githubusercontent.com/amirfish1/ccc/main/scripts/install.sh | CCC_FROM=landing bash';
     const copyBtn = document.getElementById('osCopyBtn');
     const code = document.getElementById('osCmd');
     if (!copyBtn || !code) return;

@@ -8,7 +8,7 @@ summary: "Review owner questions in one inbox, track sessions through completion
 status: published
 cta:
   label: "Get CCC v5.43.0"
-  href: "https://github.com/amirfish1/claude-command-center/releases/tag/v5.43.0"
+  href: "https://github.com/amirfish1/ccc/releases/tag/v5.43.0"
 tags: [decisions, sessions, settings, mobile]
 changelog_refs: ["CHANGELOG#5-43-0"]
 media:
@@ -70,4 +70,4 @@ The release includes a signed macOS app and Sparkle update. Queued work may
 show **needs reconciliation** once after upgrading; use Reconcile in
 Settings → Maintenance if prompted.
 
-[Read the full release notes](https://github.com/amirfish1/claude-command-center/releases/tag/v5.43.0).
+[Read the full release notes](https://github.com/amirfish1/ccc/releases/tag/v5.43.0).

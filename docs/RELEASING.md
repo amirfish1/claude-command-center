@@ -186,10 +186,10 @@ Rename the `[Unreleased]` header and add a fresh empty one above it. At the bott
 ```
 
 ```diff
--[Unreleased]: https://github.com/amirfish1/claude-command-center/compare/vPREV...HEAD
-+[Unreleased]: https://github.com/amirfish1/claude-command-center/compare/vX.Y.Z...HEAD
-+[X.Y.Z]: https://github.com/amirfish1/claude-command-center/releases/tag/vX.Y.Z
- [prev]: https://github.com/amirfish1/claude-command-center/releases/tag/vPREV
+-[Unreleased]: https://github.com/amirfish1/ccc/compare/vPREV...HEAD
++[Unreleased]: https://github.com/amirfish1/ccc/compare/vX.Y.Z...HEAD
++[X.Y.Z]: https://github.com/amirfish1/ccc/releases/tag/vX.Y.Z
+ [prev]: https://github.com/amirfish1/ccc/releases/tag/vPREV
 ```
 
 ## 2. Bump the version in two places
@@ -233,7 +233,7 @@ gh release create vX.Y.Z --title "vX.Y.Z" --notes "$(cat <<'EOF'
 ## Added
 - ...
 
-**Full changelog:** https://github.com/amirfish1/claude-command-center/compare/vPREV...vX.Y.Z
+**Full changelog:** https://github.com/amirfish1/ccc/compare/vPREV...vX.Y.Z
 EOF
 )"
 ```

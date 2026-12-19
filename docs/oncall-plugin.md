@@ -3,10 +3,10 @@
 Install in Claude Code, after this branch is merged:
 
 ```text
-/plugin install oncall --marketplace amirfish1/claude-command-center
+/plugin install oncall --marketplace amirfish1/ccc
 ```
 
-The two-step form is `/plugin marketplace add amirfish1/claude-command-center`,
+The two-step form is `/plugin marketplace add amirfish1/ccc`,
 then `/plugin install oncall@claude-command-center`. The existing marketplace
 keeps its dashboard plugin and adds `./plugins/oncall`. Nothing was published
 to a marketplace or registry during development.

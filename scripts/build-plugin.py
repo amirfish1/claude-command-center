@@ -32,7 +32,7 @@ PLUGIN_META = {
                     "sessions, verify fixes, and hand off work. Needs CCC running locally."),
     "author": {"name": "Amir Fish"},
     "homepage": "https://ccc.amirfish.ai",
-    "repository": "https://github.com/amirfish1/claude-command-center",
+    "repository": "https://github.com/amirfish1/ccc",
     "license": "FSL-1.1-MIT",
     "keywords": ["coding-agents", "orchestration", "sessions", "dashboard"],
 }

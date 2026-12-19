@@ -20,7 +20,7 @@
     ios: 'https://apps.apple.com/app/tailscale/id1470499037',
     android: 'https://play.google.com/store/apps/details?id=com.tailscale.ipn',
     acls: 'https://tailscale.com/kb/1018/acls',
-    security: 'https://github.com/amirfish1/claude-command-center/blob/main/SECURITY.md#phone-access',
+    security: 'https://github.com/amirfish1/ccc/blob/main/SECURITY.md#phone-access',
   };
   let flagsPromise = null;
 

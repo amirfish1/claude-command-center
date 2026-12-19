@@ -75,7 +75,7 @@ def test_plugin_wrapper_ships_skills_with_actual_license_and_version():
     assert manifest["license"] == "FSL-1.1-MIT"
     assert "FSL-1.1-MIT" in (ROOT / "LICENSE").read_text()
     assert f'version = "{manifest["version"]}"' in (ROOT / "pyproject.toml").read_text()
-    assert manifest["repository"] == "https://github.com/amirfish1/claude-command-center"
+    assert manifest["repository"] == "https://github.com/amirfish1/ccc"
     assert manifest["homepage"] == "https://ccc.amirfish.ai"
     # Skills only: no hooks, servers or commands that would run code on install.
     assert not set(manifest).intersection({"hooks", "mcpServers", "commands", "skills", "agents", "lspServers"})

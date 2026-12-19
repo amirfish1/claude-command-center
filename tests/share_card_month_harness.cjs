@@ -142,7 +142,7 @@ const st = (over) => Object.assign(
 
   // ── post text ──
   const text = S.shareText(m, st());
-  assert.equal(text, 'My October in Claude Code: 3.4B tokens, 16 agent hours, 16 active days. Run your own fleet: getccc.dev https://github.com/amirfish1/claude-command-center');
+  assert.equal(text, 'My October in Claude Code: 3.4B tokens, 16 agent hours, 16 active days. Run your own fleet: getccc.dev https://github.com/amirfish1/ccc');
   assert.ok(S.shareText(m3, st()).startsWith('My October so far in Claude Code: '));
   assert.ok(!/—/.test(text));
 

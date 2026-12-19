@@ -22,13 +22,13 @@ ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
 SOURCE = ROOT / "scripts" / "feature_pages"
 SITE = "https://ccc.amirfish.ai"
-REPO = "https://github.com/amirfish1/claude-command-center"
+REPO = "https://github.com/amirfish1/ccc"
 INSTALL_UNIX = (
-    "curl -fsSL https://raw.githubusercontent.com/amirfish1/claude-command-center"
+    "curl -fsSL https://raw.githubusercontent.com/amirfish1/ccc"
     "/main/scripts/install.sh | CCC_FROM=landing bash"
 )
 INSTALL_WIN = (
-    "irm https://raw.githubusercontent.com/amirfish1/claude-command-center"
+    "irm https://raw.githubusercontent.com/amirfish1/ccc"
     "/main/scripts/install.ps1 | iex"
 )
 

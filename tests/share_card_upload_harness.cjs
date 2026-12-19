@@ -70,7 +70,7 @@ function makeEnv({ uploadOk }) {
 }
 
 const CARD = 'https://ccc-card.claude-command-center.workers.dev/c/ABCDEFGHIJKLMNOPQRSTUV';
-const REPO = 'https://github.com/amirfish1/claude-command-center';
+const REPO = 'https://github.com/amirfish1/ccc';
 const links = (t) => t.match(/https?:\/\/\S+/g) || [];
 
 (async () => {

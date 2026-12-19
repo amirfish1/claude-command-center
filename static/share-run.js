@@ -3,8 +3,8 @@
  * through the browser; nothing is uploaded and no third party is contacted. */
 (() => {
   'use strict';
-  const REPO_URL = 'https://github.com/amirfish1/claude-command-center';
-  const BADGE_URL = 'https://raw.githubusercontent.com/amirfish1/claude-command-center/main/static/built-with-ccc.svg';
+  const REPO_URL = 'https://github.com/amirfish1/ccc';
+  const BADGE_URL = 'https://raw.githubusercontent.com/amirfish1/ccc/main/static/built-with-ccc.svg';
   const BADGE_MD = '[![Built with CCC](' + BADGE_URL + ')](' + REPO_URL + ')';
   const FIRST_SEEN_KEY = 'ccc.shareRun.firstSeen';
   const NUDGE_DONE_KEY = 'ccc.shareRun.nudgeDone';

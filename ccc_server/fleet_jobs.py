@@ -1882,7 +1882,7 @@ _TELEMETRY_OPEN_DEFAULT_ENDPOINT = (
 )
 _TELEMETRY_STATE_DIR_PATH = Path.home() / ".config" / "claude-command-center"
 _TELEMETRY_DOCS_URL = (
-    "https://github.com/amirfish1/claude-command-center/blob/main/docs/telemetry.md"
+    "https://github.com/amirfish1/ccc/blob/main/docs/telemetry.md"
 )
 _TELEMETRY_INITIAL_DELAY_S = 30
 _TELEMETRY_INSTALL_AGES = ("new", "d1", "d2_6", "d7_13", "d14_29", "d30plus", "legacy")

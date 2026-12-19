@@ -10,8 +10,8 @@ features only work when the server has direct access to the host (see
 ## Quick start
 
 ```bash
-git clone https://github.com/amirfish1/claude-command-center.git
-cd claude-command-center
+git clone https://github.com/amirfish1/ccc.git
+cd ccc
 docker compose up --build
 ```
 

@@ -21,8 +21,8 @@
   ],
   "steps_title": "Install and open it",
   "steps": [
-    {"text": "**macOS or Linux:** one line installs CCC and opens it in your browser.", "code": "curl -fsSL https://raw.githubusercontent.com/amirfish1/claude-command-center/main/scripts/install.sh | CCC_FROM=landing bash"},
-    {"text": "**Windows PowerShell:**", "code": "irm https://raw.githubusercontent.com/amirfish1/claude-command-center/main/scripts/install.ps1 | iex"},
+    {"text": "**macOS or Linux:** one line installs CCC and opens it in your browser.", "code": "curl -fsSL https://raw.githubusercontent.com/amirfish1/ccc/main/scripts/install.sh | CCC_FROM=landing bash"},
+    {"text": "**Windows PowerShell:**", "code": "irm https://raw.githubusercontent.com/amirfish1/ccc/main/scripts/install.ps1 | iex"},
     {"text": "**Homebrew**, if you prefer it.", "code": "brew install amirfish1/tap/ccc && ccc"},
     {"text": "**Open** `http://localhost:8090`. Your sessions are in the list."}
   ],

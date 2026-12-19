@@ -1,7 +1,7 @@
 # ccc-dashboard plugin
 
 Claude Code skills for working with a running
-[Claude Command Center](https://github.com/amirfish1/claude-command-center) (CCC):
+[Claude Command Center](https://github.com/amirfish1/ccc) (CCC):
 spawn, message and check on sibling sessions, verify fixes in a fresh session,
 and hand work off. The skills call CCC's local HTTP API, so CCC must be
 running on the same machine.
@@ -9,7 +9,7 @@ running on the same machine.
 Install:
 
 ```
-/plugin marketplace add amirfish1/claude-command-center
+/plugin marketplace add amirfish1/ccc
 /plugin install ccc-dashboard@claude-command-center
 ```
 

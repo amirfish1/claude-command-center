@@ -3326,7 +3326,7 @@ document.addEventListener('keydown', ev => {
       const params = new URLSearchParams({ title: titleEl.value.trim() || 'Annotation from CCC', body: bodyEl.value });
       const opened = await annOpenExternalUrl(sharedState.ANN_GITHUB_ISSUES_URL + '?' + params.toString());
       if (!opened) {
-        statusEl.textContent = 'Could not open the browser. Copy the text above and file it at github.com/amirfish1/claude-command-center/issues.';
+        statusEl.textContent = 'Could not open the browser. Copy the text above and file it at github.com/amirfish1/ccc/issues.';
         statusEl.hidden = false;
         openBtn.disabled = false;
         return;

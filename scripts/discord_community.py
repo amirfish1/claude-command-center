@@ -88,7 +88,7 @@ CCC puts every coding agent session (Claude Code, Codex, Cursor, Antigravity, Ki
 
 **Quick Install (macOS / Linux):**
 ```bash
-curl -fsSL https://raw.githubusercontent.com/amirfish1/claude-command-center/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/amirfish1/ccc/main/scripts/install.sh | bash
 ```
 **Homebrew:**
 ```bash
@@ -101,9 +101,9 @@ brew install amirfish1/tap/ccc && ccc
 - **#ship-log** : Live stream of new CCC releases and demo clips.
 
 **Links:**
-- GitHub Repo: <https://github.com/amirfish1/claude-command-center>
+- GitHub Repo: <https://github.com/amirfish1/ccc>
 - Live Read-Only Demo: <https://ccc.amirfish.ai/demo/>
-- Documentation: <https://github.com/amirfish1/claude-command-center/blob/main/docs/features.md>
+- Documentation: <https://github.com/amirfish1/ccc/blob/main/docs/features.md>
 """
 
 
@@ -169,7 +169,7 @@ def discord_request(
     url = path if path.startswith("http") else f"{DISCORD_API_BASE}{path}"
     headers = {
         "Authorization": f"Bot {token}",
-        "User-Agent": "CCC-Discord-Bridge/1.0 (+https://github.com/amirfish1/claude-command-center)",
+        "User-Agent": "CCC-Discord-Bridge/1.0 (+https://github.com/amirfish1/ccc)",
     }
     body = None
     if payload is not None:

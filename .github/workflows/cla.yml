@@ -28,11 +28,11 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           path-to-signatures: 'signatures/v1/cla.json'
-          path-to-document: 'https://github.com/amirfish1/claude-command-center/blob/main/CLA.md'
+          path-to-document: 'https://github.com/amirfish1/ccc/blob/main/CLA.md'
           branch: 'cla-signatures'
           allowlist: amirfish1,dependabot[bot]
           create-file-commit-message: 'chore(cla): create signatures file'
           signed-commit-message: 'chore(cla): @$contributorName signed CLA'
-          custom-notsigned-prcomment: 'Thank you for your contribution! Before we can merge, please read and sign the [Contributor License Agreement](https://github.com/amirfish1/claude-command-center/blob/main/CLA.md). Comment with the exact sentence below to sign:'
+          custom-notsigned-prcomment: 'Thank you for your contribution! Before we can merge, please read and sign the [Contributor License Agreement](https://github.com/amirfish1/ccc/blob/main/CLA.md). Comment with the exact sentence below to sign:'
           custom-pr-sign-comment: 'I have read the CLA Document and I hereby sign the CLA'
           custom-allsigned-prcomment: 'All contributors have signed the CLA. ✅'

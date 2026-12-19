@@ -2,8 +2,8 @@
 
 [English](README.md) · **日本語** · [简体中文](README.zh-CN.md)
 
-[![CI](https://github.com/amirfish1/claude-command-center/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/amirfish1/claude-command-center/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/amirfish1/claude-command-center?color=blue)](https://github.com/amirfish1/claude-command-center/releases)
+[![CI](https://github.com/amirfish1/ccc/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/amirfish1/ccc/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/amirfish1/ccc?color=blue)](https://github.com/amirfish1/ccc/releases)
 [![License: FSL-1.1-MIT](https://img.shields.io/badge/license-FSL--1.1--MIT-green)](LICENSE)
 ![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)
 ![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-3776AB?logo=python&logoColor=white)
@@ -22,11 +22,11 @@
 CCC On-call はプレビュー機能です。有効にするまでオフのままです。Anthropic とは提携していません。
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/amirfish1/claude-command-center/main/scripts/install.sh | CCC_FROM=readme bash
+curl -fsSL https://raw.githubusercontent.com/amirfish1/ccc/main/scripts/install.sh | CCC_FROM=readme bash
 ```
 
 Git と Python 3.9+ が必要です。Homebrew なら `brew install amirfish1/tap/ccc && ccc`。
-[macOS 版 DMG](https://github.com/amirfish1/claude-command-center/releases/latest) もあります。
+[macOS 版 DMG](https://github.com/amirfish1/ccc/releases/latest) もあります。
 
 **最初の 1 分:** Claude Code や Codex をすでに使っていれば、既存のセッションは CCC を開いた瞬間からセッション一覧に並びます。設定は不要です。一か所から開始・指示・回答ができ、エージェントにキューを任せたくなったら On-call をオンにしてください。
 
@@ -150,7 +150,7 @@ CCC のキュー機能は WatchTower で動いています。[セットアップ
 ### Windows で実行
 
 ```powershell
-irm https://raw.githubusercontent.com/amirfish1/claude-command-center/main/scripts/install.ps1 | iex
+irm https://raw.githubusercontent.com/amirfish1/ccc/main/scripts/install.ps1 | iex
 ```
 
 クローンしたリポジトリからは `.\run.ps1` を実行します。ネイティブ Windows ではフォアグラウンドで動作し、
@@ -159,8 +159,8 @@ WSL2 では Linux と同じ systemd サービスとして動かせます。[Wind
 ### ソースから実行
 
 ```bash
-git clone https://github.com/amirfish1/claude-command-center
-cd claude-command-center
+git clone https://github.com/amirfish1/ccc
+cd ccc
 ./run.sh
 ```
 
@@ -185,7 +185,7 @@ Kilo Code はセッションの再開に対応しておらず、Cursor IDE は�
 - [機能ガイド](docs/features.md)：承認、検索、worktree、設定、キュー。
 - [スマートフォンからのアクセス](docs/phone-access.md)：信頼できるネットワーク上でスマホからセッションを確認・返信。Tailscale で設定できます。
 - [CLI コマンド](docs/cli.md) · [API](docs/orchestration.md) · [設定](docs/configuration.md) · [アーキテクチャ](docs/architecture.md)。
-- [変更履歴](CHANGELOG.md) · [リリース](https://github.com/amirfish1/claude-command-center/releases)。
+- [変更履歴](CHANGELOG.md) · [リリース](https://github.com/amirfish1/ccc/releases)。
 
 ## コントリビュート
 

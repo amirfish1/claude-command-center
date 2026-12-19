@@ -40,7 +40,7 @@ FAKE_PAID = {
     "CLAUDE_CODE_OAUTH_TOKEN": "sk-ant-oat-test-XXXX-clean-e2e",
 }
 DEFAULT_PATH = "/usr/local/bin:/usr/bin:/bin" + (":/opt/homebrew/bin" if sys.platform == "darwin" else "")
-INSTALL_SH = "https://raw.githubusercontent.com/amirfish1/claude-command-center/main/scripts/install.sh"
+INSTALL_SH = "https://raw.githubusercontent.com/amirfish1/ccc/main/scripts/install.sh"
 
 
 class CleanHarness(base.Harness):

@@ -8,7 +8,7 @@ House rules for Claude Code. Long-form rationale, tables, and incident notes:
 - For timestamps shown in US Pacific time, run `./pt "2026-11-14T16:26:00Z"` (or installed `pt`) and use its date, PST/PDT label, and UTC offset. Do not convert mentally; daylight-saving offsets change. `./pt` with no argument shows now; input without an offset is interpreted as UTC.
 
 ## Public OSS
-Everything ships to github.com/amirfish1/claude-command-center.
+Everything ships to github.com/amirfish1/ccc.
 - No internal paths, client names, private URLs, PII, or real-looking secrets (use `sk-ant-test-XXXX`).
 - Private plans/specs/backlog/agent working docs live in the private plans repo.
   Never recreate `docs/superpowers/`, copy private docs here, or link that repo in.

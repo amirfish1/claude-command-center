@@ -180,7 +180,7 @@ The card shows totals only: no session names, repos or paths.
 ## The badge
 
 ```markdown
-[![Built with CCC](https://raw.githubusercontent.com/amirfish1/claude-command-center/main/static/built-with-ccc.svg)](https://github.com/amirfish1/claude-command-center)
+[![Built with CCC](https://raw.githubusercontent.com/amirfish1/ccc/main/static/built-with-ccc.svg)](https://github.com/amirfish1/ccc)
 ```
 
 It is a fixed image with no stats and no tracking.

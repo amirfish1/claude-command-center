@@ -188,7 +188,7 @@ for(const width of [1440,390]){
     assert.equal(await page.$eval('#settingsModal',element=>element.hidden),true);
     assert.equal(await page.$eval('#settingsActionsHelp',element=>element.open),true);
     const href=await page.$eval('#settingsActionsHelp a',element=>element.href);
-    assert.equal(href,'https://github.com/amirfish1/claude-command-center#readme');
+    assert.equal(href,'https://github.com/amirfish1/ccc#readme');
     assert.equal(await page.$eval('#settingsActionsHelp a',element=>element.rel),'noopener');
     await page.focus('#runOnboardingBtn');await page.keyboard.press('Enter');await page.waitForFunction(()=>document.body.dataset.fixtureTour==='open');
     await menu(page);await page.click('#momentZeroBtn');assert.equal(await page.evaluate(()=>document.body.dataset.fixtureWelcome),'open');

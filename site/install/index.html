@@ -15,7 +15,7 @@
     <a href="/why/">Why CCC</a>
     <a href="/changelog/">Changelog</a>
     <a href="/roadmap/">Roadmap</a>
-    <a href="https://github.com/amirfish1/claude-command-center">GitHub ★ <span data-gh-stars>star</span></a>
+    <a href="https://github.com/amirfish1/ccc">GitHub ★ <span data-gh-stars>star</span></a>
     <a class="btn btn-primary nav-cta" href="/install/">Download</a>
   </nav>
   <button class="nav-toggle" aria-label="Menu">☰</button>
@@ -35,8 +35,8 @@
 <section class="section" style="padding-top:0">
  <div class="wrap reveal" style="max-width:820px">
   <div class="install-line" style="margin:0 auto">
-    <code>curl -fsSL https://raw.githubusercontent.com/amirfish1/claude-command-center/main/scripts/install.sh | CCC_FROM=landing-hero bash</code>
-    <button class="btn btn-primary" type="button" data-copy="curl -fsSL https://raw.githubusercontent.com/amirfish1/claude-command-center/main/scripts/install.sh | CCC_FROM=landing-hero bash">Copy</button>
+    <code>curl -fsSL https://raw.githubusercontent.com/amirfish1/ccc/main/scripts/install.sh | CCC_FROM=landing-hero bash</code>
+    <button class="btn btn-primary" type="button" data-copy="curl -fsSL https://raw.githubusercontent.com/amirfish1/ccc/main/scripts/install.sh | CCC_FROM=landing-hero bash">Copy</button>
   </div>
   <p style="text-align:center;color:var(--fg-dim);margin-top:14px;font-size:.9rem">
     macOS and Linux. On Windows, use the PowerShell line further down.</p>
@@ -88,7 +88,7 @@
     <div class="card">
       <h3>Mac app (easiest)</h3>
       <p style="color:var(--fg-dim)">A signed, notarized <code>CCC.app</code> that lives in your menu bar and updates itself. Download the DMG, drag to Applications, done.</p>
-      <p style="margin-top:14px"><a class="btn btn-primary" href="https://github.com/amirfish1/claude-command-center/releases/latest">Download the DMG</a></p>
+      <p style="margin-top:14px"><a class="btn btn-primary" href="https://github.com/amirfish1/ccc/releases/latest">Download the DMG</a></p>
     </div>
     <div class="card">
       <h3>Homebrew</h3>
@@ -98,13 +98,13 @@
     <div class="card">
       <h3>Windows</h3>
       <p style="color:var(--fg-dim)">Native PowerShell one-liner, or run the bash line inside WSL2.</p>
-      <div class="cmd-block" style="margin-top:14px">irm https://raw.githubusercontent.com/amirfish1/claude-command-center/main/scripts/install.ps1 | iex</div>
+      <div class="cmd-block" style="margin-top:14px">irm https://raw.githubusercontent.com/amirfish1/ccc/main/scripts/install.ps1 | iex</div>
     </div>
     <div class="card">
       <h3>From source</h3>
       <p style="color:var(--fg-dim)">Same result, you just clone first. Re-running the installer or a <code>git pull</code> updates CCC.</p>
-      <div class="cmd-block" style="margin-top:14px">git clone https://github.com/amirfish1/claude-command-center
-cd claude-command-center
+      <div class="cmd-block" style="margin-top:14px">git clone https://github.com/amirfish1/ccc
+cd ccc
 ./scripts/install.sh --from=readme</div>
     </div>
   </div>
@@ -126,7 +126,7 @@ cd claude-command-center
   <div class="reveal">
     <details class="faq">
       <summary>Is "curl | bash" safe?</summary>
-      <p>Fair to ask. The installer is a short readable script in the same public repo it installs: read it first at github.com/amirfish1/claude-command-center (scripts/install.sh). It never uses sudo, installs under your home folder only, and every extra component the setup tour adds asks your OK first. Prefer a signed app? Use the DMG above.</p>
+      <p>Fair to ask. The installer is a short readable script in the same public repo it installs: read it first at github.com/amirfish1/ccc (scripts/install.sh). It never uses sudo, installs under your home folder only, and every extra component the setup tour adds asks your OK first. Prefer a signed app? Use the DMG above.</p>
     </details>
     <details class="faq">
       <summary>Where does everything go?</summary>
@@ -153,9 +153,9 @@ cd claude-command-center
   <div><a class="nav-brand" href="/">▦ CCC</a><p style="color:var(--fg-dim);max-width:30ch">
     A local command center for every coding agent on your machine. Source-available, free to use.</p></div>
   <div><h4>Product</h4><a href="/features/">Features</a><a href="/why/">Why CCC</a><a href="/install/">Download</a><a href="/demo/">Live demo</a></div>
-  <div><h4>Resources</h4><a href="/changelog/">Changelog</a><a href="/roadmap/">Roadmap</a><a href="https://github.com/amirfish1/claude-command-center">GitHub</a></div>
+  <div><h4>Resources</h4><a href="/changelog/">Changelog</a><a href="/roadmap/">Roadmap</a><a href="https://github.com/amirfish1/ccc">GitHub</a></div>
   <div><h4>Compare</h4><a href="/compare/">All tools</a><a href="/compare/vibe-kanban/">vs Vibe Kanban</a><a href="/compare/conductor/">vs Conductor</a><a href="/compare/omnara/">vs Omnara</a></div>
-  <div><h4>Connect</h4><a href="https://github.com/amirfish1/claude-command-center/issues">Issues</a><a href="https://github.com/amirfish1/claude-command-center/releases">Releases</a></div>
+  <div><h4>Connect</h4><a href="https://github.com/amirfish1/ccc/issues">Issues</a><a href="https://github.com/amirfish1/ccc/releases">Releases</a></div>
 </div>
 <div class="footer-base"><span>© 2026 Claude Command Center · FSL-1.1-MIT · Not affiliated with Anthropic</span><span class="mono">Built with CCC.</span></div>
 </footer>

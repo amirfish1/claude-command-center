@@ -1,7 +1,7 @@
 [project]
 name = "claude-command-center"
 version = "7.7.0"
-description = "Puts coding agents on call for your product: bugs go to agents that fix them, and real decisions reach you by message."
+description = "The fastest way to ship with Claude Code, Codex, Cursor, OpenCode, Gemini CLI, Antigravity & more: next-step chips at the end of every turn, live web/app/file previews, and desktop or phone control — plus on-call agents that fix queued bugs and message you only for real decisions."
 readme = "README.md"
 requires-python = ">=3.9"
 license = { file = "LICENSE" }
@@ -38,9 +38,9 @@ dependencies = []
 acp = ["agent-client-protocol>=0.10; python_version >= '3.10'"]
 
 [project.urls]
-Homepage = "https://github.com/amirfish1/claude-command-center"
-Repository = "https://github.com/amirfish1/claude-command-center"
-Issues = "https://github.com/amirfish1/claude-command-center/issues"
+Homepage = "https://github.com/amirfish1/ccc"
+Repository = "https://github.com/amirfish1/ccc"
+Issues = "https://github.com/amirfish1/ccc/issues"
 
 [project.scripts]
 claude-command-center = "ccc_server.launcher:main"

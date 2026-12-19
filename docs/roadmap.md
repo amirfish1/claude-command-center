@@ -48,7 +48,7 @@ The capabilities a fresh `git clone` gives you today.
   side, each with its own input bar.
 
 ### Multi-engine support
-- [Multi-orchestrator stance surfaced in README + repo description](https://github.com/amirfish1/claude-command-center/issues/53) —
+- [Multi-orchestrator stance surfaced in README + repo description](https://github.com/amirfish1/ccc/issues/53) —
   Claude Code, Codex, and Gemini CLI treated as first-class peers in
   positioning.
 - Per-engine spawn from the dashboard for all three engines.
@@ -66,10 +66,10 @@ The capabilities a fresh `git clone` gives you today.
   GitHub blocks that).
 
 ### Workflow
-- [In-app update notification + one-click self-update](https://github.com/amirfish1/claude-command-center/issues/3).
-- [Per-repo service lifecycle + quick app-window launcher](https://github.com/amirfish1/claude-command-center/issues/2).
-- [In-dashboard template gallery (5 starter templates)](https://github.com/amirfish1/claude-command-center/issues/46).
-- [Kanban board toggle visibility fix](https://github.com/amirfish1/claude-command-center/issues/44).
+- [In-app update notification + one-click self-update](https://github.com/amirfish1/ccc/issues/3).
+- [Per-repo service lifecycle + quick app-window launcher](https://github.com/amirfish1/ccc/issues/2).
+- [In-dashboard template gallery (5 starter templates)](https://github.com/amirfish1/ccc/issues/46).
+- [Kanban board toggle visibility fix](https://github.com/amirfish1/ccc/issues/44).
 - Auto-fix-deploy — optionally polls Vercel, spawns a `/fix-deploy`
   session on new production ERRORs (deduped by commit SHA).
 - AI-assisted title regeneration on cards (`✨` button, Haiku by
@@ -121,57 +121,57 @@ change before the next tag.
 Accepted, has a tracking issue, not started.
 
 ### Distribution
-- [One-command install (curl | sh + Homebrew tap)](https://github.com/amirfish1/claude-command-center/issues/45) —
+- [One-command install (curl | sh + Homebrew tap)](https://github.com/amirfish1/ccc/issues/45) —
   the friction between "found the repo" and "running locally" is the
   main install-funnel leak today. Both paths needed; tap is the
   durable one.
-- [Dockerfile + docker-compose.yml (trial install path)](https://github.com/amirfish1/claude-command-center/issues/54) —
+- [Dockerfile + docker-compose.yml (trial install path)](https://github.com/amirfish1/ccc/issues/54) —
   trial-only path. CCC is built for macOS and won't fully replace the
   native install, but a container lets curious users see the UI
   without touching their host.
-- [VS Code extension v0.1.0](https://github.com/amirfish1/claude-command-center/issues/52) —
+- [VS Code extension v0.1.0](https://github.com/amirfish1/ccc/issues/52) —
   publisher id, palette command, screenshot. A second front door
   beside the browser UI.
-- [Static GH Pages demo with seeded mock data](https://github.com/amirfish1/claude-command-center/issues/49) —
+- [Static GH Pages demo with seeded mock data](https://github.com/amirfish1/ccc/issues/49) —
   let someone click around the UI in 5 seconds without installing
   anything. Mock data baked in; no server.
 
 ### Multi-engine parity
-- [Aider / OpenCode session adapters + first-class Codex JSONL ingestion](https://github.com/amirfish1/claude-command-center/issues/57) —
+- [Aider / OpenCode session adapters + first-class Codex JSONL ingestion](https://github.com/amirfish1/ccc/issues/57) —
   the ingestion layer is engine-agnostic; this issue tracks the
   remaining adapter work to bump Codex from "partial" to first-class
   and add Aider + OpenCode behind the same interface.
 
 ### Refactoring & tests
-- [Code split of server.py and static/index.html (tracking)](https://github.com/amirfish1/claude-command-center/issues/56) —
+- [Code split of server.py and static/index.html (tracking)](https://github.com/amirfish1/ccc/issues/56) —
   both files are large on purpose so the whole product is readable in
   an afternoon. That tradeoff bends eventually; this is the tracking
   issue for when it does.
-- [Session classifier test suite (kickoff)](https://github.com/amirfish1/claude-command-center/issues/55) —
+- [Session classifier test suite (kickoff)](https://github.com/amirfish1/ccc/issues/55) —
   `good first issue`. CCC has near-zero tests today. The classifier
   ("which kanban column does this session belong in?") is the
   highest-leverage place to start.
 
 ### Workflow
-- [Worktree env-setup hook (.ccc/worktree-init)](https://github.com/amirfish1/claude-command-center/issues/47) —
+- [Worktree env-setup hook (.ccc/worktree-init)](https://github.com/amirfish1/ccc/issues/47) —
   run a per-repo init script when CCC creates a worktree, so the
   spawn lands in a working dev environment (deps installed, .env
   copied, etc.).
 
 ### UX
-- [README hero rewrite (tagline + GIF + News + Star History)](https://github.com/amirfish1/claude-command-center/issues/51) —
+- [README hero rewrite (tagline + GIF + News + Star History)](https://github.com/amirfish1/ccc/issues/51) —
   the GitHub landing-page conversion problem. Pure docs.
-- [Chromeless app-window launcher for CCC](https://github.com/amirfish1/claude-command-center/issues/17) —
+- [Chromeless app-window launcher for CCC](https://github.com/amirfish1/ccc/issues/17) —
   open the dashboard as an app window instead of a browser tab on
   macOS.
-- [Multi-repo view: surface sessions from multiple repos at once](https://github.com/amirfish1/claude-command-center/issues/1) —
+- [Multi-repo view: surface sessions from multiple repos at once](https://github.com/amirfish1/ccc/issues/1) —
   CCC scopes to one repo at a time today. The original multi-repo
   rail was removed (see
   `changelog.d/removed-multi-repo-rail-2026-05-09.md`); this is the
   re-think.
 
 ### Telemetry
-- [Anonymous opt-in telemetry (5-field daily ping)](https://github.com/amirfish1/claude-command-center/issues/48) —
+- [Anonymous opt-in telemetry (5-field daily ping)](https://github.com/amirfish1/ccc/issues/48) —
   installs vs. active users is currently a guess. Five fields, opt-in,
   off by default, documented in `SECURITY.md` before the first byte
   ships.

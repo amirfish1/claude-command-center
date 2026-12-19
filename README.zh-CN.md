@@ -2,8 +2,8 @@
 
 [English](README.md) · [日本語](README.ja.md) · **简体中文**
 
-[![CI](https://github.com/amirfish1/claude-command-center/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/amirfish1/claude-command-center/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/amirfish1/claude-command-center?color=blue)](https://github.com/amirfish1/claude-command-center/releases)
+[![CI](https://github.com/amirfish1/ccc/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/amirfish1/ccc/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/amirfish1/ccc?color=blue)](https://github.com/amirfish1/ccc/releases)
 [![License: FSL-1.1-MIT](https://img.shields.io/badge/license-FSL--1.1--MIT-green)](LICENSE)
 ![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)
 ![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-3776AB?logo=python&logoColor=white)
@@ -22,11 +22,11 @@
 CCC On-call 是预览功能，默认关闭，需要你手动开启。本项目与 Anthropic 无关联。
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/amirfish1/claude-command-center/main/scripts/install.sh | CCC_FROM=readme bash
+curl -fsSL https://raw.githubusercontent.com/amirfish1/ccc/main/scripts/install.sh | CCC_FROM=readme bash
 ```
 
 需要 Git 和 Python 3.9+。也可以用 Homebrew：`brew install amirfish1/tap/ccc && ccc`，
-或下载 [macOS DMG](https://github.com/amirfish1/claude-command-center/releases/latest)。
+或下载 [macOS DMG](https://github.com/amirfish1/ccc/releases/latest)。
 
 **第一分钟：** 如果你已经在用 Claude Code 或 Codex，打开 CCC 后现有会话就会出现在会话列表里，无需任何设置。在一个地方启动、引导和回答它们；想让代理自己处理队列时，再打开 On-call。
 
@@ -161,7 +161,7 @@ CCC 的任务队列由 WatchTower 驱动。见 [安装与要求](docs/install.md
 ### 在 Windows 上运行
 
 ```powershell
-irm https://raw.githubusercontent.com/amirfish1/claude-command-center/main/scripts/install.ps1 | iex
+irm https://raw.githubusercontent.com/amirfish1/ccc/main/scripts/install.ps1 | iex
 ```
 
 从源码目录运行则执行 `.\run.ps1`。原生 Windows 在前台运行；WSL2 下可以用 Linux 的
@@ -170,8 +170,8 @@ systemd 服务方式。[Windows 指南](docs/install.md#running-on-windows)。
 ### 从源码运行
 
 ```bash
-git clone https://github.com/amirfish1/claude-command-center
-cd claude-command-center
+git clone https://github.com/amirfish1/ccc
+cd ccc
 ./run.sh
 ```
 
@@ -195,7 +195,7 @@ Cursor IDE 只同步元数据。**GitHub Copilot CLI**、**VS Code Copilot Chat*
 - [功能指南](docs/features.md)：审批、搜索、worktree、设置和队列。
 - [手机访问](docs/phone-access.md)：在可信网络里用手机查看会话并回复，可通过 Tailscale 设置。
 - [CLI 命令](docs/cli.md) · [API](docs/orchestration.md) · [配置项](docs/configuration.md) · [架构](docs/architecture.md)。
-- [更新日志](CHANGELOG.md) · [版本发布](https://github.com/amirfish1/claude-command-center/releases)。
+- [更新日志](CHANGELOG.md) · [版本发布](https://github.com/amirfish1/ccc/releases)。
 
 ## 参与贡献
 

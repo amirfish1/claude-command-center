@@ -13,7 +13,7 @@ Pick whichever fits how you work:
 
 - **curl (quickest)** — clones into `~/.ccc/claude-command-center` and runs it:
   ```bash
-  curl -fsSL https://raw.githubusercontent.com/amirfish1/claude-command-center/main/scripts/install.sh | CCC_FROM=readme bash
+  curl -fsSL https://raw.githubusercontent.com/amirfish1/ccc/main/scripts/install.sh | CCC_FROM=readme bash
   ```
   Re-run the same line any time to update (it does a `git pull` under the hood).
 
@@ -23,7 +23,7 @@ Pick whichever fits how you work:
   ```
   Update later with `brew upgrade ccc`.
 
-- **macOS DMG** — for a normal double-click app experience: download the DMG from the [releases page](https://github.com/amirfish1/claude-command-center/releases/latest), drag `CCC.app` to Applications, launch it. It auto-updates itself after that (Sparkle).
+- **macOS DMG** — for a normal double-click app experience: download the DMG from the [releases page](https://github.com/amirfish1/ccc/releases/latest), drag `CCC.app` to Applications, launch it. It auto-updates itself after that (Sparkle).
 
 All three install paths end up running the same local server — none of them phone home or need an account.
 

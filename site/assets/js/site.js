@@ -10,7 +10,7 @@
   document.querySelectorAll('.reveal').forEach(function(el){io.observe(el)});
   // github stars (graceful fallback to whatever text is already in the element)
   var el=document.querySelector('[data-gh-stars]');
-  if(el){fetch('https://api.github.com/repos/amirfish1/claude-command-center')
+  if(el){fetch('https://api.github.com/repos/amirfish1/ccc')
     .then(function(r){return r.json()}).then(function(d){
       if(d&&typeof d.stargazers_count==='number'){
         el.textContent=Intl.NumberFormat().format(d.stargazers_count);

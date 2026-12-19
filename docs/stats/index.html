@@ -135,7 +135,7 @@
 
 <header>
   <h1>CCC stats</h1>
-  <p>Live aggregate usage for Claude Command Center. <a href="/">← back to landing</a> · <a href="https://github.com/amirfish1/claude-command-center/blob/main/docs/telemetry.md">privacy contract</a></p>
+  <p>Live aggregate usage for Claude Command Center. <a href="/">← back to landing</a> · <a href="https://github.com/amirfish1/ccc/blob/main/docs/telemetry.md">privacy contract</a></p>
 </header>
 
 <div class="tabs" role="tablist">
@@ -151,7 +151,7 @@
 
 <footer>
   <p>
-    Numbers come from <a href="https://github.com/amirfish1/claude-command-center/blob/main/infra/telemetry-worker/">our public Cloudflare Worker</a> over a public D1 aggregate query.
+    Numbers come from <a href="https://github.com/amirfish1/ccc/blob/main/infra/telemetry-worker/">our public Cloudflare Worker</a> over a public D1 aggregate query.
     The raw source IP is never stored; the worker computes <code>SHA-256(utc_date || daily_secret || ip)</code> at the edge so we can count distinct IPs per day without being able to link the same machine across days.
     Download-click events do not read or store IP or any other request metadata.
     Stats are cached for one hour in KV; responses allow 5 minutes of HTTP caching.
@@ -464,7 +464,7 @@ function geoCard(geoWeek) {
   return `
     <div class="card wide">
       <h2>Where installs are</h2>
-      <p class="muted">${escapeHtml(weekLabel)}, counted per install (not per beacon). Country and region come from Cloudflare's edge geolocation for the request, never from the client — see <a href="https://github.com/amirfish1/claude-command-center/blob/main/docs/telemetry.md">telemetry.md</a>. Countries or regions with fewer than 3 installs in the week are folded into "other" before this reaches the browser, so no single rare location is ever singled out.</p>
+      <p class="muted">${escapeHtml(weekLabel)}, counted per install (not per beacon). Country and region come from Cloudflare's edge geolocation for the request, never from the client — see <a href="https://github.com/amirfish1/ccc/blob/main/docs/telemetry.md">telemetry.md</a>. Countries or regions with fewer than 3 installs in the week are folded into "other" before this reaches the browser, so no single rare location is ever singled out.</p>
       <div class="two-col">
         <div>
           <h3 style="margin:0 0 8px;font-size:14px;font-weight:600;">US vs. outside the US</h3>

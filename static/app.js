@@ -5406,7 +5406,7 @@
         el.id = RO_BANNER_ID;
         el.innerHTML = '<strong>This is a static demo.</strong> '
           + '<span class="detail">' + (detail || 'Install CCC to actually run sessions.') + '</span> '
-          + '<a href="https://github.com/amirfish1/claude-command-center#quickstart" target="_blank" rel="noopener">Install</a>';
+          + '<a href="https://github.com/amirfish1/ccc#quickstart" target="_blank" rel="noopener">Install</a>';
         el.style.cssText = [
           'position:fixed','left:50%','top:14px','transform:translate(-50%,-20px)',
           'background:#1f2430','color:#e6edf3','border:1px solid #d97757',
@@ -48694,7 +48694,7 @@
     const $copy = document.getElementById('shareCccCopyBtn');
     if (!$btn || !$modal) return;
 
-    const SHARE_URL = 'https://github.com/amirfish1/claude-command-center';
+    const SHARE_URL = 'https://github.com/amirfish1/ccc';
     const SHARE_TEXT = 'Try Claude Command Center. It puts coding agents on call ' +
       'for your product and messages you for real decisions. ' + SHARE_URL;
 

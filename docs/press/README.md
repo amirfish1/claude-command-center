@@ -26,10 +26,10 @@ totals only: no prompts, code, file paths or project names.
 
 1. **Install** (macOS or Linux, needs Git and Python 3.9+):
    ```bash
-   curl -fsSL https://raw.githubusercontent.com/amirfish1/claude-command-center/main/scripts/install.sh | bash
+   curl -fsSL https://raw.githubusercontent.com/amirfish1/ccc/main/scripts/install.sh | bash
    ```
    Or `brew install amirfish1/tap/ccc`, or the
-   [macOS DMG](https://github.com/amirfish1/claude-command-center/releases/latest).
+   [macOS DMG](https://github.com/amirfish1/ccc/releases/latest).
 2. **Open** http://localhost:8090. Every Claude Code and Codex session already
    on the machine shows up on one board. No account, no cloud.
 3. **Share your number:** Throughput page, then **Share**. Pick tokens, agent
@@ -84,12 +84,12 @@ Machine-drafted. Please have a native speaker check them before you publish.
 - **Engines:** Claude Code, Codex, Cursor, Antigravity, Kilo Code, Kimi Code,
   OpenCode, Devin.
 - **Price:** free. Source-available under
-  [FSL-1.1-MIT](https://github.com/amirfish1/claude-command-center/blob/main/LICENSE),
+  [FSL-1.1-MIT](https://github.com/amirfish1/ccc/blob/main/LICENSE),
   free to use and modify, including at work.
 - **Privacy:** everything stays on your machine. One anonymous daily ping,
   off with `CCC_TELEMETRY_DISABLED=1`.
 - **Not affiliated with Anthropic.**
-- **Links:** [GitHub](https://github.com/amirfish1/claude-command-center) ·
+- **Links:** [GitHub](https://github.com/amirfish1/ccc) ·
   [getccc.dev](https://getccc.dev) · [demo](https://ccc.amirfish.ai/demo/)
 - **Maker:** Amir Fish ([@amirfish1](https://github.com/amirfish1) on GitHub).
 
