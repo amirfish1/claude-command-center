@@ -6143,6 +6143,13 @@ def _start_resume_queue_watcher() -> None:
             # conversation's automatic continuation instead of racing it.
             _core._run_codex_recovery_watchdog_once()
             _core._run_auto_handover_watchdog_once()
+            # CCC-943: Antigravity turns a dead CCC process left running get a
+            # continue note on their durable queue (drained just below).
+            try:
+                from ccc_server import antigravity_stream as _agy_stream
+                _agy_stream.recover_interrupted_turns()
+            except Exception:
+                pass
             # Throttled internally to once per _STRAY_REAPER_INTERVAL_S; safe
             # to call every tick.
             _core._run_stray_process_reaper_once()

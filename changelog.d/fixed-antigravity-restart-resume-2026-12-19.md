@@ -1,0 +1,1 @@
+- Antigravity sessions cut off mid-turn by a CCC restart or crash now resume on their own: CCC queues a short continue note and sends it once the session is free.

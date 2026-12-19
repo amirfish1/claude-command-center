@@ -64,6 +64,137 @@ def _idle_close_seconds():
         return 600.0
 
 
+# CCC-943: every agy process is a child of the CCC process that spawned it, so
+# a dashboard restart (or crash) kills it mid-turn. The in-process "lost turn"
+# requeue in each reader's ``finally`` never runs then: the whole process is
+# gone. So each running turn is also recorded on disk while it runs; the
+# process that next owns the durable queue turns a leftover record into a
+# continue note on that conversation's resume queue (recover_interrupted_turns).
+_TURNS_LOCK = threading.Lock()
+RECOVERY_NOTE_PREFIX = "CCC note: CCC restarted while this Antigravity session was mid-turn"
+_RECOVERY_MAX_AGE_S = 6 * 3600
+
+
+def _turns_file():
+    return _core.COMMAND_CENTER_STATE_DIR / "antigravity-inflight-turns.json"
+
+
+def _read_turns():
+    try:
+        with open(_turns_file(), "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _update_turns(mutate):
+    """Read-modify-write the record under an inter-process lock."""
+    path = _turns_file()
+    with _TURNS_LOCK:
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with open(str(path) + ".lock", "a") as lock_fh:
+                try:
+                    import fcntl
+                    fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
+                except (ImportError, OSError, AttributeError):
+                    pass
+                turns = _read_turns()
+                result = mutate(turns)
+                tmp = path.with_suffix(".json.tmp")
+                with open(tmp, "w", encoding="utf-8") as fh:
+                    json.dump(turns, fh)
+                os.replace(tmp, path)
+                return result
+        except OSError:
+            return None
+
+
+def _record_turn_start(sid, pid, text):
+    def mutate(turns):
+        turns[sid] = {"pid": pid, "at": time.time(), "text": str(text or "")[:2000]}
+    _update_turns(mutate)
+
+
+def _record_turn_end(sid, pid):
+    def mutate(turns):
+        rec = turns.get(sid)
+        if isinstance(rec, dict) and rec.get("pid") == pid:
+            turns.pop(sid, None)
+    _update_turns(mutate)
+
+
+def _pid_is_agy(pid):
+    try:
+        with open(f"/proc/{int(pid)}/cmdline", "rb") as fh:
+            argv = fh.read().split(b"\0")
+    except (OSError, ValueError, TypeError):
+        return False
+    return bool(argv) and os.path.basename(argv[0].decode("utf-8", "replace")) == "agy"
+
+
+def recovery_note():
+    return (RECOVERY_NOTE_PREFIX + " and stopped it before you finished the last "
+            "message. Check the current state of what you were doing (files, "
+            "processes, partial writes) before redoing anything, then continue the task.")
+
+
+def recover_interrupted_turns(now=None, pid_alive=None):
+    """Queue a continue note for each turn a previous CCC process left running.
+
+    Call once from the process that owns durable queue delivery, before its
+    first drain. A record whose agy process is still alive belongs to another
+    live CCC process and is kept. Returns the recovered session ids.
+    """
+    if not _read_turns():  # the common case: one small read, no lock or write
+        return []
+    now = time.time() if now is None else now
+    pid_alive = pid_alive or _pid_is_agy
+    with _LOCK:
+        live = {sid for sid, sp in _PROCS.items() if sp.alive()}
+    picked = []
+
+    def mutate(turns):
+        for sid, rec in list(turns.items()):
+            if sid in live:
+                continue
+            if not isinstance(rec, dict):
+                turns.pop(sid, None)
+                continue
+            if rec.get("pid") and pid_alive(rec["pid"]):
+                continue
+            turns.pop(sid, None)
+            started = float(rec.get("at") or 0)
+            if now - started > _RECOVERY_MAX_AGE_S:
+                continue
+            # A continue note that itself died within a minute is a crash
+            # loop, not a restart: stop instead of feeding it again.
+            if str(rec.get("text") or "").startswith(RECOVERY_NOTE_PREFIX) and now - started < 60:
+                continue
+            picked.append(sid)
+        return picked
+
+    _update_turns(mutate)
+    recovered = []
+    for sid in picked:
+        try:
+            queued = _core._apply_pending_input_operations(sid, [{
+                "field": "resume", "action": "append_tail", "value": recovery_note(),
+            }])
+        except Exception:
+            queued = {}
+        ok = bool((queued or {}).get("ok"))
+        try:
+            _core._log_activity("inject", "AGY_RESTART_RESUME",
+                                f"session={sid} requeued={int(ok)}")
+        except Exception:
+            pass
+        if ok:
+            recovered.append(sid)
+    return recovered
+
+
 class _StreamProc:
     def __init__(self, sid, proc, log_fh, key, cwd, cli_log_path):
         self.sid = sid
@@ -108,6 +239,7 @@ class _StreamProc:
                         self.final_step_at = None
                         self.idle_since = time.time()
                         self.last_result = event.get("result") or {}
+                    _record_turn_end(self.sid, self.proc.pid)
                 elif event.get("event") == "step_update":
                     step = event.get("step_update")
                     with self.lock:
@@ -122,6 +254,7 @@ class _StreamProc:
             with self.lock:
                 lost, self.inflight = self.inflight, None
                 self.busy = False
+            _record_turn_end(self.sid, self.proc.pid)
             if lost and self.turns <= 1 and time.time() - self.started < 30:
                 # Died right after start with nothing run (signed out, bad
                 # flags, older agy): let the one-shot path handle this for a
@@ -160,7 +293,8 @@ class _StreamProc:
             self.inflight = text
             self.final_step_at = None
             self.turns += 1
-            return True
+        _record_turn_start(self.sid, self.proc.pid, text)
+        return True
 
     def retire_if_missing_result(self, now):
         """Close stdin once a confirmed final response has gone quiet."""
@@ -379,6 +513,7 @@ class _AcpProc:
                         self._answer(msg)
                     continue
                 rid = msg.get("id")
+                ended = False
                 with self.lock:
                     waiter = self._waiters.pop(rid, None)
                     if rid in self._prompts:
@@ -389,15 +524,19 @@ class _AcpProc:
                             self.busy = False
                             self.inflight = None
                             self.idle_since = time.time()
+                            ended = True
                             err = msg.get("error")
                             self.last_result = (
                                 {"status": "ERROR", "error": (err or {}).get("message") or str(err)}
                                 if err else dict(msg.get("result") or {}, status="SUCCESS"))
+                if ended:
+                    _record_turn_end(self.sid, self.proc.pid)
                 if waiter is not None:
                     waiter[1] = msg
                     waiter[0].set()
         finally:
             self.exited = True
+            _record_turn_end(self.sid, self.proc.pid)
             with self.lock:
                 lost = list(self._prompts.values())
                 self._prompts.clear()
@@ -454,6 +593,7 @@ class _AcpProc:
                     self.busy = False
                     self.inflight = None
             raise
+        _record_turn_start(self.sid, self.proc.pid, text)
         return True
 
     def write(self, text):
