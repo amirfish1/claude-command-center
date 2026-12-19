@@ -49,6 +49,16 @@ def test_only_declared_local_bounded_json_is_supplied(app,tmp_path):
     assert initial.read('../demo',base) == {}
 
 
+def test_one_value_may_use_the_whole_envelope(app):
+    # A declared file above the old 128 KiB per-value limit is supplied, so
+    # it is not a critical network read on a cold load (CCC-462).
+    base,folder=app
+    body=json.dumps({'prices':'x'*(160*1024)})
+    (folder/'prices.json').write_text(body)
+    configure(folder,['prices.json'],[])
+    assert initial.read('demo',base) == {'/app-static/demo/prices.json':body}
+
+
 def test_linked_app_outside_apps_root_is_ineligible(app,tmp_path):
     base,folder=app
     other=tmp_path.parent/(tmp_path.name+'-other')
