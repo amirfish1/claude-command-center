@@ -1,0 +1,1 @@
+- Workers rows for a parked or blocked ticket open the worker session named in the ticket's history, and routine filer labels now use an accent color.

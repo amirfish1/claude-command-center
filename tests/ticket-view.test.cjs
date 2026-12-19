@@ -271,6 +271,13 @@ test('a ticket name opens its only listed session or its known claimer', () => {
   assert.equal(open({ ref: 'CCC-4', timeline: [{ event: 'claim', by: { session_id: 'gone' } }, { event: 'close', by: { session_id: 'closer' } }] }, undefined), '',
     'a known session in ticket history does not become the click target');
   assert.equal(open({ ref: 'CCC-5', claimed_session_id: 'unknown' }, undefined), '', 'no dead link for a session the list never loaded');
+  const parked = { ref: 'OPS-6', status: 'awaiting_answer', history: [
+    { event: 'filed', by: { kind: 'system' } },
+    { event: 'claim', by: { session_id: 'worker-a' } },
+    { event: 'park', session: 'worker-a' }] };
+  assert.equal(open(parked, undefined), 'worker-a', 'a parked ticket opens the one session its history names');
+  assert.equal(open({ ...parked, history: [...parked.history, { event: 'claim', by: { session_id: 'worker-b' } }] }, undefined), '',
+    'two sessions in history are never guessed between');
 });
 
 test('the ticket filter follows its destination, including merged Workers', () => {

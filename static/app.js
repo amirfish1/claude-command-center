@@ -35239,7 +35239,21 @@
       const sid = worker && (worker.session_id || health.worker_session_map?.[worker.worker_id]);
       if (sid) return known.get(sid) || known.get('devincli-' + sid) || sid;
     }
+    // A parked or blocked ticket drops claimed_session_id, but its own claim
+    // and park events still name the worker session. Open it only when the
+    // history names exactly one session, so this never picks between several.
+    const named = _workersHistorySessions(item);
+    if (named.length === 1) return known.get(named[0]) || known.get('devincli-' + named[0]) || named[0];
     return '';
+  }
+  function _workersHistorySessions(item) {
+    const ids = new Set();
+    for (const ev of (Array.isArray(item && item.history) ? item.history : [])) {
+      if (!ev || !['claim', 'park', 'block', 'progress', 'close'].includes(ev.event)) continue;
+      const id = String((ev.by && ev.by.session_id) || ev.session_id || ev.session || '').trim();
+      if (id) ids.add(id);
+    }
+    return [...ids];
   }
   // Session id (either form) -> the id selectConversation takes. Rebuilt only
   // when the session list itself is replaced, never per ticket row.

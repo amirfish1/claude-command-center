@@ -38267,9 +38267,9 @@ body:not(.ccc-hide-other-machines) .sidebar-machine-chip { display: none; }
 .ccs-drafts .ccs-error { color: #f85149; margin: 6px 0; }
 
 /* Ticket filer: muted short prefix on Workers rows + hover/tap card. */
-.workers-ticket-filer { color: var(--text-muted); font-weight: 500; cursor: help;
+.workers-ticket-filer { color: var(--cyan); font-weight: 600; cursor: help;
   border-radius: 3px; flex: none; }
-.workers-ticket-filer:hover, .workers-ticket-filer:focus-visible { color: var(--text);
+.workers-ticket-filer:hover, .workers-ticket-filer:focus-visible { color: var(--cyan);
   text-decoration: underline dotted; outline: none; }
 .filer-card { position: fixed; z-index: 10001; width: min(380px, 92vw); max-height: 70vh;
   overflow-y: auto; background: var(--surface); border: 1px solid var(--border);
