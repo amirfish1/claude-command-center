@@ -975,7 +975,12 @@
       let activity = '';
       if (antigravityTurn) {
         const age = Math.floor((Date.now() - _ultraFreshTime(live.sidecar_ts)) / 60000);
+        // The ACP stream's latest thought or reply is fresher than any
+        // transcript preview (CCC-950).
+        const liveText = String(live.live_activity_text || '')
+          .replace(/[*_`#>]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 280);
         if (live.sidecar_ts && age >= 5) activity = 'No agent activity for ' + age + ' min';
+        else if (liveText) activity = liveText;
         else if (!text && live.sidecar_tool) activity = liveActivityToolLabel(live.sidecar_tool);
         else if (!text && !sending && live.sidecar_ts > live.working_since) {
           activity = age > 0 ? 'Last agent activity ' + age + ' min ago' : 'Agent activity just now';

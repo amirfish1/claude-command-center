@@ -419,7 +419,7 @@
     'codex_state', 'codex_fresh', 'codex_state_reason',
     'codex_writer', 'codex_desktop_attached',
     'transcript_mtime', 'last_event_ts', 'pending_tool_ts', 'codex_app_server_last_activity_at',
-    'working_since', 'acp_status',
+    'working_since', 'acp_status', 'live_activity_text',
   ];
         return _LIVE_OVERLAY_KEYS;
       },

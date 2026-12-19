@@ -42,6 +42,7 @@ _REAPER_STARTED = False
 _DISABLED_UNTIL = 0.0   # set when a stream process dies before finishing a turn
 _ACP_DISABLED_UNTIL = 0.0  # set when `agy acp` fails to start or dies early
 _ACP_HANDSHAKE_S = 45.0
+_LIVE_TEXT_MAX = 1200  # chars of streamed thought/reply kept for the row preview
 
 
 def enabled():
@@ -386,6 +387,10 @@ class _AcpProc:
         self.prompt_started_at = 0.0
         self.last_activity_at = 0.0
         self.active_tools = {}  # toolCallId -> name, in start order
+        # Latest thought or reply text streamed this turn, so a busy row can
+        # show what the agent is thinking instead of a bare "activity" note.
+        self.live_text = ""
+        self._live_text_key = None
 
     def alive(self):
         return not self.exited and self.proc.poll() is None
@@ -483,6 +488,16 @@ class _AcpProc:
             if not self.busy:
                 return
             self.last_activity_at = time.time()
+            if kind in ("agent_message_chunk", "agent_thought_chunk"):
+                content = update.get("content")
+                text = content.get("text") if isinstance(content, dict) else None
+                if isinstance(text, str) and text.strip():
+                    key = (kind, update.get("messageId"))
+                    if key != self._live_text_key:
+                        self._live_text_key = key
+                        self.live_text = ""
+                    if len(self.live_text) < _LIVE_TEXT_MAX:
+                        self.live_text = (self.live_text + text)[:_LIVE_TEXT_MAX]
             call_id = update.get("toolCallId")
             if isinstance(call_id, str) and kind in ("tool_call", "tool_call_update"):
                 status = update.get("status")
@@ -575,6 +590,8 @@ class _AcpProc:
             self.prompt_started_at = time.time()
             self.last_activity_at = self.prompt_started_at
             self.active_tools.clear()
+            self.live_text = ""
+            self._live_text_key = None
             if not self.busy:
                 self.busy_since = self.prompt_started_at
             self._prompts[rid] = text
@@ -662,6 +679,7 @@ def acp_activity(sid):
             "busy": True, "ts": proc.last_activity_at,
             "working_since": proc.prompt_started_at,
             "tool": proc.active_tools.get(last_tool_id),
+            "text": proc.live_text,
         }
 
 

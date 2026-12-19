@@ -2055,6 +2055,9 @@ def _antigravity_activity_fields_from_tail(tail, live, *, session_id=None):
         "sidecar_file": None,
         "sidecar_ts": 0,
         "sidecar_in_flight": False,
+        # Always present so a new turn overwrites the last turn's text in the
+        # browser's merged live overlay.
+        "live_activity_text": "",
         "question_waiting": False,
         "question_text": "",
         "question_header": "",
@@ -2075,6 +2078,7 @@ def _antigravity_activity_fields_from_tail(tail, live, *, session_id=None):
             working_since=activity.get("working_since"),
             pending_tool=activity.get("tool"),
             pending_file=None,
+            live_activity_text=activity.get("text") or "",
         )
         return fields
     native_ts = tail.get("native_activity_ts") or 0

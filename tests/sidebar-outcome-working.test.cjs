@@ -96,6 +96,23 @@ test('a resumed Antigravity ACP row shows current activity before its transcript
   assert.match(renderOutcome(old, quiet), /No agent activity for 6 min/);
 });
 
+test('a working Antigravity ACP row shows its latest streamed thought (CCC-950)', () => {
+  const now = Date.now() / 1000;
+  const old = { id: 'antigravity-thought', source: 'antigravity', engine: 'antigravity',
+    modified: now - 600, last_event_type: 'result', state: 'ended',
+    last_assistant_text: 'Answer from the previous turn.' };
+  const live = { ...old, state: 'working', is_live: true, acp_status: 'running',
+    sidecar_in_flight: true, sidecar_ts: now, working_since: now - 70, sidecar_tool: null,
+    live_activity_text: '**Checking the queue**\n\nI am reading `wt` tickets.' };
+  const html = renderOutcome(old, live);
+  assert.match(html, /data-label="Working">Checking the queue I am reading wt tickets\.<\/span>/);
+  assert.doesNotMatch(html, /Agent activity just now|data-label="Working">Answer from/);
+  assert.match(renderOutcome(old, { ...live, sidecar_tool: 'run_command' }), /Checking the queue/);
+  const quiet = { ...live, working_since: now - 500, sidecar_ts: now - 380 };
+  assert.match(renderOutcome(old, quiet), /No agent activity for 6 min/);
+  assert.match(renderOutcome(old, { ...live, live_activity_text: '' }), /Agent activity just now/);
+});
+
 test('an idle Antigravity ACP connection does not erase native background activity', () => {
   const sid = 'antigravity-background';
   const now = Date.now() / 1000;

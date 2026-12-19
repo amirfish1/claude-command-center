@@ -144,12 +144,31 @@ def test_live_activity_reflects_acp_tool_and_turn_end_before_transcript_updates(
         assert entry["sidecar_in_flight"]
         assert entry["pending_tool"] is None
 
+        # Streamed thinking reaches the live entry (CCC-950): a new thought
+        # replaces the last, a tool call keeps it, and chunks of one stream join.
+        def chunk(kind, text, mid=None):
+            sp._note_activity({"sessionId": SID, "update": {
+                "sessionUpdate": kind, "messageId": mid,
+                "content": {"type": "text", "text": text}}})
+        chunk("agent_thought_chunk", "**Old thought**")
+        chunk("agent_thought_chunk", "**Checking the queue**\n\nI am ", "t2")
+        sp._note_activity({"sessionId": SID, "update": {
+            "sessionUpdate": "tool_call", "toolCallId": "2", "name": "run_command",
+            "status": "in_progress"}})
+        chunk("agent_thought_chunk", "reading tickets.", "t2")
+        entry = server._live_activity_entry_for_session(SID)
+        assert entry["live_activity_text"] == "**Checking the queue**\n\nI am reading tickets."
+        chunk("agent_message_chunk", "Found two.", "m1")
+        entry = server._live_activity_entry_for_session(SID)
+        assert entry["live_activity_text"] == "Found two."
+
         assert _wait(lambda: not stream.acp_activity(SID)["busy"])
         entry = server._live_activity_entry_for_session(SID)
         assert server._session_state_label(entry) == "idle"
         assert not entry["sidecar_in_flight"]
         assert entry["working_since"] is None
         assert entry["pending_tool"] is None
+        assert entry["live_activity_text"] == ""
 
 
 def test_steer_lands_in_the_running_turn(stream, tmp_path):
