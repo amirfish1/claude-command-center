@@ -6252,6 +6252,15 @@ def _start_resume_queue_watcher() -> None:
                     # The memoized _archive_session_is_live is ~free and is a
                     # broad candidacy check, so it avoids expensive process
                     # probes for unquestionably old sessions.
+                    # A compaction owns the session: its process is being
+                    # swapped out, so liveness is false for a few seconds even
+                    # though the session is coming back. Dropping here lost a
+                    # message sent at the moment /compact ran (Q_DROP
+                    # dead_session, 3s after INJECT). Hold it; the queue
+                    # drains once the compaction commits.
+                    if _commit_compact.holding(sid) or _core._compact_request_in_flight(sid):
+                        _log_terminal_queue_hold(sid, "compact_in_progress")
+                        continue
                     if not _core._archive_session_is_live(sid):
                         _core._drop_dead_terminal_queue(sid, code="dead_session")
                         continue

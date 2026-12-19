@@ -166,3 +166,19 @@ def test_queue_keeps_plain_text_duplicates(isolated_queue):
     server._queue_terminal_input_unlocked(sid, "continue please")
     server._queue_terminal_input_unlocked(sid, "continue please")
     assert isolated_queue[sid] == ["continue please", "continue please"]
+
+
+def test_watcher_holds_instead_of_dropping_while_a_compaction_owns_the_session():
+    """A message sent at the moment /compact ran was dropped as dead_session
+    3s later: the compaction swaps the process out, so liveness reads false
+    for a moment. The compaction hold must be checked BEFORE the dead-drop."""
+    source = inspect.getsource(server._start_resume_queue_watcher)
+    hold_at = source.find('_log_terminal_queue_hold(sid, "compact_in_progress")')
+    drop_at = source.find('_core._drop_dead_terminal_queue(sid, code="dead_session")')
+
+    assert hold_at != -1
+    assert drop_at != -1
+    assert hold_at < drop_at
+    guard = source[:hold_at].rsplit("if ", 1)[1]
+    assert "_commit_compact.holding(sid)" in guard
+    assert "_compact_request_in_flight(sid)" in guard
