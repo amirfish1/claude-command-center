@@ -343,6 +343,28 @@ def join_layer(basis, tail, encoding):
     return None if prefix is None or suffix is None else b"".join((prefix, basis.frames["zstd"], suffix))
 
 
+def read_basis_rows(basis):
+    """Decode the verified gzip prefix of a published complete archive."""
+    frame = basis.frames.get("gzip")
+    if frame is None:
+        return None
+    try:
+        decoder = zlib.decompressobj(wbits=31)
+        raw = decoder.decompress(frame, _MAX_REBASE_BYTES + 1)
+        if (len(raw) > _MAX_REBASE_BYTES or not raw.startswith(_LAYER_PREFIX)
+                or not raw.endswith(b"}") or len(raw) != basis.gzip_check[1]
+                or zlib.crc32(raw) != basis.gzip_check[0]):
+            return None
+        payload = json.loads(raw[len(_LAYER_PREFIX):])
+        rows = tuple(dict(zip(payload["row_layouts"][index], values, strict=True))
+                     for index, values in payload["conversations"])
+        if tuple(row.get("session_id") or row.get("id") for row in rows) != basis.inputs.order:
+            return None
+        return rows
+    except (KeyError, TypeError, ValueError, IndexError, zlib.error):
+        return None
+
+
 def rebase_basis(seed):
     """Flatten an exact layered response into a new independently guarded basis."""
     decoder = zlib.decompressobj(wbits=31)

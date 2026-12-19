@@ -23,6 +23,7 @@ from ccc_server.wt_snapshot import clip_title as _wt_clip_title, ticket_context 
 
 from ccc_server import session_driver as _driver
 from ccc_server import archive_list_replay as _list_replay
+from ccc_server import archive_paging as _archive_paging
 from ccc_server import archive_preview as _archive_preview
 from ccc_server import archive_sidebar_pages as _archive_sidebar_pages
 import ast
@@ -20484,6 +20485,47 @@ def _archive_history_read_cut(key, cache_options, now, *, phases=None, check_cli
             return current if tuple(map(_archive_row_sid, current)) == expected else None
 
         yield inputs, sidecars, read_rows, cached
+
+
+_ARCHIVE_PAGES = _archive_paging.ArchivePages()
+
+
+def _archive_paging_rows(previous):
+    """Use the same published membership and projection as the layered All list."""
+    from ccc_server import archive_history_layer as layer, continuation_topics
+
+    cache_options = {}
+    key = _archive_response_cache_key(**cache_options)
+    if previous is None:
+        artifact = layer.rebased_path(_ARCHIVE_RESPONSE_CACHE_FILE)
+        basis = layer.load_basis(artifact, _archive_history_scope(key))
+    else:
+        basis = previous.projection
+    for _ in range(2):
+        try:
+            with _archive_history_read_cut(key, cache_options, time.time()) as cut:
+                if cut is None:
+                    return None
+                if basis is not None:
+                    projected = _archive_history_project_cut(
+                        cut, basis, persist_topics=False)
+                    if projected is not None:
+                        view, changed, _ = projected
+                        original = previous.rows if previous is not None else layer.read_basis_rows(basis)
+                        if original is not None:
+                            rows = {_archive_row_sid(row): row for row in original}
+                            rows.update((_archive_row_sid(row), row) for row in changed)
+                            if all(sid in rows for sid in view.inputs.order):
+                                return view, (rows[sid] for sid in view.inputs.order)
+                projected = _archive_history_project_cut(cut, None, persist_topics=False)
+                if projected is not None:
+                    view, rows, _ = projected
+                    return view, rows
+        except continuation_topics.StaleArchiveTopicCut:
+            continue
+        except (OSError, sqlite3.Error, continuation_topics.UnavailableArchiveProjection):
+            return None
+    return None
 
 
 def _archive_history_effect_ids(inputs, previous, sidecars):
@@ -41629,6 +41671,31 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
         elif path == "/api/owner-views":
             # Sessions opened in a dashboard; opened Workers rows join My work.
             self.send_json({"ok": True, "views": _owner_views.load(OWNER_VIEWS_FILE)})
+        elif path == "/api/conversations/list" and "archive_page=1" in parsed.query.split("&"):
+            qs = urllib.parse.parse_qs(parsed.query)
+            cursor = qs.get("cursor", [""])[0]
+            query = qs.get("q", [""])[0].strip().lower()
+            ids = tuple(dict.fromkeys(qs.get("id", ())))
+            if (len(query) > 1024 or len(ids) > 100 or any(len(sid) > 128 for sid in ids)
+                    or (ids and (cursor or query))
+                    or (cursor and not re.fullmatch(r"[0-9a-f]{32}\.[0-9]{1,8}", cursor))):
+                self.send_json({"error": "Invalid archive query or cursor"}, status=400)
+                return
+            if self._archive_page_reader_relay():
+                return
+            started = time.perf_counter()
+            status = 200
+            try:
+                page = _ARCHIVE_PAGES.read(_archive_paging_rows, query, cursor, ids)
+            except _archive_paging.ArchiveCursorExpired:
+                status, page = 409, {"error": "Archive snapshot expired"}
+            except _archive_paging.ArchivePageUnavailable:
+                status, page = 503, {"error": "Archive snapshot is still loading"}
+            record_diag("archive_page_server", (time.perf_counter() - started) * 1000.0, {
+                "status": status, "search": bool(query), "continuation": bool(cursor), "lookup": bool(ids),
+                "rows": len(page.get("conversations", ())),
+            })
+            self.send_json(page, status=status)
         elif path == "/api/conversations/list":
             # Lightweight archive feed for the sidebar. This deliberately
             # projects the existing cache-backed snapshot; /all keeps its full
@@ -42489,6 +42556,22 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
         if not (status.get("ready") and type(port) is int and port != self.server.server_address[1]):
             return False
         return list_reader.relay(self, port, headers_s=list_reader.relay_headers_s(since))
+
+    def _archive_page_reader_relay(self):
+        """Keep full-corpus projection on the existing sidebar reader when present."""
+        from ccc_server import list_reader
+
+        if _conv_reader.is_child() or not list_reader.enabled():
+            return False
+        status = _conv_reader.status()
+        port = status.get("http_port")
+        if not (status.get("ready") and type(port) is int and port != self.server.server_address[1]):
+            return False
+        if not list_reader.relay(self, port, headers_s=50.0, accepted_statuses=(200, 409, 503)):
+            # The reader may still be computing. A second full projection
+            # on the dashboard would contend with unrelated session opens.
+            self.send_json({"error": "Archive reader is unavailable"}, status=503)
+        return True
 
     def _check_proxy_secret(self):
         """SECURITY: reject requests missing or carrying an invalid proxy secret.

@@ -1033,6 +1033,9 @@
       get spawnFromInlineInput() { return spawnFromInlineInput; },
       get renderSpawnStatsPanel() { return renderSpawnStatsPanel; },
       get renderArchiveList() { return renderArchiveList; },
+      canPageArchive: () => !kanbanView && !isFlowView() && !CONV_POPOUT_MODE
+        && !READER_ONLY_POPOUT && !FLOW_POPOUT_MODE
+        && !splitConversationSearch(_archiveQuery()).excluded.length,
       get insertPendingSpawnCard() { return insertPendingSpawnCard; },
       get _uxFixesQueueProgressForRow() { return _uxFixesQueueProgressForRow; },
       get mountNewSessionChrome() { return mountNewSessionChrome; },
@@ -19839,6 +19842,20 @@
     if (!$convList || $convList._mobileScrollPauseWired) return;
     $convList._mobileScrollPauseWired = true;
     $convList.addEventListener('scroll', noteConversationListScrollActivity, { passive: true, capture: true });
+    $convList.addEventListener('scroll', event => {
+      const scroller = event.target;
+      if (scroller !== $convList || !scroller.scrollTop
+          || scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > 120) return;
+      const localMore = $convList.querySelector('[data-role="sidebar-show-more"]');
+      if (window.CCCPagedArchive?.active && localMore) {
+        localMore.dispatchEvent(new Event('click'));
+      } else if ($convList.querySelector('[data-role="archive-next-page"]:not(:disabled)')) {
+        _readNextArchivePage();
+      }
+    }, { passive: true });
+    $convList.addEventListener('click', event => {
+      if (event.target.closest('[data-role="archive-next-page"]')) _readNextArchivePage(true);
+    });
     $convList.addEventListener('touchmove', noteConversationListScrollActivity, { passive: true, capture: true });
   }
   wireConversationListScrollPause();
@@ -28485,7 +28502,14 @@
         ...(_otherTabCount > 0 ? [_otherTabDef] : []),
       ];
     // Keep the current location visible after its last row moves or is archived.
-    if (_sidebarTab === 'archived' && !_otherTabCount) _tabDefs.push(_otherTabDef);
+    const pagedArchive = window.CCCPagedArchive?.active;
+    const moreArchiveRows = pagedArchive && !window.__cccArchiveProgress.exhausted;
+    if ((_sidebarTab === 'archived' || moreArchiveRows) && !_otherTabCount) _tabDefs.push(_otherTabDef);
+    if (moreArchiveRows) {
+      for (const tab of _tabDefs) {
+        if (['inprogress', 'coding', 'workers', 'alltickets', 'archived'].includes(tab[0])) tab[2] = 0;
+      }
+    }
     // Progressive disclosure (Settings > Experimental flags, all off by
     // default): the Jobs and Decisions tabs stay hidden until their flags
     // are enabled for this machine.
@@ -28618,6 +28642,20 @@
         + '<div data-role="sidebar-load-status" role="status" aria-live="polite">'
         + escapeHtml(_sidebarLoadNotice || 'Sessions inside collapsed groups stay grouped.') + '</div></div>'
       : '';
+    const pageState = window.CCCPagedArchive?.pageState(_ipSearchValue.toLowerCase());
+    const archiveSearchStatus = _ipSearchActive && pagedArchive
+      ? '<div class="sidebar-pagination" role="status">' + (pageState?.failed
+        ? 'Archive search is unavailable.'
+        : Number.isInteger(pageState?.total) ? pageState.total.toLocaleString() + ' archive field matches'
+          : 'Searching archive…') + '</div>'
+      : '';
+    const archivePageHtml = pageState && pageState.cursor !== null && !_canShowMoreRows
+      && ['inprogress', 'coding', 'archived', 'workers', 'ideas', 'smallbugs', 'alltickets'].includes(_sidebarTab)
+      ? '<div class="archive-empty-state sidebar-pagination"><button type="button" class="conv-window-btn" data-role="archive-next-page"'
+        + (pageState.loading ? ' disabled' : '') + '>'
+        + (pageState.failed ? 'Retry loading sessions' : pageState.loading ? 'Loading sessions…' : 'Load older sessions')
+        + '</button></div>'
+      : '';
     const _searchRowsHtml = _idSearchRowsHtml + _repoSearchRowsHtml + _textSearchRowsHtml;
     const _sessionList = _ticketLifecycleView || ['workers', 'coding', 'archived'].includes(_sidebarTab);
     const _machineChip = _sessionList
@@ -28653,7 +28691,7 @@
       : _clientRow;
     const _convListHtml = _tabBarHtml + _clientTools + _ticketFilterHtml + _engineChip + _windowChip + _machineChip
       + (_ipSearchActive ? (_searchPrompt || _searchRowsHtml || _tabEmpty('matching sessions in this tab')) : _tabBody)
-      + (_toolSearch ? '' : _showMoreRowsHtml);
+      + (_toolSearch ? '' : archiveSearchStatus + _showMoreRowsHtml + archivePageHtml);
     const _objectsSplitActive = !_ipSearchActive && _sidebarTab === 'inprogress' && _shouldGroupByObjects;
     $convList.classList.toggle('objects-scroll-split', _objectsSplitActive);
     $convList.classList.toggle('session-workspace', _ticketLifecycleView && !_ipSearchActive);
@@ -28838,7 +28876,7 @@
     }
     const _showMoreRowsButton = $convList.querySelector('[data-role="sidebar-show-more"]');
     if (_showMoreRowsButton) {
-      _showMoreRowsButton.addEventListener('click', () => {
+      _showMoreRowsButton.addEventListener('click', event => {
         const before = new Set(Array.from($convList.querySelectorAll('.conv-item[data-id]'), row => row.dataset.id));
         _sidebarRenderRowLimit += SIDEBAR_RENDER_MORE_ROWS;
         const next = _boundSidebarRowsForRender(_sidebarFullRows, _sidebarRenderRowLimit,
@@ -28851,8 +28889,10 @@
         // whose replacement can look as though the click did nothing.
         const firstNewVisible = Array.from($convList.querySelectorAll('.conv-item[data-id]'))
           .find(row => !before.has(row.dataset.id) && row.checkVisibility());
-        if (firstNewVisible) firstNewVisible.scrollIntoView({ block: 'nearest' });
-        showOpToast(_sidebarLoadNotice, 'info');
+        if (event instanceof MouseEvent) {
+          if (firstNewVisible) firstNewVisible.scrollIntoView({ block: 'nearest' });
+          showOpToast(_sidebarLoadNotice, 'info');
+        }
       });
     }
     if (_objectsSplitActive) _updateSidebarFillSection($convList);
@@ -41090,7 +41130,13 @@
         ? { path: matchedRepo.path, label: matchedRepo.label || _pathLeaf(matchedRepo.path) || matchedRepo.path }
         : null;
     });
-    return Promise.all([historyDone, recallDone, repoDone]).then(() => {
+    return Promise.all([historyDone, recallDone, repoDone]).then(async () => {
+      if (seq !== _historyFetchSeq) return;
+      const paging = window.CCCPagedArchive;
+      if (paging?.active && _historyState.query === qLower) {
+        const loaded = new Set(archiveData.map(_archiveRowStableKey));
+        await paging.hydrateHistory(qLower, [..._historyState.map.keys()].filter(sid => !loaded.has(sid)));
+      }
       if (seq !== _historyFetchSeq) return;
       setConversationSearchLoading(false, q);
       _convListRenderSig = null;
@@ -44362,6 +44408,12 @@
     } catch (_) {}
   }
 
+  function _readNextArchivePage(retry = false) {
+    const key = _archiveQuery().trim().toLowerCase();
+    const { positive, excluded } = splitConversationSearch(key);
+    if (!excluded.length) window.CCCPagedArchive?.readMore(key, positive, { retry });
+  }
+
   function renderArchiveList(filter, opts) {
     const $list = document.getElementById('convList');
     if (!$list) return;
@@ -44373,6 +44425,12 @@
     if (!(opts && opts.force) && !pendingSpawns.size && shouldPauseSidebarRender()) { _sidebarRenderPendingWhilePaused = true; return; }
     const searchKey = (filter || '').trim().toLowerCase();
     const { positive: q, excluded } = splitConversationSearch(searchKey);
+    const paging = window.CCCPagedArchive;
+    if (searchKey && excluded.length && window.__cccArchiveProgress?.paged && !_archiveRefreshPromise) {
+      refreshArchiveData({ staleOk: true, window: 'all', full: true }).catch(() => {});
+    } else if (searchKey && paging?.active && !paging.pageState(searchKey)) {
+      _readNextArchivePage();
+    }
     if (searchKey && !(opts && opts.skipRestore) && archiveDataWindow && archiveDataWindow !== 'all' && !_archiveRefreshPromise) {
       refreshArchiveData({ staleOk: true, window: 'all' })
         .then(() => renderArchiveList(_archiveQuery()))
@@ -44399,7 +44457,13 @@
       }
       _finishArchiveRender();
     };
-    const archiveRows = _archiveRowsWithBacklog();
+    let archiveRows = _archiveRowsWithBacklog();
+    const remoteRows = paging?.lookupRows(searchKey);
+    if (remoteRows?.size) {
+      const byId = new Map(remoteRows);
+      for (const row of archiveRows) byId.set(_archiveRowStableKey(row), row);
+      archiveRows = [...byId.values()];
+    }
     // Time-window filter (1d | 7d | all). Mirrors the In Progress list's
     // `_ipWindowCutoff` logic: drop rows whose recency is older than the
     // window, but keep pinned rows visible regardless of age (same as the
@@ -44947,13 +45011,21 @@
     // delay after the rows were already available.
     const savedFullWindow = window.__cccArchiveSnapshotPaint?.window === archiveDataWindow
       && window.__cccArchiveSnapshotPaint.rows > 0 && archiveRows.length > 0;
+    const fullArchivePaint = window.__cccArchiveProgress?.complete || savedFullWindow;
+    const pagedArchivePaint = paging?.active;
+    const explicitFullStart = window.__cccArchiveFullReadAt;
+    if (_perfArchiveT0 !== null && fullArchivePaint && (!window.__cccArchiveFullPaint || explicitFullStart != null)) {
+      window.__cccArchiveFullPaint = true;
+      window.__cccArchiveFullReadAt = null;
+      const { ms, detail } = _archivePaintTiming(explicitFullStart ?? _perfArchiveT0, performance.now());
+      _perfEvent('archive_full_load', ms, { detail: { ...detail, rows: archiveRows.length, window: archiveDataWindow } });
+    }
     if (_perfArchiveT0 !== null && !_perfArchiveFired
-        && (window.__cccArchiveProgress?.complete || savedFullWindow)) {
+        && (fullArchivePaint || pagedArchivePaint)) {
       _perfArchiveFired = true;
       try {
         const _perfEnd = performance.now();
         const { ms, detail } = _archivePaintTiming(_perfArchiveT0, _perfEnd);
-        _perfEvent('archive_full_load', ms, { detail: { ...detail, rows: archiveRows.length, window: archiveDataWindow } });
         _perfEvent('archive_load', ms, {
           detail: {
             ...detail,
@@ -44962,6 +45034,7 @@
             since_nav_ms: _perfEnd,
             snapshot_read: window.__cccArchiveSnapshot?.cacheRead || 'unavailable',
             window: archiveDataWindow,
+            ...(pagedArchivePaint ? { mode: 'paged', total: window.__cccArchiveProgress.total } : {}),
           },
         });
       } catch (_) {}

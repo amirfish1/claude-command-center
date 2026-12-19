@@ -5649,9 +5649,20 @@
       // the visible "result count flips between small and full" flicker.
       const requestedWindow = opts.window || (_archiveQuery().trim() ? 'all' : _archiveWindow());
       const isCurrentWindow = () => requestedWindow === (_archiveQuery().trim() ? 'all' : _archiveWindow());
+      if (requestedWindow === 'all' && _archiveWindow() === 'all'
+          && !opts.includePrs && !opts.full && hostServices.canPageArchive?.()) {
+        const preview = await refreshArchivePreview(isCurrentWindow);
+        if (preview) {
+          archiveSettled = true;
+          return preview;
+        }
+      }
       const progress = window.__cccArchiveProgress;
       const fillingArchive = !opts.includePrs && (!progress || progress.window !== requestedWindow || !progress.complete);
       if (fillingArchive) {
+        if (progress?.paged && progress.window === requestedWindow) {
+          window.__cccArchiveFullReadAt = performance.now();
+        }
         _setArchiveCompleteness(requestedWindow, false, sharedState.archiveData.length);
         if (sharedState._archiveFromLocalCache) {
           // A ready full response can replace the preview in this microtask
@@ -5796,6 +5807,153 @@
     })();
     return sharedState._archiveRefreshPromise;
   }
+
+  const paging = { browse: null, search: null };
+  const makePage = () => ({ rows: new Map(), cursor: '', loading: false, failed: false });
+
+  async function refreshArchivePreview(isCurrentWindow) {
+    let total;
+    const rows = await loadArchiveAll({ staleOk: true, window: 'all', initial: true,
+      onPage: payload => { total = payload.selected_count; },
+    });
+    if (!Array.isArray(rows) || !Number.isInteger(total) || !isCurrentWindow()) return null;
+    const existing = paging.browse;
+    const view = existing || makePage();
+    if (view.cursor === null && total !== view.total) view.cursor = '';
+    view.total = total;
+    view.preview = rows;
+    if (rows.length >= total) {
+      view.rows.clear();
+      view.cursor = null;
+    }
+    paging.browse = view;
+    renderPagedArchive();
+    setTimeout(() => _hydrateArchiveSideData(), 0);
+    return sharedState.archiveData;
+  }
+
+  function renderPagedArchive() {
+    const { preview, rows, total, cursor } = paging.browse;
+    const byId = new Map(rows);
+    for (const row of preview) byId.set(_archiveRowStableKey(row), row);
+    sharedState.archiveData = _applyPendingDashboardConversationPatches(
+      _mergeArchivePrSnapshot([...byId.values()], sharedState.archiveData));
+    sharedState._archiveFromLocalCache = false;
+    window.__cccArchiveSnapshotPaint = null;
+    sharedState.archiveDataWindow = 'all';
+    sharedState.archiveLoaded = true;
+    _mergeIntoMasterRows(sharedState.archiveData);
+    _setArchiveCompleteness('all', false, byId.size, false, true);
+    const progress = window.__cccArchiveProgress;
+    Object.assign(progress, { paged: true, total, exhausted: cursor === null });
+    const notice = document.getElementById('archiveCompleteness');
+    if (notice) notice.textContent = total.toLocaleString() + ' sessions in All history';
+    (0, hostServices.renderArchiveList)(_archiveQuery(), { force: true, skipReorderAnimation: true });
+  }
+
+  async function fetchArchivePage(view, query, current, render) {
+    if (!view || view.loading || view.cursor === null) return;
+    view.loading = true;
+    view.failed = false;
+    const button = document.querySelector('[data-role="archive-next-page"]');
+    if (button) {
+      button.disabled = true;
+      button.textContent = 'Loading sessions…';
+    }
+    let cursor = view.cursor;
+    try {
+      // The first page can overlap the recent preview. Advance through that
+      // overlap in one scroll action, since it may add no new scroll height.
+      let added = 0;
+      const known = new Set(view.rows.keys());
+      for (const row of view.preview || []) known.add(_archiveRowStableKey(row));
+      let restarted = false;
+      do {
+        const args = new URLSearchParams({archive_page: '1'});
+        if (query) args.set('q', query);
+        if (cursor) args.set('cursor', cursor);
+        const response = await fetch('/api/conversations/list?' + args, {
+          signal: AbortSignal.timeout(55000),
+        });
+        if (!current()) return;
+        if (response.status === 409 && cursor && !restarted) {
+          cursor = '';
+          restarted = true;
+          continue;
+        }
+        if (!response.ok) throw new Error('Archive page HTTP ' + response.status);
+        const page = await response.json();
+        if (!current()) return;
+        if (!Array.isArray(page.conversations) || !Number.isInteger(page.match_count)
+            || (page.cursor !== null && (!page.cursor || page.cursor === cursor))) {
+          throw new Error('Invalid archive page');
+        }
+        for (const row of page.conversations) {
+          const key = _archiveRowStableKey(row);
+          if (!known.has(key)) added++;
+          known.add(key);
+          view.rows.set(key, row);
+        }
+        view.total = page.match_count;
+        view.cursor = cursor = page.cursor;
+      } while (cursor && !added && current());
+    } catch (error) {
+      view.failed = true;
+      _clientLog('[ARCHIVE-DIAG] archive page: ' + error);
+    } finally {
+      view.loading = false;
+      if (button?.isConnected) {
+        button.disabled = false;
+        button.textContent = view.failed ? 'Retry loading sessions' : 'Load older sessions';
+      }
+      if (current()) render();
+    }
+  }
+
+  if (hostServices.canPageArchive) window.CCCPagedArchive = {
+    get active() {
+      return !!paging.browse && _archiveWindow() === 'all'
+        && sharedState.archiveDataWindow === 'all' && window.__cccArchiveProgress?.paged
+        && hostServices.canPageArchive();
+    },
+    pageState(key) {
+      return this.active && (key ? paging.search?.key === key && paging.search : paging.browse);
+    },
+    readMore(key, positive, { retry = false } = {}) {
+      if (!this.active) return;
+      if (key && paging.search?.key !== key) paging.search = { ...makePage(), key };
+      const view = key ? paging.search : paging.browse;
+      if (view.failed && !retry) return;
+      const current = () => this.active && _archiveQuery().trim().toLowerCase() === key
+        && view === (key ? paging.search : paging.browse);
+      const render = key
+        ? () => (0, hostServices.renderArchiveList)(_archiveQuery(), { force: true, skipReorderAnimation: true })
+        : renderPagedArchive;
+      return fetchArchivePage(view, positive, current, render);
+    },
+    lookupRows(key) {
+      const view = this.pageState(key);
+      if (!key || !view) return null;
+      return view.history ? new Map([...view.history, ...view.rows]) : view.rows;
+    },
+    async hydrateHistory(key, ids) {
+      const view = this.pageState(key);
+      if (!key || !view || !ids.length) return;
+      const args = new URLSearchParams({archive_page: '1'});
+      for (const sid of ids.slice(0, 100)) args.append('id', sid);
+      try {
+        const response = await fetch('/api/conversations/list?' + args, {
+          signal: AbortSignal.timeout(55000),
+        });
+        if (!response.ok) return;
+        const payload = await response.json();
+        if (this.pageState(key) !== view || !Array.isArray(payload.conversations)) return;
+        view.history = new Map(payload.conversations.map(row => [_archiveRowStableKey(row), row]));
+      } catch (_) {
+        // The metadata search remains usable when supplemental history fails.
+      }
+    },
+  };
 
     return {
       _markArchiveFirstLoaded, _applyPendingDashboardConversationPatches, _resetArchiveUnknownPatchIds, _mergeArchivePrSnapshot, _archiveSidebarCacheKey, _archiveSidebarCacheRow,

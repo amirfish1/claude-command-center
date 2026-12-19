@@ -844,7 +844,8 @@ def relay_status():
         return dict(_relay_stats)
 
 
-def relay(handler, port, *, connect_s=RELAY_CONNECT_S, headers_s=RELAY_HEADERS_S):
+def relay(handler, port, *, connect_s=RELAY_CONNECT_S, headers_s=RELAY_HEADERS_S,
+          accepted_statuses=(200, 304)):
     """Answer `handler`'s list GET with the reader's response on loopback
     `port`. True when the response was sent; False leaves the read to the
     dashboard (reader declined, failed, or too slow to start answering)."""
@@ -861,7 +862,7 @@ def relay(handler, port, *, connect_s=RELAY_CONNECT_S, headers_s=RELAY_HEADERS_S
                    if (value := handler.headers.get(name))}
         conn.request("GET", handler.path, headers=headers)
         response = conn.getresponse()
-        if response.status not in (200, 304):
+        if response.status not in accepted_statuses:
             raise ConnectionError(f"reader answered {response.status}")
         sock.settimeout(max(headers_s, 30.0))
         body = response.read(RELAY_MAX_BYTES + 1)

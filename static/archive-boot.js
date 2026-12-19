@@ -1044,7 +1044,8 @@
     // recent-row preview. Start the preview now and the full read when the
     // active archive loader can use it.
     if (!value) startRecent();
-    if (appShell || !value) await fullDemand;
+    const pagedAll = windowName === 'all' && !!document.getElementById?.('cccArchivePaging');
+    if (appShell || !value || pagedAll) await fullDemand;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 45000);
     const start = performance.now();
