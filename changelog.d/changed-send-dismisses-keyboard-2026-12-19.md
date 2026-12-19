@@ -1,0 +1,1 @@
+- On phones, sending a message now dismisses the keyboard so you can read the reply; tap the message box to type again.

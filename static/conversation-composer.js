@@ -267,13 +267,17 @@
     _autosizeTextareaLike($input, $input.closest('.conv-input-bar'));
     clearInputDraftForConversation(draftConversation);
     const touchPrimary = isTouchPrimary();
-    const readAfterSend = touchPrimary && _paneEl && document.body.classList.contains('ccc-app-embed')
+    // On a phone, sending switches to reading: the keyboard would cover the
+    // reply, so it stays down until the composer is tapped again (CCC-948).
+    const readAfterSend = touchPrimary
       && (window.frameElement?.ownerDocument.defaultView || window).matchMedia('(max-width: 900px)').matches;
     if (readAfterSend) {
       // Release the keyboard during the tap, before the asynchronous send.
-      // The next tap on the composer restores the full read-aloud controls.
       $input.blur();
-      if (!_paneEl.classList.contains('is-reading-reply')) {
+      // In an app, the next tap on the composer restores the full read-aloud
+      // controls.
+      if (_paneEl && document.body.classList.contains('ccc-app-embed')
+          && !_paneEl.classList.contains('is-reading-reply')) {
         _paneEl.classList.add('is-reading-reply');
         $input.addEventListener('focus', () => _paneEl.classList.remove('is-reading-reply'), { once: true });
       }
