@@ -872,6 +872,16 @@
         }
         continue;
       }
+      // Thematic break: `---`, `***` or `___` alone on a line (spaces allowed
+      // between the marks). Models use it to separate report sections; shown
+      // as a literal "---" it read as stray punctuation. Checked before the
+      // bullet rule so `- - -` is a rule, not a list of empty items.
+      if (/^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/.test(line)) {
+        if (out[out.length - 1] === '<br>') out.pop();  // the rule's margin is the gap
+        out.push('<hr class="md-hr">');
+        i++;
+        continue;
+      }
       // Headers
       const h = line.match(/^(#{1,6})\s+(.+)$/);
       if (h) {
@@ -964,9 +974,14 @@
         // visual line-heights of empty space, which is what made the group-
         // chat transcript look broken when the orchestrator dumped a wad of
         // "system: removed X" entries with blank gaps between them.
-        if (out.length && out[out.length - 1] !== '<br>') out.push('<br>');
+        if (out.length && out[out.length - 1] !== '<br>' && out[out.length - 1] !== '<hr class="md-hr">') out.push('<br>');
       } else {
-        out.push('<div>' + renderInline(line) + choicesAfter(line) + '</div>');
+        // A `**Label:** text` line opens its own item in a run of labelled
+        // lines (What happened / Why blocked / Proposal ...). It gets a small
+        // top gap in CSS so the run reads as separate items, not one wall.
+        const labelled = /^\s*\*\*[^*\n]{1,60}?(?::\*\*|\*\*:)/.test(line);
+        out.push((labelled ? '<div class="md-label-line">' : '<div>')
+          + renderInline(line) + choicesAfter(line) + '</div>');
       }
       i++;
     }

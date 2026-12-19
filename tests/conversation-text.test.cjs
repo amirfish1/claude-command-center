@@ -138,3 +138,16 @@ test('a json fence inside prose renders a titled record as heading, chips and bu
   assert.match(html, /Thanks\./);
   assert.doesNotMatch(r.renderMarkdown('```json\n[1, 2]\n```'), /md-json-view/);
 });
+
+test('section rules and labelled lines render with room (CCC-940)', () => {
+  const r = createRenderer({});
+  for (const rule of ['---', '***', '___', '- - -']) {
+    assert.match(r.renderMarkdown('Before\n\n' + rule + '\n\nAfter'), /<hr class="md-hr">/, rule);
+  }
+  assert.doesNotMatch(r.renderMarkdown('- item'), /md-hr/);
+  const html = r.renderMarkdown('**What happened:** it broke\n**Why blocked:** needs you\n**Score**: 0.8\nplain line');
+  assert.equal((html.match(/class="md-label-line"/g) || []).length, 3);
+  assert.match(html, /<div>plain line<\/div>/);
+  // A whole-line bold title stays a pseudo-header, not a labelled line.
+  assert.match(r.renderMarkdown('**Queue health**'), /md-h-pseudo/);
+});

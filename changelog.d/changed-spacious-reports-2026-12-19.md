@@ -1,0 +1,1 @@
+- Long agent reports read with more room: `---` dividers render as a line, consecutive `**Label:**` lines get spacing, and Antigravity thinking shows its step titles in bold instead of raw asterisks.

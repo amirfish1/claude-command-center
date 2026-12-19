@@ -2492,6 +2492,10 @@
   }
   .thinking-toggle:hover { color: var(--text); }
   .t-body { white-space: pre-wrap; max-height: 400px; overflow-y: auto; }
+  /* Expanded thoughts are read like prose: upright, roomier lines, and the
+     model's `**Step title**` lines shown as bold headings (Antigravity). */
+  .thinking-block .t-body { font-style: normal; line-height: 1.55; }
+  .t-body .t-head { font-weight: 600; color: var(--text); }
   /* Long thinking starts clamped to a two-line teaser; click unfolds it. */
   .t-body.is-clamped {
     display: -webkit-box;
@@ -20969,6 +20973,11 @@
 .assistant-text h3.md-h { font-size: 17px; font-weight: 700; margin: 18px 0 6px;  letter-spacing: -0.01em; }
 .assistant-text h3.md-h-pseudo { font-size: 16px; font-weight: 700; margin: 16px 0 4px; }
 .assistant-text strong { font-weight: 700; color: var(--text); }
+/* `---` between report sections: a real divider with breathing room. */
+.assistant-text hr.md-hr { border: 0; border-top: 1px solid var(--border); margin: 18px 0; }
+/* A run of `**Label:** text` lines (What happened / Why blocked ...) reads
+   as separate items instead of one dense block. */
+.assistant-text div + .md-label-line { margin-top: 8px; }
 .assistant-text ol,
 .assistant-text ul {
   /* Logical (not padding-left): dir="auto" flips these to RTL for
