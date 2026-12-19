@@ -373,6 +373,20 @@ def _eve_model_call_event(record, line):
             "model": str(info.get("model") or ""), "calls": calls}
 
 
+def _eve_attachments(raw):
+    """Files the chat message carried, as the exporter lists them: [{name, kind}]."""
+    if not isinstance(raw, list):
+        return []
+    out = []
+    for item in raw[:20]:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("name") or "file")[:200]
+        kind = item.get("kind") if item.get("kind") in ("image", "video", "file") else "file"
+        out.append({"name": name, "kind": kind})
+    return out
+
+
 def _eve_display_record(record):
     """Use the exporter's display copy without changing the source transcript."""
     view = record.get("eve")
@@ -406,6 +420,9 @@ def _eve_events(records, after_line=0):
             view = record.get("eve")
             if isinstance(view, dict):
                 parsed["eve"] = {k: view[k] for k in ("kind", "guidance") if isinstance(view.get(k), str)}
+                files = _eve_attachments(view.get("attachments"))
+                if files:
+                    parsed["eve"]["attachments"] = files
             for block in parsed.get("blocks") or ():
                 if block.get("kind") != "tool_use":
                     continue

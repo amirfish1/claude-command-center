@@ -38122,6 +38122,8 @@ body:not(.ccc-hide-other-machines) .sidebar-machine-chip { display: none; }
   letter-spacing: .015em;
 }
 .eve-direction { margin-bottom: 4px; color: var(--text-muted); }
+.eve-attachments { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.eve-attachment { font: 12px/1.5 system-ui, sans-serif; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--border); color: var(--text-muted); }
 .eve-sent .eve-direction { color: color-mix(in srgb, var(--green) 70%, var(--text)); }
 .eve-held .eve-direction, .eve-unsent .eve-direction { color: color-mix(in srgb, var(--orange) 70%, var(--text)); }
 .eve-received .eve-direction { color: color-mix(in srgb, var(--accent) 70%, var(--text)); text-align: end; }

@@ -429,3 +429,17 @@ def test_eve_model_calls_open_the_saved_prompt(tmp_path, monkeypatch):
     assert call["response"] == [{"role": "assistant", "text": "Hello"}]
     assert server._eve_model_call(SID, "missing") is None
     assert server._eve_model_call(SID, "../outside") is None
+
+
+def test_eve_attachments_reach_the_view(tmp_path, monkeypatch):
+    server = _fresh_server()
+    monkeypatch.setattr(server, "EVE_SESSIONS_DIR", tmp_path)
+    records = [
+        {"type": "eve_session_meta", "session_id": SID},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Here's the link"}]},
+         "eve": {"kind": "sent", "guidance": "", "body": "Here's the link",
+                 "attachments": [{"name": "homepage-v19.jpg", "kind": "image"}, {"kind": "weird"}, "junk"]}},
+    ]
+    (tmp_path / (SID + ".jsonl")).write_text("".join(json.dumps(r) + "\n" for r in records))
+    events = server._parse_eve_conversation(SID)["events"]
+    assert events[0]["eve"]["attachments"] == [{"name": "homepage-v19.jpg", "kind": "image"}, {"name": "file", "kind": "file"}]

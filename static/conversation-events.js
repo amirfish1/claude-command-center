@@ -199,8 +199,15 @@
     if (kind === 'internal' && note) return note;
     const held = kind === 'held' && event && raw
       ? ' data-held-at="' + escapeAttr(event.ts || '') + '" data-held-text="' + escapeAttr(raw) + '"' : '';
+    // Files the message carried (an image sent with a caption), so the view shows they went too.
+    const files = Array.isArray(view.attachments) ? view.attachments : [];
+    const icons = { image: '🖼️', video: '🎬', file: '📎' };
+    const attached = files.length ? '<div class="eve-attachments">' + files.map(f =>
+      '<span class="eve-attachment" title="' + escapeAttr((f.kind === 'image' ? 'Image' : f.kind === 'video' ? 'Video' : 'File') + ' attached: ' + (f.name || 'file')) + '">'
+      + (icons[f.kind] || icons.file) + ' ' + escapeHtml(f.name || 'file') + '</span>').join('') + '</div>' : '';
     return '<div class="eve-message eve-' + kind + '"' + held + '><div class="eve-direction">'
-      + labels[kind] + '</div>' + (held ? '<div class="eve-reply-body">' + content + '</div>' : kind === 'silent' ? '' : content) + note + '</div>';
+      + labels[kind] + (files.length ? ' · ' + (files.length === 1 ? (files[0].kind === 'image' ? 'with image' : 'with attachment') : 'with ' + files.length + ' attachments') : '')
+      + '</div>' + (held ? '<div class="eve-reply-body">' + content + '</div>' : kind === 'silent' ? '' : content) + attached + note + '</div>';
   }
 
   // One row per model call; the prompt itself loads when the row is opened.
