@@ -1,0 +1,4 @@
+- Workers: idle warm workers collapse into one "Idle, waiting for tickets" line instead of a row each.
+- Workers: tickets from another machine's queue carry a machine tag (for example "Mac") so it is clear their link opens that machine's CCC.
+- Workers: a session-only "Needs you" row opens its session instead of failing with "Ticket not found".
+- Workers: a ticket with no session opens its details from the title instead of ignoring the click.

@@ -35136,7 +35136,9 @@
     for (const [ref, {at, ticket, card, sid}] of latest) {
       const question = _workersSessionQuestion(card, ticket);
       if (!question) continue;
-      decisions.set(ref, {...ticket, ref, _sessionId:sid, _sessionOnly:!ticket && ref.startsWith('session:'),
+      decisions.set(ref, {...ticket, ref, _sessionId:sid,
+        // A session-only ref may already have a fallback row; it is still no ticket.
+        _sessionOnly:ref.startsWith('session:') && (!ticket || !!ticket._sessionOnly),
         title:ticket?.title || workerRowFacts(card).title || card.display_name || 'Worker session',
         _workerSessionQuestion:question, _questionAt:at});
     }
@@ -35421,10 +35423,34 @@
     return '<span class="conv-session-icon workers-row-engine ' + (engine || 'unknown') + familyClass + tierClass + '" role="img" aria-label="'
       + escapeAttr(label) + '" title="' + escapeAttr(label) + '">' + getEngineSvg(engine) + '</span>';
   }
-  function _workersPendingHtml(workers) {
-    if (!workers.length) return '';
+  // A Claude worker stays warm after its queue drains so the next ticket
+  // starts at once. That needs nothing from the owner, so warm idle workers
+  // share one line; only starting, stuck or ticket-holding workers get rows.
+  function _workersWarmIdle(w) {
+    return !(w.ticket_items || []).length && !!w.session_id && _workersPendingState(w).label === 'Standing by';
+  }
+  function _workersIdleLineHtml(idle) {
+    if (!idle.length) return '';
+    const chips = idle.map(w => {
+      const name = String(w.queue || w.worker_id || 'worker');
+      const mins = Math.floor(Number(w.idle_seconds) / 60);
+      const tip = (w.worker_id || name) + ' · idle ' + (mins > 0 ? mins + ' min' : 'under a minute')
+        + ' · waiting for a new ' + name + ' ticket';
+      return '<button type="button" class="workers-idle-chip" data-workers-pending-session="' + escapeAttr(w.session_id)
+        + '" title="' + escapeAttr(tip) + '" aria-label="' + escapeAttr('Open idle worker session: ' + name) + '">'
+        + escapeHtml(name) + '</button>';
+    }).join('');
+    return '<div class="workers-idle-line" title="Finished workers kept warm so a new ticket in their queue starts right away. Nothing needed.">'
+      + '<span class="workers-idle-label">Idle, waiting for tickets</span>' + chips + '</div>';
+  }
+  function _workersPendingHtml(all) {
+    if (!all.length) return '';
+    const idle = all.filter(_workersWarmIdle);
+    const workers = all.filter(w => !_workersWarmIdle(w));
+    if (!workers.length) return _workersIdleLineHtml(idle);
     return '<section class="workers-pending-list" aria-label="Other live workers on this machine">'
       + workerSectionHeaderHtml('unlisted', workers.length, 'Other live workers')
+      + _workersIdleLineHtml(idle)
       + workers.map(w => {
         const state = _workersPendingState(w);
         const started = Date.parse(w.started_at || '');
@@ -35557,6 +35583,14 @@
   }
   function _workersActivitySignature(rows) {
     return rows.map(({item}) => (item._ownerNode || '') + ':' + _uxqItemRef(item)).join('|');
+  }
+  // A ticket from another machine's queue ("Needs you" gathers every
+  // machine's decisions) says where it lives before its link opens there.
+  function _workersMachineTag(item) {
+    const host = String(item._ownerMachine || '').trim();
+    const short = /mac/i.test(host) ? 'Mac' : (host.split(/[.-]/)[0] || 'Remote').slice(0, 12);
+    return '<span class="workers-machine-tag" title="' + escapeAttr('This ticket is in the queue on ' + (host || 'another machine')
+      + '. Its title opens that machine\'s CCC.') + '">' + escapeHtml(short) + '</span>';
   }
   function _workersRemoteTicketUrl(item) {
     try {
@@ -35835,12 +35869,16 @@
       const titleAction = disclosesSessions ? 'Show sessions for ' + title : openSession ? 'Open session: ' + title : '';
       const titleHtml = item._ownerNode
         ? (remoteUrl ? '<a class="workers-ticket-title" href="' + escapeAttr(remoteUrl)
-          + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(title) + '</a>'
+          + '" target="_blank" rel="noopener noreferrer" title="' + escapeAttr('Lives on ' + (item._ownerMachine || 'another machine') + '; opens its CCC') + '">' + escapeHtml(title) + '</a>'
           : '<span class="workers-ticket-title">' + escapeHtml(title) + '</span>')
         : titleAction
         ? '<button type="button" class="workers-ticket-title" data-workers-ticket-action="' + escapeAttr(ref)
           + '" aria-label="' + escapeAttr(titleAction) + '">' + escapeHtml(title) + '</button>'
-        : '<span class="workers-ticket-title">' + escapeHtml(title) + '</span>';
+        // No session ever worked it (filed straight to the owner): the title
+        // opens the ticket details instead of being dead text.
+        : '<button type="button" class="workers-ticket-title is-details" data-uxq-recent-ref="' + escapeAttr(ref)
+          + '" aria-label="' + escapeAttr('Open ' + ref + ' details: ' + title) + '">' + escapeHtml(title) + '</button>';
+      const machine = item._ownerNode ? _workersMachineTag(item) : '';
       const ticketButton = '<div class="fq-recent-row' + (brief ? ' is-brief' : ' is-detailed') + '"'
         + (item._ownerNode ? '' : ' data-workers-ticket-row="' + escapeAttr(ref) + '"')
         + (brief ? ' title="' + escapeAttr(briefTitle) + '"' : '')
@@ -35850,7 +35888,7 @@
           : '<button type="button" class="fq-recent-ref workers-ticket-link" data-uxq-recent-ref="' + escapeAttr(ref)
             + '" aria-label="Open ' + escapeAttr(item._sessionOnly ? 'session' : ref + ' details') + '">'
             + escapeHtml(item._sessionOnly ? 'Session' : ref) + '</button>') + ' '
-        + filerHtml + titleHtml + '</span>'
+        + machine + filerHtml + titleHtml + '</span>'
         + '<span class="fq-recent-meta">'
         + (timerHtml || (row.at ? '<time class="fq-recent-resolved" datetime="' + escapeAttr(row.at) + '" title="Last activity: ' + escapeAttr(absolute) + '">'
           + escapeHtml(_uxqRelTime(row.at)) + '</time>' : ''))

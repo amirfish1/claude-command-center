@@ -37044,6 +37044,12 @@ span.workers-ticket-title,
 .workers-pending-state.is-active { color: var(--green); }
 .workers-pending-state.is-delayed { color: var(--orange); }
 .workers-pending-session:hover { text-decoration: underline; }
+.workers-idle-line { display: flex; flex: none; min-height: 20px; align-items: center; gap: 4px; margin: 8px 0 4px; min-width: 0;
+  overflow-x: auto; scrollbar-width: none; white-space: nowrap; font-size: 11px; color: var(--text-muted); }
+.workers-idle-label { flex: none; margin-right: 2px; }
+.workers-idle-chip { flex: none; padding: 0 5px; font: inherit; font-size: 11px; line-height: 18px; color: var(--text-muted);
+  background: none; border: 1px solid var(--border); border-radius: 3px; cursor: pointer; }
+.workers-idle-chip:hover, .workers-idle-chip:focus-visible { color: var(--text); border-color: var(--text-muted); }
 
 /* Blocked tickets explain the next action; completed workers stay quiet. */
 .workers-ticket-context { margin: 0 0 8px; min-width: 0; }
@@ -38267,6 +38273,8 @@ body:not(.ccc-hide-other-machines) .sidebar-machine-chip { display: none; }
 .ccs-drafts .ccs-error { color: #f85149; margin: 6px 0; }
 
 /* Ticket filer: muted short prefix on Workers rows + hover/tap card. */
+.workers-machine-tag { flex: none; margin-right: 4px; padding: 0 4px; font-size: 10px; line-height: 15px;
+  color: var(--orange); border: 1px solid currentColor; border-radius: 3px; cursor: help; }
 .workers-ticket-filer { color: var(--cyan); font-weight: 600; cursor: help;
   border-radius: 3px; flex: none; }
 .workers-ticket-filer:hover, .workers-ticket-filer:focus-visible { color: var(--cyan);
