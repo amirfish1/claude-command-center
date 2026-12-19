@@ -1,0 +1,1 @@
+- Antigravity: an Extra High pick for a model that tops out at High (Hydrogen, Carbon, Argon, Flash) now runs at High instead of silently falling back to agy's default model.
