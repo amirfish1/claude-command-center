@@ -16,14 +16,14 @@ const {findChromePath}=require(root+'puppeteer-browser-config.js');
  await page.setRequestInterception(true);
  page.on('request',req=>{const url=new URL(req.url());
  if (respondConversationAsset(req)) return;
- if(url.pathname==='/static/app.js')return req.respond({contentType:'text/javascript',body:fs.readFileSync(process.env.CONV_JUMP_SOURCE || root+'static/app.js','utf8').replace('  // Shared conversation-core.js: positionConversationEndAffordance.',`  window.__mobileRecorderLayout = () => {
+ if(respondConversationAsset.respondPatchedApp(req,src=>respondConversationAsset.injectBefore(src,'  // Shared conversation-core.js: positionConversationEndAffordance.',`  window.__mobileRecorderLayout = () => {
  const view=getConvView(); const pane=view.closest('.conv-pane');pane.classList.remove('has-new-session-context');pane.querySelector('.conv-input-bar').classList.add('visible');document.body.classList.add('mobile-show-main');
  view.innerHTML=Array.from({length:20},()=>'<div class="event user_text"><div class="user-msg">Review the layout.</div></div><div class="event assistant"><div class="assistant-text"><p>Read the conversation and jump between turns.</p></div></div>').join('');view.scrollTop=180;view._pinnedToBottom=false;
  window.__mobileRecorderPosition=()=>{view._convEndButton.parentElement.hidden=false;for(const btn of [view._convEndButton,view._convNextButton,view._convLastButton,view._convSegmentButton]){btn.style.transition='none';btn.classList.add('visible');}positionConversationEndAffordance(view);};
  window.__mobileRecorderHidden=()=>positionConversationEndAffordance(view);
  window.__mobileRecorderPosition();
  };
- // Shared conversation-core.js: positionConversationEndAffordance.`)});
+`),process.env.CONV_JUMP_SOURCE))return;
  if(url.pathname.startsWith('/api/'))return req.respond({contentType:'application/json',body:JSON.stringify(url.pathname==='/api/sessions'?[]:url.pathname==='/api/conversations/list'?{conversations:[],total:0}:{})});
  req.continue();});
  await page.goto(base+'/',{waitUntil:'domcontentloaded',timeout:60000});await page.waitForSelector('.conv-scroll-end-btn');await page.evaluate(()=>__mobileRecorderLayout());

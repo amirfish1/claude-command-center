@@ -8,3 +8,22 @@ module.exports = function respondConversationAsset(request) {
   request.respond({ status: 200, contentType: 'application/javascript', body });
   return true;
 };
+// The dashboard delivers app.js inside the dashboard-app.js bundle
+// (ccc_server/conversation_assets.py DASHBOARD_APP); fixtures that patch app.js
+// must answer both URLs or their injected helpers never load (CCC-952).
+const DASHBOARD_APP_SOURCES = ['session-artifacts.js', 'app.js'];
+module.exports.respondPatchedApp = function respondPatchedApp(request, patch, appPath) {
+  const pathname = new URL(request.url()).pathname;
+  if (pathname !== '/static/app.js' && pathname !== '/static/dashboard-app.js') return false;
+  const app = patch(fs.readFileSync(appPath || require.resolve('../static/app.js'), 'utf8'));
+  const body = pathname === '/static/app.js' ? app : DASHBOARD_APP_SOURCES
+    .map(name => name === 'app.js' ? app : fs.readFileSync(require.resolve('../static/' + name), 'utf8'))
+    .join('\n;\n');
+  request.respond({ status: 200, contentType: 'application/javascript', body });
+  return true;
+};
+// Insert fixture code before an anchor, failing loudly if the anchor moved.
+module.exports.injectBefore = function injectBefore(source, anchor, code) {
+  if (!source.includes(anchor)) throw new Error('fixture anchor missing from app.js: ' + anchor);
+  return source.replace(anchor, code + anchor);
+};

@@ -8,7 +8,6 @@ const puppeteer = require('../require-puppeteer.js');
 const {findChromePath} = require('../puppeteer-browser-config.js');
 const base = process.env.CCC_MOBILE_READER_TEST_URL;
 if (!base) throw new Error('Set CCC_MOBILE_READER_TEST_URL to a running dashboard');
-const source = fs.readFileSync(require.resolve('../static/app.js'), 'utf8');
 const fixture = `
   window.__mobileReaderTest = () => {
     const view = getConvView();
@@ -58,7 +57,7 @@ const fixture = `
     page.on('request', request => {
       const url = new URL(request.url());
       if (respondConversationAsset(request)) return;
-      if (url.pathname === '/static/app.js') return request.respond({contentType:'text/javascript', body:source.replace('  // Shared conversation-core.js: positionConversationEndAffordance.', fixture + '  // Shared conversation-core.js: positionConversationEndAffordance.')});
+      if (respondConversationAsset.respondPatchedApp(request, src => respondConversationAsset.injectBefore(src, '  // Shared conversation-core.js: positionConversationEndAffordance.', fixture))) return;
       if (url.pathname === '/api/headroom') return request.respond({contentType:'application/json', body:JSON.stringify({ok:true, rows:[
         {id:'claude',engine:'claude',available:true,percent_left:72},
         {id:'codex',engine:'codex',available:true,percent_left:61},
@@ -66,7 +65,7 @@ const fixture = `
       if (url.pathname === '/api/ci/local') return request.respond({contentType:'application/json',body:JSON.stringify({jobs:[
         {id:'fixture:1',repo:'example/project',head_sha:'a'.repeat(40),name:'Tests',execution:'github_hosted',percent:98,workflow_percent:98,workflow_started_at:new Date(Date.now()-670000).toISOString()},
         {id:'fixture:2',repo:'example/project',head_sha:'b'.repeat(40),name:'Tests',execution:'self_hosted',percent:84,workflow_percent:84,workflow_started_at:new Date(Date.now()-353000).toISOString()}],completed:[]})});
-      if (url.pathname === '/api/features') return request.respond({contentType:'application/json', body:JSON.stringify({preview:{idea_tickets:true}})});
+      if (url.pathname === '/api/features') return request.respond({contentType:'application/json', body:JSON.stringify({preview:{idea_tickets:true, app_rail:true}})});
       if (url.pathname === '/api/apps') return request.respond({contentType:'application/json', body:JSON.stringify({apps:[{id:'sessions',label:'Sessions',url:'/'},{id:'queues',label:'Queues',url:'/q2.html'},{id:'example',label:'Example app',url:'/example.html'}]})});
       if (url.pathname.startsWith('/api/')) return request.respond({contentType:'application/json', body:JSON.stringify(url.pathname === '/api/sessions' ? [] : url.pathname === '/api/conversations/list' ? {conversations:[], total:0} : {})});
       return request.continue();
@@ -287,11 +286,19 @@ const fixture = `
         if (width === 390) await page.screenshot({path:'/tmp/ccc-mobile-home-status-after.png'});
         await page.click('[data-mobile-nav-menu]');
         assert.equal(await page.$eval('#mobileBottomNav .mobile-nav-menu', el => el.hidden), false, 'hamburger opens');
-        assert.equal(await page.$eval('[data-mobile-app="example"]', el => {
+        // The list is rebuilt once when /api/apps replaces the cached rail, so
+        // query it fresh on every probe instead of holding a detached handle.
+        const appProbe = () => {
+          const el = document.querySelector('[data-mobile-app="example"]');
+          if (!el) return {ok:false, hit:'no app button'};
           el.scrollIntoView({block:'center'});
           const r = el.getBoundingClientRect();
-          return el.contains(document.elementFromPoint(r.x+r.width/2, r.y+r.height/2));
-        }), true, 'apps are reachable in hamburger');
+          const hit = document.elementFromPoint(r.x+r.width/2, r.y+r.height/2);
+          const name = node => node ? node.tagName + (node.id ? '#' + node.id : '') + (typeof node.className === 'string' && node.className.trim() ? '.' + node.className.trim().split(/\s+/).join('.') : '') : 'none';
+          return {ok:el.contains(hit), hit:name(hit) + ' < ' + name(hit && hit.parentElement), rect:[r.x, r.y, r.width, r.height].map(Math.round)};
+        };
+        const appReachable = await page.waitForFunction(`(${appProbe})().ok`, {timeout:5000}).then(() => true, () => false);
+        assert.equal(appReachable, true, 'apps are reachable in hamburger: ' + JSON.stringify(await page.evaluate(appProbe)));
         if (width === 390) await page.screenshot({path:'/tmp/ccc-mobile-home-after.png'});
         await page.click('[data-mobile-nav-menu]');
         await page.evaluate(() => window.cccSetUiMode('simple'));
