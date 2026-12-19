@@ -1,0 +1,1 @@
+- App load time (app_ready) now counts the app as ready once its own content shows and the agent pane is open in place; the wait for the conversation is kept as full_ms.

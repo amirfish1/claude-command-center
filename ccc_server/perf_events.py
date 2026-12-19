@@ -124,9 +124,11 @@ TTS_GAP_MS = _env_int("CCC_PERF_TTS_GAP_MS", 250)
 # switch or a full navigation); rail_apps = the rail's /api/apps fetch.
 VIEW_SWITCH_MS = _env_int("CCC_PERF_VIEW_SWITCH_MS", 3000)
 RAIL_APPS_MS = _env_int("CCC_PERF_RAIL_APPS_MS", 1000)
-# app_ready = an app page's navigation start -> fully ready: its own content
-# drawn and, when it has one, the agent pane showing its conversation
-# (static/app-kit.js). detail carries the two halves (content_ms, agent_ms).
+# app_ready = an app page's navigation start -> ready to use: its own content
+# drawn and, when it has one, the agent pane open and loading in place
+# (static/app-kit.js; Q1831, CCC-462). detail carries the halves (content_ms,
+# agent_start_ms, agent_ms) and full_ms, the wait until the pane showed its
+# conversation.
 APP_READY_MS = _env_int("CCC_PERF_APP_READY_MS", 1000)
 # app_freeze = one stretch in which an open, visible app page could not run
 # (its browser thread was blocked), as seen by a timer in static/app-kit.js.

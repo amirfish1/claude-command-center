@@ -126,6 +126,12 @@ test('canonical app documents preserve routes and drafts and give mobile replies
     await agent.evaluate(()=>{const c=window.cccConversation;c.rememberComposerDraftForPane(c.activePaneId());});
     await app.type('#appDraft','App draft');
     assert.equal(await app.evaluate(()=>window.cccAppReady.shell_lead_ms>0),true,'the whole host wait is retained');
+    // Q1831 (CCC-462): ready counts the agent pane opening in place; the
+    // wait for its conversation stays in full_ms.
+    const readyTimes=await app.evaluate(()=>{const r=window.cccAppReady;
+      return {on:r.ready_on,open:r.ms===Math.max(r.content_ms,r.agent_start_ms)+r.shell_lead_ms,
+        full:r.full_ms===Math.max(r.content_ms,r.agent_ms)+r.shell_lead_ms,order:r.ms<=r.full_ms};});
+    assert.deepEqual(readyTimes,{on:'agent_open',open:true,full:true,order:true});
     if(process.env.CCC_APP_DOCUMENT_SCREENSHOT)await page.screenshot({path:process.env.CCC_APP_DOCUMENT_SCREENSHOT});
     await Promise.all([agent.waitForNavigation({waitUntil:'domcontentloaded'}),agent.evaluate(()=>location.reload())]);
     await agent.waitForFunction(()=>window.cccConversation&&document.querySelectorAll('#conversationsView .event').length===2);

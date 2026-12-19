@@ -26,9 +26,10 @@
 // uses it for apps with "agent": false in app.json; CCC's own app pages and
 // external-app frames carry it in their HTML.
 //
-// Load time. The kit reports how long the app took to be fully ready (its
-// own content drawn and the agent pane showing its conversation) as the
-// app_ready perf event. By default "content drawn" is the first frame after
+// Load time. The kit reports how long the app took to be ready to use (its
+// own content drawn and the agent pane open and loading in place) as the
+// app_ready perf event, once the pane shows its conversation; full_ms is
+// the wait until that conversation appeared. By default "content drawn" is the first frame after
 // the page's HTML is parsed.
 // A page that draws from data it fetches says when itself: add
 // data-ready="event" to the script tag and, once drawn, run
@@ -234,8 +235,15 @@
     if (ready.sent || thumb || drawer || ready.content == null || ready.agent === 'unknown') return;
     if (ready.agent === 'yes' && ready.agentAt == null) return;
     ready.sent = true;
-    // ms is the whole wait; the parts below stay on this page's own clock.
-    var out = { app: APP, ms: Math.round(Math.max(ready.content, ready.agentAt || 0)) + shellLead, shell_lead_ms: shellLead,
+    // ms is the wait until the app is usable: its own content drawn and the
+    // agent pane open and loading in place (Q1831, CCC-462). full_ms keeps
+    // the wait until the pane showed its conversation. This sample is still
+    // sent once that conversation is on screen, so the dashboard keeps
+    // deferring its own assets until then.
+    var agentOpen = ready.agentStart != null ? ready.agentStart : ready.agentAt;
+    var out = { app: APP, ms: Math.round(Math.max(ready.content, agentOpen || 0)) + shellLead,
+      full_ms: Math.round(Math.max(ready.content, ready.agentAt || 0)) + shellLead,
+      ready_on: agentOpen == null ? 'content' : 'agent_open', shell_lead_ms: shellLead,
       content_ms: Math.round(ready.content),
       agent_ms: ready.agentAt == null ? null : Math.round(ready.agentAt), cached: ready.cached, framed: window.parent !== window,
       load_id: loadId, page_timing: timingSnapshot(window, ''),
