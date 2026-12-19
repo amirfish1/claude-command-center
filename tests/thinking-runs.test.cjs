@@ -250,13 +250,16 @@ test('real renderers replace consecutive thoughts in a steady slot, then preserv
           const oneHeading = !view.querySelector('.cc-run-chip, .cc-run-preview')
             && [...view.querySelectorAll('.tool-call-group-header, .kimi-tool-group-head')].every(el=>!el.checkVisibility())
             && [...view.querySelectorAll('.thinking-run')].every(el=>!el.checkVisibility());
-          // Compact shows the latest thought on one line, updated in place.
+          // Compact shows the whole latest thought, updated in place, with no
+          // trailing dots and nothing clipped (CCC-945).
           const thoughtLine = slot.querySelector('.activity-run-thought');
           const lineHeight = thoughtLine.getBoundingClientRect().height;
-          render({kind:'thinking', text:'An older paragraph.\n\nNow verify ' + 'the newest entries '.repeat(30)});
+          const longThought = 'Now verify ' + 'the newest entries '.repeat(30).trim() + '.';
+          render({kind:'thinking', text:'An older paragraph.\n\n' + longThought});
           const liveThought = thoughtLine === slot.querySelector('.activity-run-thought') && thoughtLine.checkVisibility()
-            && thoughtLine.textContent.startsWith('Now verify') && thoughtLine.textContent.endsWith('...')
-            && Math.abs(lineHeight - thoughtLine.getBoundingClientRect().height) < 1;
+            && thoughtLine.textContent === longThought && !thoughtLine.querySelector('.activity-run-dots')
+            && thoughtLine.scrollHeight <= thoughtLine.clientHeight && thoughtLine.scrollWidth <= thoughtLine.clientWidth
+            && thoughtLine.getBoundingClientRect().height > lineHeight;
           h.setConvViewMode('compact');
           h.setConvViewMode('normal');
           const fullInNormal = [...view.querySelectorAll('.thinking-run')].every(el=>el.querySelector('.t-body').checkVisibility());

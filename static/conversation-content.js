@@ -1977,21 +1977,13 @@
       if (note.textContent !== noteText) note.textContent = noteText;
       const lastThought = compact ? activity.filter(member => member.matches('.thinking-run')).pop() : null;
       const thought = lastThought?.querySelector('.thinking-run-preview')?.textContent.replace(/\s+/g, ' ').trim()
-        .replace(/[.…]+$/u, '') || '';
+        .replace(/(?:\.{2,}|…)+$/u, '') || '';
+      // The whole latest thought wraps in place, with no trailing dots: a
+      // clipped line ending in "..." read as cut-off text (CCC-945).
       const thoughtLine = slot.querySelector('.activity-run-thought');
       if (thoughtLine.dataset.thought !== thought) {
         thoughtLine.dataset.thought = thought;
-        thoughtLine.textContent = '';
-        if (thought) {
-          const words = document.createElement('span');
-          words.className = 'activity-run-thought-text';
-          words.textContent = thought;
-          const dots = document.createElement('span');
-          dots.className = 'activity-run-dots';
-          dots.setAttribute('aria-hidden', 'true');
-          dots.innerHTML = '<span>.</span><span>.</span><span>.</span>';
-          thoughtLine.append(words, dots);
-        }
+        thoughtLine.textContent = thought;
       }
       // The preview line tracks the latest tool.
       const lastCall = toolCalls[toolCalls.length - 1];

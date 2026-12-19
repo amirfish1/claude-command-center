@@ -1,0 +1,1 @@
+- Compact view shows the whole latest thought, wrapped, instead of one clipped line ending in "...".

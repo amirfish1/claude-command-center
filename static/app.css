@@ -2571,9 +2571,8 @@
   }
   .activity-run-dots { white-space: nowrap; }
   .activity-run-thought {
-    display: flex; min-width: 0; line-height: 1.5; font-style: italic; color: var(--text-muted);
+    min-width: 0; line-height: 1.5; overflow-wrap: anywhere; font-style: italic; color: var(--text-muted);
   }
-  .activity-run-thought-text { min-width: 0; overflow: hidden; white-space: nowrap; }
   .activity-run-message:has(> .activity-run-thought:empty),
   .activity-run.is-expanded > .activity-run-message:has(> .activity-run-thought) { display: none; }
   @media (prefers-reduced-motion: no-preference) {
