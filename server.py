@@ -12180,6 +12180,7 @@ _LIVE_ACTIVITY_FIELD_KEYS = (
     "acp_status",
     "working_since",
     "turn_driver", "last_owner_input_at",
+    "live_activity_text",
 )
 
 

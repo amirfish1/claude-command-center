@@ -156,7 +156,7 @@ def test_live_activity_reflects_acp_tool_and_turn_end_before_transcript_updates(
             "sessionUpdate": "tool_call", "toolCallId": "2", "name": "run_command",
             "status": "in_progress"}})
         chunk("agent_thought_chunk", "reading tickets.", "t2")
-        entry = server._live_activity_entry_for_session(SID)
+        entry = server._project_live_activity_entry(server._live_activity_entry_for_session(SID))
         assert entry["live_activity_text"] == "**Checking the queue**\n\nI am reading tickets."
         chunk("agent_message_chunk", "Found two.", "m1")
         entry = server._live_activity_entry_for_session(SID)
