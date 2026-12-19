@@ -50,6 +50,48 @@ def atomic_json(target, data):
             os.unlink(name)
 
 
+def build_dmg(build, tag, directory):
+    # Older tags write notarytool's combined output to stdout and discard the
+    # temporary log on exit. Only persist structured, allowlisted fields.
+    try:
+        result = subprocess.run(
+            ["bash", "scripts/release-dmg.sh", tag[1:]], cwd=build,
+            check=True, text=True, capture_output=True, errors="replace",
+        )
+    except subprocess.CalledProcessError as exc:
+        _, submitted, output = exc.stdout.partition(f"build-dmg: submitting ccc-{tag}.dmg to notarytool")
+        if not submitted:
+            sys.stderr.write(exc.stderr)
+            raise
+        output += "\n" + exc.stderr
+        receipt = {"tag": tag, "exit_code": exc.returncode, "result": "unknown"}
+        status = re.findall(r"(?im)^\s*status: (Accepted|Invalid|Rejected|In Progress)\s*$", output)
+        if status:
+            receipt["result"] = status[-1].lower()
+        submission_id = re.search(
+            r"(?im)^\s*id: ([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\s*$", output
+        )
+        if submission_id:
+            receipt["submission_id"] = submission_id[1]
+        http_status = re.search(r"HTTP status code: ([45][0-9]{2})\b", output, re.IGNORECASE)
+        if http_status:
+            receipt["http_status"] = int(http_status[1])
+        if "No Keychain password item found for profile" in output:
+            receipt["result"] = "missing keychain profile"
+        elif "You must first sign the relevant contracts online" in output:
+            receipt["result"] = "apple agreement required"
+        elif "build-dmg: stapling notarization ticket" in output:
+            receipt["result"] = "failed after notarization was accepted"
+        elif re.search(r"timed out|could not connect|network connection was lost", output, re.I):
+            receipt["result"] = "connection error or timeout"
+        report = directory / "dmg-notary-failures" / f"{tag}.json"
+        atomic_json(report, receipt)
+        print(f"BACKFILL: {tag} notarization diagnostic: {report}", file=sys.stderr)
+        raise
+    sys.stderr.write(result.stderr)
+    print(result.stdout.strip(), flush=True)
+
+
 @contextlib.contextmanager
 def lock(filename):
     filename.parent.mkdir(parents=True, exist_ok=True)
@@ -218,7 +260,7 @@ def publish(tag, directory, dry=False):
             # A failed build can leave a partial DMG. Only a validated build is reusable.
             if dmg.exists():
                 dmg.unlink()
-            print(run("bash", "scripts/release-dmg.sh", tag[1:], cwd=build), flush=True)
+            build_dmg(build, tag, directory)
         else:
             # Re-sign the actual published/cached bytes, without rebuilding them.
             print(run("bash", "scripts/release-dmg.sh", tag[1:], cwd=build,

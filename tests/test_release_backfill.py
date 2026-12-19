@@ -168,6 +168,10 @@ set -e
 if [ "${SKIP_BUILD:-0}" != 1 ]; then
   if [ -f "$FAKE_ASSETS/../fail-build-once" ]; then
     printf partial > "ccc-v$1.dmg"
+    echo "build-dmg: submitting ccc-v$1.dmg to notarytool"
+    echo '  id: 00000000-0000-0000-0000-000000000001'
+    echo '  status: In Progress'
+    echo 'Error: HTTP status code: 401. Private detail: account@example.invalid' >&2
     rm "$FAKE_ASSETS/../fail-build-once"
     exit 1
   fi
@@ -266,15 +270,28 @@ def test_push_failure_retries_without_rebuilding(publication):
     assert "1.0.0" in cmd("git", "--git-dir", str(remote), "show", "main:docs/appcast.xml", cwd=repo)
 
 
-def test_failed_signing_build_is_not_reused_or_published(publication):
+def test_failed_signing_build_is_not_reused_or_published(publication, capsys, monkeypatch):
     directory, _, _, assets, _ = publication
+    monkeypatch.setattr(backfill.sys, "stderr", sys.stderr)
     (directory / "fail-build-once").touch()
     with pytest.raises(subprocess.CalledProcessError):
         backfill.publish("v1.0.0", directory)
     assert list(assets.iterdir()) == []
     assert not (directory / "dmg-builds/v1.0.0/backfill-ready.json").exists()
+    receipt = directory / "dmg-notary-failures/v1.0.0.json"
+    assert json.loads(receipt.read_text()) == {
+        "tag": "v1.0.0",
+        "exit_code": 1,
+        "result": "in progress",
+        "submission_id": "00000000-0000-0000-0000-000000000001",
+        "http_status": 401,
+    }
+    captured = capsys.readouterr()
+    assert "account@example.invalid" not in captured.out + captured.err
+    assert "dmg-notary-failures/v1.0.0.json" in captured.err
     backfill.publish("v1.0.0", directory)
     assert (assets / "ccc-v1.0.0.dmg").read_bytes() == b"test-dmg"
+    assert receipt.is_file()
 
 
 def test_lost_local_cache_recovers_immutable_uploaded_bytes(publication):

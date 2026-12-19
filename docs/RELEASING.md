@@ -39,6 +39,11 @@ for retries. Once both assets and the signed appcast are verified, the publisher
 removes the completed worktree if it contains only generated files. A completed
 retry makes no new release or version bump.
 
+If a build fails during or after notarization, check
+`dmg-notary-failures/<tag>.json` under the release log directory. The signing
+Mac keeps the latest failure for each tag, including the submission ID and
+status when available. The report omits raw notarytool output.
+
 The scheduled source-only release selects a commit before counting changelog
 entries. It tests that commit and tags its version bump in a detached worktree.
 If main advances during testing, the job merges the release metadata into
