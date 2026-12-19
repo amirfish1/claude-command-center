@@ -1,21 +1,18 @@
-# CCC
+<p align="center">
+  <a href="https://ccc.amirfish.ai/demo/">
+    <img src="docs/images/ccc-readme-hero.png" alt="CCC — Ship faster across Claude Code, Codex, Cursor, OpenCode, Gemini CLI, Antigravity and more: one-tap next-step chips, side-by-side live previews, phone control, and on-call workers" width="100%" />
+  </a>
+</p>
 
-**English** · [日本語](README.ja.md) · [简体中文](README.zh-CN.md) · **[Try the live browser demo ↗](https://ccc.amirfish.ai/demo/)**
+<div align="center">
 
-[![Stars](https://img.shields.io/github/stars/amirfish1/ccc?style=flat&color=yellow)](https://github.com/amirfish1/ccc/stargazers)
-[![Release](https://img.shields.io/github/v/release/amirfish1/ccc?color=blue)](https://github.com/amirfish1/ccc/releases)
-[![CI](https://github.com/amirfish1/ccc/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/amirfish1/ccc/actions/workflows/ci.yml)
-[![License: FSL-1.1-MIT](https://img.shields.io/badge/license-FSL--1.1--MIT-green)](LICENSE)
-![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)
-[![Discord](https://img.shields.io/badge/Discord-join%20chat-5865F2?logo=discord&logoColor=white)](https://discord.gg/aK325db94M)
+[**Live Browser Demo ↗**](https://ccc.amirfish.ai/demo/) · [**Install**](#quickstart) · [**Features**](docs/features.md) · [**Discord**](https://discord.gg/aK325db94M) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
 
-**The fastest way to ship with Claude Code, Codex, Cursor, OpenCode, Gemini CLI, Antigravity, and every coding agent on your machine.**
+[![Stars](https://img.shields.io/github/stars/amirfish1/ccc?style=flat&color=yellow)](https://github.com/amirfish1/ccc/stargazers) [![Release](https://img.shields.io/github/v/release/amirfish1/ccc?color=blue)](https://github.com/amirfish1/ccc/releases) [![CI](https://img.shields.io/github/actions/workflow/status/amirfish1/ccc/ci.yml?branch=main&label=CI)](https://github.com/amirfish1/ccc/actions/workflows/ci.yml) [![License: FSL-1.1-MIT](https://img.shields.io/badge/license-FSL--1.1--MIT-green)](LICENSE) ![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)
 
-CCC attaches to the agent sessions you already run in your terminal or IDE — no wrappers, no migration, no account — and gives them one fast local workspace you can drive from your desktop or phone:
+</div>
 
-- **Move fast after every turn:** one-tap next-step action chips, live clickable chips for running subagents and background commands, and inline cards when an agent stops to ask.
-- **Preview everything side by side:** live streaming web & app previews beside the conversation, clickable `file:line` source views, inline diffs, versioned artifacts, PDFs, structured JSON cards, and split panes.
-- **Put worker agents on call:** bugs from GitHub, Sentry, PostHog, email, or WhatsApp go into a queue that worker agents fix — messaging you only when a real decision is needed.
+**CCC** attaches to every **Claude Code, Codex, Cursor, OpenCode, Gemini CLI, Antigravity, Kimi, Grok, and Aider** session already running on your machine — zero wrappers, zero migration, no account. Fly through turns with **one-tap next-step chips** and **live side-by-side web, app & code previews**, steer from **desktop or phone**, and put worker agents **on call** to fix queued bugs while messaging you only for real decisions.
 
 <sub>Runs locally on macOS, Linux, and Windows · Source-available ([FSL-1.1-MIT](LICENSE)) · Not affiliated with Anthropic.</sub>
 
@@ -23,22 +20,22 @@ CCC attaches to the agent sessions you already run in your terminal or IDE — n
 curl -fsSL https://raw.githubusercontent.com/amirfish1/ccc/main/scripts/install.sh | CCC_FROM=readme bash
 ```
 
-Or `brew install amirfish1/tap/ccc && ccc` · [macOS DMG](https://github.com/amirfish1/ccc/releases/latest) · [Windows PowerShell](#running-on-windows) · [Interactive demo (no install)](https://ccc.amirfish.ai/demo/)
+Or `brew install amirfish1/tap/ccc && ccc` · [macOS DMG](https://github.com/amirfish1/ccc/releases/latest) · [Windows PowerShell](#running-on-windows) · [Try the interactive demo (no install)](https://ccc.amirfish.ai/demo/)
 
 <sub>Needs curl, Git, and Python 3.9+. Opens http://localhost:8090 and asks before installing a background service. Sends one anonymous daily ping; `CCC_TELEMETRY_DISABLED=1` turns it off ([what it sends](docs/telemetry.md)).</sub>
+
+---
+
+## Built for moving fast
 
 ![CCC showing nested Claude, Codex, and Gemini sessions with a one-tap Fix both chip on the left and a live transcript on the right](docs/images/ccc-v5-41-hero.png)
 
 <sub>Already using Claude Code or Codex? Your existing sessions appear the moment CCC opens. Close CCC and your agents keep running.</sub>
 
-![Claude Code](https://img.shields.io/badge/Claude%20Code-D97757?logo=claude&logoColor=white) ![Codex](https://img.shields.io/badge/Codex-000000) ![Cursor](https://img.shields.io/badge/Cursor-1E1E1E?logo=cursor&logoColor=white) ![OpenCode](https://img.shields.io/badge/OpenCode-2B2B2B) ![Gemini CLI](https://img.shields.io/badge/Gemini%20CLI-4285F4?logo=google&logoColor=white) ![Antigravity](https://img.shields.io/badge/Antigravity-4285F4?logo=google&logoColor=white) ![Kimi Code](https://img.shields.io/badge/Kimi%20Code-1A1A2E) ![Grok](https://img.shields.io/badge/Grok-111111) ![Aider](https://img.shields.io/badge/Aider-14B8A6) ![Hermes](https://img.shields.io/badge/Hermes-6366F1) ![Kilo Code](https://img.shields.io/badge/Kilo%20Code-F8F675?logoColor=black) ![Devin](https://img.shields.io/badge/Devin-0EA5E9)
-
-## Built for moving fast
-
-- **Zero-setup session attach (13+ engines):** CCC reads each agent's own on-disk state ([how attachment works](docs/session-attach.md)). Start a session in a terminal, steer it in CCC, or jump right back to your terminal or Claude Desktop.
-- **Chips that keep every turn moving:** Clickable next-step actions, a live task strip above the composer, `Working` / `Waiting on` chips for subagent lanes and background commands (click a chip to open that lane), and one-tap inline approvals and questions.
-- **Rich live previews beside the chat:** Stream a live browser or local app right next to the transcript (`ccc pane open <url>` or paste any URL), click `server.ts:83` to inspect the exact line, review diffs, version Claude/session artifacts, preview PDFs and iOS simulator snapshots, or drag two sessions into a split view.
-- **Desktop, phone, and multi-machine:** Answer questions and steer runs from your phone over Tailscale (**Settings > Phone access** walks through setup with a QR code), or link multiple machines over SSH.
+- **Zero-setup attach across 13+ engines:** Reads each CLI's own on-disk state ([how attachment works](docs/session-attach.md)). Start in a terminal or IDE, steer in CCC, and jump back anytime.
+- **Chips at the end of every turn:** One-tap progression chips, a live task strip above the composer, clickable `Working` / `Waiting on` chips for subagents and background commands, and inline cards when an agent stops to ask.
+- **Side-by-side live previews:** Stream a live browser or local app right beside the chat (`ccc pane open <url>` or paste any URL), jump to `server.ts:83` inline, inspect diffs, version artifacts, preview PDFs and iOS simulator snapshots, or split two sessions side by side.
+- **Desktop, phone & multi-machine:** Reply from your phone over Tailscale (**Settings > Phone access** sets it up with a QR code) or link machines over SSH.
 
 ![A session asking how cancelled-stay refunds should work, with clickable options and summaries right inside the conversation](docs/images/ccc-v5-41-question.png)
 
@@ -46,7 +43,7 @@ Or `brew install amirfish1/tap/ccc && ccc` · [macOS DMG](https://github.com/ami
 
 <a href="docs/product-story/assets/video/V-20-limit-hit-16x9.mp4"><img src="docs/product-story/assets/video/V-20-limit-hit-16x9.gif" alt="A Claude session hits its usage limit and CCC keeps all 12 sessions going on a free model through your own router" width="100%" /></a>
 
-When a paid plan hits its cap, CCC can keep sessions moving on **$0 free models** through a local router — and its cost-aware composer offers cheaper fresh continuations or history search before resuming a huge stale context.
+When a paid plan hits its cap, CCC keeps sessions moving on **$0 free models** through a local router — and its cost-aware composer offers cheaper fresh continuations or history search before resuming a huge stale context.
 
 New to coding agents? The first-run wizard helps set up an agent CLI and local free-model router, then runs your first real task on a **$0 model** ([setup](docs/onboarding.md) · [free providers & privacy](docs/free-models.md)). Free providers have their own limits; keyless providers log prompts for training, so CCC asks for consent first — never send them private code.
 
@@ -58,11 +55,11 @@ Turn on **CCC On-call** (preview, off by default) when you want worker agents dr
 
 ![How a bug moves: bugs come in from customers, GitHub issues, Sentry, PostHog, an uptime check or your test suite. Agents fix them. Real decisions reach you. Your customer hears back.](docs/images/oncall-flow.png)
 
-1. **Bugs arrive automatically** from GitHub issues, Sentry, PostHog, a support mailbox, SMS/WhatsApp, an uptime check, or `ccc oncall report "..."`. Each becomes a deduplicated ticket in a [WatchTower](https://github.com/amirfish1/watchtower) queue that a worker agent picks up and fixes.
-2. **Small reversible choices don't wake you.** With one switch, agents decide minor reversible steps and log each one with its undo. Money, customer messages, public posts, irreversible actions, and deploys always wait for you.
-3. **Real decisions reach you by message** on Telegram, Email, ntfy, iMessage, SMS, WhatsApp, or your own script — with no public webhook needed. Reply in plain words in the same thread and the agent resumes.
+1. **Bugs arrive automatically** from GitHub issues, Sentry, PostHog, a support mailbox, SMS/WhatsApp, an uptime check, or `ccc oncall report "..."` into a deduplicated [WatchTower](https://github.com/amirfish1/watchtower) queue.
+2. **Small reversible choices don't wake you.** With one switch, agents decide minor reversible steps and log each with its undo. Money, customer messages, public posts, irreversible actions, and deploys always wait for you.
+3. **Real decisions reach you by message** on Telegram, Email, ntfy, iMessage, SMS, WhatsApp, or your own script — with no public webhook needed. Reply in the same thread and the agent resumes.
 
-Try it locally without an account: `ccc oncall demo` ([demo details](docs/oncall-demo.md)), or run `ccc oncall setup` to connect your own repo and channel ([full On-call guide](docs/oncall.md)).
+Try it locally without an account: `ccc oncall demo` ([demo details](docs/oncall-demo.md)), or run `ccc oncall setup` ([full On-call guide](docs/oncall.md)).
 
 ## See CCC at work
 
