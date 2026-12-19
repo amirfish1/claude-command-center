@@ -292,7 +292,8 @@ test('Workers recent-work signature matches post-attach session state and does n
     _uxqRelTime: () => '1m ago',
     sessionQuickActions: () => [],
     window: {},
-    document: {querySelectorAll: () => [hostEl]},
+    document: {querySelectorAll: () => [hostEl], addEventListener: () => {}},
+    fetch: () => new Promise(() => {}),
     setTimeout: () => 1, clearTimeout: () => {},
   };
   vm.createContext(ctx);
