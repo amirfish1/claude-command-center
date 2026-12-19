@@ -87,6 +87,8 @@ class TestTicketDetailFiledBy(unittest.TestCase):
         self.assertIn("'Filed by'", modal)
         self.assertIn("item.submitter", modal)
         self.assertIn("item.github_author", modal)
+        # wt's resolved filer wins over the shared GitHub token's owner.
+        self.assertIn("item.filed_by", modal)
 
     def test_filed_timeline_event_names_the_filer(self):
         app_js = dashboard_source(server.CCC_ROOT / "static" / "app.js")

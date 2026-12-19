@@ -3783,7 +3783,12 @@
         // Who opened the ticket (CCC-1166): wt folds the ticket's `submitter`
         // (or the GitHub issue author) onto the filed event at read time;
         // fall back to the item fields for a queue backend that doesn't.
-        const filer = String(ev.submitter || item.submitter || item.github_author || '').trim();
+        // `filed_by` is wt's resolved filer: a routine behind the shared
+        // GitHub token (ux-watcher, prod log monitor, ...) instead of the
+        // token's owner. "unknown (via ...)" means wt could not tell.
+        const named = String(item.filed_by || '').trim();
+        const filer = (named && !/^unknown\b/i.test(named) ? named : '')
+          || String(ev.submitter || item.submitter || item.github_author || '').trim();
         return _tlEvt('uxq-tl-filed', _tlHead('Filed', ev)
           + (filer ? ' <span class="uxq-tl-meta">by ' + (0, sharedState.escapeHtml)(filer) + '</span>' : '')
           + (ev.source ? ' <span class="uxq-tl-meta">via ' + (0, sharedState.escapeHtml)(ev.source) + '</span>' : ''),
@@ -3945,7 +3950,8 @@
           // annotate path records the operator name; `github_author` is the
           // issue author on GitHub-backed queues. A filer that resolves to a
           // loaded conversation gets an open-in-CCC link like the Session row.
-          const sub = String(item.submitter || '').trim();
+          const fb = String(item.filed_by || '').trim();
+          const sub = (fb && !/^unknown\b/i.test(fb) ? fb : '') || String(item.submitter || '').trim();
           const gh = String(item.github_author || '').trim();
           if (!sub && !gh) return '';
           let html = '';
@@ -3957,8 +3963,8 @@
               html += ' <button type="button" class="uxq-td-session-btn" data-sid="' + (0, sharedState.escapeAttr)(sid) + '">open in CCC ↗</button>';
             }
           }
-          if (gh) {
-            html += (html ? ' · ' : '')
+          if (gh && gh !== sub) {
+            html += (html ? ' · via ' : '')
               + '<a class="uxq-td-link" href="https://github.com/' + (0, sharedState.escapeAttr)(gh)
               + '" target="_blank" rel="noopener">@' + (0, sharedState.escapeHtml)(gh) + '</a>';
           }
