@@ -28779,10 +28779,25 @@
     const _openDestinations = $convList.querySelector('.sidebar-destinations[open]');
     const _openViewOptions = $convList.querySelector('[data-role="archived-overflow"][open]');
     const _viewOptionsHadFocus = _openViewOptions?.contains(_activeEl);
+    // Hold the list's scroll extent while it is rebuilt. Lanes such as the
+    // Workers rows are emitted empty and filled after the swap; a layout read
+    // in between saw a short list and clamped a scrolled phone list to the
+    // top, which iOS painted even though the scroll was restored (CCC-949).
+    const _listScrollTopBefore = $convList.scrollTop;
+    const _listScrollHoldPx = _listScrollTopBefore > 0 ? _listScrollTopBefore + $convList.clientHeight : 0;
     _parkSharedQueuePanelForSidebarRender();
     _parkPortableRailPanes();
     _readTiming?.mark('before_dom');
     $convList.innerHTML = _convListHtml;
+    // A spacer, not padding: this list's box grows with its padding, which
+    // left no scroll room. Appended before any layout read, removed below.
+    let _listScrollHold = null;
+    if (_listScrollHoldPx) {
+      _listScrollHold = document.createElement('div');
+      _listScrollHold.setAttribute('aria-hidden', 'true');
+      _listScrollHold.style.cssText = 'height:' + _listScrollHoldPx + 'px;flex:none;pointer-events:none';
+      $convList.appendChild(_listScrollHold);
+    }
     if (clientDestination && _clientRow) {
       $convList.querySelector('[data-client-panel]').onclick = () => window.CCCClientStrip.openPanel();
     }
@@ -28866,6 +28881,9 @@
       if (!el) return;
       el.scrollTop = Math.min(top, Math.max(0, el.scrollHeight - el.clientHeight));
     };
+    // The lanes are filled now: release the held extent. A list that really
+    // got shorter still clamps here, once, to its new end.
+    _listScrollHold?.remove();
     if (_sidebarTab === 'workers') _restoreSplitScrollTop($convList.querySelector('.conv-archived-list'), _workersScrollTop);
     _restoreSplitScrollTop(_currentSessionsScrollAfter, _currentSessionsScrollTop);
     _restoreSplitScrollTop(_projectTreeScrollAfter, _projectTreeScrollTop);
