@@ -613,13 +613,23 @@ window.addEventListener('resize', () => {
   function _frozenAskPick(view) {
     if (view._pinnedToBottom !== false) return null;
     const items = view.querySelectorAll(':scope > ' + sharedState.CONV_USER_MESSAGE_SELECTOR);
-    const top = view.getBoundingClientRect().top;
+    const vr = view.getBoundingClientRect();
+    const top = vr.top;
+    // CCC-953: once the next ask's own bubble reaches the upper half of the
+    // screen, the reader is on that turn; labelling the earlier ask there
+    // reads as the message having been sent twice.
+    const focusLine = top + Math.max(80, view.clientHeight / 2);
+    let next = null;
     for (let i = items.length - 1; i >= 0; i--) {
       const el = items[i];
       // display:none bubbles (the original ask mirrored elsewhere) sit
       // logically at the top of the transcript.
-      const above = !el.offsetParent || el.getBoundingClientRect().bottom <= top + 4;
-      if (!above) continue;
+      const hidden = !el.offsetParent;
+      const r = hidden ? null : el.getBoundingClientRect();
+      // A bubble cut off by the top edge is the turn being read: label it.
+      const above = hidden || r.top < top - 4;
+      if (!above) { if (r.top < vr.bottom) next = r; continue; }
+      if (next && next.top < focusLine) return null;
       const text = _frozenAskText(el);
       if (text) return { text, el, original: false };
     }
@@ -673,7 +683,14 @@ window.addEventListener('resize', () => {
     }
     view._frozenAskBar = bar;
     const host = _frozenAskHost(view);
-    if (bar.parentNode !== host.parent) host.parent.insertBefore(bar, host.before);
+    // CCC-953: a sticky bar only pins while it precedes the transcript rows.
+    // Loading an earlier page re-appends the old nodes (bar included) after
+    // the new rows, stranding it mid-transcript; put it back on top.
+    const firstRow = host.parent === view && view.querySelector(':scope > .event');
+    if (bar.parentNode !== host.parent
+        || (firstRow && !(bar.compareDocumentPosition(firstRow) & Node.DOCUMENT_POSITION_FOLLOWING))) {
+      host.parent.insertBefore(bar, host.before === bar ? bar.nextSibling : host.before);
+    }
     bar.classList.toggle('is-docked', host.parent !== view);
     bar._askEl = pick.el;
     if (pick.original) bar.dataset.original = '1'; else delete bar.dataset.original;

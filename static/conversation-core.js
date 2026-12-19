@@ -15685,6 +15685,10 @@
       if (events.some((ev) => ev && Number(ev.line) === pinLine)) pin.remove();
       else _placeFirstPromptPin($view, pin);
     }
+    // CCC-953: the frozen-ask bar is sticky chrome that must lead the rows;
+    // re-appending the old nodes left it at the old page boundary.
+    const frozenAsk = $view.querySelector(':scope > .conv-frozen-ask');
+    if (frozenAsk && frozenAsk !== $view.firstChild) $view.insertBefore(frozenAsk, $view.firstChild);
     sharedState._currentToolGroup = savedToolGroup;
     sharedState._currentToolCount = savedToolCount;
     sharedState._firstUserMsgRendered = savedFirstUser || renderedFirstUser;

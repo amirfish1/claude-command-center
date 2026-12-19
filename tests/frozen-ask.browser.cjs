@@ -32,6 +32,28 @@ const fixture = `
       view.scrollTop = el.offsetTop + el.offsetHeight + 200;
     }
   };
+  // Put a user bubble's top at a fraction of the transcript height.
+  window.__frozenAskPlace = (text, frac) => {
+    const view = getConvView();
+    view._pinnedToBottom = false;
+    const el = [...view.querySelectorAll('.event.user_text')].find(e => e.textContent.includes(text));
+    view.scrollTop = el.offsetTop - Math.round(view.clientHeight * frac);
+  };
+  // What loading an earlier page does: old nodes (bar included) are
+  // re-appended after freshly rendered older rows.
+  window.__frozenAskPrependRaw = () => {
+    const view = getConvView();
+    const old = document.createDocumentFragment();
+    Array.from(view.childNodes).forEach(n => old.appendChild(n));
+    view.innerHTML = '<div class="event user_text"><div class="user-msg" data-raw-text="Zero question">Zero question</div></div>'
+      + '<div class="event assistant"><div class="assistant-text"><p>Older reply</p></div></div>';
+    view.appendChild(old);
+  };
+  window.__frozenAskBarFirst = () => {
+    const view = getConvView();
+    const bar = view.querySelector(':scope > .conv-frozen-ask');
+    return !!bar && view.firstElementChild === bar;
+  };
   window.__frozenAskRow = (row) => { window.__frozenAskRowFn = () => row; };
   window.__frozenAskState = () => {
     const view = getConvView();
@@ -79,7 +101,7 @@ const fixture = `
     page.on('request', request => {
       const url = new URL(request.url());
       if (respondConversationAsset(request)) return;
-      if (url.pathname === '/static/app.js') return request.respond({contentType:'text/javascript', body:source.replace(anchor, fixture + anchor).replace(rowGetter, 'get convRowForPane() { return window.__frozenAskRowFn || convRowForPane; },')});
+      if (respondConversationAsset.respondPatchedApp(request, app => app.replace(anchor, fixture + anchor).replace(rowGetter, 'get convRowForPane() { return window.__frozenAskRowFn || convRowForPane; },'))) return;
       if (url.pathname.startsWith('/api/')) return request.respond({contentType:'application/json', body:JSON.stringify(url.pathname === '/api/sessions' ? [] : url.pathname === '/api/conversations/list' ? {conversations:[], total:0} : {})});
       return request.continue();
     });
@@ -105,6 +127,25 @@ const fixture = `
       if (process.env.CCC_FROZEN_ASK_SHOTS) await page.screenshot({path:'/tmp/ccc-frozen-ask-' + width + '.png'});
 
       assert.equal((await at('Second question')).text, 'Second question', 'scrolling further up follows the earlier ask');
+
+      // CCC-953: while the next ask's own bubble is in the lower part of
+      // the screen the earlier ask labels the text above it; once it reaches
+      // the upper half the earlier ask is hidden, so it never reads as a
+      // re-sent message.
+      const place = async (text, frac) => { await page.evaluate((t, f) => window.__frozenAskPlace(t, f), text, frac); await settle(); return page.evaluate(() => window.__frozenAskState()); };
+      assert.equal((await place('Third question', 0.85)).text, 'Second question', 'the earlier ask labels the turn above a low bubble');
+      assert.equal((await place('Third question', 0.25)).visible, false, 'no earlier ask while the next ask is in the upper half');
+      assert.equal((await place('Third question', -0.02)).text.startsWith('Third question'), true, 'a bubble cut off at the top labels itself');
+
+      // CCC-953: loading an earlier page must not strand the bar mid-transcript.
+      await at('Third question');
+      await page.evaluate(() => window.__frozenAskPrependRaw());
+      const afterPrepend = await at('Third question');
+      assert.equal(await page.evaluate(() => window.__frozenAskBarFirst()), true, 'the bar leads the transcript after an earlier page loads');
+      assert.ok(afterPrepend.offset >= 0 && afterPrepend.offset < 40, 'it is still pinned at the top, got ' + afterPrepend.offset);
+      assert.ok(afterPrepend.text.startsWith('Third question'), 'it still names the ask being read');
+      await page.evaluate(() => window.__frozenAskFill(true));
+      await settle();
       assert.equal((await at(0)).visible, false, 'no ask is above the very top');
       assert.equal((await at('end')).visible, false, 'returning to the end releases it');
 

@@ -1,0 +1,1 @@
+- The pinned "frozen ask" bubble no longer appears mid-transcript after earlier messages load, and it no longer shows the previous prompt while the current prompt is on screen.
