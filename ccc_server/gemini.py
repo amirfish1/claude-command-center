@@ -78,14 +78,10 @@ _ANTIGRAVITY_MODEL_LABELS = {
     "gemini-4-carbon-low": "Gemini 4 Carbon (Low)",
     "gemini-4-carbon": "Gemini 4 Carbon (High)",
     "gemini-4-hydrogen-high": "Gemini 4 Hydrogen (High)",
-    "gemini-4-hydrogen-xhigh": "Gemini 4 Hydrogen (XHigh)",
-    "gemini-4-hydrogen-extra-high": "Gemini 4 Hydrogen (XHigh)",
     "gemini-4-hydrogen-medium": "Gemini 4 Hydrogen (Medium)",
     "gemini-4-hydrogen-low": "Gemini 4 Hydrogen (Low)",
     "gemini-4-hydrogen": "Gemini 4 Hydrogen (High)",
     "gemini-hydrogen-high": "Gemini 4 Hydrogen (High)",
-    "gemini-hydrogen-xhigh": "Gemini 4 Hydrogen (XHigh)",
-    "gemini-hydrogen-extra-high": "Gemini 4 Hydrogen (XHigh)",
     "gemini-hydrogen-medium": "Gemini 4 Hydrogen (Medium)",
     "gemini-hydrogen-low": "Gemini 4 Hydrogen (Low)",
     "gemini-hydrogen": "Gemini 4 Hydrogen (High)",
@@ -348,12 +344,29 @@ def _antigravity_shell_command(resolved):
     return " ".join(_core._shell_quote(word) for word in _antigravity_command_words(resolved))
 
 
+# agy matches --settings model labels against its own catalog and silently
+# falls back to its default model on a miss (CCC-942: "Gemini 4 Hydrogen
+# (XHigh)" ran as Gemini 4 Carbon (Medium)). agy 1.6.1 offers xhigh only for
+# Gemini 4 Neon and Gemini Helium; every other model tops out at High.
+_ANTIGRAVITY_XHIGH_KEY_RE = re.compile(r"^(?P<base>.+?)-(?:xhigh|extra-high)$")
+
+
 def _antigravity_model_settings_label(model):
     text = str(model or "").strip()
     if not text:
         return ""
     key = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
-    return _ANTIGRAVITY_MODEL_LABELS.get(key, text)
+    label = _ANTIGRAVITY_MODEL_LABELS.get(key)
+    if label:
+        return label
+    # An xhigh pick for a model whose ladder ends at High clamps to High
+    # rather than emitting a label agy does not know.
+    m = _ANTIGRAVITY_XHIGH_KEY_RE.match(key)
+    if m:
+        high = _ANTIGRAVITY_MODEL_LABELS.get(m.group("base") + "-high")
+        if high:
+            return high
+    return text
 
 
 def _read_antigravity_cli_settings():

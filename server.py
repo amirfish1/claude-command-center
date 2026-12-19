@@ -8985,7 +8985,6 @@ _ENGINE_CURATED_MODELS = {
         {"id": "Gemini 4 Carbon (Medium)", "label": "Gemini 4 Carbon (Medium)"},
         {"id": "Gemini 4 Carbon (Low)", "label": "Gemini 4 Carbon (Low)"},
         {"id": "Gemini 4 Hydrogen (High)", "label": "Gemini 4 Hydrogen (High)"},
-        {"id": "Gemini 4 Hydrogen (XHigh)", "label": "Gemini 4 Hydrogen (XHigh)"},
         {"id": "Gemini 4 Hydrogen (Medium)", "label": "Gemini 4 Hydrogen (Medium)"},
         {"id": "Gemini 4 Hydrogen (Low)", "label": "Gemini 4 Hydrogen (Low)"},
         {"id": "Gemini 3.7 Flash (High)", "label": "Gemini 3.7 Flash (High)"},
@@ -9224,7 +9223,10 @@ def _model_catalog_key(model):
 # Discovery and recent picks can still report retired models from old sessions.
 _RETIRED_PICKER_MODEL_RE = re.compile(
     r"(?:gpt-6[.-]1-sol|gemini[ -](?:4[ -]argon|3[.-]8[ -]flash|3[.-]1[ -]pro)"
-    r"(?:-preview)?(?:[ -](?:low|medium|high|xhigh)| \((?:low|medium|high|xhigh)\))?)"
+    r"(?:-preview)?(?:[ -](?:low|medium|high|xhigh)| \((?:low|medium|high|xhigh)\))?"
+    # CCC-942: agy has no XHigh for Hydrogen; CCC briefly listed it, and old
+    # picks or catalog snapshots must not bring the label back.
+    r"|gemini[ -](?:4[ -])?hydrogen(?:[ -](?:xhigh|extra[ -]high)| \((?:xhigh|extra high)\)))"
 )
 
 

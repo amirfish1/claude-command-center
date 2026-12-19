@@ -94,7 +94,7 @@ class TestModelPickerContracts(unittest.TestCase):
 
     def test_gemini_4_hydrogen_is_available_across_antigravity_surfaces(self):
         app_js = dashboard_source(APP_JS)
-        for level in ("High", "XHigh", "Medium", "Low"):
+        for level in ("High", "Medium", "Low"):
             label = f"Gemini 4 Hydrogen ({level})"
             self.assertIn(label, server._ENGINE_KNOWN_MODELS["antigravity"])
             self.assertEqual(
@@ -111,14 +111,40 @@ class TestModelPickerContracts(unittest.TestCase):
                 label,
             )
             self.assertIn(f"{{ id: '{label}', label: '{label}' }}", app_js)
-        self.assertEqual(
-            server._antigravity_model_settings_label("Gemini Hydrogen (Extra High)"),
-            "Gemini 4 Hydrogen (XHigh)",
-        )
         self.assertEqual(server._antigravity_model_settings_label("gemini-4-hydrogen"),
                          "Gemini 4 Hydrogen (High)")
         self.assertEqual(server._antigravity_model_settings_label("gemini-hydrogen"),
                          "Gemini 4 Hydrogen (High)")
+
+    def test_antigravity_xhigh_clamps_to_high_where_agy_has_no_xhigh(self):
+        # CCC-942: agy 1.6.1 offers xhigh only for Neon and Helium. An unknown
+        # label made agy silently fall back to Gemini 4 Carbon (Medium).
+        app_js = dashboard_source(APP_JS)
+        self.assertNotIn("Gemini 4 Hydrogen (XHigh)", server._ENGINE_KNOWN_MODELS["antigravity"])
+        self.assertNotIn("Gemini 4 Hydrogen (XHigh)", app_js)
+        for raw in ("Gemini 4 Hydrogen (XHigh)", "Gemini Hydrogen (XHigh)",
+                    "Gemini Hydrogen (Extra High)", "gemini-4-hydrogen-xhigh",
+                    "gemini-4-hydrogen-extra-high", "gemini-hydrogen-xhigh"):
+            self.assertEqual(server._antigravity_model_settings_label(raw),
+                             "Gemini 4 Hydrogen (High)", raw)
+        for family in ("Carbon", "Argon"):
+            self.assertEqual(server._antigravity_model_settings_label(f"Gemini 4 {family} (XHigh)"),
+                             f"Gemini 4 {family} (High)")
+        self.assertEqual(server._antigravity_model_settings_label("Gemini 3.7 Flash (XHigh)"),
+                         "Gemini 3.7 Flash (High)")
+        # Models whose agy ladder really has xhigh keep it.
+        self.assertEqual(server._antigravity_model_settings_label("Gemini 4 Neon (XHigh)"),
+                         "Gemini 4 Neon (XHigh)")
+        self.assertEqual(server._antigravity_model_settings_label("Gemini Helium (XHigh)"),
+                         "Gemini Helium (XHigh)")
+        # Old picks and catalog snapshots holding the bad label are dropped.
+        self.assertTrue(server._retired_picker_model("Gemini 4 Hydrogen (XHigh)"))
+        self.assertTrue(server._retired_picker_model("gemini-hydrogen-extra-high"))
+        self.assertFalse(server._retired_picker_model("Gemini 4 Hydrogen (High)"))
+        self.assertFalse(server._retired_picker_model("Gemini 4 Neon (XHigh)"))
+        for entry in server._ENGINE_KNOWN_MODELS["antigravity"]:
+            if "XHigh" in entry:
+                self.assertTrue(entry.startswith("Gemini 4 Neon"), entry)
 
     def test_record_and_get_model_picker_picks(self):
         with tempfile.TemporaryDirectory() as tmpdir:

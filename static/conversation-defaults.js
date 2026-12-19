@@ -2576,7 +2576,6 @@
       { id: 'Gemini 4 Carbon (Medium)', label: 'Gemini 4 Carbon (Medium)' },
       { id: 'Gemini 4 Carbon (Low)', label: 'Gemini 4 Carbon (Low)' },
       { id: 'Gemini 4 Hydrogen (High)', label: 'Gemini 4 Hydrogen (High)' },
-      { id: 'Gemini 4 Hydrogen (XHigh)', label: 'Gemini 4 Hydrogen (XHigh)' },
       { id: 'Gemini 4 Hydrogen (Medium)', label: 'Gemini 4 Hydrogen (Medium)' },
       { id: 'Gemini 4 Hydrogen (Low)', label: 'Gemini 4 Hydrogen (Low)' },
       { id: 'Claude Sonnet 4.6 (Thinking)', label: 'Claude Sonnet 4.6 (Thinking)' },
