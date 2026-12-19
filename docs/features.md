@@ -87,10 +87,11 @@ queue's shared learnings before starting and writes back at the end. See
   See [Decision Inbox](decision-inbox.md).
 - **System status:** fleet health, restart-all controls, process cleanup, and
   delivery receipts.
-- **Client conversations app:** one row per client conversation from your
+- **Client conversations data:** one row per client conversation from your
   chat-agent sources, with the WatchTower tickets it produced, the models that
-  answered and worked it, its outcome and total time. Appears in the Apps home
-  once you configure a source. See [Client conversations](client-conversations.md).
+  answered and worked it, its outcome and total time. It feeds the Clients tab
+  and the client strip above a conversation once you configure a source; there
+  is no separate app. See [Client conversations](client-conversations.md).
 
 ## Costs, free runs, and settings
 

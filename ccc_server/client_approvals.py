@@ -5,16 +5,14 @@ import time
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
-ACTIONABLE_REVIEWS = {"current", "failed"}
-
-
 def waiting_rows(payload):
     rows = []
     for draft in payload.get("drafts") or []:
         policy = draft.get("policy") or {}
         if not policy.get("approval_required"):
             continue
-        if draft.get("review") not in ACTIONABLE_REVIEWS:
+        # A reply the checker already found outdated is not worth a reminder.
+        if draft.get("review") == "obsolete":
             continue
         rows.append(draft)
     rows.sort(key=lambda row: float(row.get("created") or 0))
@@ -47,17 +45,14 @@ def summarize(payload, now=None):
     oldest = rows[0]
     age = format_age(now - float(oldest.get("created") or now))
     noun = "reply" if count == 1 else "replies"
-    failed = sum(1 for row in rows if row.get("review") == "failed")
     detail = f"Oldest has waited {age}."
-    if failed:
-        detail += f" {failed} could not be relevance-checked."
     verb = "needs" if count == 1 else "need"
     title = f"{count} client {noun} {verb} approval"
     return {
         "summary": f"{title} · {detail}",
         "alert": True,
-        "url": "/?" + urlencode({"clients": oldest["client"], "view": "drafts"}),
-        "key": [count, oldest["client"], oldest["id"], failed],
+        "url": "/?" + urlencode({"clients": oldest["client"]}),
+        "key": [count, oldest["client"], oldest["id"]],
         "notify": {
             "title": title,
             "body": detail + " Open Clients to review.",
@@ -70,8 +65,7 @@ def check(port, folder):
     from ccc_server import app_routines
 
     # Only installations with a Clients panel have the history proxy.
-    # Let the previous routine finish handling reminders during migration.
-    if not (folder / "panel.html").is_file() or (folder.parent / "apps/client-inbox/app.json").exists():
+    if not (folder / "panel.html").is_file():
         return
     with urlopen(f"http://127.0.0.1:{int(port)}/proxy/client-inbox-history/api/outbox", timeout=10) as response:
         report = summarize(json.load(response))

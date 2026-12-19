@@ -29510,13 +29510,6 @@ def _resolve_apps(include_disabled=False, only_id=None):
                  "builtin": False})
     apps.append({"id": "allowances", "label": "Allowances", "icon": "◷",
                  "url": "/view/allowances", "builtin": False})
-    # Client conversations reads chat sources named in a local config; list
-    # it only on machines that configured one.
-    from ccc_server import client_conversations as _client_conversations
-    if _client_conversations.configured():
-        apps.append({"id": "client-conversations", "label": "Client conversations",
-                     "icon": "\N{BUSTS IN SILHOUETTE}",
-                     "url": "/view/client-conversations", "builtin": False})
     manifest_apps = _custom_links_config()[2]
     apps.extend(manifest_apps)
     # An id already declared in the manifest wins: that is how a user renames,
@@ -38347,16 +38340,6 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
         elif path == "/api/allowances":
             from ccc_server import allowances
             self.send_json(allowances.payload())
-        elif path == "/view/client-inbox":
-            params = urllib.parse.parse_qs(parsed.query)
-            target = {"clients": params.get("client", [""])[0]}
-            if params.get("view") == ["drafts"]:
-                target["view"] = "drafts"
-            self.send_response(302)
-            self.send_header("Location", "/?" + urllib.parse.urlencode(target))
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("Content-Length", "0")
-            self.end_headers()
         elif path == "/client-panel.html":
             # Optional local integration, outside the user application registry.
             panel = COMMAND_CENTER_STATE_DIR / "clients" / "panel.html"

@@ -38226,4 +38226,12 @@ body:not(.ccc-hide-other-machines) .sidebar-machine-chip { display: none; }
 .ccs-drafts .ccs-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .ccs-drafts .ccs-send { padding: 8px 18px; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent); color: var(--bg); font-weight: 600; cursor: pointer; }
 .ccs-drafts .ccs-send:disabled { opacity: .6; cursor: default; }
-.ccs-drafts .ccs-meta, .ccs-drafts .ccs-status { color: var(--text-muted, var(--text)); font-size: .9em; }
+.ccs-drafts .ccs-draft { margin: 10px 0; padding-top: 10px; border-top: 1px solid var(--border); }
+.ccs-drafts textarea.ccs-body { width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; line-height: 1.45; }
+.ccs-drafts .ccs-media { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.ccs-drafts .ccs-media a { padding: 0; }
+.ccs-drafts .ccs-media img { height: 84px; border: 1px solid var(--border); border-radius: 6px; display: block; }
+.ccs-drafts .ccs-file { padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: .9em; }
+.ccs-drafts .ccs-save, .ccs-drafts .ccs-reject { background: transparent; color: var(--text); border-color: var(--border); }
+.ccs-drafts .ccs-reject { margin-left: auto; }
+.ccs-drafts .ccs-error { color: #f85149; margin: 6px 0; }

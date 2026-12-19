@@ -11,23 +11,23 @@ def draft(row_id, review="current", approval=True, created=100.0):
     }
 
 
-def test_current_and_failed_approval_rows_need_owner_attention():
+def test_every_waiting_approval_row_needs_owner_attention_whatever_its_check_state():
     result = watch.summarize({"drafts": [
         draft(2, "current", True, 100.0),
         draft(3, "failed", True, 160.0),
+        draft(4, "queued", True, 170.0),
     ]}, now=400.0)
     assert result["alert"] is True
-    assert result["url"] == "/?clients=test+%26+demo&view=drafts"
-    assert result["notify"]["title"] == "2 client replies need approval"
+    assert result["url"] == "/?clients=test+%26+demo"
+    assert result["notify"]["title"] == "3 client replies need approval"
     assert "5m" in result["notify"]["body"]
-    assert "1 could not be relevance-checked" in result["notify"]["body"]
+    assert "relevance" not in result["notify"]["body"]
 
 
-def test_obsolete_auto_release_and_unchecked_rows_do_not_create_approval_noise():
+def test_obsolete_and_auto_release_rows_do_not_create_approval_noise():
     result = watch.summarize({"drafts": [
         draft(2, "obsolete", True, 100.0),
         draft(3, "current", False, 100.0),
-        draft(4, "checking", True, 100.0),
     ]}, now=400.0)
     assert result == {
         "summary": "No client replies are waiting for approval",
@@ -70,7 +70,7 @@ def test_check_scoped_to_panel_and_reminds_once_per_pending_batch(tmp_path, monk
     (folder / "panel.html").touch()
     watch.check(1, folder)
     watch.check(1, folder)
-    assert calls == [("/api/notify", "/?clients=test+%26+demo&view=drafts")]
+    assert calls == [("/api/notify", "/?clients=test+%26+demo")]
     payload["drafts"] = []
     watch.check(1, folder)
     assert not json.loads((folder / "approvals.json").read_text())["alert"]

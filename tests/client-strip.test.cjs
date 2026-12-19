@@ -62,75 +62,51 @@ test('waiting replies are isolated to the registered client, chat and channel', 
 
 test('shows every waiting draft, oldest first, each with its own send button', () => {
   const { _draftMarkup } = load();
-  const info = { client: { client: 'demo' } };
-  const html = _draftMarkup(info, [
-    { id: 77, revision: 1, review: 'current', text: 'Third' },
-    { id: 73, revision: 2, review: 'current', text: 'First', has_media: 1 },
-    { id: 74, revision: 1, review: 'current', text: 'Second' },
+  const html = _draftMarkup({ client: { client: 'demo' } }, [
+    { id: 77, revision: 1, text: 'Third' },
+    { id: 73, revision: 2, text: 'First' },
+    { id: 74, revision: 1, text: 'Second' },
   ]);
-  assert.match(html, /data-id="73" data-rev="2" data-all="73:2" data-act="approve">Send</);
-  assert.match(html, /First/);
-  assert.match(html, /Second/);
-  assert.match(html, /Third/);
+  assert.match(html, /class="ccs-draft" data-id="73" data-rev="2"/);
   assert.match(html, /3 drafts waiting/);
   assert.equal(html.match(/data-act="approve">Send</g).length, 3);
   assert.ok(html.indexOf('First') < html.indexOf('Second') && html.indexOf('Second') < html.indexOf('Third'));
-  assert.match(html, /Includes a screenshot/);
 });
 
-test('an unchecked draft asks for a check before sending', () => {
+test('a message with several images is one draft with one Send and every image', () => {
+  const media = ['a', 'b', 'c'].map(c => ({ sha256: c.repeat(64), name: c + '.png', mediaType: 'image/png' }));
   const html = load()._draftMarkup({ client: { client: 'demo' } },
-    [{ id: 5, revision: 1, review: 'stale', text: 'Hi' }]);
-  assert.match(html, /data-act="check">Check, then send</);
-  
-});
-
-test('combined drafts show their sources and failed merges explain the separate cards', () => {
-  const { _draftMarkup } = load();
-  const info = { client: { client: 'demo' } };
-  const ready = { id: 9, revision: 4, text: 'News', merged: 1, has_media: 1,
-    review: 'current', ticket: 'DEMO-1, DEMO-2' };
-  const html = _draftMarkup(info, [ready]);
-  assert.match(html, /Combined draft/);
-  assert.match(html, /DEMO-1, DEMO-2/);
-  assert.match(html, /Includes attachments/);
-  assert.equal(html.match(/>Send</g).length, 1);
-  const failed = _draftMarkup(info, [{ ...ready, review: 'failed', note: 'Merge failed <retry>' }]);
-  assert.match(failed, /Merge failed &lt;retry&gt;/);
-  assert.doesNotMatch(failed, />Send</);
-});
-
-test('draft images show as thumbnails and the text is editable', () => {
-  const html = load()._draftMarkup({ client: { client: 'demo' } }, [{ id: 3, revision: 1, review: 'current', text: 'Hi',
-    has_media: 1, media: [{ sha256: 'a'.repeat(64), name: 'one.png', mediaType: 'image/png' }] }]);
-  assert.match(html, /<img alt="one\.png"[^>]*api\/draft-media\?sha=a{64}/);
-  assert.match(html, /<textarea class="ccs-body"/);
-  assert.match(html, /data-act="edit">Save edit</);
-  assert.match(html, /data-act="reject">Reject</);
-  assert.doesNotMatch(html, /Edit or reject|ccs-open/);
-});
-
-test('a caption draft and its attachment-only drafts show as one send', () => {
-  const { _draftMarkup } = load();
-  const base = { channel: 'chat', address: 'room', review: 'current', created: 1000 };
-  const html = _draftMarkup({ client: { client: 'demo' } }, [
-    { ...base, id: 1, revision: 2, text: 'Hello', media: [{ sha256: 'a'.repeat(64), name: 'one.png' }] },
-    { ...base, id: 2, revision: 1, text: '(attachment only: two.png)', media: [{ sha256: 'b'.repeat(64), name: 'two.png' }] },
-    { ...base, id: 3, revision: 1, text: '(attachment only: three.png)', media: [{ sha256: 'c'.repeat(64), name: 'three.png' }] },
-  ]);
+    [{ id: 3, revision: 1, text: 'Hello', has_media: 1, media }]);
   assert.match(html, /1 draft waiting/);
   assert.equal(html.match(/<img /g).length, 3);
+  assert.match(html, /<img alt="a\.png"[^>]*api\/draft-media\?sha=a{64}/);
+  assert.match(html, new RegExp('data-media="' + media.map(m => m.sha256).join(',') + '"'));
   assert.equal(html.match(/data-act="approve">Send</g).length, 1);
-  assert.match(html, /data-all="1:2,2:1,3:1"/);
+  assert.match(html, /<textarea class="ccs-body"[^>]*>Hello<\/textarea>/);
+  assert.match(html, /data-act="edit">Save edit</);
+  assert.match(html, /data-act="reject">Reject</);
+});
+
+test('an image with no words shows an empty optional caption, never stand-in text', () => {
+  const html = load()._draftMarkup({ client: { client: 'demo' } }, [{ id: 4, revision: 1, text: '', has_media: 1,
+    media: [{ sha256: 'd'.repeat(64), name: 'slide-2.png', mediaType: 'image/png' }] }]);
+  assert.match(html, /placeholder="Caption \(optional\)"><\/textarea>/);
   assert.doesNotMatch(html, /attachment only/);
 });
 
-test('attachment-only drafts whose caption is gone still show as one send', () => {
-  const base = { channel: 'chat', address: 'room', review: 'current', created: 1000, revision: 1 };
+test('drafts render no hints, labels, scores or links out, whatever state the backend reports', () => {
   const html = load()._draftMarkup({ client: { client: 'demo' } }, [
-    { ...base, id: 2, text: '(attachment only: a.png)', media: [{ sha256: 'b'.repeat(64), name: 'a.png' }] },
-    { ...base, id: 3, text: '(attachment only: b.png)', media: [{ sha256: 'c'.repeat(64), name: 'b.png' }] },
+    { id: 1, revision: 1, text: 'One', review: 'failed', note: 'Could not combine drafts. Originals are saved. Review separately.',
+      goal: 'Becky started this message', goal_score: null, concern_score: null, merged: 1, merge_target: 9,
+      ticket: 'DEMO-1, DEMO-2', auto_send: 1, has_media: 1, channel: 'whatsapp', address: 'room@g.us' },
+    { id: 2, revision: 1, text: 'Two', review: 'stale', note: 'The attachment no longer matches.', has_media: 1 },
   ]);
-  assert.match(html, /1 draft waiting/);
-  assert.equal(html.match(/<img /g).length, 2);
+  const shown = html.replace(/<textarea[^>]*>[^<]*<\/textarea>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  assert.equal(shown, '2 drafts waiting Send Save edit Reject Send Save edit Reject');
+  assert.doesNotMatch(html, /Could not combine|no longer matches|Becky started|Goal|Concern| of 2|Includes|Combin|Check|Auto-send|DEMO-1|room@g\.us|ccs-open|href=/);
+  assert.doesNotMatch(html, /disabled/);
+});
+
+test('the strip no longer groups drafts itself or links to a separate inbox', () => {
+  assert.doesNotMatch(code, /groupDrafts|ATTACH_ONLY|attachment only|Details|client-inbox\/|view\/client/);
 });

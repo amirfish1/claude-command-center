@@ -1,12 +1,14 @@
 # Client conversations
 
-An app in the Apps home with one row per client conversation: a burst of
-client messages on one topic, joined to the WatchTower tickets it produced.
-It is read-only: it never sends anything to a client or a chat.
+A local data feed with one row per client conversation: a burst of client
+messages on one topic, joined to the WatchTower tickets it produced. It feeds
+the Clients tab and the client strip above a conversation. There is no
+separate app in the Apps home. The feed is read-only: it never sends anything
+to a client or a chat.
 
 ## Setup
 
-The app appears once `~/.claude/command-center/client-conversations.json`
+The feed is active once `~/.claude/command-center/client-conversations.json`
 names at least one source. The file is local; keep client details out of the
 repository.
 
@@ -27,11 +29,12 @@ repository.
 }
 ```
 
-`gap_minutes` and `topic_split` can also be changed in the app itself.
+`gap_minutes` and `topic_split` can also be changed with
+`POST /api/client-conversations/settings`.
 
-## Columns
+## Fields
 
-| Column | Derived from |
+| Field | Derived from |
 |---|---|
 | Client | eve: the session name after `·`; intake: `labels[client_id]`, else the client id |
 | When | first client message of the conversation, shown in US Pacific time |
@@ -51,14 +54,10 @@ split on, an intake message that the router opened as a new case starts a new
 conversation too. Bracketed system and team notes, emoji reactions, the
 agent's own echoed messages and `team_senders` are not client messages.
 
-Clicking a row opens the eve session in CCC, or the first ticket for intake
-conversations, which have no CCC session. Ticket chips open the ticket card.
-
 ## Cost
 
 Each source file is parsed only when its modification time or size changes;
 parsed results persist to `~/.claude/command-center/cache/`. Tickets come from
-one batched read of the WatchTower store. The page refreshes itself every
-minute and when it becomes visible.
+one batched read of the WatchTower store, so an unchanged poll costs nothing.
 
 `GET /api/client-conversations/activity?id=<row id>` returns the tickets a conversation touched and a time-ordered list of what the agent and WatchTower did (read, write, reply, stayed silent, ticket events). Read-only; it reads one session file and the ticket store.

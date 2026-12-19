@@ -64,96 +64,64 @@
         route.address === d.address && route.channel === d.channel));
   }
 
-  // One draft at a time, oldest first, with its own send button. The owner
-  // approves exactly the text shown; later drafts wait their turn.
+  // One waiting message: its images, its words, and Send / Save edit / Reject.
+  // The owner sends exactly the text on screen with every image shown.
+  const isImage = m => /^image/.test(m.mediaType || '') || /\.(png|jpe?g|gif|webp)$/i.test(m.name || '');
   function mediaMarkup(d) {
-    const imgs = (d.media || []).filter(m => /^image/.test(m.mediaType || '') || /\.(png|jpe?g|gif|webp)$/i.test(m.name || ''));
-    if (!imgs.length) return d.has_media ? '<p class="ccs-meta">' + (d.merged ? 'Includes attachments.' : 'Includes a screenshot.') + '</p>' : '';
+    const media = d.media || [];
+    if (!media.length) return '';
     const u = m => '/proxy/client-inbox-history/api/draft-media?sha=' + encodeURIComponent(m.sha256);
-    return '<div class="ccs-media" style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">' +
-      imgs.map(m => '<a href="' + u(m) + '" target="_blank" rel="noopener"><img alt="' + esc(m.name) + '" loading="lazy" style="height:80px;border:1px solid #ccc;border-radius:4px" src="' + u(m) + '"></a>').join('') + '</div>';
+    return '<div class="ccs-media">' + media.map(m => isImage(m)
+      ? '<a href="' + u(m) + '" target="_blank" rel="noopener"><img alt="' + esc(m.name) + '" loading="lazy" src="' + u(m) + '"></a>'
+      : '<span class="ccs-file">' + esc(m.name) + '</span>').join('') + '</div>';
   }
 
-  // A message with several images is held as one draft with the text plus one
-  // attachment-only draft per extra image. Show those as a single send.
-  const ATTACH_ONLY = /^\(attachment only: /;
-  function groupDrafts(items) {
-    const list = items.slice().sort((a, b) => a.id - b.id), out = [];
-    for (const d of list) {
-      const lead = out[out.length - 1];
-      if (ATTACH_ONLY.test(d.text || '') && lead && lead.address === d.address && lead.channel === d.channel &&
-          Math.abs(Number(d.created) - Number(lead.created)) <= 600) {
-        lead.members.push(d);
-        lead.media = (lead.media || []).concat(d.media || []);
-        lead.has_media = 1;
-      } else out.push({ ...d, members: [], media: (d.media || []).slice() });
-    }
-    return out;
-  }
-
-  function draftOne(d, n, total) {
-    const all = [d].concat(d.members || []);
-    const busy = all.some(x => ['queued', 'checking'].includes(x.review)), ready = all.every(x => x.review === 'current');
-    const act = ready ? 'approve' : 'check';
-    const label = d.merge_target ? 'Combining…' : busy ? 'Checking…' : ready ? 'Send' : 'Check, then send';
-    const mem = esc(all.map(x => x.id + ':' + x.revision).join(','));
-    const heading = d.merge_target ? 'Combining drafts' : d.merged ? 'Combined draft' : 'Draft';
-    return '<div class="ccs-draft" style="margin:10px 0;padding-top:8px;border-top:1px solid #444"><p class="ccs-meta"><b>' +
-      heading + '</b> (' + n + ' of ' + total + ')</p>' +
-      (d.goal ? '<p class="ccs-meta">' + esc(d.goal) + ' · Goal ' + esc(d.goal_score ?? '—') + ' · Concern ' + esc(d.concern_score ?? '—') + '</p>' : '') +
-      (d.auto_send ? '<p class="ccs-meta ccs-auto">Auto-send is on. A successful check can send immediately.</p>' : '') +
-      (d.review === 'failed' && d.note ? '<p class="ccs-meta" role="status">' + esc(d.note) + '</p>' : '') +
-      (d.merged && d.ticket ? '<p class="ccs-meta">' + esc(d.ticket) + '</p>' : '') +
+  function draftOne(d) {
+    const shas = (d.media || []).map(m => m.sha256).join(',');
+    return '<div class="ccs-draft" data-id="' + esc(d.id) + '" data-rev="' + esc(d.revision) + '" data-media="' + esc(shas) + '">' +
       mediaMarkup(d) +
-      '<textarea class="ccs-body" aria-label="Draft text" rows="6" style="width:100%">' + esc(d.text) + '</textarea>' +
-      '<div class="ccs-bar"><button type="button" class="ccs-send" data-id="' + esc(d.id) + '" data-rev="' + esc(d.revision) +
-      '" data-all="' + mem + '" data-act="' + act + '"' + (busy ? ' disabled' : '') + '>' + label + '</button>' +
-      '<button type="button" class="ccs-send ccs-save" data-id="' + esc(d.id) + '" data-rev="' + esc(d.revision) + '" data-act="edit">Save edit</button>' +
-      '<span class="ccs-status" role="status"></span>' +
-      '<button type="button" class="ccs-send ccs-reject" data-id="' + esc(d.id) + '" data-rev="' + esc(d.revision) + '" data-all="' + mem + '" data-act="reject">Reject</button></div></div>';
+      '<textarea class="ccs-body" aria-label="Message" rows="' + (shas && !d.text ? 1 : 3) + '"' +
+      (shas ? ' placeholder="Caption (optional)"' : '') + '>' + esc(d.text) + '</textarea>' +
+      '<p class="ccs-error" role="alert" hidden></p>' +
+      '<div class="ccs-bar"><button type="button" class="ccs-send" data-act="approve">Send</button>' +
+      '<button type="button" class="ccs-send ccs-save" data-act="edit">Save edit</button>' +
+      '<button type="button" class="ccs-send ccs-reject" data-act="reject">Reject</button></div></div>';
   }
 
-  // Every waiting draft, oldest first, each with its own text, images and buttons.
+  // Every waiting message, oldest first.
   function draftMarkup(info, items) {
-    const list = groupDrafts(items);
+    const list = items.slice().sort((a, b) => a.id - b.id);
     return '<summary><b>' + (list.length === 1 ? '1 draft waiting' : list.length + ' drafts waiting') + '</b></summary>' +
-      '<div class="ccs-copy">' + list.map((d, i) => draftOne(d, i + 1, list.length)).join('') + '</div>';
+      '<div class="ccs-copy">' + list.map(draftOne).join('') + '</div>';
   }
 
   function fitDraft(panel) {
     panel.querySelectorAll('textarea.ccs-body').forEach(ta => { ta.style.height = 'auto'; ta.style.height = (ta.scrollHeight + 4) + 'px'; });
   }
 
+  const FAILED = { approve: 'Could not send this. Try again.', edit: 'Could not save this. Try again.', reject: 'Could not reject this. Try again.' };
   async function sendDraft(btn) {
-    const status = btn.parentElement.querySelector('.ccs-status');
-    const panel = btn.closest('.ccs-draft');
-    const text = panel ? panel.querySelector('.ccs-body').value : '';
-    if (btn.dataset.act === 'reject' && !root.confirm('Reject this draft?')) return;
-    if (btn.dataset.act === 'check' && panel?.querySelector('.ccs-auto') &&
-        !root.confirm('A successful check can send this draft immediately. Continue?')) return;
-    btn.disabled = true;
-    status.textContent = btn.dataset.act === 'approve' ? 'Sending…' : 'Checking…';
+    const panel = btn.closest('.ccs-draft'), act = btn.dataset.act;
+    const area = panel.querySelector('.ccs-body'), line = panel.querySelector('.ccs-error');
+    if (act === 'reject' && !root.confirm('Reject this draft?')) return;
+    const buttons = panel.querySelectorAll('button');
+    buttons.forEach(b => { b.disabled = true; });
+    line.hidden = true;
+    let ok = false;
     try {
-      const act = btn.dataset.act;
-      const targets = act === 'edit' ? [btn.dataset.id + ':' + btn.dataset.rev] : (btn.dataset.all || btn.dataset.id + ':' + btn.dataset.rev).split(',');
-      let result = {};
-      for (const [i, t] of targets.entries()) {
-        const [id, rev] = t.split(':');
-        const res = await fetch('/proxy/client-inbox-history/api/reply-drafts', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id: Number(id), revision: Number(rev), action: act,
-            ...(i === 0 ? { text } : {}), actor: 'owner-ui' })
-        });
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        result = await res.json();
-        if (result.review === 'changed') break;
-      }
-      status.textContent = btn.dataset.act === 'reject' ? 'Rejected. Refreshing…' : btn.dataset.act === 'edit' ? 'Saved. Refreshing…' : result.review === 'changed'
-        ? 'The conversation changed. Review the refreshed draft.'
-        : btn.dataset.act === 'approve' ? 'Sent for delivery.' : 'Checked. Refreshing…';
-    } catch (_) {
-      status.textContent = 'Could not confirm. Check Drafts before retrying.';
-    }
+      const res = await fetch('/proxy/client-inbox-history/api/reply-drafts', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: Number(panel.dataset.id), revision: Number(panel.dataset.rev), action: act,
+          text: area.value, media: (panel.dataset.media || '').split(',').filter(Boolean), actor: 'owner-ui' })
+      });
+      ok = res.ok;
+    } catch (_) {}
+    const strip = panel.closest('[data-role="conv-client-strip"]');
+    if (ok) { panel.dataset.done = '1'; watchers.get(strip)?.update?.(); return; }
+    // The only line ever shown under a draft: an action that really failed.
+    line.textContent = FAILED[act];
+    line.hidden = false;
+    buttons.forEach(b => { b.disabled = false; });
   }
 
   const watchers = new WeakMap();
@@ -179,6 +147,9 @@
         if (!items.length) { old?.remove(); return; }
         const markup = draftMarkup(info, items);
         if (old && state.markup === markup) return;
+        // Never redraw over text the owner is typing or has not saved yet.
+        if (old && [...old.querySelectorAll('.ccs-draft:not([data-done]) textarea.ccs-body')].some(ta =>
+          ta === document.activeElement || ta.value !== ta.defaultValue)) return;
         const panel = old || document.createElement('details');
         panel.className = 'ccs-drafts';
         panel.innerHTML = state.markup = markup;
@@ -187,9 +158,10 @@
       } catch (_) {
         if (current()) strip.querySelector('.ccs-drafts')?.remove();
       } finally {
-        if (current()) state.timer = setTimeout(update, 15000);
+        if (current()) { clearTimeout(state.timer); state.timer = setTimeout(update, 15000); }
       }
     }
+    state.update = update;
     void update();
   }
 
@@ -231,7 +203,7 @@
       const auto = client.owner_send_live;
       mode = '<button type="button" class="ccs-mode' + (auto ? ' is-auto' : '') + '" role="switch" aria-checked="' + auto
         + '" data-client="' + esc(client.client) + '" title="' + (auto
-          ? 'Auto: new replies send after the relevance check. Click to require your approval.'
+          ? 'Auto: new replies send on their own. Click to require your approval.'
           : 'Manual: replies wait for your approval. Click to let new replies send automatically.')
         + '"><span class="ccs-knob" aria-hidden="true"></span>' + (auto ? 'Auto' : 'Manual') + '</button>';
     }
@@ -254,20 +226,13 @@
   }
 
   async function onClick(event) {
-    const link = event.target.closest('.ccs-open');
-    if (link && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
-      event.preventDefault();
-      const params = new URL(link.href).searchParams;
-      openPanel(params.get('clients'), params.get('view') || '');
-      return;
-    }
     const send = event.target.closest('.ccs-send');
     if (send && !send.disabled) return sendDraft(send);
     const btn = event.target.closest('.ccs-mode');
     if (!btn || btn.disabled) return;
     const strip = btn.closest('[data-role="conv-client-strip"]');
     const client = btn.dataset.client, toAuto = btn.getAttribute('aria-checked') !== 'true';
-    if (toAuto && !root.confirm('Turn on Auto? New replies to this client will send without your approval once they pass the relevance check.')) return;
+    if (toAuto && !root.confirm('Turn on Auto? New replies to this client will send without your approval.')) return;
     btn.disabled = true;
     try {
       const res = await fetch('/proxy/client-inbox-history/api/client-mode', {
@@ -277,7 +242,7 @@
       if (!res.ok) throw new Error('HTTP ' + res.status);
     } catch (_) {
       btn.disabled = false;
-      btn.title = 'Could not change the mode. Try again or open Details.';
+      btn.title = 'Could not change the mode. Try again.';
       btn.classList.add('is-error');
       return;
     }

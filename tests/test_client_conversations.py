@@ -1,4 +1,4 @@
-"""Client conversations app: adapters, clustering, outcomes and caching.
+"""Client conversations data: adapters, clustering, outcomes and caching.
 
 All fixtures are synthetic: an eve session export, an eve request log, an
 intake SQLite store and a WatchTower store, built in a temp directory.
@@ -428,25 +428,26 @@ class ContactTests(Base):
 
 
 class StaticTests(unittest.TestCase):
-    def test_page_and_public_hygiene(self):
-        html = (ROOT / "static" / "client-conversations" / "index.html").read_text()
-        self.assertIn('[data-theme="light"]', html)
-        self.assertIn("/api/client-conversations", html)
-        self.assertIn("America/Los_Angeles", html)
-        self.assertIn("setInterval", html)  # auto-refresh, no refresh button
-        self.assertNotRegex(html, r"(?i)>\s*refresh\s*<")
+    def test_public_hygiene(self):
         src = (ROOT / "ccc_server" / "client_conversations.py").read_text()
-        for text in (html, src):
-            self.assertIsNone(re.search(r"/home/|/Users/|@g\.us|@lid", text))
+        self.assertIsNone(re.search(r"/home/|/Users/|@g\.us|@lid", src))
 
-    def test_registered_only_when_configured(self):
+    def test_no_standalone_app(self):
+        """The Clients tab is the only place; no separate app or redirect."""
         import server
+        self.assertFalse((ROOT / "static" / "client-conversations").exists())
         with mock.patch.object(cc, "configured", lambda: True):
             ids = [a["id"] for a in server._resolve_apps(include_disabled=True)]
-        self.assertIn("client-conversations", ids)
-        with mock.patch.object(cc, "configured", lambda: False):
-            ids = [a["id"] for a in server._resolve_apps(include_disabled=True)]
         self.assertNotIn("client-conversations", ids)
+        self.assertNotIn("client-inbox", ids)
+        with mock.patch.object(server, "USER_APPS_DIR", ROOT / "tests" / "no-such-apps-dir"):
+            self.assertIsNone(server._load_application_html("client-conversations"))
+            self.assertIsNone(server._load_application_html("client-inbox"))
+        source = (ROOT / "server.py").read_text()
+        self.assertNotIn("/view/client-inbox", source)
+        self.assertNotIn("/view/client-conversations", source)
+        # The data API behind the Clients tab stays.
+        self.assertIn('"/api/client-conversations"', source)
 
 
 if __name__ == "__main__":

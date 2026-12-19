@@ -179,7 +179,6 @@ def test_builtin_app_pages_offer_the_agent():
     static = Path(__file__).resolve().parents[1] / "static"
     pages = {"apps-home.html": "apps", "q2.html": "queues", "decision-guide.html": "decision-guide",
              "spawn-ledger.html": "spawn-ledger", "savings.html": "savings",
-             "canvas.html": "pipeline-canvas", "allowances/index.html": "allowances",
-             "client-conversations/index.html": "client-conversations"}
+             "canvas.html": "pipeline-canvas", "allowances/index.html": "allowances"}
     for page, app in pages.items():
         assert f'data-app="{app}" data-layout="drawer"' in (static / page).read_text(), page
