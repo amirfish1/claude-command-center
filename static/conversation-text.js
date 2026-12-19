@@ -768,6 +768,19 @@
     let inCtxReport = false;
     while (i < lines.length) {
       const line = lines[i];
+      // A Q_ACTION marker separated from its question (a paragraph or bullets
+      // in between) is never shown as raw text. It attaches to the nearest
+      // earlier line carrying a question tag; questionChoices still enforces
+      // the single-tag, matching-reply and size rules, else it renders nothing.
+      const looseMarker = line.match(/^\s*<!--\s*Q_ACTION:\s*(.*?)\s*-->\s*$/);
+      if (looseMarker) {
+        let j = i - 1;
+        while (j >= 0 && !/\[Q\d+(?::[a-z0-9-]+)?\]/.test(lines[j])) j--;
+        const html = j >= 0 ? questionChoices(lines[j], looseMarker[1], replySid) : '';
+        if (html) out.push('<div>' + html + '</div>');
+        i++;
+        continue;
+      }
       if (/^\s*<task-notification\b/i.test(line)) {
         const start = i;
         while (i < lines.length && !/^\s*<\/task-notification>\s*$/i.test(lines[i])) i++;

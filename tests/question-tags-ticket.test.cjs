@@ -271,6 +271,18 @@ test('inline choices require assistant context and one matching question, with f
   assert.match(render(ask + marker({label:'A'.repeat(24), reply:'[Q9:repair] ' + 'a'.repeat(388)}), 'source'), /data-qreply/);
 });
 
+test('a Q_ACTION marker separated from its question becomes buttons, never raw text', () => {
+  const tag = '[Q2012:filer-on-rows]';
+  const body = ['## ' + tag + ' How should rows show the filer?', '', 'My recommendation is unchanged.', '',
+    '- Option one is heavy.', '- Option two is light.', '', marker(choices(tag)), '', 'Trailing line.'].join('\n');
+  const html = render(body, 'source');
+  assert.match(html, /data-qreply="\[Q2012:filer-on-rows\] Keep the sample\."/);
+  assert.doesNotMatch(html, /Q_ACTION|&lt;!--/);
+  // Invalid or orphaned markers are dropped silently.
+  assert.doesNotMatch(render('No question here.\n\n' + marker(choices(tag)), 'source'), /Q_ACTION|&lt;!--|data-qreply/);
+  assert.doesNotMatch(render(body.replace(/Keep the sample/g, 'x').replace(tag + ' x', '[Q9:other] x'), 'source'), /Q_ACTION|&lt;!--/);
+});
+
 test('inline questions send independently to the originating conversation and ticket', async () => {
   const browser = await puppeteer.launch({executablePath: findChromePath(), args: ['--no-sandbox']});
   try {
