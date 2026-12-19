@@ -1,0 +1,1 @@
+- Steering a queued message in an Antigravity session now sends it once and clears it from the queue, instead of showing a "Queued" error and sending it again later.

@@ -3394,7 +3394,13 @@ def _consume_pending_input_id(
 # Transports whose successful result means the message really did reach the
 # session, so the durable queued copy must be withdrawn. Anything else leaves
 # the queue untouched — a steer that never landed has to stay queued.
-_QUEUED_STEER_CONSUMING_VIA = frozenset({"codex-steer", "acp-prompt", "antigravity-ls"})
+# Antigravity (CCC-946): a busy `agy acp` process takes a steer in place and
+# reports `antigravity-acp-steer`; an idle one takes it as a normal turn
+# (`antigravity-acp`, or `antigravity-stream` for a stream-json process).
+_QUEUED_STEER_CONSUMING_VIA = frozenset({
+    "codex-steer", "acp-prompt", "antigravity-ls",
+    "antigravity-acp-steer", "antigravity-acp", "antigravity-stream",
+})
 
 
 def _steered_queue_origins(session_id, text, ids=(), texts=()):

@@ -292,6 +292,34 @@ class KimiQueuedSteerConsumptionTests(unittest.TestCase):
         self.assertNotIn("queued_preserved", result)
         self.assertEqual(self._remaining(sid), ["later"])
 
+    def test_antigravity_acp_steer_consumes_its_queued_copy(self):
+        """CCC-946: a busy `agy acp` steer reports `antigravity-acp-steer`.
+        Leaving it out of the consuming set kept the delivered message in the
+        tray as "Queued" and let the pump send it a second time."""
+        for via in ("antigravity-acp-steer", "antigravity-acp", "antigravity-stream"):
+            sid = f"session_agy-{via}"
+            self._queue(sid, ["target", "later"])
+
+            result = self.server._finalize_queued_steer_result(
+                sid, "target", {"ok": True, "via": via},
+            )
+
+            self.assertEqual(result["queued_consumed"], 1, via)
+            self.assertNotIn("queued_preserved", result)
+            self.assertEqual(self._remaining(sid), ["later"])
+
+    def test_antigravity_steer_that_stayed_queued_preserves_the_queue(self):
+        sid = "session_agy-unsupported"
+        self._queue(sid, ["target"])
+
+        result = self.server._finalize_queued_steer_result(
+            sid, "target",
+            {"ok": True, "queued_preserved": True, "via": "antigravity-resume-queued"},
+        )
+
+        self.assertTrue(result["queued_preserved"])
+        self.assertEqual(self._remaining(sid), ["target"])
+
     def test_a_failed_acp_steer_still_preserves_the_queue(self):
         sid = "session_kimi-failed"
         self._queue(sid, ["target"])
