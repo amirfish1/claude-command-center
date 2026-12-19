@@ -411,12 +411,37 @@ def resolve_session(query: str, *, sync=True) -> dict:
     return {"session_id": sids[0], "alternates": sids[1:6]}
 
 
+def _unindexed_codex_brief(query: str) -> dict:
+    """A Codex session that finished minutes ago has a thread row and a
+    rollout but no session_meta row until the next index sync, so routing
+    (`ccc send --new-if-large-and-stale`) reported "no session found" and
+    refused to send. Resolve an exact Codex thread id from Codex's own
+    store instead; prefixes and prose still need the index."""
+    q = (query or "").strip()
+    if not re.fullmatch(r'[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}', q):
+        return {}
+    try:
+        row = _core._codex_thread_row(q) or {}
+        rollout = _core._resolve_codex_rollout_path(q) if row else None
+    except Exception:
+        return {}
+    if not rollout or not Path(rollout).is_file():
+        return {}
+    conn = _sg._get_connection()
+    return {"session_id": q, "found": True, "engine": "codex", "unindexed": True,
+            "title": str(row.get("title") or ""), "repo": "", "cwd": str(row.get("cwd") or ""),
+            "model": row.get("model") or None, "effort": row.get("reasoning_effort") or None,
+            "transcript_path": str(rollout),
+            "latest": _lineage.latest_successor(conn, q)}
+
+
 def continuation_brief(query: str) -> dict:
     """Indexed routing metadata without recall/artifact enrichment or sync."""
     resolved = resolve_session(query, sync=False)
     sid = resolved['session_id']
     if not sid:
-        return dict(resolved, found=False)
+        fresh = _unindexed_codex_brief(query)
+        return dict(resolved, **fresh) if fresh else dict(resolved, found=False)
     conn = _sg._get_connection()
     if _core._is_devin_cli_session(sid):
         return dict(resolved, found=True, engine="devin",

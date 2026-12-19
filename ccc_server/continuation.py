@@ -158,6 +158,8 @@ def session_context(query):
     conn = _sg._get_connection()
     engine = info.get("engine") or "claude"
     path = info.get("devin_path") if engine == "devin" else _transcript_path(conn, latest)
+    if not path and info.get("unindexed") and latest == sid:
+        path = info.get("transcript_path") or ""
     capture_path = None
     if engine == "codex" and not _core._codex_thread_row(latest) \
             and not _core._resolve_codex_rollout_path(latest):

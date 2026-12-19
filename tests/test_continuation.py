@@ -644,3 +644,47 @@ def test_unkeyed_continuations_remain_independent(monkeypatch):
     monkeypatch.setattr(server, "spawn_session", spawn)
     assert continuation.spawn_continuation("source")["session_id"] == "child-1"
     assert continuation.spawn_continuation("source")["session_id"] == "child-2"
+
+
+# -- just-finished Codex sessions the index has not synced yet ---------------
+
+_FRESH = "01a28c4f-732c-7292-9414-9883ee0f48a2"
+
+
+def _fresh_codex(monkeypatch, tmp_path, row=True):
+    rollout = tmp_path / f"rollout-{_FRESH}.jsonl"
+    rollout.write_text('{"type":"session_meta"}\n')
+    thread = {"id": _FRESH, "cwd": "/work/site", "title": "Verify link",
+              "model": "gpt-test", "reasoning_effort": "medium"} if row else None
+    monkeypatch.setattr(server, "_codex_thread_row", lambda sid: thread if sid == _FRESH else None)
+    monkeypatch.setattr(server, "_resolve_codex_rollout_path",
+                        lambda sid: str(rollout) if sid == _FRESH and row else None)
+    monkeypatch.setattr(server, "_codex_capture_thread_row", lambda sid: None)
+    monkeypatch.setattr(continuation._usage_limit, "_usage_limit_row_for_session", lambda *a, **k: {})
+    monkeypatch.setattr(continuation._lineage, "report_to_of", lambda sid, path=None: "")
+    return rollout
+
+
+def test_unindexed_codex_session_resolves_from_its_rollout(monkeypatch, tmp_path):
+    rollout = _fresh_codex(monkeypatch, tmp_path)
+    seen = {}
+
+    def snapshot(engine, path):
+        seen["args"] = (engine, path)
+        return {"mtime": 1000.0, "tokens": 18241, "model": None}
+
+    monkeypatch.setattr("ccc_server.continuation_usage.snapshot", snapshot)
+    ctx = continuation.session_context(_FRESH)
+    assert ctx["engine"] == "codex" and ctx["cwd"] == "/work/site"
+    assert ctx["transcript_path"] == str(rollout)
+    assert seen["args"] == ("codex", str(rollout))
+    assert ctx["context_known"] is True and ctx["context_tokens"] == 18241
+    assert continuation.decide_send_path(_FRESH)["path"] == "normal"
+
+
+def test_unindexed_lookup_needs_an_exact_codex_thread(monkeypatch, tmp_path):
+    _fresh_codex(monkeypatch, tmp_path, row=False)
+    assert continuation.session_context(_FRESH) is None
+    _fresh_codex(monkeypatch, tmp_path)
+    monkeypatch.setattr(ship_graph, "search_sessions", lambda *a, **k: [])
+    assert continuation.session_context(_FRESH[:8]) is None
