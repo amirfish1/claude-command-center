@@ -4826,6 +4826,7 @@
       return;
     }
     _syncActivityRunCancel($view);
+    syncDeliveredWaitNote($view);
     // CCC-1282: the "No active agent process" card is a one-shot verdict made
     // while the resume spawn was still starting. If a process shows up
     // afterwards (agy/codex resume registers late), the card used to stay
@@ -6036,6 +6037,28 @@
     }
   }
 
+  // A delivered message sits behind the tool the session is running right now
+  // (a long Bash call holds the input queue until it returns). Name the tool
+  // and its age so the wait reads as "busy", not "lost". Idempotent: only
+  // rewrites the plain "waiting to pick it up" note, and restores it once the
+  // tool finishes.
+  function syncDeliveredWaitNote(scope) {
+    if (!scope || !scope.querySelectorAll) return;
+    const notes = scope.querySelectorAll('.send-delivered .send-delivered-note[data-engine-label]');
+    if (!notes.length) return;
+    const live = sharedState.liveStatus;
+    const ageS = live && live.sidecarTs ? Math.floor(Date.now() / 1000 - live.sidecarTs) : 0;
+    const busy = liveStatusMatchesOpenConv() && !!live.sidecarInFlight && !!live.sidecarTool && ageS >= 20;
+    const age = ageS >= 90 ? Math.floor(ageS / 60) + 'm' : ageS + 's';
+    for (const note of notes) {
+      const label = note.dataset.engineLabel;
+      const text = busy
+        ? '✓ Delivered - queued behind ' + live.sidecarTool + ' (running ' + age + ').'
+        : '✓ Delivered - waiting for ' + label + ' to pick it up.';
+      if (note.textContent !== text) note.textContent = text;
+    }
+  }
+
   function markPendingSendDelivered(pending, data) {
     if (!pending || !pending.entry) return;
     // The transcript can acknowledge a busy send before the HTTP reply.
@@ -6088,6 +6111,10 @@
       : waking
       ? '✓ Delivered - reloading the conversation before the reply.'
       : '✓ Delivered - waiting for ' + engineLabel + ' to pick it up.';
+    if (!steered && !waking) {
+      note.dataset.engineLabel = engineLabel;
+      syncDeliveredWaitNote(div.parentNode || div);
+    }
     // Tier 2: once a normal send is delivered, advance it from Sending to
     // Thinking. Headless wakes use their compact checkmark progress instead.
     if (!waking) setOptimisticAgentThinking(div.parentNode);
