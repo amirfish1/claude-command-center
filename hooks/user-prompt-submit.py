@@ -7,7 +7,8 @@ CronCreate, /loop), peer messages and typed prompts all pass this hook, so a
 held session wakes for nothing: the prompt is dropped before any model call.
 Release on the card (or a dashboard composer send) removes the hold.
 
-Allowed prompts also receive a short reply-chip reminder. Hooks are read from
+Allowed prompts also receive a short reply-chip reminder and the task-list
+line (CCC-924). Hooks are read from
 disk on each prompt, so this reaches already-running sessions without waking
 them or restarting their agent process. Any error lets the prompt through.
 """
@@ -49,6 +50,23 @@ If you identify opportunities to improve the system or the software you are
 working on, include them in the session-state summary block.
 """
 
+TASKS_CONTEXT = """CCC task list: when one message gives you 3 or more separate asks, record
+them with `ccc tasks add "ask one" "ask two" ...` (one argument per ask) and run
+`ccc tasks done N` as each one is finished. CCC shows the list above this
+session's composer."""
+
+
+def _open_task_count(sid):
+    """Open tasks on this session's CCC list (CCC-924); 0 when none."""
+    if not sid.replace("-", "").replace("_", "").replace(".", "").isalnum():
+        return 0
+    try:
+        with open(os.path.join(STATE_DIR, "session-tasks", sid + ".json"), "r", encoding="utf-8") as f:
+            tasks = json.load(f).get("tasks") or []
+    except (OSError, ValueError, AttributeError):
+        return 0
+    return sum(1 for t in tasks if isinstance(t, dict) and not t.get("done"))
+
 
 def main():
     try:
@@ -76,9 +94,12 @@ def main():
                       "Release it there, or send from the CCC composer, to let it run.",
         }))
         return
+    open_tasks = _open_task_count(sid)
     print(json.dumps({"hookSpecificOutput": {
         "hookEventName": "UserPromptSubmit",
-        "additionalContext": REPLY_CHIP_CONTEXT,
+        "additionalContext": REPLY_CHIP_CONTEXT + "\n" + TASKS_CONTEXT + (
+            "\nThis session's list has %d open task(s): keep it current "
+            "(`ccc tasks list`, `ccc tasks done N`)." % open_tasks if open_tasks else ""),
     }}))
 
 

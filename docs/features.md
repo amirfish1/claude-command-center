@@ -55,6 +55,9 @@ approve. You do not configure attachment for each session. See
   Haiku by default.
 - **Compaction card:** see stages, a live clock, and tokens freed instead of
   an ambiguous spinner.
+- **Session task list:** when one message carries several asks, the agent
+  records them with `ccc tasks add` and ticks them off with `ccc tasks done`.
+  The list shows as one line above that session's composer; tap it to open.
 
 ## Keep work moving
 

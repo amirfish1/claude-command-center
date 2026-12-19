@@ -1,0 +1,1 @@
+- Session task list: agents record the separate asks of a multi-part message with `ccc tasks add` and tick them off with `ccc tasks done`; the list shows as one collapsed line above that session's composer and opens on tap.

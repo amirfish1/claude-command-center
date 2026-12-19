@@ -43447,6 +43447,9 @@
     else if (event.topic === 'today-stars.patch') _applyTodayStars(event.patch && event.patch.stars);
     else if (event.topic === 'owner-views.patch') _applyOwnerViews(event.patch && event.patch.views);
     else if (event.topic === 'pane.open') _applyPaneOpen(event);
+    else if (event.topic === 'session.tasks') {
+      try { window.dispatchEvent(new CustomEvent('ccc:session-tasks', { detail: event.patch || {} })); } catch (_) {}
+    }
     else if (event.topic === 'notify.request') {
       try { if (window.cccNotify) window.cccNotify._deliver(event.patch || {}); } catch (_) {}
     }

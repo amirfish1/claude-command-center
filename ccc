@@ -26,6 +26,8 @@ command, without opening the dashboard:
     ccc held <session> [--release ID|all] [--cancel ID|all]   # input a Stop held
     ccc send <session> "…" --new-if-large-and-stale   # continuation instead of a cold resume, when warranted
     ccc ask <session> "question"        # send and wait for the reply text
+    ccc tasks add "ask one" "ask two"   # checklist for the calling session (shown above its composer)
+    ccc tasks done 1 2                  # also: undo N, remove N, list, clear
 
     ccc recall "that bug with the flaky test"   # sessions that touched it
     ccc shipped "dark mode"                     # did we already build this?
@@ -804,6 +806,60 @@ def cmd_pane(args):
         print(f"opened in the side pane: {url}")
     else:
         print(f"sent, but no dashboard page is open right now: {url}")
+    return 0
+
+
+def _own_session_id():
+    """The calling agent's session id, when its engine exports one."""
+    for name in ("CCC_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "CLAUDE_SESSION_ID", "CODEX_THREAD_ID"):
+        value = (os.environ.get(name) or "").strip()
+        if value:
+            return value
+    return ""
+
+
+def cmd_tasks(args):
+    """Keep this session's task checklist (shown above its composer in CCC)."""
+    base = _resolve_server(args.server)
+    if not base:
+        print("ccc: no server found — is CCC running?", file=sys.stderr)
+        return 1
+    payload = {"action": args.tasks_cmd}
+    if args.session:
+        sid, err = _resolve_target(base, args.session)
+        if err:
+            print(err, file=sys.stderr)
+            return 1
+        payload["session_id"] = sid
+    else:
+        sid = _own_session_id()
+        if sid:
+            payload["session_id"] = sid
+        else:
+            payload["caller_pids"] = _caller_pid_chain()
+            payload["caller_cwd"] = os.getcwd()
+    if args.tasks_cmd == "add":
+        payload["texts"] = args.text
+    elif args.tasks_cmd in ("done", "undo", "remove"):
+        payload["ids"] = args.number
+    try:
+        status, result = _post_json(base, "/api/session/tasks", payload, timeout=15)
+    except urllib.error.URLError as e:
+        print(f"ccc: {e}", file=sys.stderr)
+        return 1
+    if status >= 400 or not result.get("ok"):
+        print(f"ccc: {result.get('error') or f'HTTP {status}'}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(result))
+        return 0
+    tasks = result.get("tasks") or []
+    if not tasks:
+        print("no tasks")
+        return 0
+    print(f"Tasks {result.get('done', 0)} of {result.get('total', len(tasks))}")
+    for t in tasks:
+        print(f"  {'x' if t.get('done') else ' '} {t.get('id')}. {t.get('text')}")
     return 0
 
 
@@ -4100,6 +4156,28 @@ def main(argv=None):
     pp.add_argument("--title", help="label shown above the pane")
     pp.add_argument("--json", action="store_true", help="raw response JSON")
     pp.set_defaults(func=cmd_pane)
+
+    p = sub.add_parser(
+        "tasks",
+        help="this session's task checklist, shown above its composer in CCC",
+        description="Record the separate asks of a multi-part message and tick "
+                    "them off as you finish. CCC shows the list as one line "
+                    "above the session's composer. Without --session it uses "
+                    "the calling agent's own session.",
+    )
+    tsub = p.add_subparsers(dest="tasks_cmd", required=True)
+    tp = tsub.add_parser("add", help="add one task per argument")
+    tp.add_argument("text", nargs="+", help="task text (one argument per task)")
+    for name, what in (("done", "mark tasks done"), ("undo", "mark tasks not done"),
+                       ("remove", "delete tasks")):
+        tp = tsub.add_parser(name, help=what)
+        tp.add_argument("number", nargs="+", help="task number from `ccc tasks list`")
+    tsub.add_parser("list", help="show the list")
+    tsub.add_parser("clear", help="delete the whole list")
+    for tp in tsub.choices.values():
+        tp.add_argument("--session", help="another session (id, prefix or name)")
+        tp.add_argument("--json", action="store_true", help="raw response JSON")
+    p.set_defaults(func=cmd_tasks)
 
     p = sub.add_parser(
         "where-were-we",

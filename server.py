@@ -39470,6 +39470,13 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                 self.send_json({"ok": False, "error": "not_running"}, status=404)
             else:
                 self.send_json(dict(tail, ok=True, session_id=sid, task_id=task_id))
+        elif re.match(r"^/api/session/[A-Za-z0-9_.-]+/tasks$", path):
+            # CCC-924: the agent-written task checklist for one session.
+            from ccc_server import session_tasks as _session_tasks
+            try:
+                self.send_json(dict(_session_tasks.get(path.rsplit("/", 2)[-2]), ok=True))
+            except ValueError as exc:
+                self.send_json({"ok": False, "error": str(exc)}, 400)
         elif re.match(r"^/api/session/[a-zA-Z0-9_-]+/inject-receipt$", path):
             # CCC-28: additive read so an agent (or a human) can ask "is a
             # message from this session still unproven" directly instead of
@@ -42818,6 +42825,44 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
         if path.startswith("/api/browser-voice/"):
             from ccc_server import browser_voice
             browser_voice.handle(self, "POST")
+            return
+        if path == "/api/session/tasks":
+            # CCC-924: `ccc tasks add/done/...` from inside an agent session.
+            # The CLI sends its session id when the engine exports one, and
+            # its PID ancestry otherwise (same resolver as `ccc spawn`).
+            from ccc_server import session_tasks as _session_tasks
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                body = json.loads(self.rfile.read(length)) if 0 < length <= 65536 else {}
+            except (ValueError, OSError):
+                body = {}
+            if not isinstance(body, dict):
+                body = {}
+            sid = str(body.get("session_id") or "").strip()
+            if not sid:
+                try:
+                    sid = _resolve_spawn_caller_session_id(
+                        body.get("caller_pids"), body.get("caller_cwd") or "",
+                    ) or ""
+                except Exception:
+                    sid = ""
+            if not sid:
+                self.send_json({"ok": False, "code": "session_unknown",
+                                "error": "could not tell which session this is; pass --session"}, 400)
+                return
+            action = str(body.get("action") or "list").strip().lower()
+            try:
+                if action == "list":
+                    view = _session_tasks.get(sid)
+                else:
+                    view = _session_tasks.apply(sid, action, texts=body.get("texts"), ids=body.get("ids"))
+                    _dashboard_events.publish(
+                        "session.tasks", entity={"type": "session-tasks", "id": sid}, patch=view,
+                    )
+            except ValueError as exc:
+                self.send_json({"ok": False, "error": str(exc)}, 400)
+                return
+            self.send_json(dict(view, ok=True))
             return
         if path == "/api/pane/open":
             # Agent-driven "show this URL in the side pane": publish a
