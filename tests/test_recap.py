@@ -207,7 +207,7 @@ def test_render_html_structure_and_escaping():
     assert "claude-opus-5" in html
     assert "&lt;script&gt;" in html
     assert "<script>alert(1)</script>" not in html
-    assert "claude-command-center" in html
+    assert '<a href="https://github.com/amirfish1/ccc">Claude Command Center</a>' in html
 
 
 def test_render_html_never_leaks_private_repo_name():
