@@ -472,5 +472,38 @@ test('real renderers replace consecutive thoughts in a steady slot, then preserv
       return view.querySelector('.activity-run-preview').textContent;
     });
     assert.equal(bareTool, 'check_domains...');
+    // Antigravity steps carry a thought plus tools; a compaction marker
+    // mid-turn splits the Working blocks. The turn still shows one thought,
+    // replaced in place by the newest; an earlier turn keeps its last one
+    // (CCC-947).
+    for (const width of [1280, 390]) {
+      await page.setViewport({width, height:850});
+      const turns = await page.evaluate(() => {
+        const h = window.thinkingTest, paneId = h.activePaneId(), view = h.getConvViewForPane(paneId);
+        h.setConvViewMode('compact');
+        view.replaceChildren();
+        let line = 1400000;
+        const step = (thought, id) => h.renderConversationEvents([{type:'assistant',line:++line,
+          blocks:[{kind:'thinking',text:'**Step**\n\n' + thought},{kind:'tool_use',name:'run_command',id,detail:'echo ' + id}]}], paneId, {initialLoad:true});
+        const shown = () => [...view.querySelectorAll('.activity-run-thought')]
+          .filter(el => el.checkVisibility()).map(el => el.textContent);
+        step('Earlier turn thought.', 't0');
+        h.renderConversationEvents([{type:'user_text',line:++line,text:'Another question'}], paneId, {initialLoad:true});
+        step('Reading the logs.', 't1');
+        step('Counting logged decisions.', 't2');
+        const beforeBoundary = shown();
+        h.renderConversationEvents([{type:'system',subtype:'compact_boundary',line:++line,compact:{trigger:'Antigravity'}}], paneId, {initialLoad:true});
+        step('Verifying all numbers.', 't3');
+        const afterBoundary = shown();
+        const runs = view.querySelectorAll('.activity-run').length;
+        h.setConvViewMode('normal');
+        return {beforeBoundary, afterBoundary, runs};
+      });
+      assert.deepEqual(turns, {
+        beforeBoundary:['Earlier turn thought.', 'Counting logged decisions.'],
+        afterBoundary:['Earlier turn thought.', 'Verifying all numbers.'],
+        runs:3,
+      }, 'one live thought per turn at ' + width + 'px');
+    }
   } finally { await browser.close(); }
 });

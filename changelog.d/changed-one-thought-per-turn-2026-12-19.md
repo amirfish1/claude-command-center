@@ -1,0 +1,1 @@
+- Compact view shows one live thought per turn: when a turn spans several Working blocks (for example around a context compaction), only the newest block keeps its thought line.

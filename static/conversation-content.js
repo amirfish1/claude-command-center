@@ -1898,6 +1898,23 @@
     let members = [];
     let pendingText = [];
     let tailActivity = null;
+    let turnSlots = [];
+    // A turn's thinking reads as one line replaced in place: only its newest
+    // Working block shows a thought, even when a compaction marker or a
+    // question split the turn into several blocks (CCC-947).
+    const settleTurnThoughts = () => {
+      let live = null;
+      for (const slot of turnSlots) if (slot._liveThought) live = slot;
+      for (const slot of turnSlots) {
+        const shown = slot === live ? slot._liveThought : '';
+        const thoughtLine = slot.querySelector('.activity-run-thought');
+        if (thoughtLine.dataset.thought !== shown) {
+          thoughtLine.dataset.thought = shown;
+          thoughtLine.textContent = shown;
+        }
+      }
+      turnSlots = [];
+    };
     const flush = () => {
       if (!members.length) return;
       const first = members[0];
@@ -1980,11 +1997,9 @@
         .replace(/(?:\.{2,}|…)+$/u, '') || '';
       // The whole latest thought wraps in place, with no trailing dots: a
       // clipped line ending in "..." read as cut-off text (CCC-945).
-      const thoughtLine = slot.querySelector('.activity-run-thought');
-      if (thoughtLine.dataset.thought !== thought) {
-        thoughtLine.dataset.thought = thought;
-        thoughtLine.textContent = thought;
-      }
+      // Shown by settleTurnThoughts: one live thought per turn (CCC-947).
+      slot._liveThought = thought;
+      turnSlots.push(slot);
       // The preview line tracks the latest tool.
       const lastCall = toolCalls[toolCalls.length - 1];
       const detail = lastCall?.querySelector('.tool-detail, .kimi-tool-arg');
@@ -2069,9 +2084,13 @@
       if (event.matches('.event.assistant, .kimi-turn') && !event.classList.contains('ccc-video-cleared')) {
         for (const child of Array.from(event.children)) visit(child);
       } else visit(event);
-      if (event.matches('.event.user_text, .event.result')) tailActivity = null;
+      if (event.matches('.event.user_text, .event.result')) {
+        tailActivity = null;
+        settleTurnThoughts();
+      }
     }
     flush();
+    settleTurnThoughts();
     for (const source of sources) source.classList.remove('activity-run-source', 'activity-run-open');
     for (const slot of stale) slot.remove();
 
