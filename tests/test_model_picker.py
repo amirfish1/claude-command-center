@@ -92,6 +92,34 @@ class TestModelPickerContracts(unittest.TestCase):
         self.assertEqual(server._antigravity_model_settings_label("gemini-4-neon"),
                          "Gemini 4 Neon (High)")
 
+    def test_gemini_4_hydrogen_is_available_across_antigravity_surfaces(self):
+        app_js = dashboard_source(APP_JS)
+        for level in ("High", "XHigh", "Medium", "Low"):
+            label = f"Gemini 4 Hydrogen ({level})"
+            self.assertIn(label, server._ENGINE_KNOWN_MODELS["antigravity"])
+            self.assertEqual(
+                server._antigravity_model_settings_label(f"gemini-4-hydrogen-{level.lower()}"),
+                label,
+            )
+            self.assertEqual(
+                server._antigravity_model_settings_label(f"gemini-hydrogen-{level.lower()}"),
+                label,
+            )
+            self.assertEqual(server._antigravity_model_settings_label(label), label)
+            self.assertEqual(
+                server._antigravity_model_settings_label(f"Gemini Hydrogen ({level})"),
+                label,
+            )
+            self.assertIn(f"{{ id: '{label}', label: '{label}' }}", app_js)
+        self.assertEqual(
+            server._antigravity_model_settings_label("Gemini Hydrogen (Extra High)"),
+            "Gemini 4 Hydrogen (XHigh)",
+        )
+        self.assertEqual(server._antigravity_model_settings_label("gemini-4-hydrogen"),
+                         "Gemini 4 Hydrogen (High)")
+        self.assertEqual(server._antigravity_model_settings_label("gemini-hydrogen"),
+                         "Gemini 4 Hydrogen (High)")
+
     def test_record_and_get_model_picker_picks(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp_history = pathlib.Path(tmpdir) / "model-picker-history.json"
