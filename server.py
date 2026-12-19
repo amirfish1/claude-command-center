@@ -38016,6 +38016,12 @@ class CommandCenterHandler(AppAssetHintsMixin, ReadKeepAliveMixin, ResponseTimin
                 self.send_json(status)
             except Exception as e:
                 self.send_json({"ok": False, "error": str(e)}, 500)
+        elif path == "/api/filers":
+            # Optional local catalog describing ticket filers (row prefix +
+            # hover details). Empty when ~/.claude/command-center/filers.json
+            # is absent.
+            from ccc_server import filers as _filers
+            self.send_json({"ok": True, **_filers.load_catalog()})
         elif path == "/api/ux-fixes/item":
             qs = urllib.parse.parse_qs(parsed.query)
             ref = (qs.get("ref", [""])[0] or "").strip()

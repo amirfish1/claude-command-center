@@ -35169,6 +35169,209 @@
       .filter((row, i) => i < 10 || row.workerState.rank === 0 || _workersAssignedTicketRefs.has(_uxqItemRef(row.item)));
     return history.concat(decisions).sort((a, b) => a.workerState.rank - b.workerState.rank || b.ms - a.ms);
   }
+  // ── Ticket filer prefix + hover card ──
+  // WatchTower resolves `filed_by` (a routine such as ux-watcher, an agent
+  // session, a person). The optional local catalog (/api/filers, read from
+  // ~/.claude/command-center/filers.json) gives routines a short row label
+  // ("UX:") and the details the hover card shows. No catalog, no prefix.
+  let _filerCatalog = { filers: {}, version: '' };
+  let _filerCatalogFetchedAt = 0;
+  let _filerCatalogPending = null;
+  const _FILER_CATALOG_TTL_MS = 5 * 60 * 1000;
+  function _filerCatalogEnsure() {
+    if (_filerCatalogPending || Date.now() - _filerCatalogFetchedAt < _FILER_CATALOG_TTL_MS) return;
+    _filerCatalogFetchedAt = Date.now();
+    _filerCatalogPending = fetch('/api/filers', { cache: 'no-store' })
+      .then(r => r.ok ? r.json() : null)
+      .then(data => {
+        if (!data || !data.filers || typeof data.filers !== 'object') return;
+        const changed = data.version !== _filerCatalog.version;
+        _filerCatalog = { filers: data.filers, version: String(data.version || '') };
+        if (changed && typeof _uxqRenderRecentWork === 'function') _uxqRenderRecentWork();
+      })
+      .catch(() => {})
+      .finally(() => { _filerCatalogPending = null; });
+  }
+  function _filerEntry(item) {
+    const name = String((item && item.filed_by) || '').trim();
+    if (!name) return null;
+    const entry = _filerCatalog.filers[name];
+    return entry ? { name, entry } : null;
+  }
+  // Routines often open titles with their own tag ("prod error: …",
+  // "Becky knowledge sync: …"). The catalog's `strip` lists those tags
+  // ("|"-separated); the row drops the tag and shows the short label instead.
+  function _filerStripTitle(entry, title) {
+    const text = String(title || '');
+    const tags = String((entry && entry.strip) || '').split('|').map(t => t.trim()).filter(Boolean);
+    const lower = text.toLowerCase();
+    for (const tag of tags) {
+      if (lower.startsWith(tag.toLowerCase())) return text.slice(tag.length).replace(/^[\s:—–-]+/, '') || text;
+    }
+    return text;
+  }
+  // Returns {html, title}: the prefix markup and the title to display.
+  function _workersFilerPrefix(item, ref, title) {
+    const hit = _filerEntry(item);
+    const short = hit && String(hit.entry.short || '').trim();
+    if (!short) return { html: '', title };
+    return {
+      html: '<span class="workers-ticket-filer" data-filer-ref="' + escapeAttr(ref) + '" tabindex="0" role="button"'
+        + ' aria-label="' + escapeAttr('Filed by ' + (hit.entry.name || hit.name)) + '">' + escapeHtml(short) + ':</span> ',
+      title: _filerStripTitle(hit.entry, title),
+    };
+  }
+
+  function _filerFmtDate(iso) {
+    const ms = Date.parse(iso || '');
+    if (!Number.isFinite(ms)) return '';
+    return new Date(ms).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+      + ' (' + _uxqRelTime(iso) + ')';
+  }
+  // Everything the loaded queue list knows about this filer's tickets.
+  function _filerTrackRecord(name) {
+    const items = (_uxqItemsCache && Array.isArray(_uxqItemsCache.items)) ? _uxqItemsCache.items : [];
+    const rec = { total: 0, open: 0, working: 0, awaiting: 0, resolved: 0, duplicate: 0, week: 0, first: '', latest: '', latestRef: '', queues: new Map() };
+    const weekAgo = Date.now() - 7 * 86400000;
+    for (const it of items) {
+      if (!it || String(it.filed_by || '').trim() !== name) continue;
+      rec.total += 1;
+      const st = String(it.status || '');
+      if (st === 'closed' || it.closed_at) rec.resolved += 1;
+      else if (st === 'awaiting_release') rec.awaiting += 1;
+      else if (st === 'in_progress') rec.working += 1;
+      else rec.open += 1;
+      if (it.duplicate_of) rec.duplicate += 1;
+      const created = String(it.created_at || '');
+      const ms = Date.parse(created);
+      if (Number.isFinite(ms)) {
+        if (ms >= weekAgo) rec.week += 1;
+        if (!rec.first || ms < Date.parse(rec.first)) rec.first = created;
+        if (!rec.latest || ms > Date.parse(rec.latest)) { rec.latest = created; rec.latestRef = _uxqItemRef(it); }
+      }
+      const q = String(it.project || '');
+      if (q) rec.queues.set(q, (rec.queues.get(q) || 0) + 1);
+    }
+    return rec;
+  }
+  const _FILER_FIELD_LABELS = [
+    ['about', 'What it does'], ['decides', 'How it decides'], ['schedule', 'When it runs'],
+    ['runs_on', 'Runs on'], ['code', 'Code'], ['logs', 'Logs'], ['pause', 'Pause it'],
+  ];
+  function _filerCardHtml(item) {
+    const hit = _filerEntry(item);
+    if (!hit) return '';
+    const e = hit.entry;
+    const row = (label, value, mono) => value
+      ? '<div class="filer-card-row"><span class="filer-card-k">' + escapeHtml(label) + '</span><span class="filer-card-v' + (mono ? ' is-mono' : '') + '">' + escapeHtml(value) + '</span></div>'
+      : '';
+    let html = '<div class="filer-card-head"><span class="filer-card-name">' + escapeHtml(e.name || hit.name) + '</span>'
+      + (e.kind ? '<span class="filer-card-kind">' + escapeHtml(e.kind) + '</span>' : '') + '</div>';
+    const known = new Set(['short', 'name', 'kind']);
+    for (const [key, label] of _FILER_FIELD_LABELS) {
+      known.add(key);
+      html += row(label, e[key], key === 'code' || key === 'logs' || key === 'pause');
+    }
+    for (const key of Object.keys(e)) {
+      if (!known.has(key)) html += row(key.replace(/_/g, ' '), e[key], false);
+    }
+    const ref = _uxqItemRef(item);
+    const filedEv = (Array.isArray(item.history) ? item.history : []).find(ev => ev && ev.event === 'filed') || {};
+    const via = [item.github_author ? '@' + item.github_author + "'s GitHub token" : '', item.source || filedEv.source || ''].filter(Boolean).join(' · ');
+    html += '<div class="filer-card-sec">This ticket</div>'
+      + row('Title', String(item.title || '').split('\n')[0], false)
+      + row('Filed', _filerFmtDate(item.created_at || filedEv.at), false)
+      + row('Filed via', via, false)
+      + row('Queue', item.project || '', false)
+      + row('Ticket', ref + (item.status ? ' · ' + String(item.status).replace(/_/g, ' ') : ''), false);
+    const rec = _filerTrackRecord(hit.name);
+    if (rec.total) {
+      const queues = Array.from(rec.queues.entries()).sort((a, b) => b[1] - a[1]).map(([q, n]) => q + ' ' + n).join(', ');
+      html += '<div class="filer-card-sec">Track record (loaded tickets)</div>'
+        + row('Tickets', rec.total + ' total · ' + rec.week + ' in the last 7 days', false)
+        + row('Status', [rec.open && rec.open + ' open', rec.working && rec.working + ' being worked', rec.awaiting && rec.awaiting + ' awaiting release',
+          rec.resolved && rec.resolved + ' resolved'].filter(Boolean).join(' · '), false)
+        + row('Duplicates', rec.duplicate ? rec.duplicate + ' closed as duplicates' : '', false)
+        + row('Latest', rec.latest ? rec.latestRef + ' · ' + _filerFmtDate(rec.latest) : '', false)
+        + row('First seen', _filerFmtDate(rec.first), false)
+        + row('Queues', queues, false);
+    }
+    return html;
+  }
+  let _filerCardEl = null;
+  let _filerCardAnchor = null;
+  let _filerCardHideTimer = null;
+  let _filerCardShowTimer = null;
+  function _filerCardHide() {
+    clearTimeout(_filerCardShowTimer);
+    clearTimeout(_filerCardHideTimer);
+    if (_filerCardEl) { _filerCardEl.hidden = true; _filerCardEl.innerHTML = ''; }
+    _filerCardAnchor = null;
+  }
+  function _filerCardShow(anchor) {
+    const ref = anchor && anchor.getAttribute('data-filer-ref');
+    const item = ref && _uxqItemForRefInApp(ref);
+    const html = item ? _filerCardHtml(item) : '';
+    if (!html) return;
+    if (!_filerCardEl) {
+      _filerCardEl = document.createElement('div');
+      _filerCardEl.className = 'filer-card';
+      _filerCardEl.setAttribute('role', 'tooltip');
+      _filerCardEl.hidden = true;
+      _filerCardEl.addEventListener('mouseenter', () => clearTimeout(_filerCardHideTimer));
+      _filerCardEl.addEventListener('mouseleave', () => { _filerCardHideTimer = setTimeout(_filerCardHide, 200); });
+      document.body.appendChild(_filerCardEl);
+    }
+    clearTimeout(_filerCardHideTimer);
+    _filerCardAnchor = anchor;
+    _filerCardEl.innerHTML = html;
+    _filerCardEl.hidden = false;
+    const r = anchor.getBoundingClientRect();
+    _filerCardEl.style.top = (r.bottom + 6) + 'px';
+    _filerCardEl.style.left = Math.max(8, r.left) + 'px';
+    const rect = _filerCardEl.getBoundingClientRect();
+    if (rect.right > window.innerWidth - 8) _filerCardEl.style.left = Math.max(8, window.innerWidth - 8 - rect.width) + 'px';
+    if (rect.bottom > window.innerHeight - 8) _filerCardEl.style.top = Math.max(8, r.top - rect.height - 6) + 'px';
+  }
+  function _uxqItemForRefInApp(ref) {
+    const items = (_uxqItemsCache && Array.isArray(_uxqItemsCache.items)) ? _uxqItemsCache.items : [];
+    return items.find(it => _uxqItemRef(it) === ref)
+      || (_workersFallbackTickets || []).find(it => _uxqItemRef(it) === ref) || null;
+  }
+  document.addEventListener('mouseover', (ev) => {
+    const anchor = ev.target && ev.target.closest && ev.target.closest('[data-filer-ref]');
+    if (!anchor) {
+      if (_filerCardAnchor && !(ev.target.closest && ev.target.closest('.filer-card'))) {
+        clearTimeout(_filerCardShowTimer);
+        clearTimeout(_filerCardHideTimer);
+        _filerCardHideTimer = setTimeout(_filerCardHide, 200);
+      }
+      return;
+    }
+    if (anchor === _filerCardAnchor) { clearTimeout(_filerCardHideTimer); return; }
+    clearTimeout(_filerCardShowTimer);
+    _filerCardShowTimer = setTimeout(() => _filerCardShow(anchor), 250);
+  });
+  // Tap (phones) or click toggles the card without opening the row.
+  document.addEventListener('click', (ev) => {
+    const anchor = ev.target && ev.target.closest && ev.target.closest('[data-filer-ref]');
+    if (anchor) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (_filerCardAnchor === anchor && _filerCardEl && !_filerCardEl.hidden) _filerCardHide();
+      else _filerCardShow(anchor);
+      return;
+    }
+    if (_filerCardEl && !_filerCardEl.hidden && !(ev.target.closest && ev.target.closest('.filer-card'))) _filerCardHide();
+  }, true);
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape' && _filerCardEl && !_filerCardEl.hidden) _filerCardHide();
+    else if ((ev.key === 'Enter' || ev.key === ' ') && ev.target && ev.target.matches && ev.target.matches('[data-filer-ref]')) {
+      ev.preventDefault();
+      _filerCardShow(ev.target);
+    }
+  });
+
   let _workersTicketSessions = conversationInitializers._workersTicketSessions();
   let _workersTicketRecentSignature = '';
   const _workersTicketExpanded = (() => {
@@ -35554,6 +35757,7 @@
   }
   let _workersPendingRefreshTimer = null;
   function _uxqRenderRecentWork() {
+    _filerCatalogEnsure();
     clearTimeout(_workersPendingRefreshTimer);
     _workersPendingRefreshTimer = null;
     const hosts = _uxqRecentWorkHosts();
@@ -35586,7 +35790,7 @@
     rows.forEach((row, i) => {
       const item = row.item;
       const ref = _uxqItemRef(item);
-      const title = String(item.title || item.note || item.text || '').split('\n')[0]
+      let title = String(item.title || item.note || item.text || '').split('\n')[0]
         .replace(/(?:file:\/\/)?\/[^\s]*\/(?:pasted-images|attachments)\/[^\s]+/g, '')
         .trim() || 'Attached report';
       const sessions = item._ownerNode ? null : _workersTicketSessions.get(ref);
@@ -35611,6 +35815,9 @@
       const openSession = _workersTicketOpenSession(item, sessions);
       const disclosesSessions = !!(sessions && !singleSession);
       const remoteUrl = item._ownerNode && _workersRemoteTicketUrl(item);
+      const filer = item._ownerNode ? { html: '', title } : _workersFilerPrefix(item, ref, title);
+      const filerHtml = filer.html;
+      title = filer.title;
       const titleAction = disclosesSessions ? 'Show sessions for ' + title : openSession ? 'Open session: ' + title : '';
       const titleHtml = item._ownerNode
         ? (remoteUrl ? '<a class="workers-ticket-title" href="' + escapeAttr(remoteUrl)
@@ -35629,7 +35836,7 @@
           : '<button type="button" class="fq-recent-ref workers-ticket-link" data-uxq-recent-ref="' + escapeAttr(ref)
             + '" aria-label="Open ' + escapeAttr(item._sessionOnly ? 'session' : ref + ' details') + '">'
             + escapeHtml(item._sessionOnly ? 'Session' : ref) + '</button>') + ' '
-        + titleHtml + '</span>'
+        + filerHtml + titleHtml + '</span>'
         + '<span class="fq-recent-meta">'
         + (timerHtml || (row.at ? '<time class="fq-recent-resolved" datetime="' + escapeAttr(row.at) + '" title="Last activity: ' + escapeAttr(absolute) + '">'
           + escapeHtml(_uxqRelTime(row.at)) + '</time>' : ''))

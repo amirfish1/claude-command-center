@@ -1,0 +1,1 @@
+- Workers rows now start with a short muted label naming the routine that filed the ticket (for example "UX:" or "Prod:"). Hover it, or tap it on a phone, for details about that routine and its recent tickets. Describe your routines in `~/.claude/command-center/filers.json`; without that file, rows stay as before.
