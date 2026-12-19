@@ -1,0 +1,1 @@
+- Apps can carry one larger startup data file (up to the existing 256 KiB total) in their page, so a cold open no longer waits on a separate download for it.
