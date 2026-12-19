@@ -1,0 +1,1 @@
+- Conversation opens use the dashboard's direct reader connection from the first click instead of waiting on a probe, so a busy page connection after a restart no longer stalls them for 6-25 seconds.

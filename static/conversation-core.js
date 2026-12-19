@@ -222,7 +222,26 @@
       .finally(() => { sharedState._convDirect.probing = false; });
   }
 
+  // CCC-944: the dashboard page carries the reader port (the same process
+  // and port /api/conv-reader/info reports), so opens can go direct from the
+  // first click. The probe rides the page connection, which is exactly the
+  // one a post-boot burst congests: one desktop tab never got a base, and
+  // every open in its first 6 min waited 6-22 s for bytes the server had
+  // answered in under 230 ms while its direct list polls took ~150 ms.
+  function _convDirectInjectedBase() {
+    try { if (localStorage.getItem('ccc-conv-direct') === '0') return null; } catch (_) {}
+    const port = window.__CCC_LIST_READER_PORT__;
+    if (!port) return null;
+    const loc = window.location;
+    const base = (loc.protocol === 'https:' ? 'https://' : 'http://') + loc.hostname.replace(/^([^\[].*:.*)$/, '[$1]') + ':' + port;
+    return base === loc.origin ? null : base;
+  }
+
   function _convDirectUrl(url) {
+    if (!sharedState._convDirect.base) {
+      const injected = _convDirectInjectedBase();
+      if (injected) sharedState._convDirect.base = injected;
+    }
     if (!sharedState._convDirect.base || Date.now() < sharedState._convDirect.downUntil) {
       // Re-check now and then: the port is not offered until the reader is
       // up, and a failed direct fetch parks it for a minute.

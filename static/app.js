@@ -3506,7 +3506,8 @@
   // Direct conversation opens (CCC-143): the conversation-reader process
   // serves GET /api/conversations/<id> on its own port, so an open neither
   // waits for the busy dashboard to accept it nor shares a connection with
-  // the list polls. Used only after a ping to that port succeeds; any
+  // the list polls. Used from the first click when the page carries the
+  // reader port (CCC-944), otherwise after a ping to that port succeeds; any
   // failure falls back to the dashboard path. localStorage
   // ccc-conv-direct=0 turns it off.
   const _convDirect = conversationInitializers._convDirect();
