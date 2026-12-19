@@ -345,6 +345,7 @@ test('Other has one-click client navigation above its filters', () => {
     _tabBarHtml: 'tabs', _ticketFilterHtml: 'filters', _engineChip: '', _windowChip: '',
     _machineChip: '', _ipSearchActive: search, _searchPrompt: 'search', _tabBody: 'body',
     _toolSearch: false, _showMoreRowsHtml: '',
+    archiveSearchStatus: '', archivePageHtml: '',
   });
   assert.equal(sidebar(false), 'tabs' + row() + 'filtersbody');
   assert.match(sidebar(true), /^tabs<div class="client-panel-tools"><button[^>]*data-archive-engine="eve">.*Other<\/button><button[^>]*data-client-panel>Pipeline &amp; outbox<\/button><\/div>filtersbody$/);

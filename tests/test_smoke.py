@@ -1639,7 +1639,7 @@ class TestServerImports(unittest.TestCase):
         self.assertIn("_mergeHistoryResults(qLower, (recallData && recallData.results) || []);", app_js)
         self.assertIn("const historyDone = historyReq.then((data) => {", app_js)
         self.assertIn("_mergeHistoryResults(qLower, (data && data.results) || []);", app_js)
-        self.assertIn("return Promise.all([historyDone, recallDone, repoDone]).then(() => {", app_js)
+        self.assertIn("return Promise.all([historyDone, recallDone, repoDone]).then(async () => {", app_js)
         self.assertNotIn("Total Recall", app_js)
         self.assertIn("is-recall", app_js)
         self.assertIn(".conv-history-badge.is-recall", app_css)

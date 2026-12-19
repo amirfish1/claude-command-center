@@ -57,7 +57,9 @@ test('readiness waits for both content and agent and retains their original cloc
   vm.runInContext("ready.agent = 'yes'; ready.agentStart = 100; ready.agentAt = 1600; sendReady(); sendReady();", ctx);
   assert.equal(beacons.length, 1);
   const event = beacons[0];
-  assert.equal(event.ms, 1600);
+  assert.equal(event.ms, 200);
+  assert.equal(event.detail.ready_on, 'agent_open');
+  assert.equal(event.detail.full_ms, 1600);
   assert.equal(event.detail.content_ms, 200);
   assert.equal(event.detail.agent_ms, 1600);
   assert.equal(event.detail.agent_start_ms, 100);
@@ -67,6 +69,16 @@ test('readiness waits for both content and agent and retains their original cloc
   assert.equal(event.detail.agent_timing.origin_offset_ms, 100);
   assert.ok(event.detail.load_id);
   assert.equal(event.automated, false);
+});
+
+test('a late pane opening sets usable time but the beacon waits for the conversation', () => {
+  const { ctx, beacons } = harness();
+  vm.runInContext("ready.agent = 'yes'; ready.agentStart = 500; noteContent({ms: 200});", ctx);
+  assert.equal(beacons.length, 0);
+  vm.runInContext("ready.agentAt = 1600; sendReady();", ctx);
+  assert.equal(beacons.length, 1);
+  assert.equal(beacons[0].ms, 500);
+  assert.equal(beacons[0].detail.full_ms, 1600);
 });
 
 test('scripted browsers mark their ready beacon as automated', () => {

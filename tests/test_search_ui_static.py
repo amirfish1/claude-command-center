@@ -96,7 +96,7 @@ class TestSearchUiStatic(unittest.TestCase):
         # Recall no longer repaints on its own: history, recall and repo
         # fetches settle together and the sidebar repaints exactly once
         # (per-fetch repaints rebuilt the whole DOM three times per keystroke).
-        self.assertIn("return Promise.all([historyDone, recallDone, repoDone]).then(() => {", app_js)
+        self.assertIn("return Promise.all([historyDone, recallDone, repoDone]).then(async () => {", app_js)
         self.assertIn("_renderConversationSearchResults(q);", app_js)
         self.assertIn("function _renderConversationSearchResults(query) {", app_js)
         self.assertIn(
