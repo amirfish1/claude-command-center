@@ -111,3 +111,17 @@ test('history without a new page stops without jumping to the first-prompt copy'
   assert.equal(await page.evaluate(()=>view.scrollTop),before);
  }finally{await page.close();}
 });
+
+test('a tall prompt lands on the reply start with its last lines shown, then steps on (CCC-951)',async()=>{
+ // Phone report: Last pinned the start of a long prompt, so the reply began a
+ // full screen below and every turn still needed a manual scroll.
+ const page=await open(reply()+user('u10')+reply()+user('u20').replace('class="user-msg"','class="user-msg" style="height:420px"')+'<div id="r20" class="event assistant"><div class="assistant-text">Reply</div></div>'+reply(),390);
+ try{
+  await page.click('.conv-scroll-last-btn');
+  await page.waitForFunction(()=>{const v=view.getBoundingClientRect().top,r=document.getElementById('r20').getBoundingClientRect().top,u=document.getElementById('u20').getBoundingClientRect();return Math.abs(r-v-76)<4&&u.bottom>v;},{timeout:4000});
+  assert.equal(await page.$eval('.conv-scroll-last-btn span',el=>el.textContent),'Previous');
+  await page.click('.conv-scroll-last-btn');await at(page,'u10');
+  await page.click('.conv-scroll-next-btn');
+  await page.waitForFunction(()=>Math.abs(document.getElementById('r20').getBoundingClientRect().top-view.getBoundingClientRect().top-76)<4,{timeout:4000});
+ }finally{await page.close();}
+});

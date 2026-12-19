@@ -11943,6 +11943,19 @@
       : _convReadingTop(view) + view.scrollHeight - view.scrollTop;
   }
 
+  // Where a Last/Previous/Next jump lands for one user turn (CCC-951). A
+  // short prompt lands on its own start: you reread your ask, then the reply.
+  // A tall prompt (over a third of the pane) used to fill the screen before
+  // the reply even began, so its stop moves down to the reply start, keeping
+  // the prompt's last lines (48px) above it to show which turn this is.
+  function _convTurnStopTop(el, view) {
+    const top = _convUserMessageTop(el, view);
+    if (top === null || !el.getClientRects().length) return top;
+    const rect = el.getBoundingClientRect();
+    if (rect.height <= view.clientHeight * 0.35) return top;
+    return rect.bottom - 48;
+  }
+
   function _prevUserMessageTarget(view) {
     if (!view) return null;
     const list = view.querySelectorAll(sharedState.CONV_USER_MESSAGE_SELECTOR);
@@ -11954,7 +11967,7 @@
     // naturally becomes the message before it (CCC-451).
     const viewTop = _convReadingTop(view);
     for (let i = list.length - 1; i >= 0; i--) {
-      const top = _convUserMessageTop(list[i], view);
+      const top = _convTurnStopTop(list[i], view);
       if (top !== null && top < viewTop - 8) {
         return { el: list[i], isLast: i === list.length - 1 };
       }
@@ -11976,7 +11989,7 @@
     const viewTop = _convReadingTop(view);
     for (let i = 0; i < list.length; i++) {
       if (list[i].classList.contains('is-pinned-in-sticky') && !list[i].getClientRects().length) continue;
-      const top = _convUserMessageTop(list[i], view);
+      const top = _convTurnStopTop(list[i], view);
       if (top !== null && top > viewTop + 20) return list[i];
     }
     return null;
@@ -11987,7 +12000,8 @@
     view.querySelectorAll('.conv-user-jump-target').forEach(row => row.classList.remove('conv-user-jump-target'));
     // The chosen message must be readable even if a sticky summary hides it.
     el.classList.add('conv-user-jump-target');
-    const top = Math.max(0, view.scrollTop + el.getBoundingClientRect().top - _convReadingTop(view) - 12);
+    const stop = _convTurnStopTop(el, view) ?? el.getBoundingClientRect().top;
+    const top = Math.max(0, view.scrollTop + stop - _convReadingTop(view) - 12);
     view.scrollTo({top, behavior: 'smooth'});
     updateConversationEndAffordance(view);
   }

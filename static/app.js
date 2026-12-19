@@ -32432,6 +32432,8 @@
 
   // Shared conversation-core.js: _convUserMessageTop.
 
+  // Shared conversation-core.js: _convTurnStopTop.
+
   // Shared conversation-core.js: _prevUserMessageTarget.
 
   // Shared conversation-core.js: _nextUserMessageTarget.

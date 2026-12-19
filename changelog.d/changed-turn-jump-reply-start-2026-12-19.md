@@ -1,0 +1,1 @@
+- The up arrow in a conversation now lands at the start of the reply when your prompt is long, keeping only its last lines in view, instead of the top of your prompt.
