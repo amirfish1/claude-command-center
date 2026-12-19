@@ -15,7 +15,7 @@ function between(start, end) {
   assert.ok(last > first, end);
   return source.slice(first, last);
 }
-const lifecycle = functions(['queuedSteerSource', 'antigravityAcpLiveNow', 'sessionSupportsQueuedSteer', 'queuedSteerShowsDisabled', 'queuedSteerBlockedReason', 'takeQueuedSendAcknowledgement', 'syncPendingSendsMapForConv', 'bindPendingSendDeliveryId', 'readyQueuedSteerRows', 'appendPendingSendEcho', 'markPendingSendQueued', 'markPendingSendDelivered', 'removePendingSendEcho', 'restorePendingSendEchoes']);
+const lifecycle = functions(['queuedSteerSource', 'antigravityAcpLiveNow', 'sessionSupportsQueuedSteer', 'queuedSteerShowsDisabled', 'queuedSteerBlockedReason', 'takeQueuedSendAcknowledgement', 'syncPendingSendsMapForConv', 'bindPendingSendDeliveryId', 'readyQueuedSteerRows', 'appendPendingSendEcho', 'markPendingSendQueued', 'syncDeliveredWaitNote', 'markPendingSendDelivered', 'removePendingSendEcho', 'restorePendingSendEchoes']);
 const reconciliation = between(
   '        const normed = state._normSend(ev.text);\n        let _reconciledExact',
   '        // Webui panes: collapse a durable user bubble');
@@ -152,6 +152,7 @@ async function fixture(run, input, realTray = false, viewport) {
         return row;
       };
       window.sharedState = window.hostServices = window.helpers = window.state = window;
+      window.liveStatusMatchesOpenConv = () => false;
       (0, eval)(lifecycle);
       const reconcileEvent = new Function('ev', 'paneId', '$view', 'div', reconciliation);
       window.reconcileUserEvent = (ev, paneId, view) => {

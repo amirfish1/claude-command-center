@@ -87,7 +87,7 @@ test('working status keeps its Thinking row while a completed sidecar name linge
       window.updateLiveStripOffset = () => {};
       (0, eval)(code + '\nwindow.updateLive = updateLiveToolStrip;');
     }, fn('anchorCodexStateBadge') + fn('_reanchorToTailUnlessOnlyTransientBetween')
-      + fn('getSingleLiveToolInline') + fn('_wireLiveInlineExpand') + fn('_syncActivityRunCancel') + fn('updateLiveToolStrip'));
+      + fn('getSingleLiveToolInline') + fn('_wireLiveInlineExpand') + fn('_syncActivityRunCancel') + fn('syncDeliveredWaitNote') + fn('updateLiveToolStrip'));
     const result = await page.evaluate(() => {
       const view = getConvView();
       updateLive();
@@ -129,7 +129,7 @@ test('Codex in-flight tool card expands on click to the full command (CCC-227)',
       window.updateLiveStripOffset = () => {};
       (0, eval)(code + '\nwindow.updateLive = updateLiveToolStrip;');
     }, fn('anchorCodexStateBadge') + fn('_reanchorToTailUnlessOnlyTransientBetween')
-      + fn('getSingleLiveToolInline') + fn('_wireLiveInlineExpand') + fn('_syncActivityRunCancel') + fn('updateLiveToolStrip'), full);
+      + fn('getSingleLiveToolInline') + fn('_wireLiveInlineExpand') + fn('_syncActivityRunCancel') + fn('syncDeliveredWaitNote') + fn('updateLiveToolStrip'), full);
     const result = await page.evaluate(() => {
       updateLive();
       const row = document.querySelector('.conv-live-tool-inline');
@@ -243,7 +243,7 @@ test('manual Codex compaction uses one card through stale live polls and transcr
       '_compactElapsedLabel', '_compactStepIndexFor', '_compactRunStepsHtml', '_compactRunResultHtml',
       '_compactRunActive', '_compactRunFor', '_compactRunPaint', '_compactRunMount', '_stopCompactRunTimer',
       'beginCompactRun', 'adoptCompactRunResult', 'openConvRow', 'codexActiveItemLabel',
-      'getSingleLiveToolInline', '_wireLiveInlineExpand', '_syncActivityRunCancel', 'updateLiveToolStrip', '_compactRunAdoptBoundary',
+      'getSingleLiveToolInline', '_wireLiveInlineExpand', '_syncActivityRunCancel', 'syncDeliveredWaitNote', 'updateLiveToolStrip', '_compactRunAdoptBoundary',
     ].map(fn).join('\n');
     const result = await page.evaluate(code => {
       window.getConvView = window._compactRunView = () => document.querySelector('.conversations-view');
